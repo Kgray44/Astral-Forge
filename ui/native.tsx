@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useCallback,
   useState,
   type CSSProperties,
   type ComponentType,
@@ -14,14 +15,15 @@ import {
   Pause,
   Play,
   LayoutList,
-  Search,
   ScanLine,
   ArrowUpRight,
   Radio,
   PlugZap,
   type LucideIcon,
 } from "lucide-react";
-import { Title, Loads } from "motion-kit";
+import { Title } from "motion-kit";
+import { Explorer } from "./explorer/Explorer";
+import { Session } from "./explorer/session";
 import { Archive } from "./history";
 import {
   status,
@@ -68,7 +70,7 @@ const notes: Record<string, string> = {
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
   igpu: "No verified engine mapping. The generic GPU power channel remains unassigned.",
 };
-function useFeed() {
+function useFeed(session:Session) {
   const [s, set] = useState<Snapshot>();
   const [elapsed, tick] = useState(0);
   const [frames, record] = useState<Frame[]>([]);
@@ -96,6 +98,7 @@ function useFeed() {
         if (minimized || document.hidden) return;
         received = performance.now();
         tick(0);
+        session.ingest(next);
         set(next);
         fail("");
         const b = next.latest;
@@ -123,6 +126,7 @@ function useFeed() {
           frame,
         ]);
       } catch {
+        session.fail("Sentinel unavailable");
         fail("Sentinel unavailable · retrying");
       } finally {
         pending = false;
@@ -144,7 +148,7 @@ function useFeed() {
     }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
-        const panel = document.querySelector("details");
+        const panel = document.querySelector("footer details");
         if (panel) {
           panel.open = true;
           panel.scrollIntoView({ block: "nearest" });
@@ -167,7 +171,7 @@ function useFeed() {
       window.removeEventListener("forge-restore", restore);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, []);
+  }, [session]);
   return {
     s,
     frames,
@@ -179,73 +183,6 @@ function useFeed() {
   };
 }
 type Metrics = Record<string, Metric>;
-function Signals({
-  metrics,
-  live,
-  animate,
-  inspect,
-}: {
-  metrics: Metrics;
-  live: boolean;
-  animate: boolean;
-  inspect: (id: string) => void;
-}) {
-  const [filter, search] = useState("");
-  const rows = Object.entries(metrics).filter(([id, m]) =>
-    [id, m.device, m.name, m.unit, m.source, m.quality]
-      .join(" ")
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
-  );
-  const [cpu, gpu, ram] = ["busy", "gpu", "memory"].map(
-    (k) => metrics[k]?.value,
-  );
-  return (
-    <div className="signals">
-      <div className="filter">
-        <Search />
-        <input
-          aria-label="Search metrics"
-          placeholder="Search metrics, devices, sources or quality"
-          value={filter}
-          onChange={(e) => search(e.target.value)}
-        />
-      </div>
-      {animate &&
-        live &&
-        !filter &&
-        cpu != null &&
-        gpu != null &&
-        ram != null && <Loads {...{ cpu, gpu, ram }} />}
-      {!rows.length && (
-        <p>{filter ? "No matching signals" : "Waiting for Sentinel…"}</p>
-      )}
-      {rows.map(([k, m]) => (
-        <button
-          className="stat signal"
-          key={k}
-          onClick={() => inspect(k)}
-          title="Inspect history"
-        >
-          <div>
-            {m.name}
-            <small>
-              {k} · {m.device}
-            </small>
-          </div>
-          <span>
-            {m.source}
-            <small>{live ? m.quality : "Last sample"}</small>
-          </span>
-          <b>
-            {live ? (m.value ?? "—") : "—"} {m.unit}
-          </b>
-          <History />
-        </button>
-      ))}
-    </div>
-  );
-}
 function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
   const entries = Object.entries(metrics).filter(([id, v]) =>
     n.key === "busy"
@@ -297,7 +234,8 @@ function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
   );
 }
 function App() {
-  const { s, state, visible, reduce, frames, error, elapsed } = useFeed();
+  const [session]=useState(()=>new Session());
+  const { s, state, visible, reduce, frames, error, elapsed } = useFeed(session);
   const [page, go] = useState(0),
     [n, choose] = useState(nodes[1]),
     [flat, toggle] = useState(false),
@@ -340,10 +278,10 @@ function App() {
       !id.startsWith("lp.") &&
       !["ceiling", "reasons", "die"].includes(id),
   );
-  function inspect(key: string) {
+  const inspect=useCallback((key: string)=>{
     select(key);
     go(3);
-  }
+  },[]);
   useEffect(() => {
     if (!animate || page >= 2 || compact) return;
     let id = 0,
@@ -360,7 +298,7 @@ function App() {
   const style = { "--c": n.color } as CSSProperties;
   return (
     <div
-      className={"app native " + (animate ? "" : "still")}
+      className={"app native " + (page===2?"explorer-page ":"") + (animate ? "" : "still")}
       data-render={animate && page < 2 ? "spatial" : "suspended"}
       data-visible={visible}
     >
@@ -397,12 +335,12 @@ function App() {
           <span>{b ? new Date(b.utc).toLocaleTimeString() : "—"}</span>
         </div>
       </header>
-      <main>
+      <main className={page===2?"exploring":undefined}>
         <article style={style}>
           <div className="tools">
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
-              <h1>{pages[page]}</h1>
+              <h1>{page===2?"Telemetry Explorer":pages[page]}</h1>
             </div>
             {page < 2 && (
               <div className="switch">
@@ -433,7 +371,7 @@ function App() {
           {page === 3 ? (
             <Archive metrics={metrics} id={id} select={select} />
           ) : page === 2 ? (
-            <Signals {...{ metrics, animate, live, inspect }} />
+            <Explorer {...{session,visible,animate,inspect}} />
           ) : (
             <Topology
               native
@@ -444,7 +382,7 @@ function App() {
             </Topology>
           )}
         </article>
-        <aside style={style}>
+        {page!==2&&<aside style={style}>
           <div className="kicker">
             <ScanLine />
             {atlas ? "Hardware Atlas" : "Live inspector"}
@@ -520,9 +458,9 @@ function App() {
             {atlas ? "Return to core" : "Explore in Atlas"}
             <ArrowUpRight />
           </button>
-        </aside>
+        </aside>}
       </main>
-      <div className="strip">
+      {page!==2&&<div className="strip">
         {atlas ? (
           <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
         ) : (
@@ -549,7 +487,7 @@ function App() {
             </button>
           ))
         )}
-      </div>
+      </div>}
       <footer>
         <span>
           <PlugZap />

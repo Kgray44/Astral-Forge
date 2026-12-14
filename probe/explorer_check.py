@@ -1,0 +1,154 @@
+"""Bounded offline production-UI journey. Test transport only, no hardware or external listener."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import time
+
+from playwright.sync_api import sync_playwright
+
+transport = """
+window.__TAURI_INTERNALS__ = {
+  invoke: async (method,args) => {
+    if (method==='history') return {damaged:0,truncated:false,points:window.historyRows
+      .filter(b=>b.utc>=args.start && b.utc<=args.end).map(b=>({run:b.run,utc:b.utc,seq:b.seq,gap:b.gap,metric:b.metrics[args.id]}))};
+    if (method!=='snapshot') throw Error('Unexpected command');
+    const seq=++window.seq;
+    const value=(seq*11)%100;
+    const metrics={
+      busy:{name:'Processor time',device:'cpu',unit:'%',value,quality:'Measured',source:'Fixture PDH'},
+      gpu:{name:'GPU utilization',device:'gpu.test',unit:'%',value:100-value,quality:'Measured',source:'Fixture NVML'},
+      memory:{name:'Memory in use',device:'ram',unit:'%',value:26,quality:'Derived',source:'Fixture memory'},
+      die:{name:'CPU die temperature',device:'cpu',unit:'°C',value:null,quality:'Unsupported',source:'No verified adapter'},
+    };
+    for(let i=0;i<window.extra;i++)metrics['lp.'+i]={name:'Logical processor '+i,device:'cpu',unit:'%',value:(seq+i)%100,quality:'Measured',source:'Synthetic fixture'};
+    const latest={metrics,version:1,seq,utc:Date.now(),mono:seq*1000,run:1,boot:1,gap:seq===1,interval:1000,cpu:'Synthetic CPU',gpu:'Synthetic GPU'};
+    window.historyRows.push({...latest,metrics:{busy:metrics.busy,gpu:metrics.gpu,memory:metrics.memory}});
+    if (window.historyRows.length>30)window.historyRows.shift();
+    return {latest,age:10,paused:false,faults:0,saved:0,dropped:0,days:1,mib:16,storage:'SYNTHETIC FIXTURE'};
+  }
+};
+window.extra=0;window.seq=0;window.historyRows=[];
+"""
+
+def run(args):
+    out=Path("output/playwright")/("t9-"+str(time.time_ns()))
+    out.mkdir(parents=True)
+    print(out,flush=True)
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel="chromium",headless=True,chromium_sandbox=True,
+          env={k:v for k,v in os.environ.items() if k.upper()!="REACTBITS_LICENSE_KEY"},
+          args=["--disk-cache-size=8388608"])
+        viewport={"width":1440,"height":900}
+        video=dict(record_video_dir=str(out),record_video_size=viewport) if args.video else {}
+        ctx=browser.new_context(offline=True,viewport=viewport,reduced_motion="reduce",**video)
+        page=ctx.new_page()
+        page.set_default_timeout(7000)
+        errors=[]
+        page.on("pageerror",lambda e:errors.append(str(e)))
+        page.add_init_script(transport)
+        page.goto(Path("dist/native/index.html").resolve().as_uri())
+        print(ascii(page.locator("header").aria_snapshot()[:540]))
+        def button(text):
+            return page.get_by_role("button",name=text,exact=True).first
+        def click(text):
+            button(text).click()
+        def capture(name):
+            page.wait_for_timeout(450)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),name
+            assert not errors,errors
+            page.screenshot(path=out/(name+".png"))
+        try:
+            button("Signals").focus()
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".signal")
+            search=page.get_by_label("Search metrics")
+            search.fill("die")
+            page.wait_for_function("document.querySelectorAll('.signal').length===1")
+            assert "Unsupported" in page.locator(".signal").inner_text()
+            click("Clear")
+            assert page.locator("canvas").count()==0
+            page.get_by_label("Domain",exact=True).select_option("GPU")
+            assert page.locator(".pick").count()==1
+            click("Clear")
+            page.locator(".pick").first.press("End")
+            assert page.locator(".pick").last.get_attribute("aria-pressed")=="true"
+            page.locator(".pick").last.press("Home")
+            page.emulate_media(reduced_motion="no-preference")
+            page.wait_for_timeout(1900)
+            capture("catalog")
+            page.locator(".workspace button").nth(1).click()
+            page.get_by_label("Dashboard name").fill("Bench")
+            click("Save")
+            page.get_by_label("Chart style").select_option("Dots")
+            page.get_by_label("Saved dashboards").select_option("0")
+            assert page.get_by_label("Chart style").input_value()=="Line"
+            page.locator(".comparison").get_by_role("button",name="History").click()
+            page.wait_for_selector(".lane svg[role=img]")
+            page.get_by_label("Comparison time").press("ArrowLeft")
+            capture("comparison")
+            click("Providers")
+            page.get_by_label("Dashboard sampling").select_option("5")
+            click("Timeline")
+            assert "Unsupported" in page.locator(".split").inner_text()
+            click("Overhead")
+            page.wait_for_timeout(1100)
+            capture("overhead")
+            click("Catalog")
+            page.evaluate("window.extra=6000")
+            page.wait_for_function("document.querySelector('.hierarchy').textContent.includes('6,010')")
+            assert page.locator(".metric-row").count()<=24
+            search.fill("processor 5999")
+            page.wait_for_function("document.querySelectorAll('.pick').length===1")
+            page.wait_for_function("document.querySelector('.instrument h2').textContent.includes('5999')")
+            click("Clear")
+            page.wait_for_function("document.querySelectorAll('.pick').length>1")
+            page.locator(".pick").first.press("End")
+            page.wait_for_function("document.querySelector('.pick[data-index=\"6009\"]')===document.activeElement")
+            page.locator(".pick").filter(has_text="Logical processor 5999").click()
+            capture("large")
+            page.evaluate("window.extra=0")
+            page.set_viewport_size(dict(width=640,height=700))
+            capture("narrow")
+            cdp=ctx.new_cdp_session(page)
+            cdp.send("Emulation.setDeviceMetricsOverride",dict(width=1100,height=760,deviceScaleFactor=2,mobile=False))
+            capture("dpi")
+            cdp.send("Emulation.clearDeviceMetricsOverride")
+            page.set_viewport_size(viewport)
+            page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+            page.wait_for_timeout(250)
+            n=page.evaluate("window.seq")
+            page.wait_for_timeout(1100)
+            assert page.evaluate("window.seq")==n
+            page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+            for label,path in [("lab",args.lab),("native",args.native),("tape",args.tape)]:
+                if not path:continue
+                click("Recordings")
+                page.get_by_label("Open recording").set_input_files(path)
+                page.wait_for_selector(".record")
+                if label=="lab":
+                    page.wait_for_selector("tbody tr")
+                    capture("benchmark")
+                click("Explore recording")
+                page.wait_for_selector(".replaying")
+                capture(label)
+                click("Return to live")
+                click("Recordings")
+                click("Close file")
+            assert not errors,errors
+            print("Journey passed",browser.version)
+        except Exception:
+            print(ascii(page.locator("body").inner_text()[:1100]),ascii(errors))
+            page.screenshot(path=out/"failure.png")
+            raise
+        finally:
+            ctx.close()
+            browser.close()
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    for flag in ("lab","native","tape"):
+        parser.add_argument("--"+flag,type=Path)
+    parser.add_argument("--video",action="store_true")
+    run(parser.parse_args())
