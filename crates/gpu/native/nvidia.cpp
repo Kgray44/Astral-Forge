@@ -1,0 +1,337 @@
+#include "read.hpp"
+
+// C ABI projections of public query results. No driver SDK or import library needed.
+namespace {
+struct Pci {
+    char legacy[16];
+    u32 domain, bus, device, id, subsystem;
+    char address[32];
+};
+struct Util {
+    u32 gpu, memory;
+};
+struct Memory {
+    u64 total, free, used;
+};
+struct Client {
+    u32 pid;
+    u64 bytes;
+    u32 gpuInstance, computeInstance;
+};
+static_assert(sizeof(Pci) == 68 && sizeof(Client) == 24);
+State nv(int r) {
+    switch (r) {
+    case 0:
+        return ok;
+    case 3:
+    case 13:
+        return unsupported;
+    case 4:
+        return denied;
+    case 6:
+    case 15:
+        return gone;
+    case 1:
+    case 9:
+    case 12:
+    case 18:
+        return unavailable;
+    default:
+        return failed;
+    }
+}
+struct Nvml {
+    Library lib{L"nvml.dll"};
+    using Exit = int (*)();
+    Exit shutdown = lib.find<Exit>("nvmlShutdown");
+    template <class... Args> State get(const char *name, Args... args) const {
+        auto fn = lib.find<int (*)(Args...)>(name);
+        return fn ? nv(fn(args...)) : unsupported;
+    }
+    Nvml() {
+        if (!shutdown)
+            throw unsupported;
+        auto q = get("nvmlInit_v2");
+        if (q != ok)
+            throw q;
+    }
+    ~Nvml() { shutdown(); }
+    void clients(Sink &s, Handle device, const char *api) const {
+        Client list[256]{};
+        u32 n = 256;
+        u64 before = now();
+        auto q = get(api, device, &n, list);
+        s.put(string(api) + ".count", "processes", q, n, "Driver client list length, capped at 256");
+        if (q != ok)
+            return;
+        if (n > 256)
+            throw exhausted;
+        u32 skipped = 0;
+        std::set<u32> seen;
+        for (u32 i = 0; i < n; ++i) {
+            auto &c = list[i];
+            Process p(c.pid, before);
+            if (!p.birth || !seen.insert(c.pid).second) {
+                ++skipped;
+                continue;
+            }
+            s.put(string(api) + ".usedGpuMemory", "B", c.bytes == UINT64_MAX ? unavailable : ok,
+                  double(c.bytes),
+                  "Per client graphics or compute memory. WDDM sentinel excluded. Lists may overlap.",
+                  {}, c.pid, p.birth);
+        }
+        s.put(string(api) + ".unresolved", "entries", ok, skipped,
+              "Unresolved or duplicate client identities");
+    }
+    void device(Sink &s, Handle h) const {
+        char driver[128]{};
+        auto q = get("nvmlSystemGetDriverVersion", driver, 128u);
+        s.info("nvmlSystemGetDriverVersion", q, string(driver, strnlen_s(driver, 128)),
+               "NVIDIA driver version");
+        Util u{};
+        q = get("nvmlDeviceGetUtilizationRates", h, &u);
+        s.put("nvmlDeviceGetUtilizationRates.gpu", "%", q, u.gpu,
+              "Driver sample fraction with kernels running");
+        s.put("nvmlDeviceGetUtilizationRates.memory", "%", q, u.memory,
+              "Driver sample fraction with memory reads or writes");
+        Memory m{};
+        q = get("nvmlDeviceGetMemoryInfo", h, &m);
+        if (q == ok && (m.used > m.total || m.free > m.total))
+            q = invalid;
+        s.put("nvmlDeviceGetMemoryInfo.total", "B", q, double(m.total), "Framebuffer capacity");
+        s.put("nvmlDeviceGetMemoryInfo.used", "B", q, double(m.used),
+              "Framebuffer allocation including driver reservation");
+        s.put("nvmlDeviceGetMemoryInfo.free", "B", q, double(m.free), "Free framebuffer");
+        auto indexed = [&](const char *api, u32 index, const char *unit, const char *desc) {
+            u32 x = 0;
+            auto state = get(api, h, index, &x);
+            s.put(string(api) + "[" + to_string(index) + "]", unit, state, x, desc);
+        };
+        indexed("nvmlDeviceGetClockInfo", 0, "MHz", "Graphics clock");
+        indexed("nvmlDeviceGetClockInfo", 1, "MHz", "SM compute clock");
+        indexed("nvmlDeviceGetClockInfo", 2, "MHz", "Memory clock");
+        indexed("nvmlDeviceGetClockInfo", 3, "MHz", "Video clock");
+        indexed("nvmlDeviceGetTemperature", 0, "C", "GPU temperature");
+        indexed("nvmlDeviceGetTemperatureThreshold", 3, "C", "Driver GPU maximum threshold");
+        indexed("nvmlDeviceGetPcieThroughput", 0, "KB/s", "PCIe TX driver sample");
+        indexed("nvmlDeviceGetPcieThroughput", 1, "KB/s", "PCIe RX driver sample");
+        auto gauge = [&](const char *api, const char *unit, const char *desc) {
+            u32 x = 0;
+            auto state = get(api, h, &x);
+            s.put(api, unit, state, x, desc);
+        };
+        gauge("nvmlDeviceGetPowerUsage", "mW", "Device power, architecture dependent averaging");
+        gauge("nvmlDeviceGetPowerManagementLimit", "mW", "Configured power limit");
+        gauge("nvmlDeviceGetEnforcedPowerLimit", "mW", "Enforced power limit");
+        gauge("nvmlDeviceGetPowerManagementDefaultLimit", "mW", "Default power limit");
+        gauge("nvmlDeviceGetCurrPcieLinkGeneration", "generation", "Negotiated PCIe generation");
+        gauge("nvmlDeviceGetCurrPcieLinkWidth", "lanes", "Negotiated PCIe width");
+        gauge("nvmlDeviceGetMaxPcieLinkGeneration", "generation", "Maximum PCIe generation");
+        gauge("nvmlDeviceGetMaxPcieLinkWidth", "lanes", "Maximum PCIe width");
+        u32 x = 0;
+        q = get("nvmlDeviceGetPerformanceState", h, &x);
+        s.info("nvmlDeviceGetPerformanceState", q, x == 32 ? "unknown" : "P" + to_string(x),
+               "Current P-state");
+        q = get("nvmlDeviceGetPcieReplayCounter", h, &x);
+        s.count("nvmlDeviceGetPcieReplayCounter", "replays", q, x, "PCIe replays since reset");
+        u64 value = 0;
+        q = get("nvmlDeviceGetTotalEnergyConsumption", h, &value);
+        s.count("nvmlDeviceGetTotalEnergyConsumption", "mJ", q, value,
+                "Cumulative device energy since driver load");
+        for (auto api :
+             {"nvmlDeviceGetCurrentClocksEventReasons", "nvmlDeviceGetCurrentClocksThrottleReasons"}) {
+            q = get(api, h, &value);
+            s.info(api, q, to_string(value),
+                   "Unsigned clock limitation bit mask, including unknown bits");
+            if (q != unsupported)
+                break;
+        }
+        for (auto api : {"nvmlDeviceGetEncoderUtilization", "nvmlDeviceGetDecoderUtilization"}) {
+            u32 period = 0;
+            q = get(api, h, &x, &period);
+            s.put(api, "%", q, x, "Codec utilization over returned sample period", {}, 0, 0,
+                  q == ok ? period : 0);
+        }
+        for (u32 e : {0u, 1u}) {
+            q = get("nvmlDeviceGetTotalEccErrors", h, e, 0u, &value);
+            s.count("nvmlDeviceGetTotalEccErrors[" + to_string(e) + ",0]", "errors", q, value,
+                    e ? "Volatile uncorrected ECC errors" : "Volatile corrected ECC errors");
+        }
+        clients(s, h, "nvmlDeviceGetGraphicsRunningProcesses_v3");
+        clients(s, h, "nvmlDeviceGetComputeRunningProcesses_v3");
+    }
+};
+} // namespace
+void nvml(Sink &s) {
+    Nvml lib;
+    u32 n = 0;
+    auto q = lib.get("nvmlDeviceGetCount_v2", &n);
+    if (q != ok)
+        throw q;
+    if (n > 64)
+        throw exhausted;
+    std::vector<std::pair<Handle, string>> devices;
+    State last = unavailable;
+    for (u32 i = 0; i < n; ++i) {
+        s.check();
+        Handle h = nullptr;
+        last = lib.get("nvmlDeviceGetHandleByIndex_v2", i, &h);
+        if (last != ok || !h)
+            continue;
+        Pci p{};
+        last = lib.get("nvmlDeviceGetPciInfo_v3", h, &p);
+        unsigned fn = 0;
+        p.address[31] = 0;
+        if (last != ok || sscanf_s(p.address, "%*x:%*x:%*x.%x", &fn) != 1)
+            continue;
+        s.key = pci(0x10de, p.domain, p.bus, p.device, fn);
+        char name[128]{};
+        q = lib.get("nvmlDeviceGetName", h, name, 128u);
+        s.label = q == ok ? string(name, strnlen_s(name, 128)) : "NVIDIA GPU";
+        s.info("nvmlDeviceGetPciInfo_v3.busId", ok, p.address, "PCI domain:bus:device.function");
+        lib.device(s, h);
+        for (const auto &peer : devices) {
+            u32 ancestor = 0;
+            auto state = lib.get("nvmlDeviceGetTopologyCommonAncestor", h, peer.first, &ancestor);
+            s.info("nvmlDeviceGetTopologyCommonAncestor." + peer.second, state, to_string(ancestor),
+                   "NVML topology level to peer");
+        }
+        devices.emplace_back(h, s.key);
+    }
+    if (n && devices.empty())
+        throw last == ok ? unavailable : last;
+}
+namespace {
+// Public nvapi_interface.h entry IDs, restricted to documented read functions.
+struct Api {
+    Library dll{L"nvapi64.dll"};
+    using Query = void *(*)(u32);
+    Query find = dll.find<Query>("nvapi_QueryInterface");
+    using Exit = int (*)();
+    Exit unload = nullptr;
+    template <class... Args> State read(u32 id, Args... args) const {
+        auto fn = reinterpret_cast<int (*)(Args...)>(find(id));
+        if (!fn)
+            return unsupported;
+        switch (fn(args...)) {
+        case 0:
+            return ok;
+        case -3:
+        case -9:
+        case -104:
+            return unsupported;
+        case -175:
+            return denied;
+        case -10:
+            return gone;
+        case -2:
+        case -4:
+        case -6:
+            return unavailable;
+        default:
+            return failed;
+        }
+    }
+    Api() {
+        if (!find || !(unload = reinterpret_cast<Exit>(find(0xd22bdd7e))))
+            throw unsupported;
+        auto q = read(0x0150e828);
+        if (q != ok)
+            throw q;
+    }
+    ~Api() { unload(); }
+};
+struct Thermal {
+    u32 version, count;
+    struct {
+        int controller, min, max, current, target;
+    } sensors[3];
+};
+struct Voltage {
+    u32 domain, flags, uv;
+    int delta[3];
+};
+struct Performance {
+    u32 version, flags, count, clocks, voltages;
+    struct {
+        u32 id, flags, clockEntries[8][11];
+        Voltage base[4];
+    } states[16];
+    u32 extra;
+    Voltage table[4];
+};
+static_assert(sizeof(Thermal) == 68 && sizeof(Performance) == 7416);
+} // namespace
+void nvapi(Sink &s) {
+    Api api;
+    Handle handles[64]{};
+    u32 n = 0;
+    auto q = api.read(0xe5ac921f, handles, &n);
+    if (q != ok)
+        throw q;
+    if (n > 64)
+        throw exhausted;
+    for (u32 i = 0; i < n; ++i) {
+        s.check();
+        Handle h = handles[i];
+        LUID id{};
+        q = api.read(0x0ff07fde, h, &id);
+        if (q != ok)
+            continue;
+        s.key = luid(id);
+        char name[64]{}, branch[64]{}, bios[64]{};
+        q = api.read(0xceee8e9f, h, name);
+        s.label = q == ok ? string(name, strnlen_s(name, 64)) : "NVIDIA GPU";
+        u32 x = 0;
+        q = api.read(0x2926aaad, &x, branch);
+        s.info("NvAPI_SYS_GetDriverAndBranchVersion", q,
+               to_string(x) + " " + string(branch, strnlen_s(branch, 64)),
+               "Raw driver build and branch");
+        q = api.read(0xa561fd7d, h, bios);
+        s.info("NvAPI_GPU_GetVbiosVersionString", q, string(bios, strnlen_s(bios, 64)),
+               "Video BIOS version");
+        auto read = [&](u32 code, const char *key, const char *unit, const char *note) {
+            u32 v = 0;
+            auto state = api.read(code, h, &v);
+            s.put(key, unit, state, v, note);
+        };
+        read(0xc7026a87, "NvAPI_GPU_GetGpuCoreCount", "cores", "GPU core count");
+        read(0x7975c581, "NvAPI_GPU_GetRamBusWidth", "bits", "Physical memory bus width");
+        read(0x5f608315, "NvAPI_GPU_GetTachReading", "rpm", "GPU fan tachometer");
+        read(0x1be0b8e5, "NvAPI_GPU_GetBusId", "id", "PCI bus");
+        read(0x2a0a350f, "NvAPI_GPU_GetBusSlotId", "id", "Bus slot");
+        q = api.read(0x927da4f6, h, &x);
+        s.info("NvAPI_GPU_GetCurrentPstate", q, to_string(x), "Driver performance state ID");
+        u32 displays = 0;
+        q = api.read(0x0078dba2, h, static_cast<void *>(nullptr), &displays, 0u);
+        s.put("NvAPI_GPU_GetConnectedDisplayIds", "targets", q, displays,
+              "Connected displays from driver cache, including inactive");
+        Thermal thermal{};
+        thermal.version = (2u << 16) | sizeof(thermal);
+        q = api.read(0xe3640a56, h, 15u, &thermal);
+        s.put("NvAPI_GPU_GetThermalSettings.count", "sensors", q, thermal.count,
+              "Reported thermal sensors");
+        for (u32 j = 0; q == ok && j < std::min(thermal.count, 3u); ++j) {
+            auto &v = thermal.sensors[j];
+            s.put("NvAPI_GPU_GetThermalSettings.sensor[" + to_string(j) + "].currentTemp", "C", ok,
+                  v.current,
+                  "Thermal target " + to_string(v.target) + " controller " + to_string(v.controller));
+        }
+        Performance perf{};
+        perf.version = (3u << 16) | sizeof(perf);
+        q = api.read(0x6ff81213, h, &perf);
+        s.put("NvAPI_GPU_GetPstates20.numBaseVoltages", "domains", q, perf.voltages,
+              "Voltage domains per performance state");
+        for (u32 j = 0; q == ok && j < std::min(perf.count, 16u); ++j) {
+            auto &p = perf.states[j];
+            for (u32 k = 0; k < std::min(perf.voltages, 4u); ++k) {
+                auto &v = p.base[k];
+                s.put("NvAPI_GPU_GetPstates20.P" + to_string(p.id) + ".base[" + to_string(k) +
+                          "].volt_uV",
+                      "uV", v.uv ? ok : unavailable, v.uv,
+                      "Configured base voltage for domain " + to_string(v.domain) +
+                          ", no live rail reading");
+            }
+        }
+    }
+}
