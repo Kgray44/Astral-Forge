@@ -1,0 +1,326 @@
+{
+  "activity": "Background",
+  "arguments": [],
+  "automatic_subscription": false,
+  "default_requires": "Available",
+  "environment": {
+    "ASTRAL_WINDOWS_BOOT": "host boot epoch"
+  },
+  "expensive_at_combinations": 4096,
+  "expensive_at_instances": 128,
+  "max_task_probes": 512,
+  "max_task_scan": 65536,
+  "privileges": [
+    "caller token"
+  ],
+  "providers": [
+    {
+      "active_limit": 16,
+      "baseline_names": [
+        "cpu_busy",
+        "ready",
+        "processes",
+        "threads",
+        "uptime",
+        "switches",
+        "faults"
+      ],
+      "cadence_us": {
+        "maximum": 2000000,
+        "minimum": 1000000,
+        "recommended": 1000000,
+        "stale": 3000000
+      },
+      "catalog_limit": 32,
+      "cost": "moderate",
+      "exclusive": [
+        "pdh.windows.core"
+      ],
+      "group": "core",
+      "lease_us": 180000000,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "other_priority": "detail",
+      "provider": "windows.core",
+      "refresh_s": 60,
+      "version": "0.1.0",
+      "worker": "astral-windows-core.exe"
+    },
+    {
+      "active_limit": 48,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 2000000,
+        "minimum": 1000000,
+        "recommended": 1000000,
+        "stale": 3000000
+      },
+      "catalog_limit": 192,
+      "cost": "moderate",
+      "exclusive": [
+        "pdh.windows.disk"
+      ],
+      "group": "disk",
+      "lease_us": 180000000,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "other_priority": "detail",
+      "provider": "windows.disk",
+      "refresh_s": 30,
+      "version": "0.1.0",
+      "worker": "astral-windows-disk.exe"
+    },
+    {
+      "active_limit": 32,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 12000000,
+        "minimum": 2000000,
+        "recommended": 5000000,
+        "stale": 15000000
+      },
+      "catalog_limit": 512,
+      "cost": "expensive",
+      "exclusive": [
+        "pdh.windows.gpu"
+      ],
+      "group": "gpu",
+      "lease_us": 180000000,
+      "modes": [
+        "OnDemand"
+      ],
+      "other_priority": "diagnostic",
+      "provider": "windows.gpu",
+      "refresh_s": 10,
+      "version": "0.1.0",
+      "worker": "astral-windows-gpu.exe"
+    },
+    {
+      "active_limit": 16,
+      "baseline_names": [
+        "load",
+        "PhysicalAvailable",
+        "page_size",
+        "commit_pressure"
+      ],
+      "cadence_us": {
+        "maximum": 60000000,
+        "minimum": 1000000,
+        "recommended": 1000000,
+        "stale": 3000000
+      },
+      "catalog_limit": 16,
+      "cost": "low",
+      "exclusive": [],
+      "group": "memory",
+      "lease_us": 180000000,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "other_priority": "detail",
+      "provider": "windows.memory",
+      "refresh_s": 60,
+      "version": "0.1.0",
+      "worker": "astral-windows-memory.exe"
+    },
+    {
+      "active_limit": 64,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 2000000,
+        "minimum": 1000000,
+        "recommended": 1000000,
+        "stale": 3000000
+      },
+      "catalog_limit": 640,
+      "cost": "moderate",
+      "exclusive": [],
+      "group": "network",
+      "lease_us": 180000000,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "other_priority": "detail",
+      "provider": "windows.network",
+      "refresh_s": 15,
+      "version": "0.1.0",
+      "worker": "astral-windows-network.exe"
+    },
+    {
+      "active_limit": 16,
+      "baseline_names": [
+        "ac",
+        "charge",
+        "saver"
+      ],
+      "cadence_us": {
+        "maximum": 60000000,
+        "minimum": 1000000,
+        "recommended": 5000000,
+        "stale": 15000000
+      },
+      "catalog_limit": 32,
+      "cost": "low",
+      "exclusive": [],
+      "group": "power",
+      "lease_us": 180000000,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "other_priority": "detail",
+      "provider": "windows.power",
+      "refresh_s": 30,
+      "version": "0.1.0",
+      "worker": "astral-windows-power.exe"
+    },
+    {
+      "active_limit": 40,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 12000000,
+        "minimum": 2000000,
+        "recommended": 5000000,
+        "stale": 15000000
+      },
+      "catalog_limit": 640,
+      "cost": "expensive",
+      "exclusive": [],
+      "group": "process",
+      "lease_us": 180000000,
+      "modes": [
+        "OnDemand"
+      ],
+      "other_priority": "diagnostic",
+      "provider": "windows.process",
+      "refresh_s": 5,
+      "version": "0.1.0",
+      "worker": "astral-windows-process.exe"
+    },
+    {
+      "active_limit": 24,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 12000000,
+        "minimum": 2000000,
+        "recommended": 5000000,
+        "stale": 15000000
+      },
+      "catalog_limit": 384,
+      "cost": "expensive",
+      "exclusive": [],
+      "group": "thread",
+      "lease_us": 180000000,
+      "modes": [
+        "OnDemand"
+      ],
+      "other_priority": "diagnostic",
+      "provider": "windows.thread",
+      "refresh_s": 5,
+      "version": "0.1.0",
+      "worker": "astral-windows-thread.exe"
+    },
+    {
+      "active_limit": 32,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 3600000000,
+        "minimum": 30000000,
+        "recommended": 300000000,
+        "stale": 900000000
+      },
+      "catalog_limit": 768,
+      "cost": "expensive",
+      "exclusive": [],
+      "group": "inventory",
+      "lease_us": 180000000,
+      "modes": [
+        "OnDemand"
+      ],
+      "other_priority": "diagnostic",
+      "provider": "windows.inventory",
+      "refresh_s": 300,
+      "version": "0.1.0",
+      "worker": "astral-windows-inventory.exe"
+    },
+    {
+      "active_limit": 32,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 600000000,
+        "minimum": 5000000,
+        "recommended": 30000000,
+        "stale": 90000000
+      },
+      "catalog_limit": 96,
+      "cost": "moderate",
+      "exclusive": [],
+      "group": "display",
+      "lease_us": 180000000,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "other_priority": "detail",
+      "provider": "windows.display",
+      "refresh_s": 30,
+      "version": "0.1.0",
+      "worker": "astral-windows-display.exe"
+    },
+    {
+      "active_limit": 32,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 600000000,
+        "minimum": 5000000,
+        "recommended": 30000000,
+        "stale": 90000000
+      },
+      "catalog_limit": 192,
+      "cost": "expensive",
+      "exclusive": [],
+      "group": "audio",
+      "lease_us": 180000000,
+      "modes": [
+        "OnDemand"
+      ],
+      "other_priority": "diagnostic",
+      "provider": "windows.audio",
+      "refresh_s": 30,
+      "version": "0.1.0",
+      "worker": "astral-windows-audio.exe"
+    },
+    {
+      "active_limit": 16,
+      "baseline_names": [],
+      "cadence_us": {
+        "maximum": 600000000,
+        "minimum": 5000000,
+        "recommended": 30000000,
+        "stale": 90000000
+      },
+      "catalog_limit": 32,
+      "cost": "expensive",
+      "exclusive": [],
+      "group": "events",
+      "lease_us": 180000000,
+      "modes": [
+        "OnDemand"
+      ],
+      "other_priority": "diagnostic",
+      "provider": "windows.events",
+      "refresh_s": 30,
+      "version": "0.1.0",
+      "worker": "astral-windows-events.exe"
+    }
+  ],
+  "response_limit_bytes": 1048576,
+  "sentinel_version": 1,
+  "source_binary": "astral-windows.exe"
+}

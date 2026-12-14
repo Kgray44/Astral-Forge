@@ -15,11 +15,19 @@ fn error(code: u32) -> Quality {
         _ => win_error(code),
     }
 }
-fn strings(buf: &[u16]) -> Vec<String> {
-    buf.split(|c| *c == 0)
+fn strings(buf: &[u16]) -> Result<Vec<String>, u32> {
+    let parts = buf
+        .split(|c| *c == 0)
         .take_while(|p| !p.is_empty())
-        .map(String::from_utf16_lossy)
-        .collect()
+        .take(65_537);
+    let mut out = Vec::new();
+    for part in parts {
+        if part.len() > 1024 || out.len() >= 65_536 {
+            return Err(PDH_MORE_DATA);
+        }
+        out.push(String::from_utf16_lossy(part));
+    }
+    Ok(out)
 }
 fn enumerate(object: Option<&str>) -> Result<(Vec<String>, Vec<String>), u32> {
     let obj = object.map(wide);
@@ -64,7 +72,7 @@ fn enumerate(object: Option<&str>) -> Result<(Vec<String>, Vec<String>), u32> {
             }
         };
         if code == 0 {
-            return Ok((strings(&names), strings(&instances)));
+            return Ok((strings(&names)?, strings(&instances)?));
         }
         if code != PDH_MORE_DATA {
             return Err(code);
@@ -210,7 +218,7 @@ fn name(buf: &[u64], ptr: *const u16) -> Option<String> {
             (bytes - start) / 2,
         )
     };
-    String::from_utf16(&words[..words.iter().position(|w| *w == 0)?]).ok()
+    String::from_utf16(&words[..words.iter().take(1025).position(|w| *w == 0)?]).ok()
 }
 fn localized(h: PDH_HCOUNTER) -> Option<(String, String, u32)> {
     let mut size = 0;
@@ -257,13 +265,20 @@ fn values(h: PDH_HCOUNTER, wildcard: bool) -> Result<Vec<(String, Reading)>, Qua
         let (mut bytes, mut n) = (0, 0);
         let code = PdhGetFormattedCounterArrayW(h, FORMAT, &mut bytes, &mut n, null_mut());
         if code != PDH_MORE_DATA || bytes == 0 || bytes > LIMIT {
-            return Err(error(code));
+            return Err(if bytes > LIMIT {
+                Quality::Missing
+            } else {
+                error(code)
+            });
         }
         let mut buffer = vec![0u64; (bytes as usize).div_ceil(8)];
         let ptr = buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
         let code = PdhGetFormattedCounterArrayW(h, FORMAT, &mut bytes, &mut n, ptr);
         if code != 0 {
             return Err(error(code));
+        }
+        if n as usize > MAX_SERIES {
+            return Err(Quality::Missing);
         }
         if n as usize > buffer.len() * 8 / size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>() {
             return Err(Quality::Invalid);
@@ -276,8 +291,20 @@ fn values(h: PDH_HCOUNTER, wildcard: bool) -> Result<Vec<(String, Reading)>, Qua
         Ok(out)
     }
 }
+fn paths(group: &str, production: bool) -> Result<Vec<Spec>, Fault> {
+    let mut list = specs(group);
+    if production && group == "core" {
+        let defaults = policy::policy(group)?.defaults;
+        list.retain(|s| defaults.contains(&s.key));
+    }
+    if production && group == "gpu" {
+        // Leave room for device totals before expanding per-process instances.
+        list.sort_by_key(|s| !s.path.contains("GPU Adapter Memory"));
+    }
+    Ok(list)
+}
 impl Query {
-    pub(super) fn new(group: &str) -> Result<Self, Fault> {
+    pub(super) fn new(group: &str, production: bool) -> Result<Self, Fault> {
         let mut handle = null_mut();
         let code = unsafe { PdhOpenQueryW(null(), 0, &mut handle) };
         if code != 0 {
@@ -292,7 +319,7 @@ impl Query {
             counters: vec![],
             previous: BTreeSet::new(),
         };
-        for spec in specs(group) {
+        for spec in paths(group, production)? {
             let mut h = null_mut();
             let code =
                 unsafe { PdhAddEnglishCounterW(handle, wide(&spec.path).as_ptr(), 0, &mut h) };
@@ -332,7 +359,15 @@ impl Query {
                 Ok(v) if !v.is_empty() => v,
                 other => {
                     let q = other.err().unwrap_or(Quality::Unavailable);
+                    if q == Quality::Missing {
+                        f.note("array_limit");
+                    }
                     if let Some((prefix, suffix)) = spec.path.split_once('*') {
+                        let q = if q == Quality::Gone {
+                            Quality::Missing
+                        } else {
+                            q
+                        };
                         if !f.discovering {
                             f.failed_arrays.push((prefix.into(), suffix.into(), q));
                             continue;
@@ -341,9 +376,18 @@ impl Query {
                     vec![("*".into(), Err(q))]
                 }
             };
-            for (instance, mut reading) in rows {
-                if f.rows.len() >= MAX_SERIES {
+            let mut rows = rows;
+            if let Some(pid) = f.pid.filter(|_| f.group == "gpu") {
+                rows.retain(|(name, _)| gpu_pid(name).is_none_or(|id| id == pid));
+            }
+            let n = rows.len();
+            if expensive(n, 1) || f.group == "gpu" {
+                f.note("expensive_counter");
+            }
+            for (i, (instance, mut reading)) in rows.into_iter().enumerate() {
+                if f.rows.len() >= f.limit {
                     f.note("series_limit");
+                    f.omitted(n - i);
                     break;
                 }
                 if instance.len() > 220 || instance.chars().any(char::is_control) {
@@ -364,11 +408,13 @@ impl Query {
                     _ => DeviceKind::System,
                 };
                 let mut key = spec.key.into();
-                if let Some(pid) = instance
-                    .strip_prefix("pid_")
-                    .and_then(|s| s.split('_').next()?.parse::<u32>().ok())
-                {
-                    if f.pid.is_some_and(|target| pid != target) {
+                if let Some(pid) = gpu_pid(&instance) {
+                    if f.production
+                        && pids.len() >= policy::MAX_TASK_PROBES
+                        && !pids.contains_key(&pid)
+                    {
+                        f.note("probe_limit");
+                        f.omitted(1);
                         continue;
                     }
                     match *pids
@@ -381,7 +427,7 @@ impl Query {
                         }
                         Err(q) => {
                             f.note(&format!("gpu_pid_{q:?}"));
-                            if f.inaccessible.len() < MAX_SERIES {
+                            if f.inaccessible.len() < f.limit {
                                 f.inaccessible.insert(pid, q);
                             }
                             continue;
@@ -396,7 +442,14 @@ impl Query {
                         id = format!("lp.{}", instance.replace(',', "."));
                     }
                     if matches!(kind, DeviceKind::Volume | DeviceKind::Storage) {
-                        id.push_str(&inventory::mount_key(&instance));
+                        let mount = inventory::mount_key(&instance);
+                        if kind == DeviceKind::Volume && mount.len() == 17 {
+                            id = format!("volume{mount}");
+                        } else if mount.len() <= 128 {
+                            id.push_str(&mount);
+                        } else {
+                            id.push_str(&format!(".{:016x}", opaque(&mount)));
+                        }
                     }
                     f.device(&id, kind);
                 }
@@ -430,11 +483,23 @@ impl Query {
         Ok(())
     }
 }
+fn gpu_pid(instance: &str) -> Option<u32> {
+    instance
+        .strip_prefix("pid_")?
+        .split('_')
+        .next()?
+        .parse()
+        .ok()
+}
+fn expensive(instances: usize, counters: usize) -> bool {
+    instances >= policy::LARGE_FAMILY
+        || instances.max(1).saturating_mul(counters) >= policy::LARGE_EXPANSION
+}
 /// Private, on-demand PDH metadata. No CollectQueryData and no cartesian expansion.
 pub fn explore(cancel: &Cancellation) -> Result<Json, Fault> {
     let mut selected = BTreeMap::new();
     for group in ["core", "disk", "gpu"] {
-        let q = Query::new(group)?;
+        let q = Query::new(group, false)?;
         for (spec, h) in &q.counters {
             if let Some((obj, key, t)) = h.ok().and_then(localized) {
                 let tier = if group == "gpu" {
@@ -463,6 +528,13 @@ pub fn explore(cancel: &Cancellation) -> Result<Json, Fault> {
         cancel.check()?;
         let row = match enumerate(Some(&object)) {
             Ok((counters, instances)) => {
+                let expansion = instances.len().max(1).saturating_mul(counters.len());
+                let high = expensive(instances.len(), counters.len())
+                    || counters.iter().any(|name| {
+                        selected
+                            .get(&(object.clone(), name.clone()))
+                            .is_some_and(|s| s["policy"] == "expensive")
+                    });
                 let items: Vec<_> = counters
                     .into_iter()
                     .map(|counter| {
@@ -473,7 +545,11 @@ pub fn explore(cancel: &Cancellation) -> Result<Json, Fault> {
                         json!({"name":counter,"selection":info})
                     })
                     .collect();
-                json!({"object":object,"counters":items,"instances":instances})
+                json!({"object":object,"counters":items,"instances":instances,"potential_combinations":expansion,"expensive":high})
+            }
+            Err(PDH_MORE_DATA) => {
+                truncated = true;
+                json!({"object":object,"policy":"omitted","reason":"enumeration_limit"})
             }
             Err(code) => json!({"object":object,"error":format!("{:?}",error(code)),"status":code,
                 "policy":if error(code)==Quality::Denied{"privileged"}else{"unavailable"}}),
@@ -495,10 +571,17 @@ pub fn explore(cancel: &Cancellation) -> Result<Json, Fault> {
 mod tests {
     use super::*;
     #[test]
+    fn scaling_thresholds_are_localization_independent() {
+        assert!(expensive(128, 1));
+        assert!(expensive(64, 64));
+        assert!(!expensive(3, 30));
+        assert_eq!(strings(&[1; 1025]), Err(PDH_MORE_DATA));
+    }
+    #[test]
     fn localized_multisz_and_empty() {
         let data = wide("Prozessor\0磁盘\0");
-        assert_eq!(strings(&data), ["Prozessor", "磁盘"]);
-        assert!(strings(&[0, 0]).is_empty());
+        assert_eq!(strings(&data).unwrap(), ["Prozessor", "磁盘"]);
+        assert!(strings(&[0, 0]).unwrap().is_empty());
     }
     #[test]
     fn rejects_invalid_names_and_status() {
@@ -513,6 +596,15 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(formatted(v), Err(Quality::Invalid));
+    }
+    #[test]
+    fn production_core_never_binds_wildcards_or_sensor_extensions() {
+        let list = paths("core", true).unwrap();
+        assert_eq!(list.len(), 6);
+        for s in list {
+            assert!(s.path.starts_with(r"\System\") || s.path.starts_with(r"\Memory\"));
+            assert!(!s.path.contains('*'));
+        }
     }
     #[test]
     fn opt_in_list_is_unique_and_bounded() {

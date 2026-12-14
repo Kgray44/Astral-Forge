@@ -100,7 +100,7 @@ Skip the licensed command for the public fallback. The build automatically uses 
 
 ## Native Windows instrumentation
 
-The [T1 guide](crates/windows-native/README.md) covers read-only Sentinel v1 workers, private counter discovery and targeted capture. See the [Windows evidence](docs/evidence/windows-native.md) for observed coverage, access limits and cost. The adapters are opt-in pending coordinated desktop adoption.
+The [T1 guide](crates/windows-native/README.md) covers read-only Sentinel v1 workers, private counter discovery and targeted capture. See the [Windows evidence](docs/evidence/windows-native.md) for observed coverage, access limits and cost. The [T10 registration guide](crates/windows-native/T10.md) and [manifest](crates/windows-native/registration.json) separate discovery from opt-in sampling. Desktop adoption remains pending.
 
 ## Repository scope
 

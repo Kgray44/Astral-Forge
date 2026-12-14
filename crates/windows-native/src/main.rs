@@ -7,7 +7,11 @@ use astral_sentinel::{
     runtime::Runtime,
     schedule::Scheduler,
 };
-use astral_windows::{explore, WindowsProvider, GROUPS};
+use astral_windows::{
+    explore,
+    policy::{manifest, policy},
+    WindowsProvider, GROUPS,
+};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -40,6 +44,19 @@ fn utc() -> u64 {
         .as_micros() as u64
 }
 fn main() -> Result<(), Fault> {
+    let image = env::current_exe().map_err(|_| Fault::Dependency)?;
+    if let Some(group) = image
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("astral-windows-"))
+        .and_then(|s| s.strip_suffix(".exe"))
+    {
+        if env::args_os().len() != 1 {
+            return Err(Fault::Invalid);
+        }
+        let boot = env::var("ASTRAL_WINDOWS_BOOT").map_err(|_| Fault::Invalid)?;
+        return serve(WindowsProvider::production(group, &boot)?);
+    }
     let mut args = env::args().skip(1);
     let action = args.next().unwrap_or_default();
     if action.is_empty() || action == "serve" {
@@ -51,11 +68,22 @@ fn main() -> Result<(), Fault> {
             .next()
             .or_else(|| env::var("ASTRAL_WINDOWS_BOOT").ok())
             .ok_or(Fault::Invalid)?;
-        let mut leaf = WindowsProvider::new(&group, &boot)?;
+        let mut leaf = if env::var("ASTRAL_WINDOWS_DIAGNOSTIC").as_ref() == Ok(&boot) {
+            WindowsProvider::new(&group, &boot)?
+        } else {
+            WindowsProvider::production(&group, &boot)?
+        };
         if let Ok(s) = env::var("ASTRAL_WINDOWS_PID") {
             leaf = leaf.for_pid(s.parse().map_err(|_| Fault::Invalid)?);
         }
         return serve(leaf);
+    }
+    if action == "manifest" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&manifest()).map_err(|_| Fault::Invalid)?
+        );
+        return Ok(());
     }
     let cancel = Cancellation::default();
     if action == "explore" {
@@ -63,10 +91,17 @@ fn main() -> Result<(), Fault> {
         return Ok(());
     }
     let group = args.next().unwrap_or_default();
-    if !GROUPS.contains(&group.as_str()) || !matches!(action.as_str(), "summary" | "capture") {
+    let production = matches!(action.as_str(), "catalog" | "baseline");
+    if !GROUPS.contains(&group.as_str())
+        || (!production && !matches!(action.as_str(), "summary" | "capture"))
+    {
         eprintln!(
-            "summary|capture GROUP [samples [period_ms [pid]]] or explore. Groups: {GROUPS:?}"
+            "catalog|baseline GROUP, manifest, summary|capture GROUP [samples [period_ms [pid]]] or explore. Groups: {GROUPS:?}"
         );
+        return Err(Fault::Invalid);
+    }
+    let policy = policy(&group)?;
+    if production && args.len() != 0 {
         return Err(Fault::Invalid);
     }
     let number = |s: String| s.parse::<u32>().map_err(|_| Fault::Invalid);
@@ -79,7 +114,7 @@ fn main() -> Result<(), Fault> {
     let run = format!("inspection-{}-{}", std::process::id(), utc());
     // No durable boot assertion across CLI invocations. The host supplies its
     // own shared boot epoch to the worker in integrated sessions.
-    let capture = action == "capture";
+    let capture = production || action == "capture";
     let start = Instant::now();
     let init = resources();
     let provider = format!("windows.{group}");
@@ -95,6 +130,11 @@ fn main() -> Result<(), Fault> {
         env::set_var("ASTRAL_WINDOWS_GROUP", &group);
         env::set_var("ASTRAL_WINDOWS_BOOT", &run);
         env::remove_var("ASTRAL_WINDOWS_PID");
+        if production {
+            env::remove_var("ASTRAL_WINDOWS_DIAGNOSTIC");
+        } else {
+            env::set_var("ASTRAL_WINDOWS_DIAGNOSTIC", &run);
+        }
         if let Some(id) = pid {
             env::set_var("ASTRAL_WINDOWS_PID", id.to_string())
         }
@@ -115,13 +155,17 @@ fn main() -> Result<(), Fault> {
         runtime.connect(
             &provider,
             worker,
-            Budget {
-                activities: [Activity::Background].into(),
-                duration_us: 180_000_000,
-                period_us: 1_000_000,
-                series: MAX_SERIES as u32,
-                write_bytes: [0; 2],
-                exclusive: vec![format!("pdh.{provider}")],
+            if production {
+                policy.budget()
+            } else {
+                Budget {
+                    activities: [Activity::Background].into(),
+                    duration_us: 180_000_000,
+                    period_us: 1_000_000,
+                    series: MAX_SERIES as u32,
+                    write_bytes: [0; 2],
+                    exclusive: vec![format!("pdh.{provider}")],
+                }
             },
             &conditions,
             &cancel,
@@ -138,7 +182,11 @@ fn main() -> Result<(), Fault> {
     };
     let discover_us = start.elapsed().as_micros();
     let initial = resources();
-    let ids: Vec<_> = c.metrics.iter().map(|d| d.id.clone()).collect();
+    let ids: Vec<_> = match action.as_str() {
+        "catalog" => vec![],
+        "baseline" => policy.baseline(&c)?,
+        _ => c.metrics.iter().map(|d| d.id.clone()).collect(),
+    };
     let cadence = c.metrics.first().map(|d| d.cadence);
     let period = ms
         .map(|m| u64::from(m) * 1000)
@@ -150,7 +198,12 @@ fn main() -> Result<(), Fault> {
     }
     let index = c.validate()?;
     let output = |r: Reply| -> Result<(), Fault> {
-        let data = serde_json::to_string(&Envelope::new(r)).map_err(|_| Fault::Invalid)?;
+        let data = if production {
+            serde_json::to_string(&Envelope::new(Ok::<_, Fault>(r)))
+        } else {
+            serde_json::to_string(&Envelope::new(r))
+        }
+        .map_err(|_| Fault::Invalid)?;
         if data.len() > MAX_FRAME {
             return Err(Fault::Exhausted);
         }

@@ -2,6 +2,26 @@
 
 2026-12-14 · AF-001, AF-010, AF-011, AF-012 · LOCALLY_VERIFIED for the standalone Windows sources, CLI, T0 worker path and discovery on the reference laptop. Source e65047d, incorporating the Sentinel v1 merge to main ec56e67. The [runbook](../../crates/windows-native/README.md) includes the worker boundary, cadence, safety and exact commands. Phase 1 adoption, long-run performance, T8 independent qualification and owner review are open.
 
+## Production discovery addendum
+
+2026-12-14 · source ca3e2c3 on main baseline f9ca5c8 · LOCALLY_VERIFIED for the scoped checks below. Use the [T10 guide](../../crates/windows-native/T10.md) and [manifest](../../crates/windows-native/registration.json) for production. The historical 18,011-series inspection and costs below describe the earlier diagnostic profile. They do not establish production overhead.
+
+On the same Windows host with the cached MSVC debug build, locked offline formatting, Clippy with warnings denied and 26 local tests passed. The isolated core smoke is a separate hosted Windows CI step. Two installed-name workers connected through Sentinel. An initial tick produced no samples. Four opted-in memory lanes continued across unchanged discovery and cleared on Recover. A live thread creation test missed a new thread during one run. After replacing the coarse snapshot clock with [precise FILETIME](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemtimepreciseasfiletime), ten consecutive lifecycle reruns plus the full suite passed. Reuse, numeric reset, changing interface index, denial, wire overflow, partial scans and admission limits also have fixture coverage. The test did not force Windows to recycle an actual PID.
+
+One production catalog call each returned the following sanitized counts. The byte counts include the JSON envelope and exclude the newline. No samples were requested. Counts vary with host activity.
+
+| Source | Admitted | Bytes | Exclusions |
+|---|---:|---:|---|
+| Network | 629 | 369,035 | 190 interface fields omitted. All ten UDP descriptors available |
+| Process | 640 | 416,094 | 103 denied opens and 366 unprobed candidates, at most 7,320 additional fields |
+| Thread | 384 | 244,701 | 281 denied opens, 32 gone at probe and 11,230 unprobed candidates, at most 67,380 additional fields |
+
+Two documented additions avoid wildcard expansion. [GetUdpStatisticsEx](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getudpstatisticsex) supplies IPv4 and IPv6 [UDP totals](https://learn.microsoft.com/en-us/windows/win32/api/udpmib/ns-udpmib-mib_udpstats) and listener-table sizes with no endpoint details. The on-demand test validated ten returned samples against the catalog. [GetSystemTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes) supplies a derived CPU busy fraction. Kernel time already includes idle time. The provider declines multi-group machines, resets on gaps and rejects impossible deltas. The broader PDH explorer remains metadata-only for unclassified families.
+
+Node 24.18.0 ran tests/explorer.mjs against T9 1109928 using its recordings, model, sentinel and directory TypeScript sources. Production memory replay showed 13 descriptors and zero observations for catalog, four observations for baseline. Three synthetic catalogs of 8,192, 8,192 and 1,627 descriptors verified paging, replacement, stale choice rejection and duplicate-generation rejection. The original private inspection files below were then replayed separately after wrapping each existing Reply in Ok in memory. T9 indexed the 12 sources together, 18,011 series over 141 pages, 35,395 observations read independently and 7,525,620 bytes in the largest converted file. No raw captures or identities were exported. This exercises the reader and directory logic. WebView performance, retention and interactive journeys remain with T9 and T8.
+
+Both PowerShell controllers rejected a held shared slot before preflight. No new physical performance windows, low-level sensor trials or traces ran for this addendum. Keep T8 integrated qualification, hardware replacement and desktop acceptance open. No new dependency, privilege or lockfile changes.
+
 ## What the machine returned
 
 Windows 11 build 26300, AERO X16 1WH, BIOS FB0A, SMBIOS 3.7, Ryzen AI 7 350, 8 cores and 16 logical processors, two 16 GiB DIMMs and two NVMe SSDs. Signed-driver inventory reported AMD graphics 32.0.32029.2010, NVIDIA RTX 5070 Laptop 32.0.16.2101 and NPU Compute Accelerator 32.0.20102.4480. Rust 1.99.1 MSVC, Windows SDK 26100, windows 0.62.2, windows-sys 0.61.2. Existing caller token, no privilege adjustment, external monitor software, control writes, induced faults, tracing or synthetic hardware load. Dependencies and packaging limits are in the runbook.
