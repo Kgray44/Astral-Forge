@@ -7,8 +7,35 @@
 | Sentinel contract and frame analytics | LOCALLY_VERIFIED with synthetic windows, T0 validation, Hub ingest, recording and replay |
 | PresentMon console integration | LOCALLY_VERIFIED with official 2.6.1 recorded ETL in both output modes and live v2 event collection on the reference laptop |
 | Self-profile | LOCALLY_VERIFIED for the First Light browser callback and delivery path only |
-| Physical graphics qualification | LOCALLY_VERIFIED for live D3D9 event capture only. No display, generated-frame or optical latency acceptance |
+| Physical graphics qualification | LOCALLY_VERIFIED for two completed live D3D9 functional recordings, independent application timing, replay and Explorer import. No sustained performance, generated-frame or optical latency acceptance |
 | Integrated collector | IN_PROGRESS pending shared-host T3 topology, coordinated T5 admission, T7 retention, T8 measurements and T9 consumption |
+
+## Completed live recordings on the reference laptop
+
+On December 14 at 21:27 UTC T8 coordinated a new exclusive slot after cooldown. Revision f2b5d80 ran the original two-second v2 functional check twice in one controller. The workload was the owned D3D9 surface with a 300×60 back buffer capped at 30 Hz. No warmup, tuning, game hooks or competing build. ReserveGuard passed for 192 MiB on C and zero on D, with another 96 MiB check before each run within that budget. The preflight readings were 75.05 °C and 76.05 °C for the unidentified ACPI zone and 58 °C for the GPU in both cases. AC was present. The zone remains unidentified. No admission thresholds changed.
+
+| Measurement | First | Second |
+|---|---:|---:|
+| Console wall time including startup and exit | 2.172 s | 2.171 s |
+| T0 admission and refresh acknowledgments | 8 | 8 |
+| Successful D3D9 Present calls | 58 | 59 |
+| Application call cadence from first to last entry | 30.130/s | 29.936/s |
+| PresentMon application rows with positive display intervals | 53 | 55 |
+| First to last CPUStartQPC span | 1.719522 s | 1.802372 s |
+| Mean application FPS from FrameTime | 30.247 | 29.893 |
+| Mean software display FPS from DisplayedTime | 30.257 | 30.048 |
+| Mean software DisplayLatency | 38.603 ms | 39.148 ms |
+| Sampled peak console / reader RSS, bytes | 18,833,408 / 13,676,544 | 18,898,944 / 13,680,640 |
+| Private event stream size, bytes | 215,391 | 222,475 |
+| Explorer observations | 1,537 | 1,595 |
+
+The child independently recorded QPC immediately before and after each D3D9 Present, with no nonzero return statuses. At 10 MHz, application cadence is (successful calls − 1) × 10,000,000 / (last entry tick − first entry tick). For the additional offline check, read the CPUStartQPC enumeration from each events.jsonl batch in order and compare its integer value with the same-index pair in surface.json. Every CPU start was inside its corresponding nonoverlapping call interval, 53 of 53 and 55 of 55. The final five and four API calls respectively began after the last retained CPU start. Those calls cannot establish dropped frames. This timing relationship is specific to these two captures.
+
+Each run had one task-scoped swap chain, all rows labeled Application with mode `Composed: Copy with GPU GDI`, zero gaps and zero v2 undisplayed rows. Both consoles exited successfully with the cross-account process visibility warning. The exact AF name was seen during each run. Another PresentMon-named session was left untouched. The supervisor saw no AF or T5 conflict after cleanup, reaped all T4 workers and released the sensor and outer leases. T8 received the release at 21:27:48 UTC.
+
+The independent replay matched the live summary twice. Reopening the pair found no differences in recorded comparison conditions. Second minus first was −0.354 application FPS and −0.209 software display FPS. T9 d48d4a5 read both exported SDK tapes with complete=true. The source catalogs and all 108 batches matched exactly after decoding. Raw streams, digests, completion manifests, API intervals and exports remain private under captures/graphics. For local reproduction, select the two completed v2 runs from that UTC window and follow the commands below.
+
+These are functional checks of a synthetic surface on real hardware. They do not establish observer effect, long-tail lows, exact scanout, physical input latency or per-frame adapter routing. The separate presented-rate field is unavailable in this v2 schema. The default mode remains verified through recorded data only.
 
 ## Deterministic checks
 
@@ -51,7 +78,7 @@ The signed, digest-verified console decoded the ETL without a real-time trace. T
 
 The laptop reported a Ryzen AI 7 350, NVIDIA RTX 5070 Laptop GPU driver 32.0.16.2101 and AMD Radeon driver 32.0.32029.2010. Active display enumeration returned one 2560×1600 primary at nominal 165 Hz on NVIDIA. The additional mode from CIM is not evidence of another active screen. No OLED, per-frame renderer, VRR, hybrid copy or generated-frame hardware validation.
 
-With an existing local First Light build, run `python probe/graphics_profile.py --seconds 4 --interval-ms 1000`. Add `--trace` for an opt-in trace scoped to that browser's GPU process. The initial trace attempt ran with existing Performance Log Users rights. No install, elevation, settings change or other session termination. The offline headless process emitted no usable CSV header or frames. Its warning about cross-account process visibility was initially classified as denial. A separate bounded console check exited successfully with that warning, and the supervisor now distinguishes it from denial. No AF trace remained in the subsequent logman query. The private incomplete start manifest stays under captures/graphics. There is no completed live benchmark to compare.
+With an existing local First Light build, run `python probe/graphics_profile.py --seconds 4 --interval-ms 1000`. Add `--trace` for an opt-in trace scoped to that browser's GPU process. The initial trace attempt ran with existing Performance Log Users rights. No install, elevation, settings change or other session termination. The offline headless process emitted no usable CSV header or frames. Its warning about cross-account process visibility was initially classified as denial. A separate bounded console check exited successfully with that warning, and the supervisor now distinguishes it from denial. No AF trace remained in the subsequent logman query. The private incomplete start manifest stays under captures/graphics. Only the separate D3D9 surface produced completed live recordings.
 
 The concurrent First Light JS probe ran for 3.989 s at 1440×900 with one canvas and seven running animations. It saw 631 requestAnimationFrame intervals, 6.31 ms mean, 6.2 ms p95, 103 ms maximum, and one 100.4 ms long animation frame. Four real sensor deliveries averaged 5.71 ms from producer wall-clock stamp to JS ingestion. Status DOM updates and ingestion were both about 1.00 Hz. The 100 ms timer probe saw 3.6 ms p95 positive scheduling delay. No lost probe samples or clock errors. These describe callbacks, DOM changes and software delivery, not displayed FPS, React commit duration or user interaction latency. Event Timing data depends on eligible interactions. The timing buffer caps each series at 16,384 observations and detaches on stop. This short diagnostic predates the final profile cleanup change. The native Phase 1 WebView remains separate.
 
