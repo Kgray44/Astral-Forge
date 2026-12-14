@@ -3,9 +3,8 @@
 import json
 import statistics
 import time
-from sensors import Sentinel, psutil, MiB
+from sensors import reference_sensor, psutil, MiB
 from observe import launch, connect, feed, sync_playwright
-from pathlib import Path
 
 root = psutil.Process()
 seconds = 6
@@ -75,15 +74,14 @@ def measure(mode, s=None, page=None):
 
 
 if __name__ == "__main__":
+    from lab import recording
     from machine_lease import qualification_lease
 
-    Path("captures").mkdir(exist_ok=True)
-    with qualification_lease(), open(f"captures/cost-{time.time_ns()}.jsonl", "x") as f:
+    with qualification_lease(), recording("cost") as f, reference_sensor() as sensor:
 
         def save(*args):
             print(json.dumps(measure(*args)), file=f, flush=True)
 
-        sensor = Sentinel()
         for i in range(3):
             save("sleep")
             save("collector", sensor)

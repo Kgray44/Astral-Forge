@@ -1,6 +1,10 @@
 """Reference laptop only. Explicit, low-duty synthetic microprobes, no settings."""
 
-from sensors import Sentinel, MiB, psutil
+# Native and graphics controllers still own their own low-level lease.
+from sensors import Sentinel as Sentinel
+from sensors import reference_sensor, MiB, psutil
+from machine_lease import qualification_lease
+from contextlib import contextmanager
 import concurrent.futures
 import hashlib
 import json
@@ -224,6 +228,35 @@ def worker(case, pipe):
     )
 
 
+@contextmanager
+def recording(kind):
+    """Allocate once inside the outer guard. Keep failed and partial attempts."""
+    if kind not in ("cost", "lab"):
+        raise ValueError("unknown recording")
+    Path("captures").mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        dir="captures",
+        prefix=kind + "-",
+        suffix=".jsonl",
+        encoding="utf8",
+        delete=False,
+    ) as stream:
+        try:
+            yield stream
+        except BaseException as error:
+            reason = (
+                str(error)
+                if isinstance(error, InterruptedError)
+                else type(error).__name__
+            )
+            print(
+                json.dumps(dict(complete=False, reason=reason)), file=stream, flush=True
+            )
+            raise
+
+
+@qualification_lease()
 def run(names):
     subprocess.run(
         [
@@ -238,12 +271,10 @@ def run(names):
         ],
         check=True,
     )
-    Path("captures").mkdir(exist_ok=True)
     print("Stop with Ctrl+C or create captures/STOP", flush=True)
-    s = Sentinel()
     deadline = clock() + 190
     interrupted = False
-    with open(f"captures/lab-{time.time_ns()}.jsonl", "x") as out:
+    with recording("lab") as out:
 
         def record(**data):
             print(json.dumps(data), file=out, flush=True)
@@ -255,7 +286,7 @@ def run(names):
                 raise InterruptedError("session timeout")
             return watch(d, running)
 
-        try:
+        with reference_sensor() as s:
             for rep in range(3):
                 for name in names:
                     for attempt in range(100):
@@ -300,16 +331,10 @@ def run(names):
                         p.join()
                         receive.close()
                         send.close()
-            record(complete=not interrupted)
-        except BaseException as error:
-            record(complete=False, reason=str(error))
-            raise
+        record(complete=not interrupted)
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] != ["--start"] or not set(sys.argv[2:]).issubset(cases):
         sys.exit("Use --start [case ...] on the inventoried AC laptop only")
-    from machine_lease import qualification_lease
-
-    with qualification_lease():
-        run(list(dict.fromkeys(sys.argv[2:])) or cases)
+    run(list(dict.fromkeys(sys.argv[2:])) or cases)
