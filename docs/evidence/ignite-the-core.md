@@ -61,9 +61,26 @@ The next review exposed an abrupt panel reveal at the transition. Moved the actu
 
 The local licensed debug executable with the revised handoff linked successfully, SHA-256 `2de0dbe8a3f85230d061e99cc0bef90c90aa973c58cd93e1513a2d9b59eae4d7`. Local locked offline Rust tests passed 15/15 on the AERO, including dropped chunks under simulated pressure and bounded replay. The real-device cost and journey harnesses subsequently required four consecutive cool, idle checks. The initial six-mode attempt did not reach admission. No native averages or owner acceptance are inferred.
 
+## Hosted six-mode comparison
+
+[Windows worker at 1c8e268](https://github.com/Kgray44/Astral-Forge/actions/runs/49392447623) ran the public unoptimized native build with the CI choreography. The cost WebView emulated no motion preference because the worker requested reduced motion. The separate native lifecycle check followed the system preference. Three six-second windows per mode, one second settling per window, 18 spaced compile/check units per window. The three presentation modes each ran first, second and third once. Baseline, standalone engine and closed UI ran in separate blocks. Timings include process-tree accounting. RSS sums working sets, including shared pages. CPU is the process-tree share of logical processor time. Zero in a short window can mean timer granularity. No process-tree change invalidated these 18 windows.
+
+| Mode | Mean CPU % (range) | Mean RSS MiB | Mean active checks/s (range) |
+|---|---:|---:|---:|
+| No app | 0 | 0 | 423 (418–432) |
+| Engine | 0.065 (0–0.195) | 13.8 | 421 (404–429) |
+| Spatial | 0.694 (0.585–0.781) | 453.6 | 396 (379–423) |
+| Flat | 1.605 (1.562–1.626) | 444.9 | 496 (488–513) |
+| Minimized | 0.867 (0.716–1.105) | 444.3 | 431 (364–468) |
+| Closed to tray | 0.087 (0.065–0.130) | 39.9 | 454 (439–462) |
+
+Elapsed throughput stayed near the imposed three checks per second. Active throughput excludes sleeps. Visible callbacks measured 64 Hz with 15.7 ms p95 intervals in both views. This measures callback delivery only. Other workloads, cold starts and order can affect these timings. The worker's reserve check suspended storage. The standalone engine reported 0 saved and 27 dropped. The desktop reported 0 saved, 85 dropped and 0 collector faults before closure. No durable-write, GPU, audio, power, physical present, AERO or licensed-rendering qualification is implied. Keep the physical acceptance gate open.
+
+The unexpectedly high flat result prompted an inspection of activity indicators. The still rule omitted pseudo-elements, leaving an 820 ms transform transition on each changing bar. Disabled the transitions for still and reduced presentations, added a native computed-style assertion and memoized trace rendering when inputs are unchanged. Treat this run as the pre-change reference. Comparing different hosted workers cannot isolate causality.
+
 ## Integration with parallel telemetry work
 
-Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `f8d3b26` incorporates T0, T5, T6 and T7, including the [T5 permission matrix](etw-access-t5.md). No trace is started by the desktop. The other branches have independent evidence and integration gates.
+Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `c5b8ab5` incorporates T0, T5, T6 and T7, including the [T5 permission matrix](etw-access-t5.md) and [Echo durability results](echo-durable.md). No trace is started by the desktop. The other branches have independent evidence and integration gates.
 
 Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec56e67` on the six native frames above preserved 324 observations including 49 nulls, one gap and two catalog generations. Checked identifiers, names, devices, sources, values, units, quality mapping, recorded provenance, sequence, epoch, run, UTC, monotonic and interval conversion. Three unoptimized local runs took 2,611 / 2,600 / 2,584 µs for adapter decode, validation and catalog comparison per six-frame stream. File IO and independent parity assertions excluded. This does not measure live provider overhead.
 

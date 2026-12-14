@@ -160,7 +160,7 @@ const fmt = (v, u) =>
     ? "—"
     : v.toFixed(["MHz", "MiB", ""].includes(u) ? 0 : u === "MiB/s" ? 2 : 1);
 const empty = {};
-function Trace({ n, samples, big = false }) {
+const Trace = memo(function Trace({ n, samples, big = false }) {
   const id = useId();
   const high = ["%", "°C"].includes(n.unit)
     ? 100
@@ -211,7 +211,7 @@ function Trace({ n, samples, big = false }) {
       ))}
     </svg>
   );
-}
+});
 
 class SafeGlobe extends Component {
   state = { error: false };

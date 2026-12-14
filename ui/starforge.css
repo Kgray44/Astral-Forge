@@ -567,9 +567,19 @@
     display: none;
   }
 }
+/* Universal element selectors do not include the activity bars on ::after. */
+.native.still *::before,
+.native.still *::after {
+  transition: none !important;
+  animation: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .ignition *,
-  .native * {
+  .ignition *::before,
+  .ignition *::after,
+  .native *,
+  .native *::before,
+  .native *::after {
     transition: none !important;
     animation: none !important;
   }

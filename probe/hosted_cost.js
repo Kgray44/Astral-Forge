@@ -52,6 +52,14 @@
               (mode === "flat" ? "suspended" : "spatial") &&
             el(".status .on");
           await wait(ready, mode);
+          if (mode === "flat") {
+            const style = getComputedStyle(el(".node i"), "::after");
+            if (
+              style.transitionDuration !== "0s" ||
+              style.animationName !== "none"
+            )
+              throw Error("flat activity animation");
+          }
           if (mode === "minimized") {
             let hidden = false;
             const observer = new MutationObserver(() => {
