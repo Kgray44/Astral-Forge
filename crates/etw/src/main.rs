@@ -89,7 +89,12 @@ fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Faul
         if let Some(id) = lease {
             governor.release(id);
         }
-        let report = result?;
+        let report = result.map_err(|failure| {
+            println!("{}", serde_json::json!({
+                "profile":profile, "outcome":"NoReport", "failure":failure, "probe_completed":stimulus
+            }));
+            failure.fault
+        })?;
         println!(
             "{}",
             serde_json::json!({"outcome":report.outcome(),"report":report,"probe_completed":stimulus})

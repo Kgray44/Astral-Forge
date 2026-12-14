@@ -257,8 +257,38 @@ fn nonce() -> Result<String, Fault> {
     Ok(format!("{:032x}", number(g)))
 }
 
-fn launch(id: &str, profile: Profile, cancel: &Cancellation) -> Result<OwnedHandle, Fault> {
-    let image = wide(std::env::current_exe().map_err(|_| Fault::Dependency)?);
+/// Redacted startup / transport diagnostics for an attempt without a trace report.
+/// These fields never contain an executable path, user identity or pipe address.
+#[derive(Debug, serde::Serialize)]
+pub struct AttemptFailure {
+    pub stage: &'static str,
+    pub fault: Fault,
+    pub windows_code: Option<u32>,
+    pub worker_exit: Option<u32>,
+}
+
+fn at(stage: &'static str) -> impl FnOnce(Fault) -> AttemptFailure {
+    move |fault| AttemptFailure {
+        stage,
+        fault,
+        windows_code: None,
+        worker_exit: None,
+    }
+}
+
+fn os_failure(stage: &'static str, fault: Fault, code: u32) -> AttemptFailure {
+    AttemptFailure {
+        windows_code: Some(code),
+        ..at(stage)(fault)
+    }
+}
+
+fn launch(
+    id: &str,
+    profile: Profile,
+    cancel: &Cancellation,
+) -> Result<OwnedHandle, AttemptFailure> {
+    let image = wide(std::env::current_exe().map_err(|_| at("current_exe")(Fault::Dependency))?);
     let args = wide(format!("{VERB} {id}"));
     let verb = wide("runas");
     let prompt=wide(format!("Allow one {profile:?} diagnostic for up to 2 seconds?\n\nWindows will request administrator access for an isolated process. It returns local event counts and diagnostic codes only. No permanent settings change.\n\nContinue only in a cleared testing window."));
@@ -266,39 +296,44 @@ fn launch(id: &str, profile: Profile, cancel: &Cancellation) -> Result<OwnedHand
     // Native confirmation also covers an already elevated caller or a machine
     // whose UAC configuration does not show a separate consent dialog.
     unsafe {
-        if MessageBoxW(
+        let answer = MessageBoxW(
             null_mut(),
             prompt.as_ptr(),
             caption.as_ptr(),
             MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND,
-        ) != IDYES
-        {
-            return Err(Fault::Cancelled);
+        );
+        if answer == 0 {
+            return Err(os_failure("MessageBoxW", Fault::Failed, GetLastError()));
         }
-        cancel.check()?;
+        if answer != IDYES {
+            return Err(at("confirmation")(Fault::Cancelled));
+        }
+        cancel.check().map_err(at("after_confirmation"))?;
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
             lpVerb: verb.as_ptr(),
             lpFile: image.as_ptr(),
             lpParameters: args.as_ptr(),
             nShow: SW_HIDE,
             ..Default::default()
         };
-        if CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) < 0 {
-            return Err(Fault::Dependency);
+        let hr = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        if hr < 0 {
+            return Err(os_failure("CoInitializeEx", Fault::Dependency, hr as u32));
         }
         let ok = ShellExecuteExW(&mut info);
         let err = GetLastError();
         CoUninitialize();
         if ok == 0 {
-            return Err(if err == ERROR_CANCELLED {
-                Fault::Cancelled
-            } else {
-                Fault::Denied
-            });
+            let fault = match err {
+                ERROR_CANCELLED => Fault::Cancelled,
+                ERROR_ACCESS_DENIED | ERROR_PRIVILEGE_NOT_HELD => Fault::Denied,
+                _ => Fault::Failed,
+            };
+            return Err(os_failure("ShellExecuteExW", fault, err));
         }
-        own(info.hProcess)
+        own(info.hProcess).map_err(at("process_handle"))
     }
 }
 
@@ -310,7 +345,16 @@ pub fn request<A>(
     cancel: &Cancellation,
     admit: impl FnOnce(Config) -> Result<A, Fault>,
 ) -> Result<Report, Fault> {
-    request_with_signal(profile, cancel, admit, || Ok(()))
+    request_with_signal(profile, cancel, admit, || Ok(())).map_err(|failure| failure.fault)
+}
+
+fn wait_for_worker(process: &OwnedHandle) -> Option<u32> {
+    let mut code = 0;
+    unsafe {
+        (WaitForSingleObject(process.as_raw_handle(), 1500) == WAIT_OBJECT_0
+            && GetExitCodeProcess(process.as_raw_handle(), &mut code) != 0)
+            .then_some(code)
+    }
 }
 
 pub fn request_with_signal<A>(
@@ -318,26 +362,38 @@ pub fn request_with_signal<A>(
     cancel: &Cancellation,
     admit: impl FnOnce(Config) -> Result<A, Fault>,
     ready: impl FnOnce() -> Result<(), Fault>,
-) -> Result<Report, Fault> {
-    let c = diagnostic::config(profile)?;
-    cancel.check()?;
-    access::require_process_identity()?;
-    let _outer = gate()?;
-    check_conflicts()?;
-    let id = nonce()?;
-    let pipe = Pipe::server(&id)?;
+) -> Result<Report, AttemptFailure> {
+    let c = diagnostic::config(profile).map_err(at("profile"))?;
+    cancel.check().map_err(at("preflight"))?;
+    access::require_process_identity().map_err(at("identity"))?;
+    let _outer = gate().map_err(at("machine_lease"))?;
+    check_conflicts().map_err(at("sessions"))?;
+    let id = nonce().map_err(at("nonce"))?;
+    let pipe = Pipe::server(&id).map_err(at("pipe"))?;
     let start = Instant::now();
     let process = launch(&id, profile, cancel)?;
-    pipe.accept(&process, cancel)?;
-    if start.elapsed() > Duration::from_secs(90) {
-        return Err(Fault::Timeout);
+    let mut lease = None;
+    let started = (|| {
+        pipe.accept(&process, cancel)
+            .map_err(at("worker_identity"))?;
+        if start.elapsed() > Duration::from_secs(90) {
+            return Err(at("approval_age")(Fault::Timeout));
+        }
+        check_conflicts().map_err(at("session_recheck"))?;
+        cancel.check().map_err(at("before_admission"))?;
+        lease = Some(admit(c).map_err(at("admission"))?);
+        cancel.check().map_err(at("before_dispatch"))?;
+        let message = serde_json::to_vec(&profile).map_err(|_| at("profile")(Fault::Invalid))?;
+        pipe.write(&message).map_err(at("dispatch"))
+    })();
+    // Keep the T0 guard live through process exit even on a failed write.
+    let _lease = lease;
+    if let Err(mut failure) = started {
+        drop(pipe);
+        failure.worker_exit = wait_for_worker(&process);
+        return Err(failure);
     }
-    check_conflicts()?;
-    cancel.check()?;
-    let _lease = admit(c)?;
     let deadline = Instant::now() + LIFETIME;
-    cancel.check()?;
-    pipe.write(&serde_json::to_vec(&profile).map_err(|_| Fault::Invalid)?)?;
     let mut stopping = false;
     let mut ready = Some(ready);
     let mut trigger_error = None;
@@ -373,14 +429,21 @@ pub fn request_with_signal<A>(
     })();
     drop(pipe);
     // Closing the pipe signals cancellation. Never target a process by name.
-    if unsafe { WaitForSingleObject(process.as_raw_handle(), 1500) } != WAIT_OBJECT_0 {
-        return Err(Fault::Timeout);
+    let code = wait_for_worker(&process).ok_or_else(|| at("worker_exit")(Fault::Timeout))?;
+    let mut r = result.map_err(|fault| AttemptFailure {
+        worker_exit: Some(code),
+        ..at(if ready.is_some() {
+            "activation"
+        } else {
+            "capture_report"
+        })(fault)
+    })?;
+    if code != 0 {
+        return Err(AttemptFailure {
+            worker_exit: Some(code),
+            ..at("worker_exit")(Fault::Failed)
+        });
     }
-    let mut code = 1;
-    if unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) } == 0 || code != 0 {
-        return Err(Fault::Failed);
-    }
-    let mut r = result?;
     if let Some(e) = trigger_error {
         r.fault = Some(e);
     }
@@ -638,6 +701,19 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejection_identifies_the_stage_without_launch() {
+        let cancel = Cancellation::default();
+        cancel.cancel();
+        let failure =
+            request_with_signal(Profile::Disk, &cancel, |_| Ok(()), || Ok(())).unwrap_err();
+        let value = serde_json::to_value(failure).unwrap();
+        assert_eq!(value["stage"], "preflight");
+        assert_eq!(value["fault"], "Cancelled");
+        assert!(value["windows_code"].is_null());
+        assert!(value["worker_exit"].is_null());
+        assert_eq!(value.as_object().unwrap().len(), 4);
+    }
     #[test]
     fn malformed_worker_arguments_never_launch() {
         assert!(worker_entry(&["other".into()]).is_none());
