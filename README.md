@@ -8,6 +8,8 @@ Astral Forge is a Windows-first, local-first workstation intelligence platform d
 
 > **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
 
+In the native candidate, open **Signals → Telemetry Explorer** for searchable hardware, synchronized live and historical dashboards, local recording comparison and interface overhead. [T9 walkthrough, measurements and limits](docs/evidence/telemetry-explorer.md)
+
 ## The experience
 
 Open a living, spatial command center driven by real hardware telemetry. Explore the CPU, GPU, memory, storage and thermal system; investigate historical workload sessions; build synthetic benchmarks; compare optimizations; and select specialized performance profiles or let Nexus AutoTune adapt continuously within verified safety boundaries.

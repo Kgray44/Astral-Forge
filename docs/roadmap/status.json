@@ -23,6 +23,15 @@
       "evidence": "docs/evidence/ignite-the-core.md",
       "decision": "docs/decisions/0002-ignite-the-core.md",
       "operations": "docs/operations/ignite-the-core.md",
+      "telemetryExplorer": {
+        "package": "T9",
+        "status": "LOCALLY_VERIFIED",
+        "scope": "Production frontend with synthetic transport and local recording replay",
+        "evidence": "docs/evidence/telemetry-explorer.md",
+        "nativeProviderMigration": "PENDING",
+        "physicalPerformance": "PENDING",
+        "ownerVisualReview": "PENDING"
+      },
       "ownerVisualReview": "PENDING",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },
