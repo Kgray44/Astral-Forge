@@ -1,0 +1,53 @@
+name: Echo durable history
+on:
+  pull_request:
+    paths: ['crates/echo/**', '.github/workflows/echo-durable.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mixed:
+    strategy:
+      fail-fast: false
+      matrix:
+        active: [1000, 5000, 10000]
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: crates/echo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build bounded synthetic driver
+        run: |
+          rustc -Vv
+          cargo -V
+          uname -srmo
+          nproc
+          git rev-parse HEAD
+          cargo build --locked --release --example durable
+      - name: Compare matched seeds and measure one minute of paced load
+        shell: bash
+        env:
+          ACTIVE: ${{ matrix.active }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          trial() {
+            timeout -k 5s 150s target/release/examples/durable "$ACTIVE" "$1" "$2" | tee -a "$out"
+          }
+          out=$(mktemp "$RUNNER_TEMP/echo-$ACTIVE-XXXXXX")
+          trial control 0
+          trial plain 0
+          trial zlib 0
+          trial control 1
+          trial zlib 1
+          trial plain 1
+          trial control 2
+          trial plain 2
+          trial zlib 2
+          trial paced 0
+          python3 examples/durable/verify.py "$out" "$ACTIVE"
+          rm -- "$out"
