@@ -1,5 +1,5 @@
 # From the crate directory after a guarded debug build of the observe example.
-param([Parameter(Mandatory)][string]$OutputDirectory)
+param([Parameter(Mandatory)][string]$OutputDirectory, [ValidateRange(1,3)][int]$Pairs=3)
 $ErrorActionPreference = 'Stop'
 $guard = Join-Path $env:LOCALAPPDATA 'AeroStorageWatch\ReserveGuard.ps1'
 & powershell.exe -NoProfile -File $guard -EstimatedCBytes 16777216 -EstimatedDBytes 0
@@ -13,10 +13,15 @@ function Test-ObservationWindow {
     return !($build -or $other)
 }
 $pass = 0
-foreach ($mode in 'idle','sample','sample','idle','idle','sample') {
-    if (!(Test-ObservationWindow)) { throw 'Busy window. Trial incomplete.' }
-    $pass++
-    $base = Join-Path $dir "$pass-$mode"
+$modes = @('idle','sample','sample','idle','idle','sample')[0..(2*$Pairs-1)]
+$session = [Diagnostics.Stopwatch]::StartNew()
+for ($attempt=1; $attempt -le 24 -and $pass -lt $modes.Length; $attempt++) {
+    while (!(Test-ObservationWindow) -and $session.Elapsed.TotalSeconds -lt 100) {
+        Start-Sleep -Seconds 2
+    }
+    if ($session.Elapsed.TotalSeconds -ge 100) { break }
+    $mode = $modes[$pass]
+    $base = Join-Path $dir "$attempt-$mode"
     $process = Start-Process -FilePath $exe -ArgumentList "--$mode" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base.json" -RedirectStandardError "$base.log"
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $rss = 0
@@ -42,8 +47,14 @@ foreach ($mode in 'idle','sample','sample','idle','idle','sample') {
         }
     }
     $process.WaitForExit()
-    if ($overlap -or $process.ExitCode -ne 0 -or !(Test-ObservationWindow)) { throw 'Incomplete or overlapping trial' }
+    if ($overlap -or !(Test-ObservationWindow)) {
+        Write-Output "Incomplete $attempt-$mode, build detected"
+        continue
+    }
+    if ($process.ExitCode -ne 0) { throw 'Observer failed' }
+    $pass++
     $result = [pscustomobject]@{
+        attempt=$attempt
         mode=$mode
         elapsedMs=$timer.ElapsedMilliseconds
         sampledCpuMs=$cpu
@@ -55,3 +66,4 @@ foreach ($mode in 'idle','sample','sample','idle','idle','sample') {
     $result | ConvertTo-Json -Compress | Add-Content -LiteralPath (Join-Path $dir 'cost.jsonl')
     $result | Format-List
 }
+if ($pass -ne $modes.Length) { throw 'Incomplete observation set' }
