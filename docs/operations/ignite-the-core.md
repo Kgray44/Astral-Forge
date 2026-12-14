@@ -40,6 +40,8 @@ To return to First Light, exit the native process, run `npm run build` then `pyt
 
 Use the existing private Python environment or install requirements.txt separately. Run one command at a time from the project root with the desktop application fully exited. Use a quiet AC window with no competing collectors, builds, workloads or capture software. Keep the terminal available. Create `captures/STOP` to abort. Do not proceed while the sensors, event checks or reserve check are unavailable. An interrupted capture is incomplete.
 
+Coordinate a physical window first. The outer `native_check.py` controller takes T8's `Global\AstralForge.Qualification.v1` Windows mutex before opening sensors and holds it through cleanup. An existing object or denied access stops the run. The monitor also checks for HWiNFO and hardware-watch before opening or sampling. Leave those sessions undisturbed. This cooperative exclusion grants no permission to acquire sensors. It does not cover an independently opened desktop, private build tools or unrelated applications.
+
 ```powershell
 $folder = Join-Path $target 'debug'
 python probe/native_check.py compare $folder

@@ -45,7 +45,7 @@ The local licensed debug executable with the revised handoff linked successfully
 
 ## Integration with parallel telemetry work
 
-Interface checkpoint reviewed against the ten Phase T assignments and active worktrees. Main through `f9ca5c8` incorporates T0, T5, T6 and T7. The other branches have independent evidence and integration gates.
+Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `f9ca5c8` incorporates T0, T5, T6 and T7. The other branches have independent evidence and integration gates.
 
 Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec56e67` on the six native frames above preserved 324 observations including 49 nulls, one gap and two catalog generations. Checked identifiers, names, devices, sources, values, units, quality mapping, recorded provenance, sequence, epoch, run, UTC, monotonic and interval conversion. Three unoptimized local runs took 2,611 / 2,600 / 2,584 µs for adapter decode, validation and catalog comparison per six-frame stream. File IO and independent parity assertions excluded. This does not measure live provider overhead.
 
@@ -57,8 +57,11 @@ Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec
 | T7 Echo | Phase 1 schema 2 remains the raw local reader. Keep catalog, provider generation, sequence gaps and extrema when adopting multi-resolution history. Validate migration on copies, never point both writers at one database |
 | T8 qualification | Keep measured hardware, imported evidence and synthetic fault cases separate. Provider conflict tokens and exclusive sessions must be checked before combined acquisition. Concurrent builds invalidate a clean performance baseline |
 | T9 Explorer | T9 branched from this candidate. Preserve snapshot and bounded history commands, existing TypeScript contracts and private composition. The Explorer should reuse the current feed and never start a second collector |
+| T10 fusion | The separate integration worktree combines published revisions. Pin the tested desktop and provider commits there. Retain the distinction between recorded data and live provider coverage |
 
 ## Safety and remaining proof
+
+The latest AERO comparison, walkthrough and cost attempts timed out before admission. Preserved interruption records privately. Held further physical checks for T2 and T4. Adopted the exact shared Python lease from T8 `bb082cb` in the native trial controller. Eight local Python tests passed, including private-name Windows contention and release, an existing unowned mutex, simulated access denial with an interruption receipt, and competing observer detection before sensor construction and before the first read. These tests use no production slot or live sensor. A successful test does not qualify a physical run.
 
 [Windows CI on bfea0cb](https://github.com/Kgray44/Astral-Forge/actions/runs/49373200415) passed 13 Rust tests, both public frontend builds, native link, TypeScript and three Node checks. Its actual hosted WebView2 reached Core, Atlas, Flat, Signals, unsupported search and History. It observed suspended rendering on minimize and recovery on restore, tray pause and resume, window close with the process alive, single-instance reopen and tray exit. The earlier minimize failure at `99bb13c` led to checking native window state as well as subscribing to events. See PR checks for subsequent revisions. A hosted run does not qualify local AERO performance. Local Python safety tests passed 3/3. The public executable used for the original AERO smoke predates the reopen and minimize changes.
 
