@@ -124,7 +124,7 @@ def validate(data):
                 raise ValueError("physical evidence needs a device-specific receipt")
             if gate == "physical":
                 evidence(env["driverEvidence"])
-    if not {f"T{i}" for i in range(10)} <= owners:
+    if not {f"T{i}" for i in range(11)} <= owners:
         raise ValueError("missing workstream")
     return len(seen)
 

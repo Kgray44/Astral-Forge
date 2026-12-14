@@ -1,0 +1,97 @@
+// Recorded batches, synthetic T10 transport and transit times. No native IPC.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { open } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+async function replay(stage, battery) {
+  const moduleAt = (name) =>
+    import(pathToFileURL(resolve(stage, "fusion/ui/explorer", name + ".ts")).href);
+  const { Book, keyOf } = await moduleAt("model");
+  const { Stream, historical } = await moduleAt("stream");
+  const inputs = [
+    ["sentinel/tests/fixtures/psapi-process-count.json", 5],
+    ["gpu/src/radeon.json", 6],
+    ["etw/fixtures/memory-info.json", 4],
+  ];
+  if (battery) inputs.push([null, 8]);
+  const book = new Book(true);
+  const stream = new Stream(book);
+  let total = 0;
+  for (const [path, expected] of inputs) {
+    const file = await open(path ? join(stage, "crates", path) : battery, "r");
+    let data;
+    try {
+      const st = await file.stat();
+      assert(st.isFile() && st.size > 0 && st.size <= 1 << 20);
+      data = Buffer.alloc(st.size);
+      assert.equal((await file.read(data)).bytesRead, st.size);
+    } finally {
+      await file.close();
+    }
+    if (!path)
+      assert.equal(
+        createHash("sha256").update(data).digest("hex"),
+        "6b22f1287d92ad365d5c2af6dd047e1694ee9e0d1c1a900796d25c8e4488f899",
+      );
+    const { version, body } = JSON.parse(data);
+    const { catalog, batches, closed } = body;
+    assert.equal(version, 1);
+    assert.equal(closed, true);
+    const { provider } = catalog;
+    const run = batches[0].stamp.run;
+    stream.reset();
+    assert.deepEqual(stream.request(), { run: "", after: 0, known: {} });
+    let seen = 0;
+    for (const [i, batch] of batches.entries()) {
+      const update = {
+        version,
+        body: {
+          run, mono_us: batch.stamp.mono_us + 2000, cursor: i + 1,
+          lost: 0, dropped: 0, skipped: 0, providers: [],
+          frames: [{ catalog: i === 0 ? catalog : null, batch }],
+        },
+      };
+      stream.consume(update, 1.25);
+      assert.deepEqual(stream.request(), {
+        run, after: i + 1, known: { [provider]: catalog.generation },
+      });
+      for (const sample of batch.samples) {
+        const s = book.channels.get(keyOf(provider, sample.id));
+        assert.deepEqual(s.latest.raw.sample, sample);
+        assert.deepEqual(s.latest.raw.stamp, batch.stamp);
+        assert.equal(s.age, sample.age_us + 3250);
+        if (sample.value === null) assert.equal(s.latest.number, null);
+        seen++;
+      }
+      assert.throws(() => stream.consume(update, 0), /Bad cursor/);
+    }
+    assert.equal(seen, expected);
+    total += seen;
+    const sample = batches[0].samples[0];
+    const lane = book.channels.get(keyOf(provider, sample.id));
+    const page = { truncated: false, epochs: [{ catalog, batches }] };
+    const restored = historical(page, lane);
+    assert.equal(restored.message, undefined);
+    assert.deepEqual(restored.points[0].raw.sample, sample);
+    const changed = structuredClone(page);
+    changed.epochs[0].catalog.metrics.find((m) => m.id === sample.id).original_id += ".changed";
+    assert.equal(historical(changed, lane).points.length, 0);
+    const status = { run, mono_us: batches.at(-1).stamp.mono_us + 3000,
+      cursor: batches.length + 2, lost: 2, skipped: 1, dropped: 3, providers: [], frames: [] };
+    stream.consume({ version, body: status }, 0);
+    assert.equal(stream.skipped, 1);
+    assert.equal(stream.dropped, 3);
+    assert(stream.wire.interrupted.has(provider));
+    stream.consume({ version, body: { ...status, run: run + ".next", cursor: 0, lost: 0 } }, 0);
+    assert.equal(book.channels.size, 0);
+    assert.deepEqual(stream.request().known, {});
+  }
+  console.log("T10 Stream and historical replay", inputs.length, "tapes", total, "observations");
+}
+
+replay(...process.argv.slice(2)).catch((err) => {
+  console.error("Fusion replay failed.", err.stack?.match(/fusion\.mjs:\d+/)?.[0]);
+  process.exitCode = 1;
+});

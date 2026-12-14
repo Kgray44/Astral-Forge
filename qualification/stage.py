@@ -25,6 +25,12 @@ def prepare():
             "ui/port.test.mjs",
             "experience/first-ignition/integration.mjs",
         ],
+        "fusion": [
+            "native/Cargo.lock",
+            "ui/explorer/model.ts",
+            "ui/explorer/sentinel.ts",
+            "ui/explorer/stream.ts",
+        ],
         "explorer": [
             f"ui/explorer/{part}.ts"
             for part in ("model", "sentinel", "recordings", "directory")
@@ -66,6 +72,8 @@ def prepare():
                 or ".git" in Path(path).parts
             ):
                 raise ValueError("invalid tree entry")
+            if name == "fusion":
+                path = "fusion/" + path
             sources.append((path, sha))
     parent = HERE / "target"
     parent.mkdir(exist_ok=True)
@@ -93,6 +101,7 @@ def prepare():
         with dst.open("xb") as stream:
             stream.write((HERE / rel).read_bytes())
     (root / "ui/package.json").write_text('{"type":"module"}', encoding="utf8")
+    (root / "fusion/ui/package.json").write_text('{"type":"module"}', encoding="utf8")
     return root
 
 

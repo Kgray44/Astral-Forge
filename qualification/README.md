@@ -36,6 +36,8 @@ $stage = python -B qualification/stage.py
 if ($LASTEXITCODE) { throw 'No combined source' }
 python -B qualification/audit.py $stage
 if ($LASTEXITCODE) { throw 'Review dependencies' }
+node qualification/fusion.mjs $stage
+if ($LASTEXITCODE) { throw 'Fusion replay mismatch' }
 node qualification/explorer.mjs $stage
 if ($LASTEXITCODE) { throw 'Recording mismatch' }
 node --test "$stage/ui/port.test.mjs"
@@ -53,6 +55,8 @@ node qualification/explorer.mjs $stage (Join-Path $captures 'lab-179727267256918
 Confirm-LabSpace
 cargo run --locked --manifest-path $manifest --example native -- $phase1Jsonl
 ```
+
+T10's Stream and historical reader are staged separately from T9 with the pinned Fusion native lockfile. The three SDK tapes drive the actual T10 frontend through synthetic transport, including cursor loss, age adjustment, changed identity and restart. The optional command `node qualification/fusion.mjs $stage $batteryTape` also checks the original digest-pinned T2 pack recording. All checks stay offline.
 
 Set `$captures` to the First Light captures folder and `$phase1Jsonl` to a private native recording. The First Light script checks two pinned SHA-256 digests, order, completeness, valid timing and double replay. The Node check reads the three sanitized Sentinel tapes using the actual Explorer file reader. With both private arguments it also verifies the exact First Light and native hashes and compares recorded observations. Run private checks only against reviewed code. The native Rust example accepts at most 64 native batches and 1 MiB, checks each catalog epoch, compares every stored sample and stamp, and verifies restored Echo pages. No production database is opened. Interrupted source runs remain incomplete even if their retained batches replay correctly.
 

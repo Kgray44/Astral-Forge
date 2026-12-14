@@ -56,6 +56,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Dependency review required' }
           node qualification/explorer.mjs $stage
           if ($LASTEXITCODE) { throw 'Recording comparison' }
+          node qualification/fusion.mjs $stage
+          if ($LASTEXITCODE) { throw 'Fusion subscriber replay' }
           $env:CARGO_TARGET_DIR = Join-Path $stage 'target'
           $manifest = Join-Path $stage 'qualification/stack/Cargo.toml'
           node --test "$stage/ui/port.test.mjs"

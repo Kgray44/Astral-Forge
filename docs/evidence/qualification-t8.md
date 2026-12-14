@@ -1,8 +1,51 @@
 # T8 · Independent telemetry qualification
 
-**IN_PROGRESS · 2026-12-14. No provider or release promoted to qualified.** [Lab and reproduction](../../qualification/README.md) · [54 acceptance records](../../qualification/registry.json) · [Dependency review](../../qualification/LICENSES.md)
+**IN_PROGRESS · 2026-12-14. No provider or release promoted to qualified.** [Lab and reproduction](../../qualification/README.md) · [Acceptance matrix](../../qualification/acceptance.json) · [56 detailed records](../../qualification/registry.json) · [Dependency review](../../qualification/LICENSES.md)
 
-Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled with `f9ca5c8`, T0 runtime `0713d28`, exact T0–T7, T9 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
+Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `f8d3b26`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
+
+## Integrated acceptance and physical admission
+
+The [governing matrix](../../qualification/acceptance.json) separates implementation, contract, synthetic, recorded, physical, production, integrated qualification, owner review, unsupported and blocked scopes. It records the PR revision and merge separately. Each claim is limited to its text. [Provider criteria](../../qualification/registry.json) apply independently. Reviewed Git objects, dated PR status, base branches, merge ancestry into main and source receipts. Check the snapshot timestamp before using a row for a newer candidate.
+
+| Workstream | Repository evidence at snapshot | Qualification boundary |
+|---|---|---|
+| Phase 1 | #3 draft | Native public desktop and AERO observations. Original interruption remains open. |
+| T0 | #2 merged | Windows counts and replay. Unresolved population difference. |
+| T1 | #12 draft | Windows registration and replay. Confirm real host limits. |
+| T2 | #7 draft | Battery and storage evidence. No SM2 CPU reading. |
+| T3 | #8 draft | Nine lifecycle checks, Radeon replay. Measure wake transitions separately. |
+| T4 | #11 draft | Recorded events, no completed AERO functional pair. |
+| T5 | #10 and #14 merged | Memory events and [access review](etw-access-t5.md). Current-token limits remain. |
+| T6 | #5 merged | Task cycles and imports only. |
+| T7 | #6 merged, #15 separate draft | Echo replay and recovery. Repeat durability and physical write tests on the integrated store. |
+| T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
+| T9 | #9 draft on Phase 1 | Recording and directory checks. Live rendering and acceptance open. |
+| T10 | #16 draft | Source integration and isolated subscriber replay. Full desktop gate open. |
+
+### Machine scope
+
+T0 Governor enforces per-instance claims. Two unrelated instances have separate lease maps. Session-local lock names, ETW name checks and a producer's SM2 copy mutex cannot serialize the whole qualification. The [shared admission protocol](../operations/qualification-t10.md#exclusive-admission-and-shutdown) therefore adds one Windows mutex to cooperating outer controllers. It keeps the existing resource-specific exclusions, T0 approvals, watchdog and safety checks. The [entry point inventory](../../qualification/README.md#shared-machine-admission) also lists gaps. Never nest guarded CLIs or infer clearance from a released mutex.
+
+The [Windows job at 632ca16](https://github.com/Kgray44/Astral-Forge/actions/runs/49387138871/job/152001126643) confirmed a Python controller excluded a separate Sentinel Rust process, a subsequent child acquired and exited without Drop, and a new Python owner again excluded the Rust process. Private test names only. Python also refused recursion and recovered after exceptions. Windows registration and refresh, 21 T2 library tests, nine GPU lifecycle checks and six combined checks passed. No live ETW, low-level access or performance workload. Other login sessions and uncooperative programs were not exercised. An unrestricted launch of a second production host still needs separate protection.
+
+T8 coordinated the active streams around T2's exclusive observation. T2 reported releasing both locks at 20:31:46 UTC. No competing T8 work ran. T4 remains next for two short, independently admitted functional windows under one controller. T3, Phase 1, T1 and T10 received the hold. Other work remains offline or hosted. Require explicit release and fresh preflight for every handoff. Recheck sensor engines, trace ownership, builds, user activity and reserves. No slot grants physical authorization.
+
+### T2 and T4 recorded evidence
+
+[T2's receipt](https://github.com/Kgray44/Astral-Forge/blob/1e404db/docs/evidence/hardware-t2.md) reports MythCool and HwMonitor64 absent. HWiNFO64 8.48-5990 remained open without a readable SM2 map through a 60 s passive watch. T8 independently observed the process still present after release. No raw CPU field was available. The reported 87.05 °C reading belongs to an unidentified ACPI zone. Retain First Light's existing 83 °C start gate for that zone and all other limits. No CPU identification, thermal clearance or change in admission. Once T2 supplies a safe observation, match group, instance, reading ID, original label, unit, poll times, freshness and current versus averaged fields to the producer. Keep Tctl/Tdie, die average, CCD and SoC reports separate. Verify stale, disconnect and restart behavior before reevaluating any gate.
+
+Private battery tape SHA-256 `6b22f1287d92ad365d5c2af6dd047e1694ee9e0d1c1a900796d25c8e4488f899` replayed twice in T0 and once through T10's reader. One closed batch, one initial gap, seven good observations and unsupported battery temperature, age 3,182 µs. Original capacity mWh, voltage mV, signed rate mW, cycles and power state preserved. No simultaneous comparator or thermal inference.
+
+Five interrupted [T4 captures](https://github.com/Kgray44/Astral-Forge/blob/28b4d62/docs/evidence/graphics-t4.md) at ca2aa13 and b6ec966 yielded 31, 30, 30, 52 and 114 events in [digest order](../../qualification/partial_frames.mjs). Verified run, boot, task, creation time, sequences, flags and all 7,453 fields. Earlier Explorer revisions ce9b3d8 and 1109928 accepted the individual catalog and batch calls but rejected raw batch envelopes in the generic reader. T9 d48d4a5 imported the same five files and retained incomplete status, matching every field and stamp. The updated reader also matched the three SDK tapes, 33 First Light cases and 324 native observations. Zero interrupted trials entered performance comparisons.
+
+### Fusion review
+
+[Native source](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/native/src/fusion.rs) links Phase 1, optional workers, Sentinel subscriptions and Echo. [Policy](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/native/src/observation.rs) reserves storage and leaves diagnostic and low-level activation gated. The initial host configures available worker fields. Compare T1 registration limits and actual subscriptions before enabling more groups. Confirm single-instance ownership across logins, sensor-owner exclusions and shutdown. A production import is insufficient to pass a journey.
+
+The [first native build](https://github.com/Kgray44/Astral-Forge/actions/runs/49386517681/job/151998937422) failed with E0509 constructing Projection. The [fix](https://github.com/Kgray44/Astral-Forge/commit/beee11c) changes the initialization. Preserve this failed build outside performance comparisons. T8 independently exercised the [actual subscriber and history reader](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/ui/explorer/stream.ts) against PSAPI, Radeon, MemoryInfo and the private battery tape. All 23 original samples and stamps matched. Synthetic transport added 2 ms backlog and 1.25 ms transit. Tests verified adjusted age and nulls, rejected replayed cursors, announced two injected losses, tracked skips and drops, excluded changed original IDs from history and cleared old channels on run change. No native IPC or rendered timing claim.
+
+Use the [T10 procedure](../operations/qualification-t10.md) to verify the packaged host, provider ownership, separate observer costs, overload recovery and owner journeys. No integrated pass or owner acceptance.
 
 ## T8.01, T8.02 and T8.09 · Compatibility and accuracy
 
@@ -75,6 +118,54 @@ Raw synthetic trials on [Windows](qualification-t8-windows.json) and [Linux](qua
 Each measured arm delivered 28,884 observations per platform across five profiles. Zero unexplained loss, skipped periods or queued batches on close. Queue bytes peaked at 133,163. Process counts after each pair stayed at 62 handles on Windows and six file descriptors on Linux. Working set snapshots after closing the stores on Windows were 10,645,504, 10,854,400 and 11,046,912 bytes after the three diagnostic pairs. This short sequence warrants a longer leak check. Windows median process CPU for each storage arm in profile order was below resolution, 15.625, 62.5, 203.125 and 531.25 ms. No Windows transfer bytes inside those memory-store windows. In diagnostic mode the Windows medians of per-trial p95 dispatch, queue flush and query durations were 0.399, 12.034 and 4.026 ms. Linux equivalents were 0.320, 15.403 and 2.949 ms. No live scheduler or UI latency inference.
 
 Diagnostic mode made 204 individual commits even though it flushed a queue. Linux charged 11,825,152 write bytes in each window while the resulting store occupied 143,360 bytes. These OS counters include transaction traffic and exclude open and readback. They do not measure SSD wear. The discrepancy prompted the bounded grouped-write comparison. No production change.
+
+### Commit grouping
+
+In the [separate Linux comparison at 42c4782](https://github.com/Kgray44/Astral-Forge/actions/runs/49381549632/job/151981260505) all three diagnostic repetitions retained the same 6,404 observations in 204 batches. Individual commits took 547.735, 778.013 and 566.132 ms. Groups of up to eight took 178.122, 142.013 and 150.589 ms for 33 commits. The kernel charged 11,825,152 and 2,174,976 write bytes respectively in every pair. Both reopened stores occupied 143,360 bytes. Commit latency and loss exposure on interruption need separate measurement before changing durability policy.
+
+### Discovery through 100,000 series
+
+Raw [Windows](qualification-t8-discovery-windows.json) and [Linux](qualification-t8-discovery-linux.json) results from 5a8890a use [this pinned stack](https://github.com/Kgray44/Astral-Forge/blob/5a8890a/qualification/stack/revisions.json) and the [five-tier design](../../qualification/README.md#catalog-size-and-subscriptions). Each cell below gives the median of three complete hosted synthetic trials in milliseconds. Discovery includes fixture creation, connection and catalog lookup. Dispatch covers four Runtime ticks. Sub is the hot subscriber. Append and query are in-memory Echo with exact readback. Encode and pipe each include catalog plus page traffic. Decode measures JSON.parse in Node. Install includes time to reject catalogs over the old whole-view limit. Apply is unavailable after a rejection. These stages have different boundaries. Do not sum medians into a latency estimate.
+
+| Host | Discovered | Discovery | Dispatch | Sub | Append | Query | Encode | Pipe | Decode | Install | Apply |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| windows | 8,192 | 35.158 | 0.587 | 0.038 | 21.951 | 22.323 | 4.447 | 5.755 | 7.555 | 13.267 | 0.793 |
+| windows | 20,000 | 91.492 | 1.522 | 0.034 | 42.973 | 53.149 | 10.934 | 13.667 | 18.489 | 27.678 | — |
+| windows | 32,768 | 144.544 | 8.821 | 0.037 | 67.647 | 84.847 | 17.243 | 24.274 | 30.333 | 42.779 | — |
+| windows | 65,536 | 296.807 | 13.088 | 0.049 | 137.998 | 169.559 | 33.724 | 44.422 | 59.724 | 80.455 | — |
+| windows | 100,000 | 456.425 | 5.343 | 0.054 | 211.338 | 262.410 | 52.719 | 65.131 | 92.148 | 115.443 | — |
+| linux | 8,192 | 29.317 | 0.390 | 0.028 | 17.254 | 17.440 | 2.757 | 7.150 | 10.682 | 11.272 | 0.817 |
+| linux | 20,000 | 74.154 | 0.811 | 0.026 | 34.147 | 39.538 | 8.774 | 9.622 | 25.829 | 30.954 | — |
+| linux | 32,768 | 113.429 | 0.820 | 0.027 | 54.764 | 62.828 | 14.989 | 20.266 | 42.069 | 46.919 | — |
+| linux | 65,536 | 218.707 | 11.005 | 0.036 | 109.575 | 123.926 | 31.041 | 34.230 | 83.558 | 79.355 | — |
+| linux | 100,000 | 332.638 | 2.865 | 0.038 | 165.699 | 190.908 | 48.286 | 47.390 | 128.838 | 125.689 | — |
+
+Exactly 64 subscriptions at each size. Observed 32 sequences at 1 Hz and 32 at 2 Hz in virtual time. All 192 samples arrived in each trial with no active loss, skips, rejects or unexplained gaps. No wall-clock sampling-rate claim. The 64-batch, 64 MiB hot history charges the corresponding catalog with each batch. A reader arriving after two virtual seconds saw the following on both platforms. Echo used a separate 32 MiB policy.
+
+| Catalog | Providers | Catalog bytes | Page bytes | Hot batches / delivered | Hot bytes | Late loss | Echo bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 8,192 | 1 | 3,322,944 | 21,086 | 4 / 4 | 13,312,550 | 0 | 188,416 |
+| 20,000 | 3 | 8,110,976 | 22,150 | 10 / 10 | 29,535,427 | 0 | 258,048 |
+| 32,768 | 4 | 13,291,776 | 22,490 | 12 / 12 | 39,897,320 | 0 | 405,504 |
+| 65,536 | 8 | 26,583,552 | 24,615 | 20 / 24 | 66,478,780 | 4 | 700,416 |
+| 100,000 | 13 | 40,560,899 | 27,492 | 20 / 40 | 63,834,770 | 20 | 1,007,616 |
+
+[The first run at e8973a8](https://github.com/Kgray44/Astral-Forge/actions/runs/49383931495) confirmed the 8,192-series limit of the recording model. [T9 at 1109928](https://github.com/Kgray44/Astral-Forge/blob/1109928/ui/explorer/directory.ts) keeps that limit and supplies a separate incremental index. The index reached every tier. Each trial verified the first and last page, filtered search and exact descriptor in the last provider. An isolated single-series view accepted all matching samples, four at the smallest tier and two otherwise. Time in ms, median of three. Load includes the directory's own UTF-8 decoding and indexing. Peak RSS is the maximum of three Rust child peaks in bytes, including the fixture, catalogs, history and IPC buffers. Node is separate.
+
+| Host | Series | Pages of 128 | Load | Browse | Search | Selected update | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| windows | 8,192 | 64 | 19.338 | 0.159 | 1.249 | 0.077 | 30,310,400 |
+| windows | 20,000 | 157 | 53.307 | 0.321 | 0.566 | 0.083 | 51,937,280 |
+| windows | 32,768 | 256 | 80.441 | 3.731 | 1.255 | 0.104 | 75,108,352 |
+| windows | 65,536 | 512 | 159.692 | 4.027 | 1.673 | 0.117 | 135,307,264 |
+| windows | 100,000 | 782 | 242.673 | 2.858 | 0.486 | 0.092 | 198,209,536 |
+| linux | 8,192 | 64 | 23.463 | 0.170 | 1.435 | 0.081 | 33,349,632 |
+| linux | 20,000 | 157 | 57.315 | 0.422 | 0.624 | 0.083 | 55,193,600 |
+| linux | 32,768 | 256 | 88.316 | 0.647 | 1.641 | 0.086 | 80,723,968 |
+| linux | 65,536 | 512 | 172.833 | 3.755 | 1.358 | 0.127 | 146,132,992 |
+| linux | 100,000 | 782 | 272.669 | 3.416 | 0.512 | 0.118 | 215,052,288 |
+
+At 100,000 descriptors the hot ring retained half the delivered batches despite a small active set. Rust process memory also exceeded the initial 100 MB collector target at the two highest tiers. Measure the production allocation and catalog sharing before expanding any default. This is a Node model and process-pipe measurement. WebView2 rendering, native endpoint timing, energy, sustained retention and hardware responsiveness remain separate gates.
 
 ### Synthetic database performance
 
