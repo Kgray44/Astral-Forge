@@ -255,7 +255,7 @@ fn recorded_restart() {
     }
     assert_eq!(count, restored);
     drop(db);
-    explorer(&updates, &history, count, nulls);
+    explorer(&replay, &updates, &history, count, nulls);
     eprintln!(
         "T9 checked live projection and reopened {} batches / {} samples / {} nulls / {} epochs / {} bytes",
         frames.len(),
@@ -386,6 +386,7 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
         cat: Catalog,
         batch: Batch,
         fail: Option<Fault>,
+        rediscover: bool,
     }
     impl Provider for Leaf {
         fn handle(&mut self, r: Request, _: &Cancellation) -> Response {
@@ -406,7 +407,7 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
                 Request::Health => Ok(Reply::Health(Health {
                     state: Capability::Available,
                     last_fault: None,
-                    diagnostics: Default::default(),
+                    diagnostics: [("rediscover".into(), u32::from(self.rediscover))].into(),
                 })),
                 Request::Shutdown => Ok(Reply::Stopped),
                 _ => Err(Fault::Unsupported),
@@ -415,6 +416,7 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
     }
     let (mut f, c) = fixture();
     let src = Source::Platform;
+    f.policy.sources.insert(src);
     let id = src.id();
     let mut raw = f.clock.next(f.stamp.utc_us / 1000, f.stamp.mono_us / 1000);
     raw.put("charge", "Battery", "battery", "%", "Fixture", Ok(50.));
@@ -422,13 +424,15 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
         phase1::decode(&serde_json::to_vec(&raw).unwrap(), "fixture", 1).unwrap();
     cat.provider = id.into();
     batch.provider = id.into();
-    let mut good = 0;
-    for fail in [
-        Some(Fault::Failed),
-        Some(Fault::Disconnected),
-        Some(Fault::Timeout),
-        Some(Fault::Denied),
-        None,
+    let mut delivered = vec![];
+    for (fail, rediscover) in [
+        (Some(Fault::Failed), false),
+        (Some(Fault::Disconnected), false),
+        (Some(Fault::Timeout), false),
+        (Some(Fault::Denied), false),
+        // A worker can request rediscovery *after* a valid last sample.
+        (None, true),
+        (None, false),
     ] {
         f.host
             .connect(
@@ -437,6 +441,7 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
                     cat: cat.clone(),
                     batch: batch.clone(),
                     fail,
+                    rediscover,
                 },
                 background(SECOND, 1, &[]),
                 &c,
@@ -452,29 +457,48 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
         );
         f.host.configure(id, "charge", SECOND).unwrap();
         f.host.defer_initial(id);
+        f.retry.remove(&src);
         f.dispatch(&c, |_, _| panic!("double read on discovery"))
             .unwrap();
         assert!(f.active.contains_key(&src));
         f.stamp.mono_us += SECOND;
         f.stamp.utc_us += SECOND;
         f.dispatch(&c, |_, r| {
-            good += 1;
             assert!(r.batch.gap);
-            assert_eq!(r.batch.generation, 5);
+            delivered.push(r.batch);
         })
         .unwrap();
         assert!(f.host.host_valid(f.core.unwrap(), &c));
-        if let Some(fault) = fail {
+        if let Some(fault) = fail.or(rediscover.then_some(Fault::Incompatible)) {
             assert!(!f.active.contains_key(&src));
             assert_eq!(f.retry[&src].1, fault);
+            assert!(f.projection.directory.manifest().unwrap().is_empty());
+            assert!(f.host.hub().live(id, &f.stamp).is_err());
+            let page = f.read(Subscription::default()).unwrap().body;
+            let state = page.providers.iter().find(|p| p.provider == id).unwrap();
+            assert!(state.health.is_none() && state.retry_ms == Some(30_000));
+            assert_eq!(page.frames.len(), usize::from(rediscover));
+            if rediscover {
+                assert!(page.frames[0].batch == delivered[0]);
+            }
             f.stamp.mono_us += 30 * SECOND;
             f.stamp.utc_us += 30 * SECOND;
             f.leases(&c).unwrap();
         }
     }
-    assert_eq!(good, 1);
-    assert_eq!(f.projection.directory.manifest().unwrap().len(), 1);
+    assert_eq!(delivered.len(), 2);
+    assert_eq!(delivered[0].generation, 5);
+    assert_eq!(delivered[1].generation, 6);
+    assert_eq!(f.host.hub().live(id, &f.stamp).unwrap().generation, 6);
+    let manifest = f.projection.directory.manifest().unwrap();
+    assert_eq!(manifest.len(), 1);
     f.invalidate().unwrap();
+    assert!(f.host.hub().live(id, &f.stamp).is_err());
+    assert!(f
+        .projection
+        .directory
+        .latest(id, manifest[0].revision, "charge")
+        .is_err());
     assert!(f.projection.directory.manifest().unwrap().is_empty());
     assert!(f.active.is_empty());
     assert!(f.host.host_valid(f.core.unwrap(), &c));
@@ -504,15 +528,49 @@ fn dormant_has_no_admitted_writer_or_sensor() {
 }
 
 fn explorer(
+    replay: &Fusion,
     updates: &[Envelope<Update>],
     history: &[astral_echo::store::SeriesPage],
     count: usize,
     nulls: usize,
 ) {
     use std::process::{Command, Stdio};
-    let data = serde_json::to_vec(
-        &serde_json::json!({"updates":updates,"history":history,"count":count,"nulls":nulls}),
-    )
+    // Simulate a silent producer on the recording clock. Compare the final
+    // live cache with T9 without changing the recorded batches or host clock.
+    let hub = replay.host.hub();
+    let last = &updates.last().unwrap().body;
+    let original = &last.frames.last().unwrap().batch;
+    let before = hub.live(&original.provider, &original.stamp).unwrap();
+    let mut now = original.stamp.clone();
+    let elapsed = hub
+        .discover(&original.provider)
+        .unwrap()
+        .metrics
+        .iter()
+        .map(|m| m.cadence.stale_us)
+        .max()
+        .unwrap()
+        + 1000;
+    now.mono_us += elapsed;
+    now.utc_us += elapsed;
+    let expired = hub.live(&original.provider, &now).unwrap();
+    assert_eq!(expired.sequence, original.sequence);
+    assert_eq!(before.samples.len(), expired.samples.len());
+    let mut hidden = 0;
+    for (initial, stale) in before.samples.iter().zip(&expired.samples) {
+        let mut expected = initial.clone();
+        expected.age_us += elapsed;
+        if expected.value.is_some() {
+            expected.expire(Quality::Stale);
+            hidden += 1;
+        }
+        assert!(stale == &expected);
+    }
+    assert!(hub.evidence(last.cursor).unwrap().1 == original);
+    let data = serde_json::to_vec(&serde_json::json!({
+        "updates":updates, "history":history, "count":count, "nulls":nulls,
+        "expired":expired, "elapsed":elapsed
+    }))
     .unwrap();
     assert!(data.len() <= 8 << 20);
     let mut node = Command::new("node")
@@ -530,7 +588,11 @@ fn explorer(
     let status = node.wait().unwrap();
     assert!(
         written.is_ok() && status.success(),
-        "T9 rejected the subscription or restored history"
+        "T9 rejected the subscription, expiry or restored history"
+    );
+    eprintln!(
+        "Expiry checked {} latest samples, {hidden} values hidden",
+        expired.samples.len()
     );
 }
 
@@ -652,7 +714,7 @@ fn recorded_tape(data: &[u8], persist: bool) {
         }],
         truncated: false,
     };
-    explorer(&updates, &[history], count, nulls);
+    explorer(&replay, &updates, &[history], count, nulls);
     if persist {
         erase(&echo_path(&path)).unwrap();
     }

@@ -1,6 +1,6 @@
 // Test-only stdin from recorded_restart. No paths, bytes or identifiers in receipts.
 import { isDeepStrictEqual } from "node:util";
-import { Book, keyOf } from "../ui/explorer/model.ts";
+import { Book, current, keyOf } from "../ui/explorer/model.ts";
 import { Stream, historical } from "../ui/explorer/stream.ts";
 import { Sentinel } from "../ui/explorer/sentinel.ts";
 
@@ -15,7 +15,7 @@ try {
     check(bytes <= 8 * 1024 * 1024);
     chunks.push(chunk);
   }
-  const { updates, history, count, nulls } = JSON.parse(
+  const { updates, history, count, nulls, expired, elapsed } = JSON.parse(
     Buffer.concat(chunks).toString("utf8"),
   );
   const book = new Book(true),
@@ -56,6 +56,20 @@ try {
       }
     }
   }
+  // Keep provider visibility favorable to isolate the age gate. No extra
+  // poll, no page delivery and no mutation of the retained observation.
+  check(expired.stamp.mono_us === updates.at(-1).body.mono_us + elapsed);
+  for (const sample of expired.samples) {
+    const lane = book.channels.get(keyOf(expired.provider, sample.id));
+    const original = structuredClone(lane.latest);
+    const stale = current(lane, true, lane.received + elapsed / 1000, "Live");
+    check(Math.abs(stale.age - sample.age_us) < 0.01);
+    check(stale.quality === sample.quality && sample.value === null);
+    check(stale.value === "—" && isDeepStrictEqual(lane.latest, original));
+  }
+  stream.reset();
+  check(book.channels.size === 0 && book.providers.size === 0);
+  check(isDeepStrictEqual(stream.request(), { run: "", after: 0, known: {} }));
   for (const page of history) {
     check(!page.truncated);
     for (const epoch of page.epochs) {
