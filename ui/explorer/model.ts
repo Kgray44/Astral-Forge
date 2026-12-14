@@ -3,9 +3,15 @@ import type { Batch, Metric, Point, Snapshot } from "../contract.ts";
 export const MAX_SERIES = 8192,
   MAX_LANES = 6,
   SECOND = 1_000_000;
+// Preserve existing dashboard keys for the native bridge only. A v1
+// provider whose literal name is "Phase 1" must retain its own namespace.
 export const keyOf = (provider: string, id: string) =>
-  JSON.stringify([provider === "phase1.sentinel" ? "Phase 1" : provider, id]);
-export const nativeKey = (id: string) => keyOf("Phase 1", id);
+  JSON.stringify(
+    provider === "Phase 1"
+      ? [provider, id, "v1"]
+      : [provider === "phase1.sentinel" ? "Phase 1" : provider, id],
+  );
+export const nativeKey = (id: string) => keyOf("phase1.sentinel", id);
 export const validInt = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) >= 0;
 export const finite = (n: unknown): n is number =>

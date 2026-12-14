@@ -91,7 +91,7 @@ impl Archive {
     }
     pub fn maintain(&mut self) -> Result<(), Fault> {
         let t = metrics::ticks();
-        if t < self.maintenance {
+        if t < self.maintenance || t * 1000 >= self.permit.load(Ordering::Acquire) {
             return Ok(());
         }
         self.maintenance = t + 60_000;

@@ -201,3 +201,36 @@ fn no_prompt_for_ineligible_or_stopped_host() {
         Err(Fault::Cancelled)
     ));
 }
+
+#[test]
+fn saturated_writer_recovers_and_distinguishes_disconnect() {
+    let record = || {
+        let mut raw = Batch {
+            version: 1,
+            seq: 1,
+            ..Default::default()
+        };
+        raw.put("busy", "Load", "cpu", "%", "PDH", Ok(20.));
+        let (catalog, batch) =
+            phase1::decode(&serde_json::to_vec(&raw).unwrap(), "test", 1).unwrap();
+        Record {
+            catalog: Arc::new(catalog),
+            batch,
+        }
+    };
+    let mut state = Snapshot::default();
+    let (tx, rx) = mpsc::sync_channel(1);
+    tx.send(Event::Flush).unwrap();
+    assert_eq!(enqueue(&tx, &mut state, record(), 5), Err(Fault::Exhausted));
+    assert!(state.storage.contains("saturated"));
+    assert!(matches!(rx.try_recv(), Ok(Event::Flush)));
+    enqueue(&tx, &mut state, record(), 5).unwrap();
+    assert!(matches!(rx.try_recv(), Ok(Event::Sample(_, 5))));
+    assert_eq!(state.dropped, 1);
+    drop(rx);
+    assert_eq!(
+        enqueue(&tx, &mut state, record(), 5),
+        Err(Fault::Unavailable)
+    );
+    assert_eq!(state.dropped, 2);
+}

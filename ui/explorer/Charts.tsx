@@ -134,11 +134,7 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
       for (const s of metricKeys) {
         if (cancelled) return;
         if (!s) continue;
-        if (
-          s.provider !== "Phase 1" &&
-          s.provider !== "phase1.sentinel" &&
-          s.provider !== "Astral Forge UI"
-        ) {
+        if (s.provider !== "Phase 1" && s.provider !== "Astral Forge UI") {
           try {
             const page = await invoke<EpochPage>("echo_series", {
               provider: s.provider,

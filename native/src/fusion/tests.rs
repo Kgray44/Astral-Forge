@@ -134,7 +134,38 @@ fn recorded_restart() {
     .unwrap();
     f.leases(&conditions()).unwrap();
     let mut archive = Archive::new(path.clone(), limits, f.permit.clone());
-    let mut hub = Hub::new(32, 8 << 20).unwrap();
+    // Keep real disk admission on the host clock. Replay only recorded
+    // batches in a separate historical clock domain, with no live sampler.
+    let mut replay = Fusion::new(
+        Directory::default(),
+        Selection::default(),
+        Permit::default(),
+        0,
+        Cancellation::default(),
+    )
+    .unwrap();
+    let (_, initial) = phase1::decode(
+        &serde_json::to_vec(&frames[0]).unwrap(),
+        "phase1.recording",
+        1,
+    )
+    .unwrap();
+    replay.host = Runtime::new(
+        Hub::new(32, 8 << 20).unwrap(),
+        Scheduler::new(1).unwrap(),
+        initial.stamp,
+    )
+    .unwrap();
+    let c = Conditions::default();
+    // Some Phase 1 startup intervals are below one second. The replay
+    // reservation never authorizes live polling.
+    let id = replay
+        .host
+        .reserve_host(background(100_000, 8192, &[]), &c)
+        .unwrap();
+    replay.core = Some(id);
+    let mut updates = vec![];
+    let mut history = vec![];
     let mut saved = vec![];
     let mut count = 0;
     let mut nulls = 0;
@@ -146,28 +177,44 @@ fn recorded_restart() {
             generation,
         )
         .unwrap();
-        if hub.discover(CORE).is_ok_and(|c| c != &cat) {
+        if replay.host.hub().discover(CORE).is_ok_and(|c| c != &cat) {
             generation += 1;
             cat.generation = generation;
             batch.generation = generation;
         }
-        hub.register(cat.clone()).unwrap();
-        let cursor = hub.ingest(batch).unwrap();
-        let (_, measured) = hub.evidence(cursor).unwrap();
+        replay.stamp = batch.stamp.clone();
+        replay.host.advance(replay.stamp.clone(), &c).unwrap();
+        let cursor = replay.host.publish(id, &c, cat, batch).unwrap();
+        let record = replay.record(cursor).unwrap();
+        let measured = &record.batch;
+        let mut update = replay
+            .read(Subscription {
+                run: replay.stamp.run.clone(),
+                after: cursor - 1,
+                known: updates
+                    .last()
+                    .map_or_else(BTreeMap::new, |previous: &Envelope<Update>| {
+                        BTreeMap::from([(
+                            CORE.to_owned(),
+                            previous.body.frames[0].batch.generation,
+                        )])
+                    }),
+            })
+            .unwrap();
+        update.body.mono_us = replay.stamp.mono_us;
+        updates.push(update);
         for s in &measured.samples {
             let m = &b.metrics[&s.id];
             assert_eq!(s.value, m.value.map(Value::Gauge));
-            assert_eq!(hub.descriptor(CORE, &s.id).unwrap().unit, m.unit);
+            assert_eq!(
+                replay.host.hub().descriptor(CORE, &s.id).unwrap().unit,
+                m.unit
+            );
             count += 1;
             nulls += usize::from(m.value.is_none());
         }
-        archive
-            .append(&[Record {
-                catalog: Arc::new(cat),
-                batch: measured.clone(),
-            }])
-            .unwrap();
         saved.push(measured.clone());
+        archive.append(&[record]).unwrap();
     }
     drop(archive);
     let mut db = Archive::new(path.clone(), limits, f.permit.clone());
@@ -186,8 +233,8 @@ fn recorded_restart() {
             )
             .unwrap();
         assert!(!page.truncated);
-        for group in page.epochs {
-            for b in group.batches {
+        for group in &page.epochs {
+            for b in &group.batches {
                 let orig = saved
                     .iter()
                     .find(|x| {
@@ -204,11 +251,13 @@ fn recorded_restart() {
                 restored += 1;
             }
         }
+        history.push(page);
     }
     assert_eq!(count, restored);
     drop(db);
+    explorer(&updates, &history, count, nulls);
     eprintln!(
-        "reopened {} batches / {} samples / {} nulls / {} epochs / {} bytes",
+        "T9 checked live projection and reopened {} batches / {} samples / {} nulls / {} epochs / {} bytes",
         frames.len(),
         count,
         nulls,
@@ -329,4 +378,302 @@ fn trace_revokes_on_unknown_reserve_or_lost_host() {
         drop(f);
         assert_eq!(stop.check(), Err(Fault::Cancelled));
     }
+}
+
+#[test]
+fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
+    struct Leaf {
+        cat: Catalog,
+        batch: Batch,
+        fail: Option<Fault>,
+    }
+    impl Provider for Leaf {
+        fn handle(&mut self, r: Request, _: &Cancellation) -> Response {
+            match r {
+                Request::Initialize => Ok(Reply::Ready),
+                Request::Discover => Ok(Reply::Catalog(self.cat.clone())),
+                Request::Sample { stamp, .. } => {
+                    if let Some(f) = self.fail {
+                        if f == Fault::Failed {
+                            panic!("test adapter panic");
+                        }
+                        return Err(f);
+                    }
+                    let mut b = self.batch.clone();
+                    b.stamp = stamp;
+                    Ok(Reply::Batch(b))
+                }
+                Request::Health => Ok(Reply::Health(Health {
+                    state: Capability::Available,
+                    last_fault: None,
+                    diagnostics: Default::default(),
+                })),
+                Request::Shutdown => Ok(Reply::Stopped),
+                _ => Err(Fault::Unsupported),
+            }
+        }
+    }
+    let (mut f, c) = fixture();
+    let src = Source::Platform;
+    let id = src.id();
+    let mut raw = f.clock.next(f.stamp.utc_us / 1000, f.stamp.mono_us / 1000);
+    raw.put("charge", "Battery", "battery", "%", "Fixture", Ok(50.));
+    let (mut cat, mut batch) =
+        phase1::decode(&serde_json::to_vec(&raw).unwrap(), "fixture", 1).unwrap();
+    cat.provider = id.into();
+    batch.provider = id.into();
+    let mut good = 0;
+    for fail in [
+        Some(Fault::Failed),
+        Some(Fault::Disconnected),
+        Some(Fault::Timeout),
+        Some(Fault::Denied),
+        None,
+    ] {
+        f.host
+            .connect(
+                id,
+                Leaf {
+                    cat: cat.clone(),
+                    batch: batch.clone(),
+                    fail,
+                },
+                background(SECOND, 1, &[]),
+                &c,
+                &f.cancel,
+            )
+            .unwrap();
+        f.active.insert(
+            src,
+            Active {
+                expires: f.stamp.mono_us + TTL,
+                cost: Duration::ZERO,
+            },
+        );
+        f.host.configure(id, "charge", SECOND).unwrap();
+        f.host.defer_initial(id);
+        f.dispatch(&c, |_, _| panic!("double read on discovery"))
+            .unwrap();
+        assert!(f.active.contains_key(&src));
+        f.stamp.mono_us += SECOND;
+        f.stamp.utc_us += SECOND;
+        f.dispatch(&c, |_, r| {
+            good += 1;
+            assert!(r.batch.gap);
+            assert_eq!(r.batch.generation, 5);
+        })
+        .unwrap();
+        assert!(f.host.host_valid(f.core.unwrap(), &c));
+        if let Some(fault) = fail {
+            assert!(!f.active.contains_key(&src));
+            assert_eq!(f.retry[&src].1, fault);
+            f.stamp.mono_us += 30 * SECOND;
+            f.stamp.utc_us += 30 * SECOND;
+            f.leases(&c).unwrap();
+        }
+    }
+    assert_eq!(good, 1);
+    assert_eq!(f.projection.directory.manifest().unwrap().len(), 1);
+    f.invalidate().unwrap();
+    assert!(f.projection.directory.manifest().unwrap().is_empty());
+    assert!(f.active.is_empty());
+    assert!(f.host.host_valid(f.core.unwrap(), &c));
+}
+
+#[test]
+fn dormant_has_no_admitted_writer_or_sensor() {
+    let mut f = Fusion::new(
+        Directory::default(),
+        Selection {
+            profile: Profile::Dormant,
+            ..Default::default()
+        },
+        Permit::default(),
+        32 << 20,
+        Cancellation::default(),
+    )
+    .unwrap();
+    f.leases(&Conditions {
+        approved: [Activity::Storage].into(),
+        free: Some([RESERVE + (96 << 20); 2]),
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(f.storage.is_none() && f.core.is_none() && f.sensor.is_none());
+    assert_eq!(f.permit.load(Ordering::Acquire), 0);
+}
+
+fn explorer(
+    updates: &[Envelope<Update>],
+    history: &[astral_echo::store::SeriesPage],
+    count: usize,
+    nulls: usize,
+) {
+    use std::process::{Command, Stdio};
+    let data = serde_json::to_vec(
+        &serde_json::json!({"updates":updates,"history":history,"count":count,"nulls":nulls}),
+    )
+    .unwrap();
+    assert!(data.len() <= 8 << 20);
+    let mut node = Command::new("node")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../probe/fusion_replay.mjs"
+        ))
+        .stdin(Stdio::piped())
+        .env_remove("AF_PHASE1_REPLAY")
+        .env_remove("AF_TAPE_REPLAY")
+        .env_remove("REACTBITS_LICENSE_KEY")
+        .spawn()
+        .unwrap();
+    let written = std::io::Write::write_all(&mut node.stdin.take().unwrap(), &data);
+    let status = node.wait().unwrap();
+    assert!(
+        written.is_ok() && status.success(),
+        "T9 rejected the subscription or restored history"
+    );
+}
+
+fn recorded_tape(data: &[u8], persist: bool) {
+    use astral_echo::store::{Epoch, SeriesPage, Store, Tier};
+    use astral_sentinel::sdk::Tape;
+    let tape = Tape::decode(data).unwrap();
+    let mut hub = Hub::new(32, 12 << 20).unwrap();
+    let cancel = Cancellation::default();
+    let n = tape.replay(&mut hub, &cancel).unwrap();
+    assert!((1..=16).contains(&n));
+    let stamp = hub.evidence(n as u64).unwrap().1.stamp.clone();
+    let mut replay = Fusion::new(
+        Directory::default(),
+        Selection::default(),
+        Permit::default(),
+        0,
+        cancel.clone(),
+    )
+    .unwrap();
+    replay.stamp = stamp.clone();
+    replay.host = Runtime::new(hub, Scheduler::new(1).unwrap(), stamp.clone()).unwrap();
+    let mut cursor = 0;
+    let mut updates = vec![];
+    let mut records = vec![];
+    while cursor < n as u64 {
+        let mut update = replay
+            .read(Subscription {
+                after: cursor,
+                run: stamp.run.clone(),
+                known: BTreeMap::new(),
+            })
+            .unwrap();
+        assert_eq!(update.body.lost, 0);
+        assert!(update.body.cursor > cursor);
+        update.body.mono_us = stamp.mono_us;
+        for i in cursor + 1..=update.body.cursor {
+            records.push(replay.record(i).unwrap());
+        }
+        cursor = update.body.cursor;
+        updates.push(update);
+    }
+    let expected: Vec<_> = records.iter().map(|r| r.batch.clone()).collect();
+    let count = expected.iter().map(|b| b.samples.len()).sum();
+    let nulls = expected
+        .iter()
+        .flat_map(|b| &b.samples)
+        .filter(|s| s.value.is_none())
+        .count();
+    let limits = Limits { days: 7, mib: 16 };
+    let path = std::env::temp_dir().join(format!(
+        "af-tape-{}-{}.sqlite",
+        std::process::id(),
+        metrics::ticks()
+    ));
+    let mut owner = Fusion::new(
+        Directory::default(),
+        Selection::default(),
+        Permit::default(),
+        policy(limits).reservation(),
+        cancel.clone(),
+    )
+    .unwrap();
+    let mut db = if persist {
+        assert!(!path.exists() && !echo_path(&path).exists());
+        owner.leases(&conditions()).unwrap();
+        let mut archive = Archive::new(path.clone(), limits, owner.permit.clone());
+        archive.append(&records).unwrap();
+        drop(archive);
+        let lease = owner.permit.clone();
+        Store::open(&echo_path(&path), policy(limits), move |bytes| {
+            if bytes > policy(limits).reservation()
+                || metrics::ticks() * 1000 >= lease.load(Ordering::Acquire)
+            {
+                return Err(Fault::Exhausted);
+            }
+            Ok(())
+        })
+        .unwrap()
+    } else {
+        let mut db = Store::memory(policy(limits)).unwrap();
+        db.append(&records[0].catalog, &expected, Tier::Raw, &cancel)
+            .unwrap();
+        db
+    };
+    let streams = db.streams(0, 2).unwrap();
+    assert_eq!(streams.len(), 1);
+    let stream = &streams[0];
+    let catalog = db.catalog(stream.id).unwrap();
+    assert!(catalog == *records[0].catalog);
+    let page = db
+        .history(
+            stream.id,
+            &Window {
+                run: stamp.run,
+                provider: Some(catalog.provider.clone()),
+                from_us: 0,
+                through_us: stamp.mono_us,
+                after: 0,
+                limit: 16,
+            },
+            &cancel,
+        )
+        .unwrap();
+    assert!(page.batches == expected);
+    drop(db);
+    let history = SeriesPage {
+        epochs: vec![Epoch {
+            catalog,
+            batches: page.batches,
+        }],
+        truncated: false,
+    };
+    explorer(&updates, &[history], count, nulls);
+    if persist {
+        erase(&echo_path(&path)).unwrap();
+    }
+    eprintln!(
+        "T9 checked {n} tape batches / {count} samples / {nulls} nulls / persisted {persist}"
+    );
+}
+
+#[test]
+#[ignore = "Requires Node 24 and the public, previously recorded tapes"]
+fn public_recordings() {
+    for file in [
+        "sentinel/tests/fixtures/psapi-process-count.json",
+        "gpu/src/radeon.json",
+        "etw/fixtures/memory-info.json",
+    ] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../crates")
+            .join(file);
+        recorded_tape(&std::fs::read(path).unwrap(), false);
+    }
+}
+#[test]
+#[ignore = "Opt-in private closed v1 tape and admitted scratch storage required"]
+fn tape_restart() {
+    use std::io::Read;
+    let input = std::fs::File::open(std::env::var_os("AF_TAPE_REPLAY").unwrap()).unwrap();
+    assert!(input.metadata().unwrap().len() <= 2 << 20);
+    let mut data = vec![];
+    input.take(2 << 20).read_to_end(&mut data).unwrap();
+    recorded_tape(&data, true);
 }

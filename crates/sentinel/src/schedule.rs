@@ -129,6 +129,15 @@ impl Scheduler {
         );
         Ok(())
     }
+    /// For adapters whose discovery already reads a complete snapshot, wait
+    /// one requested period before the first scheduled read.
+    pub(crate) fn defer_initial(&mut self, p: &str, now: u64) {
+        for ((provider, _), lane) in &mut self.lanes {
+            if provider == p && lane.due == 0 {
+                lane.due = now.saturating_add(lane.period);
+            }
+        }
+    }
     pub fn cancel(&mut self, p: &str, id: &str) {
         self.lanes.remove(&(p.into(), id.into()));
         for j in self.jobs.iter_mut().filter(|j| j.provider == p) {

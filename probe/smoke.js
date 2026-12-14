@@ -98,6 +98,48 @@ window.addEventListener("DOMContentLoaded", async () => {
         /[1-9][0-9]* samples/.test(l.textContent),
       ),
     );
+    // Match a real Windows gauge through two separately requested native
+    // projections. Never place identifiers or measurements in the window title.
+    const invoke = window.__TAURI_INTERNALS__.invoke.bind(
+      window.__TAURI_INTERNALS__,
+    );
+    const hot = await invoke("telemetry", { run: "", after: 0, known: {} });
+    const core = hot.body.frames
+      .map((f) => f.batch)
+      .find(
+        (b) =>
+          b.provider === "phase1.sentinel" &&
+          b.samples.some(
+            (s) =>
+              s.id === "free" &&
+              s.quality === "Good" &&
+              Number.isFinite(s.value?.Gauge),
+          ),
+      );
+    if (!core) throw Error("missing Windows memory sample");
+    const page = await invoke("echo_series", {
+      provider: core.provider,
+      id: "free",
+      start: core.stamp.utc_us - 1,
+      end: core.stamp.utc_us,
+    });
+    const echo = page.epochs
+      .flatMap((e) => e.batches)
+      .find(
+        (b) =>
+          b.generation === core.generation &&
+          b.stamp.run === core.stamp.run &&
+          b.sequence === core.sequence,
+      );
+    const sample = core.samples.find((s) => s.id === "free");
+    if (
+      !echo ||
+      echo.stamp.mono_us !== core.stamp.mono_us ||
+      echo.stamp.utc_us !== core.stamp.utc_us ||
+      echo.samples[0].quality !== sample.quality ||
+      echo.samples[0].value.Gauge !== sample.value.Gauge
+    )
+      throw Error("Echo sequence mismatch");
     tab("Observation");
     await wait(
       "provider",

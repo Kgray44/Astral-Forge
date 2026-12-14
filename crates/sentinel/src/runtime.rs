@@ -151,6 +151,7 @@ impl Runtime {
             .contains(&crate::admission::Activity::Background)
             || batch.stamp != self.now
             || batch.provider != catalog.provider
+            || catalog.metrics.len() > budget.series as usize
             || batch.samples.len() > budget.series as usize
             || catalog
                 .conflicts
@@ -173,6 +174,9 @@ impl Runtime {
     }
     pub fn scheduler(&self) -> &Scheduler {
         &self.scheduler
+    }
+    pub fn defer_initial(&mut self, p: &str) {
+        self.scheduler.defer_initial(p, self.now.mono_us);
     }
     pub fn cancel_series(&mut self, p: &str, id: &str) {
         self.scheduler.cancel(p, id);

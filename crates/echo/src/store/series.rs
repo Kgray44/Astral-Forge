@@ -36,7 +36,7 @@ impl Store {
         let mut out = SeriesPage::default();
         let mut stmt=self.conn.prepare(
             "SELECT f.stream,f.payload,s.boot,s.run,f.utc FROM frames f JOIN streams s ON s.id=f.stream
-             WHERE f.utc BETWEEN ?1 AND ?2 AND s.provider=?3 AND s.recording=''
+             WHERE f.tier=0 AND f.utc BETWEEN ?1 AND ?2 AND s.provider=?3 AND s.recording=''
              ORDER BY f.utc DESC,f.cursor DESC LIMIT 513").map_err(db)?;
         let mut rows = stmt.query(params![start, end, provider]).map_err(db)?;
         let mut previous = None;
