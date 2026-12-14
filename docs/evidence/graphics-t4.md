@@ -1,0 +1,78 @@
+# Graphics performance and frame observability · T4.01–07
+
+2026-12-14 · T4 code b6ec966 on merged Sentinel v1 and main f9ca5c8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+
+| Scope | Evidence |
+|---|---|
+| Sentinel contract and frame analytics | LOCALLY_VERIFIED with synthetic windows, T0 validation, Hub ingest, recording and replay |
+| PresentMon console integration | LOCALLY_VERIFIED with official 2.6.1 recorded ETL in both output modes and live v2 event collection on the reference laptop |
+| Self-profile | LOCALLY_VERIFIED for the First Light browser callback and delivery path only |
+| Physical graphics qualification | LOCALLY_VERIFIED for live D3D9 event capture only. No display, generated-frame or optical latency acceptance |
+| Integrated collector | IN_PROGRESS pending shared-host T3 topology, coordinated T5 admission, T7 retention, T8 measurements and T9 consumption |
+
+## Deterministic checks
+
+Run from the root after checking both storage reserves. Use the normal First Light Python environment. No hardware or live PresentMon dependency in the hosted tests.
+
+```powershell
+cargo fmt --manifest-path crates/graphics/Cargo.toml --check
+cargo clippy --manifest-path crates/graphics/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path crates/graphics/Cargo.toml --locked --all-targets
+cargo build --manifest-path crates/graphics/Cargo.toml --locked
+python -m unittest discover -s probe
+node --check probe/graphics_profile.js
+```
+
+Twelve ordinary Rust tests and twelve Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, incomplete, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+
+The T0 Runtime test feeds the provider after host admission, recovers from a disconnect and checks that revocation closes the input. The attribution tests use T3-shaped synthetic data based on the graphics.clients and graphics.dxgi descriptors from T3 revision e2919b4. They exercise a delayed frame arriving outside its original sampling window, a recycled PID, a compositor, impossible deltas and ambiguous source numbers. They do not verify physical routing. Supervisor tests also reject a nominally successful short capture and mismatched task or run identity. The ETL exercise below uses this same manifest identity check.
+
+## External recording replay
+
+The [official case-one data](https://github.com/GameTechDev/PresentMon/tree/v2.6.1/Tests/Gold) remain in ignored .private storage. To reproduce, place the following original files there and verify SHA-256. The console digest is also enforced by the supervisor.
+
+| File | SHA-256 |
+|---|---|
+| PresentMon-2.6.1-x64.exe | `809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a` |
+| test_case_1.csv | `56e149cacfd10a280a3e3dffc99aed38ccff7a440da1cc681844311e1945316b` |
+| test_case_1_v2.csv | `744bb42853b8821f6c97ef6a7b5bd588617bf2fb1ab47ef955dba90c9c7a28d8` |
+| test_case_1.etl | `5a200b1d03eb2ee9f29a22ca9b0dee05d189087eaaabf80df43f3627804c4517` |
+
+```powershell
+cargo test --manifest-path crates/graphics/Cargo.toml --locked --test upstream -- --ignored
+python probe/graphics_replay.py
+```
+
+The separate Rust test passed 50 rows in each CSV across three process IDs and four chains. The 25-frame chain averaged 22.04649 presents/s. Its derived CPU-start-to-display mean agreed with v2's direct 60.018732 ms within 0.0001 ms at the fixture's 10 MHz time base. One seven-row chain included three v2 undisplayed frames. The adapter preserves different previous/current display interval semantics across modes.
+
+The signed, digest-verified console decoded the ETL without a real-time trace. The Python replay check piped 40 rows from two chains through the Rust worker in each mode. It used explicitly artificial test lifetime anchors, recorded provenance and disposable files. Three of three recordings in each mode reproduced the entire summary after reopening. Debug worker wall times in ms including process launch, analysis and durable write were 162.65, 41.72, 44.56 for default and 43.89, 39.54, 38.57 for v2. Stream sizes were 194,884 and 166,011 bytes respectively. The first invocation was slower. These are diagnostic costs, excluding ETL decoding and replay. There is no matched observer-on/off, resident-memory, game impact or steady-state CPU qualification.
+
+## Real local observations
+
+The laptop reported a Ryzen AI 7 350, NVIDIA RTX 5070 Laptop GPU driver 32.0.16.2101 and AMD Radeon driver 32.0.32029.2010. Active display enumeration returned one 2560×1600 primary at nominal 165 Hz on NVIDIA. The additional mode from CIM is not evidence of another active screen. No OLED, per-frame renderer, VRR, hybrid copy or generated-frame hardware validation.
+
+With an existing local First Light build, run `python probe/graphics_profile.py --seconds 4 --interval-ms 1000`. Add `--trace` for an opt-in trace scoped to that browser's GPU process. The initial trace attempt ran with existing Performance Log Users rights. No install, elevation, settings change or other session termination. The offline headless process emitted no usable CSV header or frames. Its warning about cross-account process visibility was initially classified as denial. A separate bounded console check exited successfully with that warning, and the supervisor now distinguishes it from denial. No AF trace remained in the subsequent logman query. The private incomplete start manifest stays under captures/graphics. There is no completed live benchmark to compare.
+
+The concurrent First Light JS probe ran for 3.989 s at 1440×900 with one canvas and seven running animations. It saw 631 requestAnimationFrame intervals, 6.31 ms mean, 6.2 ms p95, 103 ms maximum, and one 100.4 ms long animation frame. Four real sensor deliveries averaged 5.71 ms from producer wall-clock stamp to JS ingestion. Status DOM updates and ingestion were both about 1.00 Hz. The 100 ms timer probe saw 3.6 ms p95 positive scheduling delay. No lost probe samples or clock errors. These describe callbacks, DOM changes and software delivery, not displayed FPS, React commit duration or user interaction latency. Event Timing data depends on eligible interactions. The timing buffer caps each series at 16,384 observations and detaches on stop. This short diagnostic predates the final profile cleanup change. The native Phase 1 WebView remains separate.
+
+## Physical gate
+
+On a quiet, admitted reference laptop use `python probe/graphics_smoke.py --start` and separately add `--v2`. This opts into a small D3D9 presentation window, independent supervisor, First Light sensor and event checks, user-return cancellation, existing build checks and a four-second trace. Stop with Ctrl+C or the graphics STOP file. The worker targets 30 Hz, at most 160 frames and six seconds. The planned test is synthetic graphics on physical hardware. No game or native UI qualification follows from it.
+
+Optional `--wait 30` allows up to 30 seconds for reversible preflight holds. The range is 0–90 seconds with zero as the default. The supervisor checks admission again after inventory. A build, hardware event, sensor loss or stop request aborts immediately. An active run never waits out a safety hold. The worker reports D3D9 Present calls returning D3D_OK separately on stderr. These API results cannot establish displayed frames.
+
+Unrelated builds, user activity and First Light thermal holds prevented several starts. The unidentified ACPI zone is solely a guard input. A user-return cancellation left no AF session. One admitted four-second default run before the API counter was added returned Unavailable with no usable CSV header. Only an incomplete start manifest remained. No FPS or routing conclusions follow from an empty stream.
+
+In a subsequent admitted v2 run on ca2aa13 the D3D9 worker returned D3D_OK 36 times with no other status in 1,203 ms. The user-return guard interrupted the run. The private event file retained a catalog and 31 complete batches (137,714 bytes). Each matched the target process, one chain and the D3D9 runtime. All were Application frames with mode `Composed: Copy with GPU GDI`. CPU busy and wait, GPU latency, GPU busy and wait, display latency and displayed time were populated in all 31. Input, click and instrumented latency were absent. This confirms live event delivery on the laptop. The difference between API calls and retained events during session startup and cancellation is not a dropped-frame count. No completion manifest was issued. Do not use this interrupted run for benchmark statistics. A subsequent session query showed no AF trace.
+
+Across five interrupted v2 traces that delivered events, private files under `captures/graphics/<run>/` contained 257 target events. Each file had one chain, a matching process ID, no batch gap flag and no completion manifest. Compare excludes them. The two-second option introduced in b6ec966 is for functional verification only. Reproduce with `python probe/graphics_smoke.py --start --v2 --seconds 2 --wait 30`. Wait for an idle host before retrying. A live benchmark requires an uninterrupted capture and successful replay.
+
+| Revision | Requested seconds | D3D_OK | Retained rows | Stop |
+|---|---:|---:|---:|---|
+| ca2aa13 | 4 | 36 | 31 | User return |
+| ca2aa13 | 4 | 119 | 114 | User return |
+| ca2aa13 | 4 | 37 | 30 | User return |
+| b6ec966 | 2 | 37 | 30 | User return |
+| b6ec966 | 2 | 59 | 52 | Build or benchmark detected |
+
+Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.

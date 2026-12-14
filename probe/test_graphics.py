@@ -1,0 +1,218 @@
+"""Supervisor failure paths, no ETW or workload in CI."""
+
+from io import BytesIO
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import graphics as g
+import graphics_smoke as smoke
+
+
+class Supervisor(unittest.TestCase):
+    def test_session_exclusion_and_incomplete_run(self):
+        with patch.object(g.sp, "check_output") as sessions:
+            for name in (b"AF-abcdef", b" AstralForge.Sentinel.T5"):
+                sessions.return_value = name + b"    Trace   Running\r\n"
+                with self.assertRaisesRegex(RuntimeError, "Conflict"):
+                    g.check_trace_conflicts()
+            sessions.return_value = b"AnotherSession    Trace   Running\r\n"
+            g.check_trace_conflicts()
+            sessions.side_effect = OSError("Query unavailable")
+            with self.assertRaises(OSError):
+                g.check_trace_conflicts()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g, "replay") as replay,
+        ):
+            run = "a" * 32
+            folder = Path(tmp) / run
+            folder.mkdir()
+            g.write(folder / "start.json", dict(run=run, complete=False))
+            (folder / "events.jsonl").write_bytes(b"partial")
+            with self.assertRaises(FileNotFoundError):
+                g.compare([run])
+            replay.assert_not_called()
+
+    def test_preflight_wait_is_bounded_and_fails_closed(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(smoke, "check_idle"),
+            patch.object(smoke.time, "monotonic", return_value=10),
+            patch.object(smoke.time, "sleep") as sleep,
+        ):
+            smoke.await_admission(
+                Mock(side_effect=["interactive", "thermal hold", None]), 12
+            )
+            self.assertEqual(sleep.call_count, 2)
+            with self.assertRaisesRegex(InterruptedError, "contention"):
+                smoke.await_admission(lambda: "contention", 10)
+            with self.assertRaisesRegex(InterruptedError, "sensor loss"):
+                smoke.await_admission(
+                    Mock(side_effect=InterruptedError("sensor loss")), 20
+                )
+            (Path(tmp) / "STOP").touch()
+            with self.assertRaisesRegex(InterruptedError, "Cancelled"):
+                smoke.await_admission(lambda: None, 20)
+            self.assertEqual(sleep.call_count, 2)
+
+    def test_target_and_session_flags(self):
+        args = g.flags(73, "AF-example", 4, False)
+        self.assertEqual(args[args.index("--process_id") + 1], "73")
+        self.assertEqual(args[args.index("--timed") + 1], "4")
+        self.assertIn("--terminate_after_timed", args)
+        self.assertIn("--output_stdout", args)
+        self.assertIn("--qpc_time", args)
+        for flag in [
+            "--stop_existing_session",
+            "--restart_as_admin",
+            "--terminate_existing_session",
+            "--exclude_dropped",
+        ]:
+            self.assertNotIn(flag, args)
+        self.assertIn("--v2_metrics", g.flags(73, "AF-example", 4, True))
+
+    def test_diagnostics(self):
+        self.assertEqual(g.fault(b"access denied"), "Denied")
+        self.assertNotEqual(
+            g.fault(
+                b"warning: PresentMon requires elevated privilege in order to query processes"
+            ),
+            "Denied",
+        )
+        self.assertEqual(g.fault(b"events lost"), "PossibleEventLoss")
+        self.assertEqual(g.fault(b"already exists"), "Conflict")
+        limited = bytearray()
+        g.drain(BytesIO(b"x" * 100000), limited, 120)
+        self.assertEqual(len(limited), 120)
+
+    def test_target_disappears_and_reader_reaped(self):
+        pm, worker = Mock(), Mock()
+        for child in (pm, worker):
+            child.stdout = BytesIO()
+            child.stderr = BytesIO()
+            child.poll.return_value = None
+        target = Mock(pid=42, ticks="1000")
+        target.alive.return_value = False
+        meta = dict(
+            boot="1",
+            run="2",
+            qpcHz=1000,
+            conditions=dict(seconds=2, refreshHz=None, v2=False),
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g.sp, "Popen", side_effect=[pm, worker]),
+            patch.object(g.sp, "CREATE_NEW_PROCESS_GROUP", 512, create=True),
+            patch.object(g.signal, "CTRL_BREAK_EVENT", 1, create=True),
+        ):
+            with self.assertRaises(ProcessLookupError):
+                g.run_trace(target, meta, Path(tmp))
+        pm.send_signal.assert_called_once()
+        pm.wait.assert_called_once()
+        worker.kill.assert_called_once()
+        worker.wait.assert_called_once()
+
+    def test_compare_conditions_and_corruption(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+        ):
+            ids = [str(i) * 32 for i in range(1, 4)]
+            for i, run in enumerate(ids):
+                folder = Path(tmp) / run
+                folder.mkdir()
+                g.write(
+                    folder / "complete.json",
+                    dict(
+                        run=run,
+                        environment={"ac": i != 2},
+                        conditions={},
+                        application="test",
+                        consoleSha256="x",
+                        readerSha256="y",
+                        complete=True,
+                        sha256="bad",
+                    ),
+                )
+            with self.assertRaises(FileNotFoundError):
+                g.compare(ids[:1])
+            (Path(tmp) / ids[0] / "events.jsonl").write_bytes(b"damaged")
+            with self.assertRaises(ValueError):
+                g.compare(ids[:1])
+            row = dict(
+                mean_fps=60,
+                p99_ms=16,
+                low_1_fps=None,
+                low_01_fps=None,
+                pacing_cv=0,
+                episodes_per_min=0,
+            )
+            with patch.object(
+                g,
+                "replay",
+                side_effect=[
+                    {str(i): {"presented": dict(row, mean_fps=60 + i)}}
+                    for i in range(3)
+                ],
+            ):
+                results = g.compare(ids)
+            self.assertEqual(results[1]["deltaVsFirst"]["presented"]["mean_fps"], 1)
+            self.assertEqual(results[2]["differences"], ["environment"])
+            self.assertNotIn("deltaVsFirst", results[2])
+            with self.assertRaises(ValueError):
+                g.compare(["../unrelated"])
+
+    def test_early_successful_exit_is_incomplete(self):
+        pm, worker = Mock(returncode=0), Mock(returncode=0)
+        for child in (pm, worker):
+            child.stdout = BytesIO(b"{}")
+            child.stderr = BytesIO()
+            child.poll.return_value = 0
+        target = Mock(pid=42, ticks="1000")
+        target.alive.return_value = True
+        meta = dict(
+            boot="1",
+            run="2",
+            qpcHz=1000,
+            conditions=dict(seconds=2, refreshHz=None, v2=False),
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g.sp, "Popen", side_effect=[pm, worker]),
+            patch.object(g.sp, "CREATE_NEW_PROCESS_GROUP", 512, create=True),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "ShortCapture"):
+                g.run_trace(target, meta, Path(tmp))
+
+    def test_wrong_lifetime_or_run_cannot_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            events = folder / "events.jsonl"
+            events.write_bytes(
+                b'{"version":1,"body":{"devices":[{"anchor":{"Task":{"boot":"b","id":42,"creation_ticks":"1"}}}]}}\n{"version":1,"body":{"stamp":{"run":"r"}}}\n'
+            )
+            for birth, run in [("2", "r"), ("1", "other")]:
+                meta = dict(
+                    complete=True,
+                    sha256=g.digest(events),
+                    boot="b",
+                    pid=42,
+                    creationTicks=birth,
+                    run=run,
+                )
+                with self.assertRaisesRegex(ValueError, "Mismatched task or run"):
+                    g.replay(folder, meta)
+
+    def test_limits(self):
+        with self.assertRaises(ValueError):
+            g.capture(Mock(seconds=0))
+        with self.assertRaises(ValueError):
+            g.capture(Mock(seconds=61))
+        with self.assertRaises(ValueError):
+            g.compare(["a" * 32] * 17)

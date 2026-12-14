@@ -43,6 +43,10 @@ Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, q
 The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
 
 
+
+[T4 graphics diagnostics](crates/graphics/README.md) measures frame pacing per process and swap chain, records bounded PresentMon sessions and profiles the First Light UI. The [verification record](docs/evidence/graphics-t4.md) separates recorded traces, browser callbacks and physical display tests.
+
+
 [T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis.
 
 The [T3 graphics providers](crates/gpu/README.md) add opt-in GPU and NPU observation. The [capability matrix](docs/evidence/gpu-t3.md) lists actual laptop readings, unsupported fields, synthetic Intel coverage and measured polling costs.

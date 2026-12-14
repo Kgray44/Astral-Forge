@@ -1,0 +1,4 @@
+Application,ProcessID,SwapChainAddress,PresentMode,FrameType,CPUStartQPC,FrameTime,CPUBusy,CPUWait,DisplayLatency,DisplayedTime
+scene.exe,42,0xC,Composed: Flip,Application,10000,10,7,3,12,16
+scene.exe,42,0xC,Composed: Flip,Application,20000,10,7,3,NA,NA
+scene.exe,42,0xC,Composed: Flip,Application,30000,10,7,3,16,20

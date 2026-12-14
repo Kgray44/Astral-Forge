@@ -1,0 +1,353 @@
+//! Private worker. Read the owned console pipe or a bounded Sentinel recording.
+use astral_graphics::{analysis::Analysis, *};
+use astral_sentinel::v1::*;
+use serde::{de::DeserializeOwned, Serialize};
+use std::{
+    env,
+    fs::File,
+    io::{self, BufRead, BufReader, BufWriter, Read, Write},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const CAP: usize = 64 * 1024 * 1024;
+const MAX_RECORD: usize = 65536;
+fn io_fault(e: io::Error) -> Fault {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied => Fault::Denied,
+        io::ErrorKind::AlreadyExists => Fault::Conflict,
+        io::ErrorKind::NotFound => Fault::Unavailable,
+        io::ErrorKind::StorageFull => Fault::Exhausted,
+        _ => Fault::Failed,
+    }
+}
+
+fn line(r: &mut impl BufRead, max: usize) -> Result<Option<String>, Fault> {
+    let mut bytes = Vec::new();
+    let n = r
+        .take(max as u64 + 1)
+        .read_until(b'\n', &mut bytes)
+        .map_err(io_fault)?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if n > max {
+        return Err(Fault::Exhausted);
+    }
+    if bytes.pop() != Some(b'\n') {
+        return Err(Fault::Disconnected);
+    }
+    if bytes.last() == Some(&b'\r') {
+        bytes.pop();
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| Fault::Invalid)
+}
+
+struct Capture {
+    file: BufWriter<File>,
+    bytes: usize,
+    run: String,
+}
+impl Capture {
+    fn append(&mut self, event: impl Serialize) -> Result<(), Fault> {
+        let mut data = serde_json::to_vec(&Envelope::new(event)).map_err(|_| Fault::Invalid)?;
+        data.push(b'\n');
+        if data.len() > MAX_RECORD || self.bytes + data.len() > CAP {
+            return Err(Fault::Exhausted);
+        }
+        self.file.write_all(&data).map_err(io_fault)?;
+        self.bytes += data.len();
+        Ok(())
+    }
+}
+impl Recording for Capture {
+    fn record(&mut self, id: &str, cat: &Catalog, b: &Batch) -> Result<(), Fault> {
+        if self.run != id || b.stamp.run != id || cat.generation != b.generation {
+            return Err(Fault::Conflict);
+        }
+        if self.bytes == 0 {
+            self.append(cat)?
+        }
+        self.append(b)
+    }
+    fn finish(&mut self, id: &str) -> Result<(), Fault> {
+        if self.run != id || self.bytes == 0 {
+            return Err(Fault::Unavailable);
+        }
+        self.file.flush().map_err(io_fault)?;
+        self.file.get_ref().sync_all().map_err(io_fault)
+    }
+}
+
+fn open<T: DeserializeOwned>(s: &str) -> Result<T, Fault> {
+    serde_json::from_str::<Envelope<T>>(s)
+        .map_err(|_| Fault::Invalid)?
+        .open()
+}
+
+fn replay(path: &str, stats: &mut Analysis) -> Result<(), Fault> {
+    let file = File::open(path).map_err(io_fault)?;
+    if file.metadata().map_err(io_fault)?.len() > CAP as u64 {
+        return Err(Fault::Exhausted);
+    }
+    let mut r = BufReader::new(file.take(CAP as u64 + 1));
+    let cat: Catalog = open(&line(&mut r, MAX_RECORD)?.ok_or(Fault::Invalid)?)?;
+    let index = cat.validate()?;
+    if cat.provider != NAME || cat.provider_version != VERSION_ID || cat.devices.len() != 1 {
+        return Err(Fault::Incompatible);
+    }
+    let Anchor::Task { boot, id, .. } = &cat.devices[0].anchor else {
+        return Err(Fault::Invalid);
+    };
+    let ids: std::collections::HashMap<_, _> = cat
+        .metrics
+        .iter()
+        .filter(|m| m.state == Capability::Available)
+        .map(|m| (&m.id, &m.kind))
+        .collect();
+    let mut seq = 0;
+    while let Some(s) = line(&mut r, MAX_RECORD)? {
+        let batch: Batch = open(&s)?;
+        index.check(&cat, &batch)?;
+        seq += 1;
+        if batch.generation != cat.generation
+            || batch.sequence != seq
+            || &batch.stamp.boot != boot
+            || batch.samples.len() != ids.len()
+        {
+            return Err(Fault::Invalid);
+        }
+        for sample in &batch.samples {
+            let kind = ids.get(&sample.id).ok_or(Fault::Invalid)?;
+            match (&sample.quality, &sample.value, kind) {
+                (Quality::Good, Some(Value::Enumeration(v)), Kind::Enumeration)
+                    if v.len() <= 128 && (sample.id != "ProcessID" || v == &id.to_string()) => {}
+                (Quality::Good, Some(Value::Gauge(n)), Kind::Gauge)
+                    if n.is_finite() && n.abs() <= MAX_SAFE_INTEGER as f64 => {}
+                (Quality::Good, Some(Value::Boolean(_)), Kind::Boolean) => (),
+                (Quality::Missing | Quality::Stale, None, _) => (),
+                _ => return Err(Fault::Invalid),
+            }
+        }
+        stats.push(&batch)?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn now(frequency: u64) -> Result<u64, Fault> {
+    let mut ticks = 0;
+    // SAFETY: the writable i64 lives throughout this synchronous Win32 call.
+    if unsafe { windows_sys::Win32::System::Performance::QueryPerformanceCounter(&mut ticks) } == 0
+        || ticks < 0
+    {
+        return Err(Fault::Failed);
+    }
+    u64::try_from(ticks as u128 * 1_000_000 / frequency as u128).map_err(|_| Fault::Invalid)
+}
+#[cfg(not(windows))]
+fn now(_: u64) -> Result<u64, Fault> {
+    Err(Fault::Unsupported)
+}
+
+fn record(
+    args: &[String],
+    stats: &mut Analysis,
+    freq: u64,
+    evidence: Verification,
+) -> Result<(), Fault> {
+    let [path, boot, run, pid, ticks] = args else {
+        return Err(Fault::Invalid);
+    };
+    let mut input = io::stdin().lock();
+    let header = line(&mut input, MAX_LINE)?.ok_or(Fault::Unavailable)?;
+    let mut provider = PresentMon::new(
+        Anchor::Task {
+            boot: boot.clone(),
+            id: pid.parse().map_err(|_| Fault::Invalid)?,
+            creation_ticks: ticks.clone(),
+        },
+        &header,
+        evidence,
+    )?;
+    let cancel = Cancellation::default();
+    provider.handle(Request::Initialize, &cancel)?;
+    let Reply::Catalog(cat) = provider.handle(Request::Discover, &cancel)? else {
+        return Err(Fault::Failed);
+    };
+    let index = cat.validate()?;
+    let ids = cat
+        .metrics
+        .iter()
+        .filter(|d| d.state == Capability::Available)
+        .map(|d| d.id.clone())
+        .collect();
+    provider.handle(
+        Request::Subscribe {
+            mode: Mode::Event,
+            ids,
+        },
+        &cancel,
+    )?;
+    let mut capture = Capture {
+        file: BufWriter::new(File::create_new(path).map_err(io_fault)?),
+        bytes: 0,
+        run: run.clone(),
+    };
+    let mut progress = 0;
+    while let Some(row) = line(&mut input, MAX_LINE)? {
+        let mono_us = now(freq)?;
+        let utc_us = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| Fault::Failed)?
+            .as_micros() as u64;
+        let stamp = Stamp {
+            boot: boot.clone(),
+            run: run.clone(),
+            mono_us,
+            utc_us,
+        };
+        provider.ingest(&row, mono_us)?;
+        let Reply::Batch(batch) = provider.handle(Request::Next { stamp }, &cancel)? else {
+            return Err(Fault::Failed);
+        };
+        index.check(&cat, &batch)?;
+        stats.push(&batch)?;
+        capture.record(run, &cat, &batch)?;
+        if mono_us >= progress {
+            eprintln!("frames={} bytes={}", batch.sequence, capture.bytes);
+            progress = mono_us + 1_000_000;
+        }
+    }
+    provider.handle(Request::Shutdown, &cancel)?;
+    capture.finish(run)
+}
+
+fn run() -> Result<(), Fault> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let [mode, frequency, hz, rest @ ..] = args.as_slice() else {
+        return Err(Fault::Invalid);
+    };
+    let freq = frequency.parse().map_err(|_| Fault::Invalid)?;
+    let hz = if hz == "-" {
+        None
+    } else {
+        Some(hz.parse().map_err(|_| Fault::Invalid)?)
+    };
+    let mut stats = Analysis::new(hz, freq)?;
+    match mode.as_str() {
+        "record" => record(rest, &mut stats, freq, Verification::Observed)?,
+        "recorded-fixture" => record(rest, &mut stats, freq, Verification::Recorded)?,
+        "replay" if rest.len() == 1 => replay(&rest[0], &mut stats)?,
+        _ => return Err(Fault::Invalid),
+    }
+    serde_json::to_writer(io::stdout().lock(), &stats.finish()?).map_err(|_| Fault::Failed)
+}
+fn main() {
+    if let Err(fault) = run() {
+        eprintln!("graphics: {fault:?}");
+        std::process::exit(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn capture_replay_and_corruption() {
+        let file = env::temp_dir().join(format!(
+            "astral-graphics-{}-{}.jsonl",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = file.to_str().unwrap();
+        let mut csv = include_str!("../fixtures/default.csv").lines();
+        let mut source = PresentMon::new(
+            Anchor::Task {
+                boot: "test".into(),
+                id: 42,
+                creation_ticks: "123".into(),
+            },
+            csv.next().unwrap(),
+            Verification::Synthetic,
+        )
+        .unwrap();
+        let cancel = Cancellation::default();
+        source.handle(Request::Initialize, &cancel).unwrap();
+        let Reply::Catalog(cat) = source.handle(Request::Discover, &cancel).unwrap() else {
+            panic!()
+        };
+        let ids = cat
+            .metrics
+            .iter()
+            .filter(|d| d.state == Capability::Available)
+            .map(|d| d.id.clone())
+            .collect();
+        source
+            .handle(
+                Request::Subscribe {
+                    mode: Mode::Event,
+                    ids,
+                },
+                &cancel,
+            )
+            .unwrap();
+        let mut live = Analysis::new(None, 1_000_000).unwrap();
+        let mut cap = Capture {
+            run: "test".into(),
+            bytes: 0,
+            file: BufWriter::new(File::create_new(&file).unwrap()),
+        };
+        let mut hub = astral_sentinel::hub::Hub::new(32, 8 << 20).unwrap();
+        hub.register(cat.clone()).unwrap();
+        for (i, row) in csv.enumerate() {
+            let stamp = Stamp {
+                run: "test".into(),
+                boot: "test".into(),
+                mono_us: i as u64,
+                utc_us: 1000 + i as u64,
+            };
+            source.ingest(row, stamp.mono_us).unwrap();
+            let Reply::Batch(b) = source.handle(Request::Next { stamp }, &cancel).unwrap() else {
+                panic!()
+            };
+            live.push(&b).unwrap();
+            cap.record("test", &cat, &b).unwrap();
+            hub.ingest(b).unwrap();
+        }
+        cap.finish("test").unwrap();
+        println!("five batches and catalog: {} bytes", cap.bytes);
+        assert!(cap.bytes < 65536);
+        cap.bytes = CAP;
+        assert_eq!(cap.append(&cat), Err(Fault::Exhausted));
+        drop(cap);
+        let mut stats = Analysis::new(None, 1_000_000).unwrap();
+        replay(path, &mut stats).unwrap();
+        assert_eq!(
+            serde_json::to_value(live.finish().unwrap()).unwrap(),
+            serde_json::to_value(stats.finish().unwrap()).unwrap()
+        );
+        let mut bytes = std::fs::read(&file).unwrap();
+        bytes.pop();
+        std::fs::write(&file, &bytes).unwrap();
+        assert_eq!(
+            replay(path, &mut Analysis::new(None, 1).unwrap()),
+            Err(Fault::Disconnected)
+        );
+        std::fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn incompatible_and_unbounded_records_fail_closed() {
+        assert!(matches!(
+            open::<Stamp>(
+                r#"{"version":2,"body":{"boot":"one","run":"one","mono_us":1,"utc_us":1}}"#
+            ),
+            Err(Fault::Incompatible)
+        ));
+        assert_eq!(line(&mut &b"overlong\n"[..], 5), Err(Fault::Exhausted));
+    }
+}
