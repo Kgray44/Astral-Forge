@@ -47,6 +47,7 @@ fn fake(
     _: &Cancellation,
     _: &dyn Fn() -> Stamp,
     _: &mut Codes,
+    _: Option<ReadySignal>,
 ) -> Result<Capture, Fault> {
     Ok(replay(vec![event(50, Data::Ready)], Loss::default()))
 }
@@ -255,22 +256,22 @@ fn subscription_failures_and_recovery() {
     let initial = p.generation;
     for (backend, fault, state) in [
         (
-            (|_, _, _, _| Err(Fault::Denied)) as Record,
+            (|_, _, _, _, _| Err(Fault::Denied)) as Record,
             Fault::Denied,
             Capability::Denied,
         ),
         (
-            (|_, _, _, _| Err(Fault::Disconnected)) as Record,
+            (|_, _, _, _, _| Err(Fault::Disconnected)) as Record,
             Fault::Disconnected,
             Capability::Gone,
         ),
         (
-            (|_, _, _, _| Err(Fault::Unsupported)) as Record,
+            (|_, _, _, _, _| Err(Fault::Unsupported)) as Record,
             Fault::Unsupported,
             Capability::Unsupported,
         ),
         (
-            (|_, _, _, _| Err(Fault::Conflict)) as Record,
+            (|_, _, _, _, _| Err(Fault::Conflict)) as Record,
             Fault::Conflict,
             Capability::Failed,
         ),
@@ -670,7 +671,7 @@ fn one_attempt_needs_explicit_approval_and_cannot_be_rearmed() {
         Err(Fault::Denied | Fault::Unsupported)
     ));
     p.handle(Request::Recover, &token).unwrap();
-    p.backend = Some(|_, _, _, codes| {
+    p.backend = Some(|_, _, _, codes, _| {
         codes.insert("StartTraceW".into(), 0);
         codes.insert("EnableTraceEx2.Process".into(), 5);
         codes.insert("ControlTraceW.stop".into(), 0);

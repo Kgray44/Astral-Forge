@@ -453,12 +453,13 @@ pub(crate) fn guarded_record(
     cancel: &Cancellation,
     host: &dyn Fn() -> Stamp,
     codes: &mut Codes,
+    signal: Option<ReadySignal>,
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
     access::require_process_identity()?;
     let mut lease = lease::Lease::start(c.duration_ms)?;
-    let result = record_with_lease(c, cancel, host, codes, Some(&mut lease));
+    let result = record_with_lease(c, cancel, host, codes, Some(&mut lease), signal);
     let cleanup = lease.finish();
     codes.insert("watchdog.confirmed".into(), u32::from(cleanup.is_ok()));
     cleanup?;
@@ -472,7 +473,7 @@ fn record(
     host: &dyn Fn() -> Stamp,
     codes: &mut Codes,
 ) -> Result<timeline::Capture, Fault> {
-    record_with_lease(c, cancel, host, codes, None)
+    record_with_lease(c, cancel, host, codes, None, None)
 }
 
 pub(crate) fn monitor(ms: u32) -> Result<(), Fault> {
@@ -485,6 +486,7 @@ fn record_with_lease(
     host: &dyn Fn() -> Stamp,
     codes: &mut Codes,
     mut lease: Option<&mut lease::Lease>,
+    signal: Option<ReadySignal>,
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
@@ -571,6 +573,10 @@ fn record_with_lease(
                 return Err(Fault::Timeout);
             }
             owned.enable(s)?;
+        }
+        cancel.check()?;
+        if let Some(notify) = signal {
+            notify()?;
         }
         Ok(())
     })();

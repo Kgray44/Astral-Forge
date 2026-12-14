@@ -104,7 +104,9 @@ impl Report {
                 .iter()
                 .any(|(k, n)| *n > 0 && k.starts_with(prefix))
         };
-        let disk = has("disk.read") || has("disk.write");
+        let disk = ["disk.read", "disk.write"]
+            .iter()
+            .any(|k| self.counts.get(*k).is_some_and(|n| *n > 0));
         let irq = has("dpc") || has("isr");
         let seen = match self.profile {
             Profile::Lifecycle => has("thread.") || has("process."),
@@ -130,7 +132,7 @@ impl Report {
 }
 
 #[cfg(windows)]
-pub use crate::windows::elevated::{request, worker_entry};
+pub use crate::windows::elevated::{request, request_with_signal, worker_entry};
 
 #[cfg(test)]
 mod tests {
@@ -148,6 +150,48 @@ mod tests {
             assert_eq!(c.budget().unwrap().exclusive, [EXCLUSIVE]);
         }
         assert!(serde_json::from_str::<Profile>(r#""Other""#).is_err());
+    }
+
+    #[test]
+    fn event_family_delivery_and_omitted_rights_are_explicit() {
+        let cases = [
+            (Profile::Lifecycle, vec!["process.start"]),
+            (Profile::Disk, vec!["disk.write"]),
+            (Profile::Network, vec!["udp.receive"]),
+            (Profile::File, vec!["file.write"]),
+            (Profile::Faults, vec!["fault.demand_zero"]),
+            (Profile::Interrupts, vec!["dpc.timer"]),
+            (Profile::Scheduling, vec!["cpu.switch", "cpu.ready"]),
+            (
+                Profile::FrameContext,
+                vec!["dpc", "cpu.switch", "disk.read"],
+            ),
+            (Profile::DiskRequests, vec!["disk.read_init", "disk.read"]),
+        ];
+        for (profile, kinds) in cases {
+            let mut r = Report::empty(profile);
+            r.session_clear = true;
+            r.restored = true;
+            r.diagnostics.insert("watchdog.confirmed".into(), 1);
+            r.diagnostics.insert("ControlTraceW.stop".into(), 0);
+            r.active_us = Some(1_900_000);
+            r.loss = Some(Loss::default());
+            for kind in kinds {
+                assert_eq!(r.outcome(), "MissingEvents");
+                r.counts.insert(kind.into(), 1);
+            }
+            assert_eq!(r.outcome(), "Observed");
+            let bytes = serde_json::to_vec(&r).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Report>(&bytes).unwrap().outcome(),
+                "Observed"
+            );
+            let mut extra = serde_json::to_value(&r).unwrap();
+            extra["path"] = "private".into();
+            assert!(serde_json::from_value::<Report>(extra).is_err());
+            r.limit_reached = true;
+            assert_eq!(r.outcome(), "Incomplete");
+        }
     }
 
     #[test]

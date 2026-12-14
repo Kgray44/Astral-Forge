@@ -238,9 +238,13 @@ impl Pipe {
         }
         let mut data = vec![0u8; n as usize];
         let mut read = 0;
-        if unsafe { ReadFile(h, data.as_mut_ptr(), n, &mut read, null_mut()) } == 0 || read != n {
+        if unsafe { ReadFile(h, data.as_mut_ptr(), n, &mut read, null_mut()) } == 0
+            || read == 0
+            || read > n
+        {
             return Err(Fault::Disconnected);
         }
+        data.truncate(read as usize);
         Ok(Some(data))
     }
 }
@@ -306,6 +310,15 @@ pub fn request<A>(
     cancel: &Cancellation,
     admit: impl FnOnce(Config) -> Result<A, Fault>,
 ) -> Result<Report, Fault> {
+    request_with_signal(profile, cancel, admit, || Ok(()))
+}
+
+pub fn request_with_signal<A>(
+    profile: Profile,
+    cancel: &Cancellation,
+    admit: impl FnOnce(Config) -> Result<A, Fault>,
+    ready: impl FnOnce() -> Result<(), Fault>,
+) -> Result<Report, Fault> {
     let c = diagnostic::config(profile)?;
     cancel.check()?;
     access::require_process_identity()?;
@@ -326,6 +339,8 @@ pub fn request<A>(
     cancel.check()?;
     pipe.write(&serde_json::to_vec(&profile).map_err(|_| Fault::Invalid)?)?;
     let mut stopping = false;
+    let mut ready = Some(ready);
+    let mut trigger_error = None;
     let result = (|| loop {
         if Instant::now() >= deadline {
             return Err(Fault::Timeout);
@@ -335,7 +350,20 @@ pub fn request<A>(
             stopping = true;
         }
         if let Some(data) = pipe.poll()? {
+            if data == b"active" {
+                let signal = ready.take().ok_or(Fault::Invalid)?;
+                if !stopping {
+                    if let Err(e) = signal() {
+                        trigger_error = Some(e);
+                        cancel.cancel();
+                    }
+                }
+                continue;
+            }
             let r: Report = serde_json::from_slice(&data).map_err(|_| Fault::Invalid)?;
+            if ready.is_some() && r.fault.is_none() {
+                return Err(Fault::Invalid);
+            }
             if r.profile != profile || r.counts.len() > 64 || r.diagnostics.len() > 64 {
                 return Err(Fault::Invalid);
             }
@@ -353,6 +381,9 @@ pub fn request<A>(
         return Err(Fault::Failed);
     }
     let mut r = result?;
+    if let Some(e) = trigger_error {
+        r.fault = Some(e);
+    }
     if stopping && r.fault.is_none() {
         r.fault = Some(Fault::Cancelled);
     }
@@ -384,6 +415,7 @@ pub fn worker_entry(args: &[String]) -> Option<Result<(), Fault>> {
 fn serve(id: &str) -> Result<(), Fault> {
     access::require_process_identity()?;
     let (pipe, parent) = Pipe::client(id)?;
+    let pipe = Arc::new(pipe);
     let _outer = gate()?;
     let start = Instant::now();
     let profile = loop {
@@ -416,7 +448,9 @@ fn serve(id: &str) -> Result<(), Fault> {
                 }
             })
             .map_err(|_| Fault::Exhausted)?;
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| capture(config, &cancel)));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            capture(config, &cancel, pipe.clone())
+        }));
         finished.store(true, Ordering::Release);
         watcher.join().map_err(|_| Fault::Failed)?;
         r.map_err(|_| Fault::Failed)
@@ -515,7 +549,7 @@ impl Drop for ProfilePrivilege {
     }
 }
 
-fn capture(c: Config, cancel: &Cancellation) -> Report {
+fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
     let mut report = Report::empty(c.profile);
     report.restored = true;
     let run = (|| {
@@ -542,6 +576,7 @@ fn capture(c: Config, cancel: &Cancellation) -> Report {
                 &approvals,
             )?;
             p.handle(Request::Initialize, cancel)?;
+            p.signal = Some(Box::new(move || pipe.write(b"active")));
             let res = p.handle(
                 Request::Subscribe {
                     mode: Mode::Event,
@@ -566,6 +601,35 @@ fn capture(c: Config, cancel: &Cancellation) -> Report {
         report.restored = guard.restore();
         result
     })();
+    // Account for this short-lived worker only, including its own setup.
+    // Keep unavailable fields absent. These are not whole-system costs.
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+    };
+    let [mut born, mut end, mut kernel, mut user] = [FILETIME::default(); 4];
+    let mut mem = PROCESS_MEMORY_COUNTERS::default();
+    let mut handles = 0;
+    unsafe {
+        let this = GetCurrentProcess();
+        if GetProcessTimes(this, &mut born, &mut end, &mut kernel, &mut user) != 0 {
+            if let Ok(cpu) = u32::try_from((ticks(kernel) + ticks(user)) / 10) {
+                report.diagnostics.insert("worker.cpu_us".into(), cpu);
+            }
+        }
+        if K32GetProcessMemoryInfo(this, &mut mem, size_of::<PROCESS_MEMORY_COUNTERS>() as u32) != 0
+        {
+            if let Ok(kib) = u32::try_from(mem.PeakWorkingSetSize / 1024) {
+                report
+                    .diagnostics
+                    .insert("worker.peak_working_set_kib".into(), kib);
+            }
+        }
+        if GetProcessHandleCount(this, &mut handles) != 0 {
+            report
+                .diagnostics
+                .insert("worker.handles_at_return".into(), handles);
+        }
+    }
     report.fault = run.err();
     report.session_clear = check_conflicts().is_ok();
     report
@@ -622,7 +686,9 @@ mod tests {
         assert_eq!(pid, std::process::id());
         assert!(server.poll().unwrap().is_none());
         client.write(b"ready").unwrap();
+        client.write(b"next").unwrap();
         assert_eq!(server.poll().unwrap().unwrap(), b"ready");
+        assert_eq!(server.poll().unwrap().unwrap(), b"next");
         server.write(b"stop").unwrap();
         assert_eq!(client.poll().unwrap().unwrap(), b"stop");
         drop(client);

@@ -1,4 +1,6 @@
 //! Local diagnostic entry point. Summary only unless --events is supplied.
+#[cfg(windows)]
+mod verify;
 use astral_etw::*;
 use astral_sentinel::{
     admission::{Activity, Conditions, Governor},
@@ -40,7 +42,7 @@ fn run() -> Result<(), Fault> {
         return result;
     }
     #[cfg(windows)]
-    let _qualification = matches!(verb.as_str(), "capture" | "elevated" | "--idle")
+    let _qualification = matches!(verb.as_str(), "capture" | "elevated" | "verify" | "--idle")
         .then(astral_sentinel::admission::machine::QualificationLease::acquire)
         .transpose()?;
     if verb == "--idle" && args.next().is_none() {
@@ -48,7 +50,7 @@ fn run() -> Result<(), Fault> {
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -74,7 +76,12 @@ fn run() -> Result<(), Fault> {
         return Ok(());
     }
     #[cfg(windows)]
-    if verb == "elevated" && args.next().is_none() {
+    if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
+        let verification = verb == "verify";
+        if verification && permissions(profile).elevated != Some(false) {
+            return Err(Fault::Denied);
+        }
+        let mut stimulus = None;
         let cancel = Cancellation::default();
         ctrl_c(&cancel)?;
         let mut governor = Governor::default();
@@ -83,21 +90,42 @@ fn run() -> Result<(), Fault> {
         diagnostic::authorize(&mut conditions);
         let origin = Instant::now();
         eprintln!("Requesting a single 2 s {profile:?} trace. Ctrl+C cancels.");
-        let result = diagnostic::request(profile, &cancel, |config| {
-            lease = Some(governor.admit(
-                origin.elapsed().as_micros() as u64,
-                config.budget()?,
-                &conditions,
-            )?);
-            Ok(())
-        });
+        if verification {
+            eprintln!(
+                "Verification enabled. A single local functional probe will run after activation."
+            );
+        }
+        let result = diagnostic::request_with_signal(
+            profile,
+            &cancel,
+            |config| {
+                let mut budget = config.budget()?;
+                if verification {
+                    verify::budget(profile, &mut budget, &mut conditions)?;
+                }
+                lease = Some(governor.admit(
+                    origin.elapsed().as_micros() as u64,
+                    budget,
+                    &conditions,
+                )?);
+                Ok(())
+            },
+            || {
+                if verification {
+                    let result = verify::trigger(profile, &cancel);
+                    stimulus = Some(result.is_ok());
+                    result?;
+                }
+                Ok(())
+            },
+        );
         if let Some(id) = lease {
             governor.release(id);
         }
         let report = result?;
         println!(
             "{}",
-            serde_json::json!({"outcome":report.outcome(),"report":report})
+            serde_json::json!({"outcome":report.outcome(),"report":report,"probe_completed":stimulus})
         );
         if report.outcome() != "Observed" {
             return Err(report.fault.unwrap_or(Fault::Unavailable));
