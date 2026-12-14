@@ -5,6 +5,69 @@ import { open } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+// Exercise whole pages, including a malformed tail after an otherwise valid
+// frame. Reset exactly as Session.pull does before requesting a fresh catalog.
+function exerciseReader({ Book, Stream, historical, keyOf }, catalog, batches) {
+  const { provider } = catalog;
+  const id = batches[0].samples[0].id;
+  const book = new Book(true);
+  const stream = new Stream(book);
+  const update = { version: 1, body: {
+    run: batches[0].stamp.run, mono_us: batches.at(-1).stamp.mono_us,
+    cursor: batches.length, lost: 0, skipped: 0, dropped: 0, providers: [],
+    frames: batches.map((batch, i) => ({ catalog: i ? null : catalog, batch })),
+  } };
+  const lane = () => book.channels.get(keyOf(provider, id));
+  const page = { truncated: false, epochs: [{ catalog, batches }] };
+  stream.consume(update, 0);
+  assert.equal(lane().points.length, 0);
+  assert.deepEqual(lane().latest.raw.sample, batches.at(-1).samples[0]);
+  book.watch([keyOf(provider, id)]);
+  assert.deepEqual(lane().points, [lane().latest]);
+  stream.reset();
+  stream.consume(update, 0);
+  assert.deepEqual(lane().points.map((p) => p.raw.sample), batches.map((b) => b.samples[0]));
+  assert.deepEqual(historical(page, lane()).points, lane().points);
+  assert.equal(historical({ ...page, truncated: true }, lane()).message, "Partial history · query limit");
+  // Vary a single identity dimension while the persistent system anchor stays fixed.
+  for (const change of [
+    (epoch) => { epoch.batches[0].stamp.run += ".other"; },
+    (epoch) => { epoch.batches[0].stamp.boot += ".other"; },
+    (epoch) => {
+      epoch.catalog.provider_version = "2.0.0";
+      for (const b of epoch.batches) b.provider_version = "2.0.0";
+    },
+    (epoch) => { epoch.catalog.metrics[0].cadence.stale_us += 1; },
+    (epoch) => { epoch.catalog.devices[0].anchor.Persistent += ".replacement"; },
+  ]) {
+    const prior = structuredClone(page.epochs[0]);
+    change(prior);
+    const result = historical({ ...page, epochs: [prior, ...page.epochs] }, lane());
+    assert.equal(result.message, "Different device or definition excluded");
+    assert.deepEqual(result.points, lane().points);
+  }
+  for (const corrupt of [
+    (u) => { u.version++; },
+    (u) => { u.body.cursor++; },
+    (u) => { u.body.mono_us--; },
+    (u) => { u.body.frames.at(-1).batch.sequence--; },
+    (u) => { u.body.frames.at(-1).batch.samples[0].age_us = -1; },
+    (u) => { u.body.frames.at(-1).batch.samples[0].id += ".unknown"; },
+    (u) => { u.body.frames.at(-1).batch.stamp.run += ".other"; },
+    (u) => { u.body.frames[0].catalog = null; },
+  ]) {
+    stream.reset();
+    const bad = structuredClone(update);
+    corrupt(bad);
+    assert.throws(() => stream.consume(bad, 0));
+    stream.reset();
+    assert.equal(book.channels.size, 0);
+    assert.deepEqual(stream.request(), { run: "", after: 0, known: {} });
+    stream.consume(update, 0);
+    assert.deepEqual(lane().points.map((p) => p.raw.stamp), batches.map((b) => b.stamp));
+  }
+}
+
 async function replay(stage, battery) {
   const moduleAt = (name) =>
     import(pathToFileURL(resolve(stage, "fusion/ui/explorer", name + ".ts")).href);
@@ -40,6 +103,8 @@ async function replay(stage, battery) {
     assert.equal(version, 1);
     assert.equal(closed, true);
     const { provider } = catalog;
+    if (provider === "windows.performance")
+      exerciseReader({ Book, Stream, historical, keyOf }, catalog, batches);
     const run = batches[0].stamp.run;
     stream.reset();
     assert.deepEqual(stream.request(), { run: "", after: 0, known: {} });

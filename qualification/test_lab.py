@@ -7,6 +7,7 @@ import unittest
 
 import audit
 import first_light
+import gpu_windows
 from review import FIELDS, MODES, consolidated, paired, validate
 
 
@@ -24,13 +25,24 @@ def pairs():
         admitted=True,
         isolated=True,
         cleanup_verified=True,
+        session="fixture-clock",
         cpu_percent=0.2,
     )
+
+    def window(index):
+        base = 1_000_000 + 64_000_000 * index
+        return dict(
+            arm,
+            window_us=[base, base + 1_000_000, base + 61_000_000, base + 62_000_000],
+            receipt_sha256=hashlib.sha256(str(index).encode()).hexdigest(),
+        )
+
     return [
         dict(
             id=str(i),
-            baseline=arm.copy(),
-            candidate=dict(arm, cpu_percent=0.3 + i / 10),
+            busy_us=[],
+            baseline=window(2 * i + i % 2),
+            candidate=dict(window(2 * i + 1 - i % 2), cpu_percent=0.3 + i / 10),
         )
         for i in range(3)
     ]
@@ -179,6 +191,11 @@ class Lab(unittest.TestCase):
             ("energy_j", float("nan")),
             ("rss_bytes", -1),
             ("write_bytes", True),
+            ("session", "another lease"),
+            ("receipt_sha256", "unknown"),
+            ("window_us", [0, 1, 2, 3]),
+            ("window_us", [0, True, 60000001, 60000002]),
+            ("window_us", [0, 1, 60000001, 2]),
         ]:
             rows = pairs()
             rows[-1]["candidate"][key] = value
@@ -186,6 +203,32 @@ class Lab(unittest.TestCase):
                 paired(rows)
         with self.assertRaises(ValueError):
             paired(pairs()[:2])
+
+    def test_overlapping_and_reused_windows(self):
+        rows = pairs()
+        rows[1]["candidate"]["window_us"][0] = 126_999_999
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            paired(rows)
+        rows = pairs()
+        rows[0]["candidate"]["window_us"][0] = 62_999_999
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            paired(rows)
+        rows = pairs()
+        rows[2]["candidate"]["receipt_sha256"] = rows[0]["baseline"]["receipt_sha256"]
+        with self.assertRaisesRegex(ValueError, "reused"):
+            paired(rows)
+
+    def test_late_conflict_including_warmup_and_between_arms(self):
+        rows = pairs()
+        rows[-1]["busy_us"] = [[0, 1_000_000], [127_000_000, 129_000_000]]
+        self.assertEqual(paired(rows)["cpu_percent"]["pairs"], 3)
+        for interval in [[1_000_000, 1_000_001], [63_000_000, 64_000_000]]:
+            rows[-1]["busy_us"] = [interval]
+            with self.assertRaisesRegex(ValueError, "overlapping activity"):
+                paired(rows)
+        del rows[-1]["busy_us"]
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            paired(rows)
 
     def test_bad_first_light_digest(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -196,6 +239,33 @@ class Lab(unittest.TestCase):
             Path(folder, first_light.LAB).write_bytes(raw)
             with self.assertRaises(ValueError):
                 first_light.verify(Path(folder))
+
+    def test_gpu_preflight_is_not_a_completed_window(self):
+        rows = [
+            {
+                "trial": "one",
+                "monotonic_ns": 1,
+                "event": "requested",
+                "source": "pnp",
+                "sleeping_target": None,
+            },
+            {"trial": "one", "monotonic_ns": 2, "event": "locked", "source": "pnp"},
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "partial.jsonl")
+            path.write_text("\n".join(map(json.dumps, rows)), encoding="utf8")
+            self.assertIs(gpu_windows.review([path])[0]["excluded"], True)
+            with self.assertRaises(ValueError):
+                gpu_windows.review([path, path])
+            rows.append(
+                {"trial": "one", "monotonic_ns": 3, "event": "end", "incomplete": True}
+            )
+            path.write_text("\n".join(map(json.dumps, rows)), encoding="utf8")
+            self.assertIs(gpu_windows.review([path])[0]["excluded"], True)
+            rows[-1]["incomplete"] = False
+            path.write_text("\n".join(map(json.dumps, rows)), encoding="utf8")
+            with self.assertRaises((KeyError, ValueError)):
+                gpu_windows.review([path])
 
     def test_truncated_or_reordered_capture(self):
         for rows in (

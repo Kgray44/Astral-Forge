@@ -779,20 +779,23 @@
       "version": "0.1.0",
       "environment": "fixture",
       "target": "FrameTime, QPC, swap chain, drops",
-      "supported": [],
+      "supported": ["D3D9 CPUStartQPC", "Application frame type", "Reported display intervals"],
       "dependency": "PresentMon console 2.6.1",
       "privileges": "offline reader or admitted ETW rights",
       "conflicts": [
         "windows.etw"
       ],
       "criterion": "Match task and timebase, reject wrong PID, separate displayed, generated and dropped frames. Validate statistics and stutters with captured rows.",
-      "state": "implemented",
-      "method": "synthetic frame, attribution, loss, expiry and statistics tests plus Echo roundtrip. Matched five interrupted event streams. No completion.",
+      "state": "recorded-data verification passed",
+      "method": "Synthetic attribution, loss, expiry, statistics and Echo. Two completed D3D9 tapes verified against raw rows and independent API brackets, five interrupted streams excluded.",
       "date": "2026-12-14",
       "evidence": [
-        "docs/evidence/qualification-t8.md"
+        "docs/evidence/qualification-t8.md",
+        "qualification/partial_frames.mjs"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      }
     },
     {
       "owner": "T5",
@@ -1064,7 +1067,7 @@
       "conflicts": [],
       "criterion": "Reproduce seeded trials, reject invalid evidence, enforce resource bounds and reconcile all open gates.",
       "state": "implemented",
-      "method": "Offline fault and replay checks, hosted synthetic tiers and Windows cross-process exclusion",
+      "method": "Offline fault and replay checks, hosted synthetic tiers, Windows process exclusion for both resources and independent comparison timeline checks",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",
@@ -1280,7 +1283,7 @@
       "owner": "T10",
       "provider": "Fusion",
       "environment": "fixture",
-      "version": "e173764",
+      "version": "61ec4d1",
       "target": "Sentinel subscriber and Echo history projection",
       "supported": [
         "PSAPI",
@@ -1296,14 +1299,17 @@
         "duplicate worker domains"
       ],
       "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
-      "state": "implemented",
-      "method": "Six recordings with synthetic transport, loss, reset, stale and power-state change checks. Hosted production core only, desktop comparison interrupted.",
+      "state": "recorded-data verification passed",
+      "method": "Six recordings with synthetic transport, malformed page recovery, separate boot, run, provider version, anchor and descriptor checks. Separate hosted Windows gauge through volatile Echo and WebView2.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",
+        "docs/evidence/qualification-t8-fusion.json",
         "docs/operations/qualification-t10.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      }
     }
   ]
 }

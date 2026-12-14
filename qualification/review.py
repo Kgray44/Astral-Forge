@@ -212,6 +212,63 @@ def metric(x, key):
     return x
 
 
+def bounds(value, count):
+    if (
+        type(value) is not list
+        or len(value) != count
+        or any(type(t) is not int or not 0 <= t < 2**53 for t in value)
+        or value != sorted(value)
+        or value[0] == value[-1]
+    ):
+        raise ValueError("invalid monotonic interval")
+    return value
+
+
+def check_isolation(rows):
+    """Check all windows on the single controller clock before calculating deltas."""
+    session = None
+    receipts = set()
+    last_cleanup = 0
+    spans, busy = [], []
+    for pair in rows:
+        windows = []
+        for arm in ("baseline", "candidate"):
+            r = pair[arm]
+            # A session identifies one lease on one boot and monotonic clock.
+            key, digest = r.get("session"), r.get("receipt_sha256")
+            if (
+                not isinstance(key, str)
+                or not key.strip()
+                or (session is not None and key != session)
+            ):
+                raise ValueError("missing or changed controller session")
+            session = key
+            if (
+                not isinstance(digest, str)
+                or not re.fullmatch("[0-9a-f]{64}", digest)
+                or digest in receipts
+            ):
+                raise ValueError("missing or reused arm receipt")
+            receipts.add(digest)
+            pre, start, end, clean = bounds(r.get("window_us"), 4)
+            if end - start < r["duration_us"]:
+                raise ValueError("short measurement")
+            windows.append((pre, clean))
+        # Permit AB and BA. Include setup and teardown, even across pair boundaries.
+        for pre, clean in sorted(windows):
+            if pre < last_cleanup:
+                raise ValueError("overlap or reordered pairs")
+            last_cleanup = clean
+        spans.append((min(windows)[0], last_cleanup))
+        if not isinstance(pair.get("busy_us"), list):
+            raise ValueError("missing interference inventory")
+        busy.extend(bounds(interval, 2) for interval in pair["busy_us"])
+    # Another controller's late report can invalidate an earlier pair.
+    for start, end in busy:
+        if any(start < clean and end > pre for pre, clean in spans):
+            raise ValueError("overlapping activity")
+
+
 def paired(rows):
     if not 3 <= len(rows) <= 30:
         raise ValueError("need 3 to 30 matched pairs")
@@ -219,7 +276,11 @@ def paired(rows):
     deltas = {k: [] for k in FIELDS}
     identity = None
     for pair in rows:
-        if not pair["id"] or pair["id"] in seen:
+        if (
+            not isinstance(pair["id"], str)
+            or not pair["id"].strip()
+            or pair["id"] in seen
+        ):
             raise ValueError("missing or repeated trial")
         seen.add(pair["id"])
         for arm in ("baseline", "candidate"):
@@ -254,6 +315,8 @@ def paired(rows):
                 identity = context
             if identity != context:
                 raise ValueError("unmatched trial context")
+    check_isolation(rows)
+    for pair in rows:
         for k in FIELDS:
             a, b = (metric(pair[arm][k], k) for arm in ("baseline", "candidate"))
             if a is not None and b is not None:

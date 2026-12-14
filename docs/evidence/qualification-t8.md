@@ -12,16 +12,16 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 |---|---|---|
 | Phase 1 | #3 draft | Native public desktop and AERO observations. Original interruption remains open. |
 | T0 | #2 merged | Windows counts and replay. Unresolved population difference. |
-| T1 | #12 draft | Windows registration and replay. Confirm real host limits. |
+| T1 | #12 draft | Windows registration, replay and hosted display snapshot. Confirm real host limits. |
 | T2 | #7 draft | SM2, battery and storage observations. No thermal clearance. |
-| T3 | #8 draft | Nine lifecycle checks, Radeon replay. Measure wake transitions separately. |
-| T4 | #11 draft | Recorded events, no completed AERO functional pair. |
-| T5 | #10 and #14 merged | Memory events and [access review](etw-access-t5.md). Current-token limits remain. |
+| T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
+| T4 | #11 draft | Two completed AERO functional captures after the PR snapshot. No presentation or performance pass. |
+| T5 | #10 and #14 merged, #17 draft on T10 | Memory events and [access review](etw-access-t5.md). The separate attended path is outside the merged component. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6 and #15 merged | Echo replay and recovery. Repeat durability and physical write tests on the integrated store. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
-| T9 | #9 draft on Phase 1 | Recording and directory checks. Live rendering and acceptance open. |
-| T10 | #16 draft | Hosted core delivery, interrupted UI comparison and isolated subscriber replay. Full desktop gate open. |
+| T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
+| T10 | #16 draft | Hosted Windows path at 61ec4d1 through volatile Echo. Packaged desktop gate open. |
 
 ### Machine scope
 
@@ -30,6 +30,41 @@ T0 Governor enforces per-instance claims. Two unrelated instances have separate 
 The [Windows job at 632ca16](https://github.com/Kgray44/Astral-Forge/actions/runs/49387138871/job/152001126643) confirmed a Python controller excluded a separate Sentinel Rust process, a subsequent child acquired and exited without Drop, and a new Python owner again excluded the Rust process. Private test names only. Python also refused recursion and recovered after exceptions. Windows registration and refresh, 21 T2 library tests, nine GPU lifecycle checks and six combined checks passed. No live ETW, low-level access or performance workload. Other login sessions and uncooperative programs were not exercised. See the subsequent native ownership review below.
 
 T8 coordinated the active streams around T2's exclusive observation. T2 reported releasing both locks at 20:31:46 UTC. At 20:48 UTC T2 again held both locks, this time for live SM2 acquisition. No competing T8 work ran. T4 remains next for two short, independently admitted functional windows under one controller. T3 is reserved after T4, followed by T5. Phase 1, T1 and T10 received the hold. [T4 preflight](https://github.com/Kgray44/Astral-Forge/blob/8b89349/probe/graphics.py) excludes the HWiNFO process itself. Retain this hold through sensor ownership and cleanup. T3's sleeping-adapter arm lacks a compatible independent GPU safety feed. Exclude it. ETW rights and any elevated diagnostic consent require separate verification in the owning stream. Other work remains offline or hosted. Require explicit release and fresh preflight for every handoff. Recheck sensor engines, trace ownership, builds, user activity and reserves. No slot grants physical authorization.
+
+### Physical handoffs after SM2 acquisition
+
+T2 reported closing its reader and releasing both locks at 20:58:24 UTC, with no producer loss during the 96 checks. T8 still observed the SM2 map and producer at 21:04:50. Both were absent at 21:05:37 and 21:05:43, along with the named gates and common build processes. T8 never stopped the producer. Producer exit outside the reader session cannot prove live loss handling.
+
+The following are controller reports from the owning streams. These attempts produced **zero completed performance comparisons**. T10 disclosed a cached offline check at approximately 21:05:44–54. T8 notified T4 to exclude any overlap, including baseline. Subsequent builds had separate slots. Never infer an uninterrupted quiet period from one process scan.
+
+| UTC on 14 December | Scope | Disposition |
+|---|---|---|
+| 21:06:14 | T4 initial | User interactive and live T0 bridge missing. No trace, workload or recording. First Light closed and slot released. |
+| Following T4 | T3 initial | Static audit found the same bridge gap. Released before hardware access. |
+| 21:08:59–21:09:04 | [T5 at b45d310](https://github.com/Kgray44/Astral-Forge/blob/06989e4/docs/evidence/etw-uac-t5.md) | Exit 1. Empty capture and separate status retained. No inference about Windows consent. No remaining worker, slot or owned trace reported at 21:09:16. |
+| 21:12:44 | [T3](https://github.com/Kgray44/Astral-Forge/blob/22adce5/crates/gpu/cost.py) after helper build | Three PnP samples, both displays D0, NPU D3. First Light held at 84.05 °C unidentified zone, GPU 60 °C, APU 39.3 W. No candidate start. Incomplete. T0 and PnP children reaped, both leases released. |
+| 21:15:04 | [T4 at 4471ff1](https://github.com/Kgray44/Astral-Forge/blob/4471ff1/probe/graphics_smoke.py) after helper build | Initial zone 82.05 °C, GPU 61 °C. After inventory 85.05 °C and 62 °C. Thermal hold before grant, trace or D3D9 activation. Children, PDH, NVML and both gates released. Unrelated session left alone. |
+| 21:17:43–21:20:25 | T5 at 06989e4 | Initial First Light check passed, zone 80.05 °C and GPU 60 °C. Contention stopped the attempt before activation. Native confirmation outlived its deadline. T8 still observed the waiting controller and outer lease at 21:19:35. T5 reported stopping only its expired controller, no UAC launch or trace, and confirmed cleanup. T8 saw neither controller nor lease at 21:20:32. Test automatic cancellation separately. |
+
+The T4 First Light context now uses the same [low-level guard](../../probe/machine_lease.py) through shutdown. Its Python file matched T8 by Git blob. T3 retains low-level ownership separately in the First Light subprocess supervisor and the native vendor worker. The [Windows interop test](../../qualification/interop.py) uses synthetic conditions and actual helper pipes. It does not invoke a sensor or authorize operation. The [comparison review](../../qualification/review.py) checks both arms, receipt reuse, setup and cleanup overlap and competing intervals reported elsewhere in the same session. An honest controller and external activity inventory remain necessary.
+
+### T3 read-only checks
+
+T8 checked closed [T3 controller](https://github.com/Kgray44/Astral-Forge/blob/22adce5/crates/gpu/cost.py) receipts with [gpu_windows.py](../../qualification/gpu_windows.py). Private files remain with T3. Match the UTC start and first 12 SHA-256 digits below. Completed cases shared all eight build hashes. T8 compared ordered monotonic times, T0 grants and releases, both reserve readings, First Light results, per-source discovery and sequence, quality totals and power states. Both display adapters stayed D0 and the NPU stayed D3 at every check in these completed cases. One source check used three samples. These are quality counts from the controller, without raw per-counter accuracy or individual identity proof.
+
+| UTC start | Receipt | Result |
+|---|---|---|
+| 21:12:39 | `d78ce87804a7` | PnP preflight thermal hold. Excluded. |
+| 21:20:43 | `e4bc5e49feb5` | PnP only, ten power checks, seven good fields per check. |
+| 21:21:15 | `e0d375fb07e2` | Engines, 16 power checks. 174 good, 39 unavailable, three invalid. |
+| 21:21:35 | `a00acc7a5b87` | DXGI, 16 power checks. 126 good. |
+| 21:21:55 | `1fd52303de34` | NVML postflight contention. All samples excluded. |
+| 21:24:16 | `01933e165d4b` | Separate NVML window, 16 power checks. 120 good, 294 unavailable, nine unsupported. |
+| 21:24:36 | `0c7e6a2bcbed` | NVAPI preflight contention. No candidate. Excluded. |
+| 21:25:44 | `4614aacedd75` | Separate NVAPI window, 16 power checks. 33 good, three unsupported. |
+| 21:26:04 | `d118b8e3343c` | ADL, 16 power checks. 15 good, 24 unsupported. |
+
+First Light used NVML separately before and after the candidate. No concurrent vendor comparison or sleeping-display experiment. T3 reported cleanup on each handoff. Unknown activity between PnP polls, external power and transient wakes remain unresolved. Do not treat these windows as repeated overhead comparisons.
 
 ### T2 and T4 recorded evidence
 
@@ -56,6 +91,17 @@ Private battery tape SHA-256 `6b22f1287d92ad365d5c2af6dd047e1694ee9e0d1c1a900796
 
 Five interrupted [T4 captures](https://github.com/Kgray44/Astral-Forge/blob/28b4d62/docs/evidence/graphics-t4.md) at ca2aa13 and b6ec966 yielded 31, 30, 30, 52 and 114 events in [digest order](../../qualification/partial_frames.mjs). Verified run, boot, task, creation time, sequences, flags and all 7,453 fields. Earlier Explorer revisions ce9b3d8 and 1109928 accepted the individual catalog and batch calls but rejected raw batch envelopes in the generic reader. T9 d48d4a5 imported the same five files and retained incomplete status, matching every field and stamp. The updated reader also matched the three SDK tapes, 33 First Light cases and 324 native observations. Zero interrupted trials entered performance comparisons.
 
+### T4 functional pair after cooldown
+
+After T3 released, [T4 at f2b5d80](https://github.com/Kgray44/Astral-Forge/blob/f2b5d80/probe/graphics_smoke.py) completed two separate 2 s v2 D3D9 checks under one controller and reported release at 21:27:48 UTC. No tuning or forced state changes. T8 verified the private completed manifests, surface hashes, nonoverlapping capture intervals, eight Governor checks per recording, observed session ownership, clean console exit and reported release. Both carried a process visibility warning. Another PresentMon session was reported and left untouched. Keep both trials outside performance and interference comparisons.
+
+| Event SHA-256 prefix | Successful calls | PresentMon rows | Distinct CPUStartQPC matches | Unmatched trailing calls | Missing fields |
+|---|---:|---:|---:|---:|---:|
+| `69fb62d2aeed` | 58 | 53 | 53 | 5 | 213 |
+| `12db3af0fde9` | 59 | 55 | 55 | 4 | 221 |
+
+T8 compared each reported CPUStartQPC to a distinct ordered successful API call bracket using integer ticks, preserving the task lifetime. No missing interior matches. All rows reported positive display intervals. The nine trailing calls have no matched rows. This does not diagnose trace loss, prove display timing, or measure optical presentation. The [offline verifier](../../qualification/partial_frames.mjs) checked both closed tapes through T9 and matched 3,132 fields including all 434 missing entries. The raw streams alone correctly lack a completion marker. The original five partial captures are separate.
+
 ### Fusion review
 
 [Native source](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/native/src/fusion.rs) links Phase 1, optional workers, Sentinel subscriptions and Echo. [Policy](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/native/src/observation.rs) reserves storage and leaves diagnostic and low-level activation gated. The initial host configures available worker fields. Compare T1 registration limits and actual subscriptions before enabling more groups. Confirm single-instance ownership across logins, sensor-owner exclusions and shutdown. A production import is insufficient to pass a journey.
@@ -67,6 +113,38 @@ The [beee11c run](https://github.com/Kgray44/Astral-Forge/actions/runs/493876998
 [Native ownership at d5b1616](https://github.com/Kgray44/Astral-Forge/blob/d5b1616/native/src/ownership.rs) checks membership in the named controller job and retains a handle to the existing qualification object for an enrolled child. Direct starts acquire the outer lease themselves. Both paths acquire a second observation guard. The controller sets kill-on-close before resuming its assigned child. Code inspection alone cannot establish cross-login cleanup or absence of competing old binaries. The [newer Fusion source](https://github.com/Kgray44/Astral-Forge/blob/e173764/native/src/fusion.rs) holds SM2 and direct drive polling, admits a battery path separately and disables duplicate core NVML. T8 retested the actual e173764 subscriber with synthetic cursor, adapter state, pause and stale transitions and the original recordings. This does not enroll the private SM2 source into production.
 
 The [e173764 hosted job](https://github.com/Kgray44/Astral-Forge/actions/runs/49389489027/job/152009485109) passed native tests and the offline Explorer step. Its [bounded collector](https://github.com/Kgray44/Astral-Forge/blob/e173764/native/examples/hosted_collector.rs) used the production Engine. The initial Phase 1 → Sentinel path delivered observations. Echo suspended under its reserve, lease or capacity gate, with zero saved and 14 dropped. The UI connection was refused after the collector windows. Preserve the logs and exclude the entire comparison, including those windows. This demonstrates limited host wiring and explicit loss. It leaves durable operation, actual IPC performance and a full desktop journey open.
+
+The [1e02c81 retry](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) saved zero, dropped 14 and timed out at a view transition. The separate tray step succeeded. Keep this comparison excluded in full.
+
+T8 then rechecked all 6,305 observations from six tapes with the reader at 61ec4d1. An unwatched process-count channel held a latest value and zero plot points. Adding it to the watch list seeded one point. With the watch active before a fresh page, all five observations matched history. Eight separate malformed subscription updates were rejected. Following each rejection, the same reset used by Session cleared provider channels and restored a clean request. Replaying the original page restored the original stamps. Five independent changes to a prior epoch (run, boot, provider version, cadence and device anchor) each excluded the altered epoch while preserving the matching points. These are [offline reader checks](../../qualification/fusion.mjs) using synthetic transport. No native IPC corruption was attempted.
+
+### Successful hosted path at 61ec4d1
+
+T8 reviewed [the Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49392764464/job/152021123692), [controller](https://github.com/Kgray44/Astral-Forge/blob/61ec4d1/probe/hosted_cost.py) and [WebView assertions](https://github.com/Kgray44/Astral-Forge/blob/61ec4d1/probe/smoke.js). In a separate tray journey a Windows available-memory gauge from Phase 1 went through Sentinel and Echo series IPC. WebView2 checked generation, run, sequence, both timestamps, quality and value for equality. This supports a scoped production path for Phase 1, T0, T7, T9 and T10 on hosted Windows. The smoke build used public assets and in-memory Echo. No claim for a durable install, T2 shared memory, T3 vendor calls or all provider registrations.
+
+The [raw window receipt](qualification-t8-fusion.json) preserves all 18 six-second windows and four synthetic directory tiers. T8 recalculated all 24 mean and sample deviation pairs in the [published comparison](https://github.com/Kgray44/Astral-Forge/blob/ba2b677/docs/evidence/fusion-t10.md) from the job log. Three windows per state, 18 work units per window. Baseline had no target process. The isolated collector saved 27 batches with zero drops. The desktop reported 85 saved, zero dropped and zero faults before close. Spatial followed the static policy. All six visible static and flat windows reported 64 callbacks/s with p95 interval 15.7 ms. The host did not measure panel presentation.
+
+| Windows process tree | Normalized CPU % | Endpoint RSS MiB |
+|---|---:|---:|
+| Collector with volatile Echo | 0.022 ± 0.038 | 20.22 ± 0.26 |
+| Static | 0.629 ± 0.135 | 404.11 ± 12.27 |
+| Flat | 0.586 ± 0.113 | 398.57 ± 5.98 |
+| Minimized | 0.629 ± 0.321 | 409.69 ± 2.41 |
+| Closed to tray | 0.065 ± 0.065 | 46.67 ± 1.00 |
+
+Minimizing retained the WebView. The collector and closed modes were measured in separate blocks. Tree RSS may double count shared pages. Do not infer matched effects, physical device behavior, or long-run drift. The separate 100,000-descriptor fixture loaded the first page in 162 ms and the directory in 1,615 ms. It mounted 13 rows and delivered eight updates to the selected subscription in 1,890 ms. This is independent of the T8 64-active pipeline. The T10 owner also reported reopening 7,362 private observations with 155 nulls in five scratch stores. Treat this as source-owner evidence distinct from T8 reader replay.
+
+The [ba2b677 job](https://github.com/Kgray44/Astral-Forge/actions/runs/49394533109/job/152027430381) independently completed 18 windows using emulated motion in the disposable comparison document. Three Spatial windows averaged 0.304 ± 0.164% normalized CPU and 457.32 ± 13.26 MiB RSS. Flat averaged 0.607 ± 0.038% and 452.75 ± 19.33 MiB. Minimized averaged 1.236 ± 0.172% and 445.66 ± 6.00 MiB. The high minimized CPU merits investigation. Do not pool this with the static job or infer a physical regression from these separate hosts.
+
+The same job's ordinary [WebView journey](https://github.com/Kgray44/Astral-Forge/blob/ba2b677/probe/smoke.js) recorded `display-read` after Dormant and Engineering. T8 checked the actual success branch. The live Directory projection verified sequence and one item. On switching to Standard, a new run was required and the original display sample from the prior run matched Echo by value. This supports scoped T1 production integration for a hosted display snapshot. It does not verify other T1 workers or independent display accuracy.
+
+### AERO desktop candidate held
+
+T8 independently checked the private Standard candidate [c1f5f8a](https://github.com/Kgray44/Astral-Forge/commit/c1f5f8a). Manifest SHA-256 `9d05301c1cb77a34ac5f2c7619c027270a0218081dce6633f0ae9c00afec800b`. All seven staged files had x64 PE headers and matched their recorded hashes. Eight committed inputs matched the Git blobs and three generated frontend files matched the T10 output. This establishes file identity only. It is a debug build with public plain assets and smoke disabled.
+
+The [revised controller](https://github.com/Kgray44/Astral-Forge/blob/1627774/probe/native_check.py) supersedes the build-time controller only. T8 matched all seven control files at 1627774 and the linked desktop manifest against the private controller receipt SHA-256 `d49eb93abac604c8ad26d7468785324504500b7a0e8f97fa1cb159722b65b3da`. It now acquires the outer lease before preflight and directory creation, then holds the inner low-level lease through sensor cleanup.
+
+Both controllers budget 805,306,368 bytes on C and 268,435,456 on D. Windows PowerShell ReserveGuard denied this request at 21:24:26 UTC with 32,627,965,952 and 81,266,774,016 bytes free respectively. C had 415,711,232 bytes above the floor. No launch. Retain both reserves, independent thermal clearance and low-level sensor exclusion. The storage check governs participating writers only. Other applications, cloud jobs and existing writers remain outside its control.
 
 Use the [T10 procedure](../operations/qualification-t10.md) to verify the packaged host, provider ownership, separate observer costs, overload recovery and owner journeys. No integrated pass or owner acceptance.
 
