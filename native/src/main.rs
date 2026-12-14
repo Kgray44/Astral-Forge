@@ -28,8 +28,16 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         w.unminimize()?;
         w.set_focus()
     } else {
-        let window =
-            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+        let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
+        #[cfg(feature = "smoke")]
+        let builder = builder
+            .initialization_script(include_str!("../../probe/smoke.js"))
+            .on_document_title_changed(|window, title| {
+                if title.starts_with("AF test ") && title.len() < 64 {
+                    let _ = window.set_title(&title);
+                }
+            });
+        let window = builder.build()?;
         let view = window.clone();
         window.on_window_event(move |event| {
             if matches!(
@@ -48,10 +56,23 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         Ok(())
     }
 }
+fn reopen(app: &AppHandle, diagnostics: bool) {
+    // Creating a WebView2 from a synchronous Windows event can deadlock.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        if show(&handle).is_ok() && diagnostics {
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.eval(
+                    "location.hash='diagnostics';window.dispatchEvent(new Event('hashchange'))",
+                );
+            }
+        }
+    });
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            let _ = show(app);
+            reopen(app, false);
         }))
         .invoke_handler(tauri::generate_handler![snapshot, history])
         .setup(|app| {
@@ -80,16 +101,8 @@ fn main() {
                         let _ = clear.set_text("Delete local history (pause first)");
                     }
                     match event.id.as_ref() {
-                        "show" => {
-                            let _ = show(app);
-                        }
-                        "status" => {
-                            if show(app).is_ok(){
-                                if let Some(w)=app.get_webview_window("main"){
-                                    let _=w.eval("location.hash='diagnostics';window.dispatchEvent(new Event('hashchange'))");
-                                }
-                            }
-                        }
+                        "show" => reopen(app, false),
+                        "status" => reopen(app, true),
                         "toggle" => {
                             engine.pause(!paused);
                             let _ = toggle.set_text(if paused {

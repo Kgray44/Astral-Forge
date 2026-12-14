@@ -5,6 +5,7 @@ edition = "2021"
 default-run = "astral-forge"
 
 [features]
+smoke = []
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 

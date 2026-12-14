@@ -1,0 +1,68 @@
+// Compiled only with the smoke feature. Use real IPC, no debug listener or fixture values.
+window.addEventListener("DOMContentLoaded", async () => {
+  const step = (s) => {
+    document.title = "AF test " + s;
+  };
+  const el = (s) => document.querySelector(s);
+  const wait = async (label, condition) => {
+    step(label);
+    for (let i = 0; i < 150; i++) {
+      if (condition()) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(label);
+  };
+  const click = (s) => el(s).click();
+  try {
+    await wait(
+      "startup",
+      () =>
+        el(".status .on") && document.querySelectorAll(".node").length === 8,
+    );
+    if (document.documentElement.scrollWidth > innerWidth) throw Error("width");
+    const atlas = el("nav button:nth-child(2)");
+    atlas.focus();
+    if (document.activeElement !== atlas) throw Error("focus");
+    atlas.click();
+    await wait("atlas", () => el(".subsystems"));
+    click('[aria-label="CPU"]');
+    click('[aria-label="Flat"]');
+    await wait(
+      "flat",
+      () => el(".flat") && el("[data-render=suspended]") && !el("canvas"),
+    );
+    click('[aria-label="Spatial"]');
+    click("nav button:nth-child(3)");
+    await wait("signals", () => el(".signal"));
+    const input = el(".filter input");
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(input, "die");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await wait(
+      "search",
+      () =>
+        document.querySelectorAll(".signal").length === 1 &&
+        el(".signal").textContent.includes("Unsupported"),
+    );
+    click("nav button:nth-child(4)");
+    await wait("history", () => el(".archive"));
+    click("nav button:first-child");
+    await wait("core", () => el(".space"));
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await wait(
+      "minimize",
+      () => document.hidden || (el("[data-render=suspended]") && !reduced),
+    );
+    await wait(
+      "restore",
+      () => !document.hidden && (reduced || el("[data-render=spatial]")),
+    );
+    await wait("pause", () => el(".status strong").textContent === "Paused");
+    await wait("resume", () => el(".status .on"));
+    step("done");
+  } catch (e) {
+    step("failed " + e.message.slice(0, 30));
+  }
+});
