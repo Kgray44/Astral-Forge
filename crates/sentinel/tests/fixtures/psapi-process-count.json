@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "body": {
+    "id": "sanitized-process-count",
+    "catalog": {
+      "provider": "windows.performance",
+      "provider_version": "1.0.0",
+      "generation": 1,
+      "modes": ["Poll", "OnDemand"],
+      "dependencies": {"PSAPI.GetPerformanceInfo": "Available"},
+      "privileges": {"standard-user": "Available"},
+      "conflicts": [],
+      "devices": [{"local_id":"system","kind":"System","anchor":{"Persistent":"local-system"},"label":"Local system","state":"Available"}],
+      "metrics": [{
+        "id":"ProcessCount", "original_id":"ProcessCount", "device":"system", "taxonomy":"system",
+        "semantics":"ProcessCount", "name":"System processes", "description":"System processes",
+        "kind":"Gauge", "unit":"count", "original_unit":"count", "source":"GetPerformanceInfo",
+        "class":"OperatingSystem", "state":"Available", "verification":"Recorded",
+        "cadence":{"min_us":100000,"default_us":1000000,"max_us":60000000,"stale_us":3100000}
+      }]
+    },
+    "batches": [
+      {"provider":"windows.performance","provider_version":"1.0.0","generation":1,"sequence":1,"stamp":{"boot":"fixture","run":"fixture","mono_us":0,"utc_us":0},"gap":true,"samples":[{"id":"ProcessCount","value":{"Gauge":457},"quality":"Good","uncertainty":null,"age_us":0,"interval_us":0}]},
+      {"provider":"windows.performance","provider_version":"1.0.0","generation":1,"sequence":2,"stamp":{"boot":"fixture","run":"fixture","mono_us":1000771,"utc_us":1000771},"gap":false,"samples":[{"id":"ProcessCount","value":{"Gauge":460},"quality":"Good","uncertainty":null,"age_us":0,"interval_us":0}]},
+      {"provider":"windows.performance","provider_version":"1.0.0","generation":1,"sequence":3,"stamp":{"boot":"fixture","run":"fixture","mono_us":2001868,"utc_us":2001868},"gap":false,"samples":[{"id":"ProcessCount","value":{"Gauge":475},"quality":"Good","uncertainty":null,"age_us":0,"interval_us":0}]},
+      {"provider":"windows.performance","provider_version":"1.0.0","generation":1,"sequence":4,"stamp":{"boot":"fixture","run":"fixture","mono_us":3005139,"utc_us":3005139},"gap":false,"samples":[{"id":"ProcessCount","value":{"Gauge":466},"quality":"Good","uncertainty":null,"age_us":0,"interval_us":0}]},
+      {"provider":"windows.performance","provider_version":"1.0.0","generation":1,"sequence":5,"stamp":{"boot":"fixture","run":"fixture","mono_us":4005881,"utc_us":4005881},"gap":false,"samples":[{"id":"ProcessCount","value":{"Gauge":465},"quality":"Good","uncertainty":null,"age_us":0,"interval_us":0}]}
+    ],
+    "closed": true
+  }
+}
