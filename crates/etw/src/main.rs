@@ -34,61 +34,25 @@ fn ctrl_c(cancel: &Cancellation) -> Result<(), Fault> {
     }
     Ok(())
 }
-fn run() -> Result<(), Fault> {
-    let mut args = std::env::args().skip(1);
-    let verb = args.next().unwrap_or_default();
-    #[cfg(windows)]
-    if let Some(result) = diagnostic::worker_entry(&std::env::args().skip(1).collect::<Vec<_>>()) {
-        return result;
-    }
-    #[cfg(windows)]
-    let _qualification = matches!(verb.as_str(), "capture" | "elevated" | "verify" | "--idle")
-        .then(astral_sentinel::admission::machine::QualificationLease::acquire)
-        .transpose()?;
-    if verb == "--idle" && args.next().is_none() {
-        std::thread::sleep(std::time::Duration::from_millis(1200));
-        return Ok(());
-    }
-    if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
-        return Ok(());
-    }
-    let profile = args
-        .next()
-        .and_then(|name| {
-            PROFILES
-                .into_iter()
-                .find(|p| format!("{p:?}").eq_ignore_ascii_case(&name))
-        })
-        .ok_or(Fault::Invalid)?;
-    if verb == "discover" && args.next().is_none() {
-        println!(
-            "{}",
-            serde_json::json!({"profile":profile,"system_logger":profile.system(),"discovery":discover(profile)})
-        );
-        return Ok(());
-    }
-    if verb == "permissions" && args.next().is_none() {
-        println!(
-            "{}",
-            serde_json::to_string(&permissions(profile)).map_err(|_| Fault::Failed)?
-        );
-        return Ok(());
-    }
-    #[cfg(windows)]
-    if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
-        let verification = verb == "verify";
+#[cfg(windows)]
+fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Fault> {
+    let cancel = Cancellation::default();
+    ctrl_c(&cancel)?;
+    let mut governor = Governor::default();
+    let origin = Instant::now();
+    let mut complete = true;
+    for &profile in profiles {
+        cancel.check()?;
+        if origin.elapsed() > std::time::Duration::from_secs(180) {
+            return Err(Fault::Timeout);
+        }
         if verification && permissions(profile).elevated != Some(false) {
             return Err(Fault::Denied);
         }
         let mut stimulus = None;
-        let cancel = Cancellation::default();
-        ctrl_c(&cancel)?;
-        let mut governor = Governor::default();
         let mut lease = None;
         let mut conditions = Conditions::default();
         diagnostic::authorize(&mut conditions);
-        let origin = Instant::now();
         eprintln!("Requesting a single 2 s {profile:?} trace. Ctrl+C cancels.");
         if verification {
             eprintln!(
@@ -100,6 +64,9 @@ fn run() -> Result<(), Fault> {
             &cancel,
             |config| {
                 let mut budget = config.budget()?;
+                if origin.elapsed() > std::time::Duration::from_secs(180) {
+                    return Err(Fault::Timeout);
+                }
                 if verification {
                     verify::budget(profile, &mut budget, &mut conditions)?;
                 }
@@ -127,10 +94,79 @@ fn run() -> Result<(), Fault> {
             "{}",
             serde_json::json!({"outcome":report.outcome(),"report":report,"probe_completed":stimulus})
         );
-        if report.outcome() != "Observed" {
-            return Err(report.fault.unwrap_or(Fault::Unavailable));
+        let outcome = report.outcome();
+        if outcome != "Observed" {
+            complete = false;
         }
+        eprintln!("{profile:?} · {outcome}");
+        if !matches!(
+            outcome,
+            "Observed" | "MissingEvents" | "Incomplete" | "Denied"
+        ) || stimulus == Some(false)
+        {
+            return Err(report.fault.unwrap_or(Fault::Failed));
+        }
+    }
+    if complete {
+        Ok(())
+    } else {
+        Err(Fault::Unavailable)
+    }
+}
+fn run() -> Result<(), Fault> {
+    let mut args = std::env::args().skip(1);
+    let verb = args.next().unwrap_or_default();
+    #[cfg(windows)]
+    if let Some(result) = diagnostic::worker_entry(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        return result;
+    }
+    #[cfg(windows)]
+    let _qualification = matches!(
+        verb.as_str(),
+        "capture" | "elevated" | "verify" | "verify-nine" | "--idle"
+    )
+    .then(astral_sentinel::admission::machine::QualificationLease::acquire)
+    .transpose()?;
+    #[cfg(windows)]
+    if verb == "verify-nine" {
+        if args.next().is_some() {
+            return Err(Fault::Invalid);
+        }
+        return diagnostics_plan(&diagnostic::PROFILES, true);
+    }
+    if verb == "--idle" && args.next().is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());
+    }
+    if verb.is_empty() || verb == "--help" {
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        return Ok(());
+    }
+    let profile = args
+        .next()
+        .and_then(|name| {
+            PROFILES
+                .into_iter()
+                .find(|p| format!("{p:?}").eq_ignore_ascii_case(&name))
+        })
+        .ok_or(Fault::Invalid)?;
+    if verb == "discover" && args.next().is_none() {
+        println!(
+            "{}",
+            serde_json::json!({"profile":profile,"system_logger":profile.system(),"discovery":discover(profile)})
+        );
+        return Ok(());
+    }
+    if verb == "permissions" && args.next().is_none() {
+        println!(
+            "{}",
+            serde_json::to_string(&permissions(profile)).map_err(|_| Fault::Failed)?
+        );
+        return Ok(());
+    }
+    #[cfg(windows)]
+    if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
+        return diagnostics_plan(&[profile], verb == "verify");
     }
     if verb != "capture" {
         return Err(Fault::Invalid);

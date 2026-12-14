@@ -514,7 +514,7 @@ fn record_with_lease(
     }
     validate_stamp(&stamp)?;
     let full = Arc::new(AtomicBool::new(false));
-    let signal = full.clone();
+    let saturation = full.clone();
     let (send, recv) = mpsc::sync_channel(1);
     let started = Instant::now();
     let deadline = started + Duration::from_millis(c.duration_ms.into());
@@ -531,7 +531,7 @@ fn record_with_lease(
             let mut ctx = Consumer {
                 clock,
                 ring: Ring::new(c),
-                full: signal,
+                full: saturation,
             };
             let mut logger = name();
             let mut input = EVENT_TRACE_LOGFILEW {
