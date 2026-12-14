@@ -683,6 +683,24 @@ mod tests {
             .unwrap();
     }
     #[test]
+    fn receipt_keeps_creation_and_cleanup_errors_separate() {
+        let mut codes = Codes::new();
+        status(&mut codes, "StartTraceW", ERROR_SUCCESS).unwrap();
+        assert_eq!(
+            status(&mut codes, "EnableTraceEx2.Process", ERROR_ACCESS_DENIED),
+            Err(Fault::Denied)
+        );
+        assert_eq!(
+            status(&mut codes, "ControlTraceW.stop", ERROR_PRIVILEGE_NOT_HELD),
+            Err(Fault::Denied)
+        );
+        status(&mut codes, "ControlTraceW.stop", ERROR_SUCCESS).unwrap();
+        assert_eq!(codes["StartTraceW"], 0);
+        assert_eq!(codes["EnableTraceEx2.Process"], 5);
+        assert_eq!(codes["ControlTraceW.stop"], 1314);
+    }
+
+    #[test]
     fn errors_are_actionable() {
         assert!(overlaps(&"af-example".encode_utf16().collect::<Vec<_>>()));
         assert!(overlaps(&name()));
