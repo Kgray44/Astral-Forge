@@ -1,0 +1,189 @@
+//! Local diagnostic entry point. Summary only unless --events is supplied.
+use astral_etw::*;
+use astral_sentinel::{
+    admission::{Activity, Conditions, Governor},
+    sdk::Tape,
+    v1::*,
+};
+use std::{
+    process::ExitCode,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+
+#[cfg(windows)]
+fn ctrl_c(cancel: &Cancellation) -> Result<(), Fault> {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::Console::*;
+    static TOKEN: OnceLock<Cancellation> = OnceLock::new();
+    unsafe extern "system" fn signal(kind: u32) -> i32 {
+        if matches!(kind, CTRL_C_EVENT | CTRL_BREAK_EVENT) {
+            if let Some(token) = TOKEN.get() {
+                token.cancel();
+            }
+            1
+        } else {
+            0
+        }
+    }
+    TOKEN.set(cancel.clone()).map_err(|_| Fault::Conflict)?;
+    // A redirected worker may have no attached console.
+    if unsafe { SetConsoleCtrlHandler(Some(signal), 1) } == 0 && unsafe { GetConsoleCP() } != 0 {
+        return Err(Fault::Failed);
+    }
+    Ok(())
+}
+fn run() -> Result<(), Fault> {
+    let mut args = std::env::args().skip(1);
+    let verb = args.next().unwrap_or_default();
+    #[cfg(windows)]
+    if verb == "--etw-lease" {
+        return run_lease(
+            args.next()
+                .and_then(|s| s.parse().ok())
+                .ok_or(Fault::Invalid)?,
+        );
+    }
+    if verb == "--idle" && args.next().is_none() {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        return Ok(());
+    }
+    if verb.is_empty() || verb == "--help" {
+        println!("astral-etw discover PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        return Ok(());
+    }
+    let profile = args
+        .next()
+        .and_then(|name| {
+            PROFILES
+                .into_iter()
+                .find(|p| format!("{p:?}").eq_ignore_ascii_case(&name))
+        })
+        .ok_or(Fault::Invalid)?;
+    if verb == "discover" && args.next().is_none() {
+        println!(
+            "{}",
+            serde_json::json!({"profile":profile,"system_logger":profile.system(),"discovery":discover(profile)})
+        );
+        return Ok(());
+    }
+    if verb != "capture" {
+        return Err(Fault::Invalid);
+    }
+    let mut c = Config {
+        profile,
+        duration_ms: args
+            .next()
+            .and_then(|s| s.parse().ok())
+            .ok_or(Fault::Invalid)?,
+        ..Config::default()
+    };
+    let mut events = false;
+    let mut record = false;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--events" if !events && !record => events = true,
+            "--tape" if !events && !record => record = true,
+            "--rolling" if c.rolling_threshold_us.is_none() => {
+                c.rolling_threshold_us = Some(
+                    args.next()
+                        .and_then(|s| s.parse().ok())
+                        .ok_or(Fault::Invalid)?,
+                )
+            }
+            _ => return Err(Fault::Invalid),
+        }
+    }
+    let token = Cancellation::default();
+    #[cfg(windows)]
+    ctrl_c(&token)?;
+    let origin = Instant::now();
+    let utc = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_micros() as u64
+    };
+    // A CLI run has no shared boot resolver. Isolate it from every other run.
+    let first = utc();
+    let clock = move || Stamp {
+        boot: format!("isolated-{first}"),
+        run: format!("cli-{first}"),
+        mono_us: origin.elapsed().as_micros() as u64,
+        utc_us: utc(),
+    };
+    let mut governor = Governor::default();
+    let conditions = Conditions {
+        approved: [Activity::Etw, Activity::HighFrequency].into(),
+        visible_stop: true,
+        watchdog: cfg!(windows),
+        ..Default::default()
+    };
+    let lease = governor.admit(clock().mono_us, c.budget()?, &conditions)?;
+    let p = Diagnostics::new(c, clock)?;
+    #[cfg(windows)]
+    let p = p.with_watchdog();
+    let mut p = p;
+    p.handle(Request::Initialize, &token)?;
+    eprintln!(
+        "Collecting {:?} for at most {} ms. Ctrl+C cancels.",
+        profile, c.duration_ms
+    );
+    p.handle(
+        Request::Subscribe {
+            mode: Mode::Event,
+            ids: vec![EVENT.into()],
+        },
+        &token,
+    )?;
+    if !record {
+        println!(
+            "{}",
+            serde_json::json!({"config":c,"summary":p.summary(),"discovery":p.discovery()})
+        );
+    }
+    let Reply::Catalog(catalog) = p.handle(Request::Discover, &token)? else {
+        return Err(Fault::Failed);
+    };
+    let index = catalog.validate()?;
+    let mut tape = if record {
+        Some(Tape::new("t5", catalog.clone())?)
+    } else {
+        None
+    };
+    if events {
+        println!(
+            "{}",
+            serde_json::to_string(&Envelope::new(&catalog)).map_err(|_| Fault::Failed)?
+        );
+    }
+    while let Reply::Batch(batch) = p.handle(Request::Next { stamp: clock() }, &token)? {
+        index.check(&catalog, &batch)?;
+        if let Some(t) = &mut tape {
+            t.record("t5", &catalog, &batch)?;
+        }
+        if events {
+            println!(
+                "{}",
+                serde_json::to_string(&Envelope::new(batch)).map_err(|_| Fault::Failed)?
+            );
+        }
+    }
+    p.handle(Request::Shutdown, &token)?;
+    governor.release(lease);
+    if let Some(mut t) = tape {
+        use std::io::Write;
+        t.finish("t5")?;
+        std::io::stdout()
+            .write_all(&t.encode()?)
+            .map_err(|_| Fault::Failed)?;
+    }
+    Ok(())
+}
+fn main() -> ExitCode {
+    if let Err(e) = run() {
+        eprintln!("ETW diagnostic ended: {e:?}");
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
