@@ -190,6 +190,104 @@ window.addEventListener("DOMContentLoaded", async () => {
     await wait("resume", () => el(".status .on"));
     // Allow a new sampler epoch to settle after an intentional tray pause.
     await new Promise((r) => setTimeout(r, 2200));
+    // Exercise the actual policy controls after the timing windows. The
+    // background continuity check starts from the final Standard run.
+    click("nav button:nth-child(3)");
+    await wait("settings", () => el(".workspace button"));
+    tab("Observation");
+    const form = '.observation select[aria-label="Observation profile"]';
+    await wait("settings", () => el(form));
+    await new Promise((r) => setTimeout(r, 750));
+    const apply = async (name) => {
+      const control = el(form);
+      control.value = name;
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+      const button = () =>
+        Array.from(document.querySelectorAll(".observation button")).find(
+          (b) => b.textContent.trim() === "Apply profile",
+        );
+      await wait("choose-" + name, () => !button().disabled);
+      button().click();
+      await wait(
+        "apply-" + name,
+        () => el(".observation h2").textContent === name,
+      );
+    };
+    const prior = (await invoke("snapshot")).latest.run;
+    await apply("Dormant");
+    await wait(
+      "quiet",
+      () =>
+        el(".status strong").textContent.includes("Dormant") &&
+        !el(".provider-state .ok"),
+    );
+    if (
+      (await invoke("snapshot")).latest ||
+      (await invoke("explorer_manifest")).length
+    )
+      throw Error("dormant still publishing");
+    await apply("Engineering");
+    await wait("active", () => el(".provider-state .ok") && el(".status .on"));
+    const display = Array.from(
+      document.querySelectorAll(".observation button"),
+    ).find((b) => b.textContent.trim() === "Read display");
+    display.click();
+    const outcome = () => el(".observation p[role=status]").textContent;
+    await wait("display", () => outcome().startsWith("Display"));
+    const acquired = outcome().includes("signals received");
+    if (
+      !acquired &&
+      !/^Display · (Denied|Unsupported|Unavailable)$/.test(outcome())
+    )
+      throw Error("display worker " + outcome().split(" · ")[1]?.slice(0, 12));
+    const fresh = await invoke("telemetry", { run: "", after: 0, known: {} });
+    const batch = fresh.body.frames
+      .map((f) => f.batch)
+      .find((b) => b.provider === "windows.display");
+    if (acquired !== !!batch) throw Error("display subscription");
+    if (acquired) {
+      const source = (await invoke("explorer_manifest")).find(
+        (v) => v.provider === batch.provider,
+      );
+      const selected = await invoke("explorer_live", {
+        provider: batch.provider,
+        revision: source.revision,
+        id: batch.samples[0].id,
+      });
+      if (
+        selected?.body.sequence !== batch.sequence ||
+        selected.body.samples.length !== 1
+      )
+        throw Error("display projection");
+    }
+    step(acquired ? "display-read" : "display-unavailable");
+    await new Promise((r) => setTimeout(r, 500));
+    await apply("Standard");
+    await wait(
+      "standard",
+      () => el(".provider-state .ok") && el(".status .on"),
+    );
+    if ((await invoke("snapshot")).latest.run === prior)
+      throw Error("policy epoch reused");
+    if (acquired) {
+      const archived = await invoke("echo_series", {
+        provider: batch.provider,
+        id: batch.samples[0].id,
+        start: batch.stamp.utc_us - 1,
+        end: batch.stamp.utc_us,
+      });
+      const restored = archived.epochs
+        .flatMap((e) => e.batches)
+        .find(
+          (b) =>
+            b.stamp.run === batch.stamp.run && b.sequence === batch.sequence,
+        );
+      if (
+        JSON.stringify(restored?.samples[0]) !==
+        JSON.stringify(batch.samples[0])
+      )
+        throw Error("display persistence");
+    }
     step(await checkpoint("done"));
   } catch (e) {
     step("failed " + e.message.slice(0, 30));
