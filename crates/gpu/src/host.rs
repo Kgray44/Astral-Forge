@@ -81,6 +81,10 @@ pub struct Change {
 struct Tracker {
     stamp: Option<Stamp>,
     received: Option<Instant>,
+    // Snapshot continuity for graphics-only and whole-machine enumeration.
+    display_epoch: u64,
+    compute_epoch: u64,
+    refreshing: bool,
     sequence: u64,
     generation: u64,
     states: BTreeMap<String, (Power, bool)>,
@@ -91,7 +95,16 @@ struct Tracker {
     last_sample: BTreeMap<String, Stamp>,
 }
 impl Tracker {
+    fn epoch(&self, source: Source) -> u64 {
+        match source {
+            Source::Compute | Source::Clients => self.compute_epoch,
+            _ => self.display_epoch,
+        }
+    }
     fn invalidate(&mut self) {
+        self.display_epoch += 1;
+        self.compute_epoch += 1;
+        self.refreshing = false;
         self.stamp = None;
         self.received = None;
         self.states.clear();
@@ -149,6 +162,21 @@ impl Tracker {
         if next.len() != c.devices.len() || next.is_empty() {
             return Err(Fault::Unavailable);
         }
+        // No counter pair may cross a lost power observation, including a
+        // brief sleep followed by two D0s between slower vendor samples.
+        let lost_ready = |displays_only: bool| {
+            self.states.iter().any(|(key, (_, ready))| {
+                *ready
+                    && (!displays_only || key.starts_with("pci."))
+                    && !next.get(key).is_some_and(|(_, ok)| *ok)
+            })
+        };
+        if lost_ready(true) {
+            self.display_epoch += 1;
+        }
+        if lost_ready(false) {
+            self.compute_epoch += 1;
+        }
         self.states = next;
         self.received = Some(at);
         self.sequence = b.sequence;
@@ -200,6 +228,9 @@ impl Tracker {
             .get(source.name())
             .is_some_and(|t| t.elapsed() < BACKOFF)
         {
+            return Err(Fault::Unavailable);
+        }
+        if self.refreshing {
             return Err(Fault::Unavailable);
         }
         let ttl = 2 * profile.period(Source::Power).ok_or(Fault::Denied)?;
@@ -313,11 +344,27 @@ impl Controller {
             boot: self.boot.clone(),
             state: self.state.clone(),
             catalog: None,
+            opened_epoch: ReadEpoch::Closed,
         }
     }
 }
 pub fn leaf(source: Source) -> Result<(), Fault> {
     serve(Graphics::new(source, LEAF.into()))
+}
+#[derive(Clone, Copy)]
+enum ReadEpoch {
+    Closed,
+    Open(u64),
+    Interrupted,
+}
+impl ReadEpoch {
+    fn needs_recovery(self, current: u64) -> bool {
+        match self {
+            Self::Closed => false,
+            Self::Interrupted => true,
+            Self::Open(e) => e != current,
+        }
+    }
 }
 struct Bound<P> {
     leaf_boot: String,
@@ -327,6 +374,7 @@ struct Bound<P> {
     boot: String,
     state: Arc<Mutex<Tracker>>,
     catalog: Option<Catalog>,
+    opened_epoch: ReadEpoch,
 }
 impl<P: Provider> Bound<P> {
     fn forward(&mut self, mut r: Request, cancel: &Cancellation) -> Response {
@@ -342,28 +390,57 @@ impl<P: Provider> Bound<P> {
         if now.is_some_and(|s| s.boot != self.boot) {
             return Err(Fault::Incompatible);
         }
-        if matches!(
-            r,
-            Request::Discover | Request::Sample { .. } | Request::Recover | Request::Initialize
-        ) {
-            self.state.lock().map_err(|_| Fault::Failed)?.admit(
-                self.profile,
-                self.source,
-                &r,
-                at,
-            )?;
-        }
-        if self.source == Source::Power
-            && matches!(r, Request::Recover | Request::Shutdown | Request::Discover)
-        {
-            self.state.lock().map_err(|_| Fault::Failed)?.invalidate();
-        }
+        let power = self.source == Source::Power;
+        let reading = matches!(r, Request::Sample { .. } | Request::Discover);
+        let epoch = {
+            let mut state = self.state.lock().map_err(|_| Fault::Failed)?;
+            if reading || matches!(r, Request::Recover | Request::Initialize) {
+                if !power && reading && self.opened_epoch.needs_recovery(state.epoch(self.source)) {
+                    return Err(Fault::Unavailable);
+                }
+                state.admit(self.profile, self.source, &r, at)?;
+            }
+            if power {
+                if matches!(r, Request::Recover | Request::Shutdown | Request::Discover) {
+                    state.invalidate();
+                } else if now.is_some() {
+                    state.refreshing = true;
+                }
+            }
+            state.epoch(self.source)
+        };
+        let recovering = r == Request::Recover;
         if let Request::Sample { stamp, .. } = &mut r {
             stamp.boot.clone_from(&self.leaf_boot)
         }
         let mut reply = self.worker.handle(r, cancel)?;
+        if recovering {
+            self.opened_epoch = ReadEpoch::Closed;
+        }
+        if !power && reading {
+            let state = self.state.lock().map_err(|_| Fault::Failed)?;
+            self.opened_epoch = ReadEpoch::Open(epoch);
+            if epoch != state.epoch(self.source)
+                || state.allow(self.profile, self.source, None).is_err()
+            {
+                // Require recovery before accepting another counter from this worker.
+                self.opened_epoch = ReadEpoch::Interrupted;
+                return Err(Fault::Unavailable);
+            }
+        }
         match &mut reply {
+            Reply::Health(h) if !power => {
+                let state = self.state.lock().map_err(|_| Fault::Failed)?;
+                if self.opened_epoch.needs_recovery(state.epoch(self.source)) {
+                    h.state = Capability::Unavailable;
+                    h.last_fault.get_or_insert(Fault::Unavailable);
+                    h.diagnostics.insert("rediscover".into(), 1);
+                }
+            }
             Reply::Catalog(c) => {
+                if c.provider != format!("graphics.{}", self.source.name()) {
+                    return Err(Fault::Incompatible);
+                }
                 for device in &mut c.devices {
                     match &mut device.anchor {
                         Anchor::Boot { boot, .. } | Anchor::Task { boot, .. }
@@ -388,6 +465,10 @@ impl<P: Provider> Bound<P> {
                         return Err(Fault::Invalid);
                     };
                     let mut t = self.state.lock().map_err(|_| Fault::Failed)?;
+                    if epoch != t.epoch(self.source) || !t.refreshing {
+                        return Err(Fault::Unavailable);
+                    }
+                    t.refreshing = false;
                     if h.state != Capability::Available
                         || h.diagnostics.get("rediscover") != Some(&0)
                     {

@@ -40,15 +40,7 @@ fn start() -> (Controller, Bound<Graphics>, Catalog) {
     let ctl = Controller::new(Profile::Engineering, "boot").unwrap();
     let mut worker = Graphics::new(Source::Power, LEAF.into());
     worker.reader = passive;
-    let mut p = Bound {
-        leaf_boot: LEAF.into(),
-        source: Source::Power,
-        profile: ctl.profile,
-        state: ctl.state.clone(),
-        worker,
-        boot: ctl.boot.clone(),
-        catalog: None,
-    };
+    let mut p = ctl.bind(Source::Power, worker, LEAF.into());
     let token = Cancellation::default();
     p.handle(Request::Initialize, &token).unwrap();
     let Reply::Catalog(c) = p.handle(Request::Discover, &token).unwrap() else {
@@ -205,15 +197,7 @@ fn timeout_requires_fresh_observations_and_backoff() {
     read(&mut p, &c, 2);
     let mut worker = Graphics::new(Source::Nvml, LEAF.into());
     worker.reader = |_, _, _| Err(Fault::Timeout);
-    let mut vendor = Bound {
-        leaf_boot: LEAF.into(),
-        source: Source::Nvml,
-        profile: ctl.profile,
-        state: ctl.state.clone(),
-        worker,
-        boot: ctl.boot.clone(),
-        catalog: None,
-    };
+    let mut vendor = ctl.bind(Source::Nvml, worker, LEAF.into());
     let token = Cancellation::default();
     vendor.handle(Request::Initialize, &token).unwrap();
     assert_eq!(
@@ -238,4 +222,142 @@ fn timeout_requires_fresh_observations_and_backoff() {
     );
     assert_eq!(h.diagnostics["rediscover"], 1);
     assert_eq!(vendor.handle(Request::Shutdown, &token), Ok(Reply::Stopped));
+}
+
+// A synchronous fixture inserts an invalidation exactly between the native
+// response and the guard's commit. No timing sleeps or hardware required.
+struct Interrupt {
+    worker: Graphics,
+    state: Arc<Mutex<Tracker>>,
+    interrupt: bool,
+}
+impl Provider for Interrupt {
+    fn handle(&mut self, r: Request, cancel: &Cancellation) -> Response {
+        let race = self.interrupt && matches!(r, Request::Sample { .. });
+        let response = self.worker.handle(r, cancel);
+        if race {
+            let mut t = self.state.lock().unwrap();
+            if self.worker.source == Source::Power {
+                assert_eq!(
+                    t.allow(Profile::Engineering, Source::Nvml, None),
+                    Err(Fault::Unavailable)
+                );
+            }
+            t.invalidate();
+        }
+        response
+    }
+}
+fn request(c: &Catalog, step: u64) -> Request {
+    Request::Sample {
+        ids: c.metrics.iter().map(|m| m.id.clone()).collect(),
+        stamp: now(step),
+    }
+}
+#[test]
+fn power_reply_cannot_repopulate_after_reset() {
+    let (ctl, mut p, c) = start();
+    read(&mut p, &c, 1);
+    read(&mut p, &c, 2);
+    let interrupt = Interrupt {
+        worker: p.worker,
+        state: ctl.state.clone(),
+        interrupt: true,
+    };
+    let mut bound = ctl.bind(Source::Power, interrupt, LEAF.into());
+    bound.catalog = Some(c.clone());
+    let token = Cancellation::default();
+    assert_eq!(
+        bound.handle(request(&c, 3), &token),
+        Err(Fault::Unavailable)
+    );
+    assert!(ctl.state.lock().unwrap().states.is_empty());
+    bound.worker.interrupt = false;
+    bound.handle(request(&c, 4), &token).unwrap();
+    assert_eq!(
+        ctl.state
+            .lock()
+            .unwrap()
+            .allow(ctl.profile, Source::Nvml, None),
+        Err(Fault::Unavailable)
+    );
+    bound.handle(request(&c, 5), &token).unwrap();
+    assert_eq!(
+        ctl.state
+            .lock()
+            .unwrap()
+            .allow(ctl.profile, Source::Nvml, None),
+        Ok(())
+    );
+}
+
+#[test]
+fn active_results_require_unbroken_power_and_recovery() {
+    for in_flight in [true, false] {
+        let (ctl, mut p, c) = start();
+        read(&mut p, &c, 1);
+        read(&mut p, &c, 2);
+        let mut worker = Graphics::new(Source::Nvml, LEAF.into());
+        worker.reader = passive;
+        let interrupt = Interrupt {
+            worker,
+            state: ctl.state.clone(),
+            interrupt: in_flight,
+        };
+        let mut vendor = ctl.bind(Source::Nvml, interrupt, LEAF.into());
+        let token = Cancellation::default();
+        vendor.handle(Request::Initialize, &token).unwrap();
+        let Reply::Catalog(old) = vendor.handle(Request::Discover, &token).unwrap() else {
+            panic!()
+        };
+        let first = vendor.handle(request(&old, 2), &token);
+        if in_flight {
+            assert_eq!(first, Err(Fault::Unavailable));
+            vendor.worker.interrupt = false;
+        } else {
+            assert!(matches!(first, Ok(Reply::Batch(_))));
+            p.worker.reader = |s, boot, cancel| {
+                let mut f = passive(s, boot, cancel)?;
+                for (d, row) in f.rows.values_mut() {
+                    if d.device.starts_with("pci.4318.") {
+                        row.value = Some(Value::Enumeration("D3".into()));
+                    }
+                }
+                Ok(f)
+            };
+            read(&mut p, &c, 3);
+            p.worker.reader = passive;
+        }
+        for n in 4..=7 {
+            read(&mut p, &c, n);
+        }
+        assert_eq!(
+            ctl.state
+                .lock()
+                .unwrap()
+                .allow(ctl.profile, Source::Nvml, None),
+            Ok(())
+        );
+        assert_eq!(
+            vendor.handle(request(&old, 7), &token),
+            Err(Fault::Unavailable)
+        );
+        assert_eq!(vendor.worker.worker.costs["sample.attempts"], 1);
+        let Reply::Health(h) = vendor.handle(Request::Health, &token).unwrap() else {
+            panic!()
+        };
+        assert_eq!(h.state, Capability::Unavailable);
+        assert_eq!(h.diagnostics["rediscover"], 1);
+        // Simulate passage of the separate rediscovery cooldown.
+        ctl.state.lock().unwrap().discoveries.remove("nvml");
+        assert_eq!(vendor.handle(Request::Recover, &token), Ok(Reply::Ready));
+        let Reply::Catalog(new) = vendor.handle(Request::Discover, &token).unwrap() else {
+            panic!()
+        };
+        assert!(new.generation > old.generation);
+        let Reply::Batch(b) = vendor.handle(request(&new, 7), &token).unwrap() else {
+            panic!()
+        };
+        assert!(b.gap);
+    }
 }

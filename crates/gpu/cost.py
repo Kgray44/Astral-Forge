@@ -1,5 +1,8 @@
 """One explicitly admitted, read-only T3 window. No implicit activation or retry."""
 import argparse
+from collections import Counter
+import hashlib
+import uuid
 import ctypes
 import importlib.util
 import json
@@ -17,6 +20,28 @@ BUSY = ("cargo", "rustc", "cl.exe", "link.exe", "msbuild", "ninja", "cmake", "es
         "nvidia-smi", "prime95", "furmark", "xrt-smi", "wpr.exe", "xperf", "gpu-z",
         "3dmark", "cinebench", "perfmon", "rtss", "hwmonitor", "framemon")
 POWER = "SPDRP_DEVICE_POWER_DATA.PD_MostRecentPowerState"
+
+
+# A missing or interrupted closing record is always excluded. Raw records
+# remain local and contain no client names, IDs or per-client series.
+TRIAL = uuid.uuid4().hex
+
+
+def record(event, **fields):
+    print(json.dumps(dict(trial=TRIAL, event=event, utc_ns=time.time_ns(),
+                          monotonic_ns=time.perf_counter_ns(), **fields)), flush=True)
+
+
+def identity():
+    paths = [EXE, ROOT / "Cargo.lock", ROOT / "cost.py", ROOT / "probe.py"]
+    hashes = {}
+    for path in paths:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(65536), b""):
+                digest.update(chunk)
+        hashes[path.name] = digest.hexdigest()
+    return hashes
 
 
 def machine_lease(root):
@@ -99,30 +124,48 @@ def timed(worker, operation):
     handles = process.num_handles()
     start = time.perf_counter_ns()
     try:
-        return getattr(worker, operation)()
-    finally:
-        elapsed = (time.perf_counter_ns() - start) // 1000
-        end = process.cpu_times()
-        handles = process.num_handles() - handles
-        rss = process.memory_info().rss
-        health = worker.call("Health")["Health"]
-        diag = health["diagnostics"]
-        print(json.dumps(dict(source=worker.source, operation=operation,
-                              utc_ns=time.time_ns(), roundtrip_us=elapsed,
-                              acquire_us=diag.get(operation + ".last_us"),
-                              cpu_s=end.user + end.system - cpu.user - cpu.system,
-                              rss_bytes=rss, handle_delta=handles,
-                              fault=health.get("last_fault"))), flush=True)
-        if diag.get("rediscover") and worker.source == "pnp":
-            raise RuntimeError("PnP inventory changed")
+        answer = getattr(worker, operation)()
+    except BaseException as fault:
+        record("interrupted", source=worker.source, operation=operation,
+               roundtrip_us=(time.perf_counter_ns()-start)//1000,
+               error=type(fault).__name__)
+        raise
+    elapsed = (time.perf_counter_ns() - start) // 1000
+    end = process.cpu_times()
+    handles = process.num_handles() - handles
+    rss = process.memory_info().rss
+    health = worker.call("Health")["Health"]
+    diag = health["diagnostics"]
+    summaries = {}
+    if operation == "sample":
+        summaries = dict(sequence=answer["sequence"], captured_us=answer["stamp"]["utc_us"],
+                         quality=Counter(s["quality"] for s in answer["samples"]))
+    record("acquired", source=worker.source, operation=operation,
+           generation=worker.catalog["generation"], version=worker.catalog["provider_version"],
+           series=len(worker.ids), roundtrip_us=elapsed, start_ns=start,
+           acquire_us=diag.get(operation + ".last_us"),
+           cpu_s=end.user + end.system - cpu.user - cpu.system,
+           rss_bytes=rss, handle_delta=handles, rediscover=diag.get("rediscover"),
+           fault=health.get("last_fault"), **summaries)
+    if health["state"] != "Available" or health.get("last_fault") is not None:
+        raise RuntimeError("unhealthy worker")
+    if diag.get("rediscover") != 0 and worker.source == "pnp":
+        raise RuntimeError("PnP inventory changed")
+    return answer
 
 
 def window(source, target):
+    last_power = None
     owned = set()
     deadline = time.monotonic() + 40
 
     def check():
         admission(owned, deadline)
+
+    def fresh():
+        check()
+        if last_power is None or time.perf_counter_ns() - last_power >= 2_000_000_000:
+            raise RuntimeError("stale power evidence")
 
     def wait():
         until = time.monotonic() + 1
@@ -139,11 +182,13 @@ def window(source, target):
 
         def observe():
             check()
+            nonlocal last_power
+            last_power = time.perf_counter_ns()
             batch = timed(ref, "sample")
             data = states(ref.catalog, batch)
             history.append(data)
-            print(json.dumps(dict(utc_us=batch["stamp"]["utc_us"], states=data)), flush=True)
-            check()
+            record("power", utc_us=batch["stamp"]["utc_us"], states=data)
+            fresh()
             return data
 
         for _ in range(3):
@@ -155,20 +200,20 @@ def window(source, target):
         if source == "pnp":
             observe()
         elif source in STAGES:
-            check()
+            fresh()
             start = time.perf_counter_ns()
             run = subprocess.run([EXE, "--qualification-nvml", source], timeout=3,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, check=False)
-            print(json.dumps(dict(source=source, utc_ns=time.time_ns(), rc=run.returncode,
-                                  process_us=(time.perf_counter_ns()-start)//1000)), flush=True)
+            record("boundary", source=source, rc=run.returncode, start_ns=start,
+                   process_us=(time.perf_counter_ns()-start)//1000)
             observe()
             if run.returncode != 0:
                 raise RuntimeError("incomplete NVML boundary")
         else:
             with Worker(source) as candidate:
                 owned.add(candidate.child.pid)
-                check()
+                fresh()
                 # Discovery itself is the only intervention in a sleeping-device trial.
                 timed(candidate, "discover")
                 first = observe()
@@ -179,6 +224,7 @@ def window(source, target):
                         wait()
                         if observe() != before:
                             raise RuntimeError("pre-sample transition")
+                        fresh()
                         timed(candidate, "sample")
                         if observe() != before:
                             raise RuntimeError("transition during sampling")
@@ -202,13 +248,19 @@ def main():
     args = parser.parse_args()
     if args.sleeping_target is not None and not args.sleeping_target.strip():
         parser.error("empty target")
+    record("requested", source=args.source, sleeping_target=args.sleeping_target)
     try:
         with machine_lease(args.t8_root):
+            build = identity()
+            record("locked", source=args.source, sha256=build)
             outcome = window(args.source, args.sleeping_target)
-    except (OSError, RuntimeError, KeyboardInterrupt, AssertionError, subprocess.SubprocessError) as error:
-        print(json.dumps(dict(source=args.source, incomplete=True, reason=str(error))), flush=True)
+            if build != identity():
+                raise RuntimeError("build changed during trial")
+    except (Exception, KeyboardInterrupt) as error:
+        record("end", source=args.source, incomplete=True, error=type(error).__name__,
+               reason=str(error)[:240] if isinstance(error, (RuntimeError, TimeoutError)) else None)
         raise SystemExit(1) from error
-    print(json.dumps(dict(source=args.source, incomplete=False, outcome=outcome)), flush=True)
+    record("end", source=args.source, incomplete=False, outcome=outcome)
 
 
 if __name__ == "__main__":
