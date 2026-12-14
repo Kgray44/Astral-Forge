@@ -1,5 +1,7 @@
 # Echo T7 · Durable history under mixed load
 
+This is the schema 2 baseline. The [schema 3 follow-up](echo-retention.md) revisits reader contention, storage growth and recovery before T10 adoption.
+
 **2026-12-14 · Hosted synthetic qualification.** Across two runs, all six paced minutes met all 60 one-second deadlines with zero rejected or dropped samples. Two reader calls timed out during the second 10,000-series minute. At 10,000 active slots, Echo committed 188,936 observations, kept 112,186 raw or event observations and produced 49,100 summaries. The longest paced maintenance step at this size took 325 ms in the first run and 457 ms in the repeat. Keep maintenance on the storage lane and bound reader work. The [T10 handoff](../design/echo-t7.md#t10-storage-handoff) preserves one history authority.
 
 ## Repeatability and T10 limits

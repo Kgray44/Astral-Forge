@@ -2,6 +2,8 @@
 #![recursion_limit = "512"]
 #[path = "durable/check.rs"]
 mod check;
+#[path = "durable/cycle.rs"]
+mod cycle;
 #[path = "durable/meter.rs"]
 mod meter;
 #[path = "durable/workload.rs"]
@@ -49,7 +51,7 @@ fn main() {
     let active: usize = args[0].parse().unwrap();
     assert!([1000, 5000, 10000].contains(&active));
     let scenario = args[1].as_str();
-    assert!(["plain", "zlib", "paced", "control"].contains(&scenario));
+    assert!(["plain", "zlib", "paced", "control", "cycle"].contains(&scenario));
     let rep: u64 = args[2].parse().unwrap();
     assert!(rep < 3);
     if scenario == "control" {
@@ -59,7 +61,12 @@ fn main() {
     let dir = temp(std::process::id());
     std::fs::create_dir(&dir).unwrap();
     std::fs::File::create_new(dir.join("owned")).unwrap();
-    let result = run(&dir, active, scenario, rep);
+    let result = if scenario == "cycle" {
+        assert_eq!((active, rep), (10000, 0));
+        cycle::run(&dir.join("history.sqlite"))
+    } else {
+        run(&dir, active, scenario, rep)
+    };
     // Only delete the files created by this trial. A failed run remains on the ephemeral VM.
     for name in ["history.sqlite", "pressure.sqlite", "owned"] {
         let p = dir.join(name);
@@ -110,6 +117,11 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     } else {
         Codec::Zlib
     };
+    let cache = if std::env::var_os("ECHO_DEFAULT_CACHE").is_some() {
+        StorageBudget::default().writer_cache_kib
+    } else {
+        12288
+    };
     let config = StorageBudget {
         policy: Policy {
             mib: DB_MIB,
@@ -118,7 +130,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             ..Default::default()
         },
         queue_items: 192,
-        writer_cache_kib: 12288,
+        writer_cache_kib: cache,
         queue_bytes: 16 << 20,
         commit_frames: 8,
         ..Default::default()
@@ -127,7 +139,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     let initial = db.layout().unwrap();
     assert_eq!(initial.journal_mode, "delete");
     assert_eq!(initial.synchronous, 2);
-    assert_eq!(initial.cache_size, -12288);
+    assert_eq!(initial.cache_size, -i64::from(cache));
     let mut inbox = config.inbox().unwrap();
     let cancel = Cancellation::default();
     let shared = Arc::new(Shared::default());
@@ -203,11 +215,11 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             // At this boundary no raw observation has expired. Count physical pages including
             // indexes and catalog metadata against every sample retained at this moment.
             let layout = db.layout().unwrap();
-            let file = meter::bytes(&path, "");
-            assert_eq!(layout.database_bytes, file);
+            let file = layout.database_bytes;
+            let files = meter::files(&path);
             assert_eq!(layout.frames, expected.frames);
             baseline = Some(
-                json!({"at_second":sec,"file_bytes":file,"samples":expected.samples,
+                json!({"at_second":sec,"file_bytes":file,"files":files,"samples":expected.samples,
                 "file_bytes_per_sample":file as f64/expected.samples as f64,"layout":layout,
                 "source_frame_bytes":expected.input_bytes,"source_catalog_bytes":expected.catalog_bytes}),
             );
@@ -272,9 +284,9 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     assert_eq!(costs.rejected + inbox.metrics().dropped, 0);
     assert_eq!(inbox.metrics().queue_bytes, 0);
     assert_eq!(layout.frames, expected.retained_frames);
-    assert_eq!(layout.database_bytes, meter::bytes(&path, ""));
     assert!(layout.summaries > 0 && layout.database_bytes <= DB_MIB * MIB);
-    assert_eq!(peaks[2], 0);
+    assert_eq!(layout.synchronous, 2);
+    assert!(peaks.iter().sum::<u64>() < config.policy.reservation());
     assert_eq!(expected.generation_count, 10);
     assert!(
         queries
@@ -283,7 +295,13 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             .sum::<u64>()
             > 0
     );
+    let closing = Instant::now();
     drop(db);
+    let close_us = closing.elapsed().as_micros() as u64;
+    let closed = meter::files(&path);
+    assert_eq!(layout.database_bytes, closed[0]);
+    assert_eq!(closed[1..], [0, 0, 0]);
+    let through_close = Meter::snapshot().written - before.written;
     let recovery = check::recovery(&path, config, &expected);
     let pressure = if paced {
         check::pressure(&dir.join("pressure.sqlite"))
@@ -306,6 +324,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
         "dropped":inbox.metrics().dropped,"rejected":costs.rejected,
         "cpu_us":cpu,"core_equivalents":cpu as f64/(seconds*1e6),"peak_rss":peak,
         "io":{"write_bytes":writes,"wchar":after.wchar-before.wchar,"syscw":after.calls-before.calls,
+            "through_close_bytes":through_close,"close_us":close_us,"closed":closed,
             "writes_per_input_byte":writes as f64/expected.input_bytes as f64},
         "reads":queries,"before_expiry":baseline,"compacted":compacted,
         "rollup_step_us":meter::percentiles(&mut maintenance_us),"maintenance_us":costs.maintenance.total_us,

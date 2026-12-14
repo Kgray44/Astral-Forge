@@ -21,6 +21,7 @@
   "echoAnalytics": {
     "package": "T7",
     "contract": "Sentinel v1",
+    "retentionEvidence": "docs/evidence/echo-retention.md",
     "status": "LOCALLY_VERIFIED",
     "scope": "Echo library, offline report, configurable storage and concurrent reads. Hosted synthetic file tests through 10,000 active series.",
     "evidence": "docs/evidence/echo-t7.md",

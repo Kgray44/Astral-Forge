@@ -29,17 +29,36 @@ def check(active, rows):
             assert r["catalog_series"] == 18013 and r["epochs"] == 10
             assert r["dropped"] == r["rejected"] == 0
             assert r["compacted"] > 0 and r["layout"]["summaries"] > 0
-            assert r["layout"]["synchronous"] == 2 and r["layout"]["journal_mode"] == "delete"
+            assert r["layout"]["synchronous"] == 2
             assert r["layout"]["cache_size"] == -12288
-            assert r["sampled_peaks"][2:] == [0, 0]
-            assert len(r["growth"]) == 6 and r["growth"][-1][0] == r["layout"]["database_bytes"]
+            assert len(r["growth"]) == 6
+            if "summary_records" in r["layout"]:
+                assert r["layout"]["journal_mode"] == "wal"
+                assert r["sampled_peaks"][2] > 0 and r["sampled_peaks"][3] > 0
+                assert r["io"]["closed"] == [r["layout"]["database_bytes"], 0, 0, 0]
+                assert r["recovery"]["wal_bytes"] > 262144 and r["recovery"]["marker"]
+            else:
+                assert r["layout"]["journal_mode"] == "delete"
+                assert r["sampled_peaks"][2:] == [0, 0]
+                assert r["growth"][-1][0] == r["layout"]["database_bytes"]
+                assert r["recovery"]["hot_journal_bytes"] > 512
             assert r["before_expiry"]["layout"]["summaries"] == 0
             assert r["retained_samples"] == events + 35 * (438 + gpu + 64) + 14 * tasks
-            assert r["recovery"]["hot_journal_bytes"] > 512
             checked = r["recovery"]["verified"]
             assert checked["epoch_checksums"] == 10 and checked["task_epochs"] == 3
             assert checked["reread_samples"] == r["retained_samples"]
             assert checked["reread_frames"] == r["layout"]["frames"]
+            # Original v2 receipts remain verifiable. v3 must resolve contention
+            # and reduce storage at equal fidelity. Never discard timed-out reads.
+            if "summary_records" in r["layout"]:
+                assert r["layout"]["summaries"] == {1000: 4800, 5000: 24600, 10000: 49100}[active]
+                assert r["layout"]["summary_records"] < r["layout"]["summaries"]
+                assert all(q["timeouts"] == 0 for q in r["reads"])
+                if r["mode"] == "paced":
+                    assert r["overdue"] == 0
+                    if active == 10000:
+                        assert checked["summary_audit"] == {"count": 49100, "crc": 2107485759}
+                        assert r["layout"]["database_bytes"] < 10 << 20
             assert [b["s"] for b in r["bursts"]] == [15, 30, 45, 60]
             assert len(r["reads"]) == 2
             for phase in ("started_during_ingest", "started_during_retention", "overlapping_reader"):
