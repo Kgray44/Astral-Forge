@@ -619,7 +619,10 @@ def observe_cost(mode, seconds, verify, p=None, page=None, sample=None):
             seconds * 1000,
         )
     before, _ = usage(p)
-    begin = clock()
+    # Python 3.12 on Windows may use 15.625 ms GetTickCount64 for monotonic.
+    # These short compile units need the same high-resolution timer as First Light.
+    timer = time.perf_counter
+    begin = timer()
     samples, durations = [], []
     for i in range(seconds):
         verify()
@@ -627,14 +630,17 @@ def observe_cost(mode, seconds, verify, p=None, page=None, sample=None):
             samples.append(sample())
         for _ in range(3):
             scope = {}
-            start = clock()
+            start = timer()
             exec(compile(source, "reference", "exec"), scope)
             assert scope["f127"](2) == 265
-            durations.append(clock() - start)
+            elapsed = timer() - start
+            if elapsed <= 0:
+                raise InterruptedError("Compile interval below timer resolution")
+            durations.append(elapsed)
             time.sleep(0.1)
-        time.sleep(max(0, begin + i + 1 - clock()))
+        time.sleep(max(0, begin + i + 1 - timer()))
     after, mem = usage(p)
-    wall = clock() - begin
+    wall = timer() - begin
     verify()
     row = dict(
         mode=mode,
