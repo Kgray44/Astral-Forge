@@ -13,7 +13,7 @@ The integrated target is the existing Windows desktop. Independent T8 physical a
 
 ## Compatibility and failure evidence
 
-On Windows x64 with Rust 1.99.1, Node 24.18.0 and Python 3.12.10, the native library at `61ec4d1` passed 27 regular tests serially. The three opt-in replay tests ran separately. The earlier focused Python native suite passed 14 checks. The four focused UI contract checks passed at `66bc5c8`. See [native tests](../../native/src/fusion/tests.rs), [writer and legacy tests](../../native/src/runtime/tests.rs) and [T9 replay assertions](../../probe/fusion_replay.mjs).
+On Windows x64 with Rust 1.99.1, Node 24.18.0 and Python 3.12.10, the native library at `61ec4d1` passed 27 regular tests serially. The three opt-in replay tests ran separately. At `90ae940`, the 27 native library tests and all the recordings below passed again with the extended, paginated test. The earlier focused Python native suite passed 14 checks. The four focused UI contract checks passed at `66bc5c8`. See [native tests](../../native/src/fusion/tests.rs), [writer and legacy tests](../../native/src/runtime/tests.rs) and [T9 replay assertions](../../probe/fusion_replay.mjs).
 
 | Closed input | Batches | Samples | Null readings | Storage |
 |---|---:|---:|---:|---|
@@ -22,12 +22,14 @@ On Windows x64 with Rust 1.99.1, Node 24.18.0 and Python 3.12.10, the native lib
 | Phase 1 C | 12 | 648 | 73 | Reopened, 69,632 bytes |
 | T2 SM2 A | 6 | 3,141 | 0 | Reopened |
 | T2 SM2 B | 6 | 3,141 | 0 | Reopened |
-| **Private total** | **32** | **7,362** | **155** | **Five separate scratch databases** |
+| T4 PresentMon A | 53 | 1,537 | 213 | Reopened |
+| T4 PresentMon B | 55 | 1,595 | 221 | Reopened |
+| **Private total** | **140** | **10,494** | **589** | **Seven separate scratch databases** |
 | Public T0 PSAPI | 5 | 5 | 0 | Memory |
 | Public T3 Radeon | 2 | 6 | 2 | Memory |
 | Public T5 memory information | 4 | 4 | 0 | Memory |
 
-The three original native recordings each crossed two catalog epochs. Their recorded clocks were replayed independently of live storage admission. The replay budget accommodates sub-second startup jitter. Each private file used a fresh 16 MiB, seven-day Echo store on admitted scratch space. The test reopened the store and compared selected series with the original batches. The two SM2 inputs used T0's tape decoder and replay Hub. The test pipe ran the real T9 subscription and history models with recorded data, checking sequence, quality, time, raw sample and missing values. No new physical reading, timing result or visual acceptance follows from that test. Originals and private logs stay local. The public inputs are named in `public_recordings`.
+The three original native recordings each crossed two catalog epochs. Their recorded clocks were replayed independently of live storage admission. The replay budget accommodates sub-second startup jitter. Each private file used a fresh 16 MiB, seven-day Echo store on admitted scratch space. The test reopened the store and compared selected series with the original batches. The SM2 and PresentMon inputs used T0's tape decoder and replay Hub. For each closed PresentMon capture, the source digest matched its manifest, the console exited successfully, trace release was recorded, and the exported catalog and every batch matched the event stream before replay. Each capture crossed four subscription pages, preserving the catalog generation between pages. Echo appended up to 16 batches per transaction and returned the complete original sequence after reopen. These are offline checks of T4 functional captures. They cannot validate a live T10 trace or presentation performance. The test pipe ran the real T9 subscription and history models with recorded data, checking sequence, quality, time, raw sample and missing values. No new physical reading, timing result or visual acceptance follows from that test. Originals and private logs stay local. The public inputs are named in `public_recordings`.
 
 | Failure | Verified scope |
 |---|---|
