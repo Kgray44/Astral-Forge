@@ -75,6 +75,13 @@ type State = Arc<Mutex<Snapshot>>;
 struct Workers {
     sampling: JoinHandle<()>,
 }
+#[derive(Serialize)]
+pub struct TraceAttempt {
+    outcome: &'static str,
+    report: Option<astral_etw::diagnostic::Report>,
+    failure: Option<astral_etw::diagnostic::AttemptFailure>,
+}
+
 pub struct Engine {
     state: State,
     events: SyncSender<Event>,
@@ -523,10 +530,7 @@ impl Engine {
         }
     }
 
-    pub fn trace(
-        &self,
-        profile: astral_etw::Profile,
-    ) -> Result<astral_etw::diagnostic::Report, Fault> {
+    pub fn trace(&self, profile: astral_etw::Profile) -> Result<TraceAttempt, Fault> {
         use astral_etw::diagnostic;
         self.cancel.check()?;
         diagnostic::config(profile)?;
@@ -550,37 +554,53 @@ impl Engine {
         // A single strong owner spans authorization, capture, and worker exit.
         let mut admitted = false;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            diagnostic::request(profile, &cancel, |_| {
-                self.cancel.check()?;
-                let owner = Arc::new(());
-                let (reply, rx) = mpsc::sync_channel(1);
-                self.control
-                    .try_send(Control::Trace {
-                        profile,
-                        epoch,
-                        owner: Arc::downgrade(&owner),
-                        cancel: cancel.clone(),
-                        reply,
-                    })
-                    .map_err(|_| Fault::Exhausted)?;
-                rx.recv_timeout(Duration::from_secs(2))
-                    .map_err(|_| Fault::Timeout)??;
-                admitted = true;
-                Ok(owner)
-            })
-        }))
-        .unwrap_or(Err(Fault::Failed));
+            diagnostic::request_with_signal(
+                profile,
+                &cancel,
+                |_| {
+                    self.cancel.check()?;
+                    let owner = Arc::new(());
+                    let (reply, rx) = mpsc::sync_channel(1);
+                    self.control
+                        .try_send(Control::Trace {
+                            profile,
+                            epoch,
+                            owner: Arc::downgrade(&owner),
+                            cancel: cancel.clone(),
+                            reply,
+                        })
+                        .map_err(|_| Fault::Exhausted)?;
+                    rx.recv_timeout(Duration::from_secs(2))
+                        .map_err(|_| Fault::Timeout)??;
+                    admitted = true;
+                    Ok(owner)
+                },
+                || Ok(()),
+            )
+        }));
         cancel.cancel();
         let mut state = self.state.lock().map_err(|_| Fault::Failed)?;
         state.trace = None;
-        if admitted
-            && !result
-                .as_ref()
-                .is_ok_and(|r| r.outcome() != "CleanupUnconfirmed")
-        {
+        if admitted && !matches!(&result, Ok(Ok(r)) if r.outcome() != "CleanupUnconfirmed") {
             state.trace_blocked = true;
         }
-        result
+        match result {
+            Ok(Ok(report)) => Ok(TraceAttempt {
+                outcome: report.outcome(),
+                report: Some(report),
+                failure: None,
+            }),
+            Ok(Err(failure)) => Ok(TraceAttempt {
+                outcome: if admitted {
+                    "CleanupUnconfirmed"
+                } else {
+                    "NoReport"
+                },
+                report: None,
+                failure: Some(failure),
+            }),
+            Err(_) => Err(Fault::Failed),
+        }
     }
 
     pub fn shutdown(&self) {

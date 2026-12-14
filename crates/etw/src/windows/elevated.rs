@@ -1,6 +1,7 @@
 //! One local, same-image UAC child. The only request is a fixed profile.
 //! The parent owns the machine lease and the T0 budget. A fresh, single-instance
 //! pipe authenticated in both directions is required even for a direct invocation.
+mod confirmation;
 use super::*;
 use crate::diagnostic::{self, Report};
 use astral_sentinel::admission::{machine::QUALIFICATION_NAME, Conditions};
@@ -291,24 +292,8 @@ fn launch(
     let image = wide(std::env::current_exe().map_err(|_| at("current_exe")(Fault::Dependency))?);
     let args = wide(format!("{VERB} {id}"));
     let verb = wide("runas");
-    let prompt=wide(format!("Allow one {profile:?} diagnostic for up to 2 seconds?\n\nWindows will request administrator access for an isolated process. It returns local event counts and diagnostic codes only. No permanent settings change.\n\nContinue only in a cleared testing window."));
-    let caption = wide("Astral Forge · ETW diagnostic");
-    // Native confirmation also covers an already elevated caller or a machine
-    // whose UAC configuration does not show a separate consent dialog.
+    confirmation::confirm(profile, cancel)?;
     unsafe {
-        let answer = MessageBoxW(
-            null_mut(),
-            prompt.as_ptr(),
-            caption.as_ptr(),
-            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND,
-        );
-        if answer == 0 {
-            return Err(os_failure("MessageBoxW", Fault::Failed, GetLastError()));
-        }
-        if answer != IDYES {
-            return Err(at("confirmation")(Fault::Cancelled));
-        }
-        cancel.check().map_err(at("after_confirmation"))?;
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,

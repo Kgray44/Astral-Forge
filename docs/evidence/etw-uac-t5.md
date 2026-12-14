@@ -4,7 +4,7 @@
 
 ## Operator path
 
-Leave the desktop at normal integrity. In Observation select a policy that offers ETW, such as Deep Trace. Choose one profile under **Temporary administrator diagnostic**, then **Review and run**. Confirm the named two-second request and review the Windows prompt for the same application. Cancel either prompt to end the request. Stop diagnostic cancels a running capture. Dismiss any pending Windows dialog yourself. The desktop never sends input to a consent dialog or retries a refusal.
+Leave the desktop at normal integrity. In Observation select a policy that offers ETW, such as Deep Trace. Choose one profile under **Temporary administrator diagnostic**, then **Review and run**. Review the named two-second request, select **Continue to Windows** and review the Windows prompt for the same application. The [application dialog](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dialogboxindirectparamw) defaults to Cancel and closes on stop or after 90 seconds. Cancel either prompt to end the request. Stop diagnostic cancels a running capture. Dismiss any pending Windows dialog yourself. The desktop never sends input to a consent dialog or retries a refusal.
 
 Discovery, background sampling, the ordinary capture command and passive qualification never request elevation. This separate action requires explicit owner authorization and an exclusive testing window. Keep T4, PresentMon, other sensor engines, benchmarks and builds out of the window. Record any contaminated runs and refusals separately.
 
@@ -27,3 +27,7 @@ Capture summary JSON lines locally under ignored `captures/etw-uac-t5`. Distingu
 ## Evidence
 
 The first attended attempt at `b45d310` ended with exit 1 before a report was returned. The owner saw only the application confirmation. The original empty output and a separate status record are retained locally. No T5 process, T4/T5 session or qualification mutex remained on recheck. There is no evidence of a Windows consent decision or successful capture in that attempt. Later builds include a redacted failure stage for attempts that return no trace report.
+
+At `06989e4` the offline MSVC build passed formatting, strict Clippy and 25 tests with one live test excluded. [Hosted Windows desktop](https://github.com/Kgray44/Astral-Forge/actions/runs/49394627158) exercised the profile selector and smoke-build refusal. [Hosted replay](https://github.com/Kgray44/Astral-Forge/actions/runs/49394627161) ran on Windows and Linux. These tests do not exercise UAC.
+
+The second independent preflight passed First Light with the unidentified zone at 78.05 °C and GPU at 58 °C. The monitor requested cancellation for contention about 18 seconds after launch, before activation. The old application confirmation stayed open until the exact waiting controller was stopped at about 96 seconds. That interval is consent wait and cleanup, with zero measured capture time. The supervisor and independent post-check saw no remaining controller, global gate or T4/T5 session. No Windows consent decision, privilege adjustment or provider result was recorded. The subsequent change adds a cancellable application dialog and elapsed attempt time separately from active trace time. All nine elevated event families still require attended evidence.

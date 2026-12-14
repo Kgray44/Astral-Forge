@@ -59,6 +59,7 @@ fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Faul
                 "Verification enabled. A single local functional probe will run after activation."
             );
         }
+        let attempted_at = Instant::now();
         let result = diagnostic::request_with_signal(
             profile,
             &cancel,
@@ -91,13 +92,15 @@ fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Faul
         }
         let report = result.map_err(|failure| {
             println!("{}", serde_json::json!({
-                "profile":profile, "outcome":"NoReport", "failure":failure, "probe_completed":stimulus
+                "profile":profile, "outcome":"NoReport", "failure":failure, "probe_completed":stimulus,
+                "attempt_ms":attempted_at.elapsed().as_millis()
             }));
             failure.fault
         })?;
         println!(
             "{}",
-            serde_json::json!({"outcome":report.outcome(),"report":report,"probe_completed":stimulus})
+            serde_json::json!({"outcome":report.outcome(),"report":report,"probe_completed":stimulus,
+                "attempt_ms":attempted_at.elapsed().as_millis()})
         );
         let outcome = report.outcome();
         if outcome != "Observed" {

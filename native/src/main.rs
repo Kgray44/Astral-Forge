@@ -104,7 +104,7 @@ async fn etw_once(
     app: AppHandle,
     window: tauri::WebviewWindow,
     profile: astral_etw::Profile,
-) -> Result<serde_json::Value, Fault> {
+) -> Result<astral_forge::runtime::TraceAttempt, Fault> {
     if window.label() != "main"
         || !window.is_visible().unwrap_or(false)
         || window.is_minimized().unwrap_or(true)
@@ -113,12 +113,9 @@ async fn etw_once(
     {
         return Err(Fault::Denied);
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let report = app.state::<Engine>().trace(profile)?;
-        Ok(serde_json::json!({"outcome":report.outcome(),"report":report}))
-    })
-    .await
-    .map_err(|_| Fault::Failed)?
+    tauri::async_runtime::spawn_blocking(move || app.state::<Engine>().trace(profile))
+        .await
+        .map_err(|_| Fault::Failed)?
 }
 
 #[tauri::command]

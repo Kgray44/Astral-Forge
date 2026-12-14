@@ -16,7 +16,13 @@ const profiles = {
 type Profile = keyof typeof profiles;
 type Result = {
   outcome: string;
-  report: {
+  failure: {
+    stage: string;
+    fault: string;
+    windows_code: number | null;
+    worker_exit: number | null;
+  } | null;
+  report: null | {
     profile: Profile;
     active_us: number | null;
     counts: Record<string, number>;
@@ -71,7 +77,8 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
     try {
       const data = await invoke<Result>("etw_once", { profile });
       setResult(data);
-      setStatus(messages[data.outcome] ?? data.outcome);
+      const key = data.outcome === "NoReport" ? data.failure?.fault ?? "Failed" : data.outcome;
+      setStatus(messages[key] ?? "Diagnostic unavailable. Check the stage below.");
     } catch (e) {
       setStatus(messages[String(e)] ?? "Diagnostic unavailable. Check collector health.");
     } finally {
@@ -103,6 +110,12 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
       </div>
       <p>{profiles[profile]}</p>
       <strong role="status">{status}</strong>
+      {result?.failure && (
+        <p>Stopped at {result.failure.stage} · {result.failure.fault}
+          {result.failure.windows_code != null && ` · Windows code ${result.failure.windows_code}`}
+          {result.failure.worker_exit != null && ` · Worker exit ${result.failure.worker_exit}`}
+        </p>
+      )}
       {report && (
         <div>
           <p>{report.profile} · {report.active_us == null ? "No active interval" :
