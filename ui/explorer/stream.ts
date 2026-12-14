@@ -1,0 +1,187 @@
+import {
+  Book,
+  keyOf,
+  requireValid as check,
+  validInt,
+  type ProviderInfo,
+  type Reading,
+  type Series,
+} from "./model.ts";
+import { Sentinel, anchor, type Batch, type Catalog } from "./sentinel.ts";
+
+export type Lifecycle = {
+  provider: string;
+  dependency: string;
+  status: string;
+  metrics: number;
+  retry_ms: number | null;
+  health: ProviderInfo["health"] | null;
+};
+export type Update = {
+  version: number;
+  body: {
+    run: string;
+    mono_us: number;
+    cursor: number;
+    lost: number;
+    skipped: number;
+    dropped: number;
+    providers: Lifecycle[];
+    frames: { catalog: Catalog | null; batch: Batch }[];
+  };
+};
+export type EpochPage = {
+  truncated: boolean;
+  epochs: { catalog: Catalog; batches: Batch[] }[];
+};
+export const core = "phase1.sentinel";
+// A live cursor never enters Echo or a recording. Reconnect with no generation
+// assumptions and drop old latest values before accepting a new run.
+export class Stream {
+  wire: Sentinel;
+  run = "";
+  providers: Lifecycle[] = [];
+  skipped = 0;
+  dropped = 0;
+  constructor(book: Book) {
+    this.wire = new Sentinel(book);
+  }
+  request() {
+    const { book, cursor } = this.wire;
+    return {
+      run: this.run,
+      after: cursor,
+      known: Object.fromEntries(
+        [...book.providers]
+          .filter(([p]) => p !== "Astral Forge UI")
+          .map(([p, v]) => [p, v.generation]),
+      ),
+    };
+  }
+  reset() {
+    const b = this.wire.book;
+    for (const [k, s] of b.channels)
+      if (s.provider !== "Astral Forge UI") b.channels.delete(k);
+    for (const p of b.providers.keys())
+      if (p !== "Astral Forge UI") b.providers.delete(p);
+    this.providers = [];
+    this.run = "";
+    this.wire = new Sentinel(b);
+    b.catalog++;
+    b.revision++;
+  }
+  consume(update: Update, transitMs: number) {
+    const { body: u } = update;
+    check(
+      update.version === 1 &&
+        u &&
+        typeof u.run === "string" &&
+        u.run.length > 0 &&
+        [u.mono_us, u.cursor, u.lost, u.dropped, u.skipped].every(validInt) &&
+        Array.isArray(u.frames) &&
+        u.frames.length <= 16 &&
+        Array.isArray(u.providers) &&
+        u.providers.length <= 64,
+      "Invalid subscription",
+    );
+    if (this.run !== u.run) {
+      this.reset();
+      this.run = u.run;
+    }
+    const w = this.wire,
+      b = w.book;
+    check(u.cursor - w.cursor === u.frames.length + u.lost, "Bad cursor");
+    if (u.lost) {
+      for (const p of b.providers.keys()) w.interrupted.add(p);
+      b.note({
+        title: "Subscription gap",
+        us: u.frames[0]?.batch.stamp.utc_us ?? b.last,
+        detail: u.lost + " records missed",
+      });
+    }
+    for (const { catalog, batch } of u.frames) {
+      check(batch.stamp.run === u.run && batch.stamp.mono_us <= u.mono_us);
+      if (catalog) {
+        check(catalog.provider === batch.provider);
+        w.catalog(catalog);
+      }
+      w.batch(batch);
+      for (const sample of batch.samples) {
+        const s = b.channels.get(keyOf(batch.provider, sample.id))!;
+        s.age =
+          sample.age_us +
+          u.mono_us -
+          batch.stamp.mono_us +
+          Math.ceil(transitMs * 1000);
+      }
+    }
+    for (const p of u.providers) {
+      const info = b.providers.get(p.provider);
+      const old = this.providers.find((x) => x.provider === p.provider);
+      if (old && old.status !== p.status)
+        b.note({ us: Date.now() * 1000, title: p.status, detail: p.provider });
+      if (info)
+        info.health = p.health ?? {
+          state: "Unavailable",
+          last_fault: p.status,
+          diagnostics: {},
+        };
+    }
+    this.skipped = u.skipped;
+    this.dropped = u.dropped;
+    this.providers = u.providers;
+    w.cursor = u.cursor;
+    b.revision++;
+  }
+}
+// Do not graft a predecessor's values onto a replacement device or new unit.
+export function historical(page: EpochPage, s: Series) {
+  const points: Reading[] = [];
+  const raw = s.raw as {
+    descriptor: Catalog["metrics"][number];
+    device: Catalog["devices"][number];
+  };
+  let excluded = 0;
+  for (const { catalog, batches } of page.epochs) {
+    const b = new Book(),
+      wire = new Sentinel(b);
+    wire.catalog(catalog);
+    const lane = b.channels.get(s.key);
+    if (!lane || !lane.raw) throw Error("Unknown series");
+    const old = lane.raw as typeof raw;
+    if (
+      JSON.stringify(anchor(old.device)) !==
+        JSON.stringify(anchor(raw.device)) ||
+      (
+        [
+          "semantics",
+          "class",
+          "taxonomy",
+          "source",
+          "unit",
+          "original_unit",
+          "original_id",
+          "kind",
+        ] as const
+      ).some(
+        (k) =>
+          JSON.stringify(old.descriptor[k]) !==
+          JSON.stringify(raw.descriptor[k]),
+      )
+    ) {
+      excluded++;
+      continue;
+    }
+    for (const batch of batches) wire.batch(batch);
+    if (lane.points.length) lane.points[0].gap = true;
+    points.push(...lane.points);
+  }
+  return {
+    points,
+    message: excluded
+      ? "Different device or definition excluded"
+      : page.truncated
+        ? "Partial history · query limit"
+        : undefined,
+  };
+}

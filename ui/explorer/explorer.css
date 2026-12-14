@@ -568,3 +568,22 @@ main.exploring {
     height: auto;
   }
 }
+
+.explorer .provider-state {
+  display: grid;
+  gap: 5px;
+  padding: 12px 0;
+  border-bottom: 1px solid #2a3d58;
+}
+.explorer .observation label {
+  display: block;
+  margin: 14px 0;
+  color: var(--ice);
+}
+.explorer .observation input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--ice);
+}
+.explorer .observation .provider-state small {
+  overflow-wrap: anywhere;
+}

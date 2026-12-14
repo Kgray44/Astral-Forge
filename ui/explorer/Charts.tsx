@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
+import { historical, type EpochPage } from "./stream.ts";
 import type { History } from "../contract.ts";
 import {
   nativeReading,
@@ -133,7 +134,28 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
       for (const s of metricKeys) {
         if (cancelled) return;
         if (!s) continue;
-        if (s.provider !== "Phase 1") {
+        if (
+          s.provider !== "Phase 1" &&
+          s.provider !== "phase1.sentinel" &&
+          s.provider !== "Astral Forge UI"
+        ) {
+          try {
+            const page = await invoke<EpochPage>("echo_series", {
+              provider: s.provider,
+              id: s.id,
+              start: Math.floor(start),
+              end: Math.floor(end),
+            });
+            lanes.set(s.key, historical(page, s));
+          } catch {
+            lanes.set(s.key, {
+              points: [],
+              message: "Echo history unavailable",
+            });
+          }
+          continue;
+        }
+        if (s.provider === "Astral Forge UI") {
           lanes.set(s.key, {
             points: [],
             message: "Available in live memory only",

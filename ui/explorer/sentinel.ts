@@ -91,7 +91,7 @@ const count = (v: unknown, bits = 64): v is string =>
 const validMap = (m: Record<string, unknown>, valid: (x: any) => boolean) =>
   object(m) && Object.entries(m).every(([k, v]) => text(k) && valid(v));
 const state = (v: string) => capabilities.includes(v);
-function anchor(d: Device) {
+export function anchor(d: Device) {
   check(
     text(d.local_id) &&
       text(d.label) &&
@@ -343,6 +343,7 @@ export function catalogEntries(c: Catalog, previous = 0) {
       name: m.name,
       unit: m.unit,
       device: device.local_id,
+      canonical:JSON.stringify(anchor(device)),
       label: device.label,
       domain: device.kind,
       family: m.taxonomy,

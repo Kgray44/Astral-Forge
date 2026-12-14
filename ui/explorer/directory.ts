@@ -1,4 +1,4 @@
-import { catalogEntries, type Catalog } from "./sentinel.ts";
+import { anchor, catalogEntries, type Catalog } from "./sentinel.ts";
 import { requireValid as check } from "./model.ts";
 
 export const PAGE = 128,
@@ -63,11 +63,7 @@ function facet(i: Item, field: Group): string {
     case "domain":
       return i.device.kind;
     case "device":
-      return JSON.stringify([
-        i.source.provider,
-        i.source.revision,
-        i.device.local_id,
-      ]);
+      return JSON.stringify(anchor(i.device));
     case "family":
       return i.d.taxonomy;
     case "provider":

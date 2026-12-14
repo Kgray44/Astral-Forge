@@ -57,7 +57,7 @@ function Inspector({
   const points = s.points.filter(
     (p) => p.us >= end - 60 * SECOND && p.us <= end,
   );
-  const live = book.live && s.provider === "Phase 1";
+  const live = book.live && ["Phase 1", "phase1.sentinel"].includes(s.provider);
   const loads = ["busy", "gpu", "memory"]
     .map((id) => book.channels.get(nativeKey(id)))
     .map((x) =>
@@ -135,7 +135,7 @@ function Inspector({
           <summary>Raw provenance</summary>
           <p>
             Last observation ·{" "}
-            {s.provider === "Phase 1"
+            {["Phase 1", "phase1.sentinel"].includes(s.provider)
               ? "milliseconds"
               : s.provider === "First Light"
                 ? "seconds"
@@ -220,7 +220,8 @@ function Rows({
       <div style={{ height: list.length * 64, position: "relative" }}>
         {list.slice(first, last).map((s, i) => {
           const { value, quality, age } = session.read(s);
-          const native = book.live && s.provider === "Phase 1";
+          const native =
+            book.live && ["Phase 1", "phase1.sentinel"].includes(s.provider);
           return (
             <div
               key={s.key}
@@ -324,17 +325,18 @@ function Topology({
     for (const s of list) {
       if (
         (path[0] && s.domain !== path[0]) ||
-        (path[1] && s.device !== path[1])
+        (path[1] && (s.canonical ?? s.device) !== path[1])
       )
         continue;
-      const entry = map.get(s[level]) ?? {
+      const token = level === "device" ? (s.canonical ?? s.device) : s[level];
+      const entry = map.get(token) ?? {
         name: level === "device" ? s.label + " · " + s.device : s[level],
         count: 0,
         available: 0,
       };
       entry.count++;
       if (s.state === "Available") entry.available++;
-      map.set(s[level], entry);
+      map.set(token, entry);
     }
     return [...map];
   }, [list, path, level]);
@@ -347,7 +349,10 @@ function Topology({
       <div className="row">
         {["Overview", ...path].map((part, i) => (
           <button key={i} onClick={() => visit(path.slice(0, i))}>
-            {part}
+            {i === 2
+              ? (list.find((s) => (s.canonical ?? s.device) === part)?.label ??
+                "Device")
+              : part}
           </button>
         ))}
       </div>
@@ -408,9 +413,16 @@ export function Catalog(props: Props) {
       const choices = new Map<string, string>();
       for (const s of results) {
         if (choices.size >= 150) break;
-        choices.set(s[f], f === "device" ? s.label + " · " + s.device : s[f]);
+        choices.set(
+          f === "device" ? (s.canonical ?? s.device) : s[f],
+          f === "device" ? s.label + " · " + s.device : s[f],
+        );
       }
-      if (filters[f]) results = results.filter((s) => s[f] === filters[f]);
+      if (filters[f])
+        results = results.filter(
+          (s) =>
+            (f === "device" ? (s.canonical ?? s.device) : s[f]) === filters[f],
+        );
       return { f, choices };
     });
     return { results, options };

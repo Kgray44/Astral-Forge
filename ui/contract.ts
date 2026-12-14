@@ -28,7 +28,22 @@ export interface Batch {
   gpu: string;
   metrics: Record<string, Metric>;
 }
+export interface Selection {
+  version: number;
+  profile: string;
+  adaptive: boolean;
+  custom_seconds: number;
+  sensors: boolean;
+}
 export interface Snapshot {
+  observation?: Selection;
+  policy?: {
+    core_seconds: number;
+    series: number;
+    flush: number;
+    diagnostics: string[];
+    retention: string;
+  };
   minimized?: boolean;
   paused: boolean;
   age: number;
@@ -56,9 +71,12 @@ export interface History {
 export function status(s: Snapshot | undefined, elapsed: number) {
   if (!s) return "Waiting";
   if (s.paused) return "Paused";
+  if (s.observation?.profile === "Dormant") return "Dormant";
   if (!s.latest) return "Waiting";
   if (s.latest.version !== 1) return "Incompatible";
-  return elapsed + s.age >= 3100 ? "Stale" : "Live";
+  return elapsed + s.age >= Math.max(3100, (s.policy?.core_seconds ?? 1) * 2000)
+    ? "Stale"
+    : "Live";
 }
 export function moving(
   visible: boolean,

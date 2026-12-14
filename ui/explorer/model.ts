@@ -4,7 +4,7 @@ export const MAX_SERIES = 8192,
   MAX_LANES = 6,
   SECOND = 1_000_000;
 export const keyOf = (provider: string, id: string) =>
-  JSON.stringify([provider, id]);
+  JSON.stringify([provider === "phase1.sentinel" ? "Phase 1" : provider, id]);
 export const nativeKey = (id: string) => keyOf("Phase 1", id);
 export const validInt = (n: unknown): n is number =>
   Number.isSafeInteger(n) && (n as number) >= 0;
@@ -25,6 +25,7 @@ export type Channel = {
   unit: string;
   domain: string;
   device: string;
+  canonical?: string;
   label: string;
   family: string;
   kind: string;

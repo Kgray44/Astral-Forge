@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { Stream, type Update } from "./stream.ts";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { Book, MAX_LANES, MAX_SERIES, sourceOf, current } from "./model.ts";
 import { Monitor, self, interfaceSeriesCount } from "./performance.ts";
@@ -6,6 +8,37 @@ import type { Snapshot } from "../contract.ts";
 export class Session {
   live = new Book(true, MAX_SERIES + interfaceSeriesCount);
   monitor = new Monitor(this.live);
+  stream = new Stream(this.live);
+  pending = false;
+  async pull() {
+    if (
+      this.pending ||
+      !this.active ||
+      !this.book.live ||
+      this.live.snapshot?.paused ||
+      !this.live.snapshot?.observation
+    )
+      return;
+    this.pending = true;
+    const t = performance.now();
+    try {
+      const frame = await invoke<Update>("telemetry", this.stream.request());
+      if (!this.active || !this.book.live || this.live.snapshot?.paused) return;
+      const received = performance.now();
+      this.stream.consume(frame, received - t);
+      if (frame.body.frames.length) {
+        this.monitor.arrival = received;
+        this.monitor.observe("ingest", performance.now() - received);
+      }
+      this.live.status = "Live";
+      this.error = "";
+    } catch {
+      this.stream.reset();
+      this.fail("Subscription unavailable · retrying");
+    } finally {
+      this.pending = false;
+    }
+  }
   book = this.live;
   listeners = new Set<() => void>();
   tick = 0;
@@ -26,7 +59,13 @@ export class Session {
     try {
       const prev = this.live.previous;
       const old = this.live.snapshot;
-      this.live.ingest(s, t);
+      if (s.observation) {
+        this.live.snapshot = s;
+        this.live.stamp = t;
+        this.live.revision++;
+        if (s.paused) this.live.status = "Paused";
+        else void this.pull();
+      } else this.live.ingest(s, t);
       if (this.active && this.book.live && prev !== this.live.previous) {
         this.monitor.arrival = t;
         this.monitor.observe("ingest", performance.now() - t);
@@ -37,7 +76,7 @@ export class Session {
           title: "Collector warning",
           detail: s.dropped + " dropped · " + s.faults + " faults",
         });
-      this.error = "";
+      if (!s.observation) this.error = "";
     } catch {
       this.fail("Invalid snapshot");
     }
@@ -65,7 +104,7 @@ export class Session {
         ? "Live"
         : status && status !== "Available"
           ? status
-          : b.status === "Live" && age >= 3100
+          : b.status === "Live" && !b.snapshot?.observation && age >= 3100
             ? "Stale"
             : b.status,
     );
@@ -74,6 +113,7 @@ export class Session {
     // Replay is immutable. It needs neither the live update clock nor new samples.
     if (!this.book.live) return () => {};
     this.active = true;
+    void this.pull();
     let revision = -1,
       last = 0;
     const publish = () => {

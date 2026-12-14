@@ -400,3 +400,73 @@ test("corrupt local preferences fail closed", () => {
   assert.deepEqual(loadDashboards(), []);
   delete globalThis.localStorage;
 });
+
+import { Stream, historical } from "./explorer/stream.ts";
+test("production page preserves stale age, cursor loss, health and restarted generations", () => {
+  const book = new Book(true),
+    stream = new Stream(book);
+  const page = (run, cursor, lost, seq, c, health = "Available") => ({
+    version: 1,
+    body: {
+      run,
+      cursor,
+      lost,
+      mono_us: seq * 1e6 + 900000,
+      skipped: 0,
+      dropped: 0,
+      providers: [
+        {
+          provider: "fixture",
+          status: "Active",
+          health: { state: health, last_fault: null, diagnostics: {} },
+        },
+      ],
+      frames: [
+        {
+          catalog: c,
+          batch: { ...batch(seq), stamp: { ...batch(seq).stamp, run } },
+        },
+      ],
+    },
+  });
+  stream.consume(page("a", 1, 0, 1, catalog()), 2200);
+  let s = book.channels.get(key);
+  assert.equal(current(s, true, s.received, "Live").quality, "Stale");
+  assert.deepEqual(stream.request(), {
+    known: { fixture: 1 },
+    run: "a",
+    after: 1,
+  });
+  stream.consume(page("a", 4, 2, 2, null, "Denied"), 0);
+  assert.equal(s.latest.gap, true);
+  assert.equal(book.providers.get("fixture").health.state, "Denied");
+  stream.consume(page("b", 1, 0, 1, catalog()), 0);
+  assert.equal(book.channels.get(key).latest.run, "b");
+  assert.throws(() => stream.consume(page("b", 4, 0, 2, null), 0));
+});
+test("Echo history rejects replacement anchors and splits catalog epochs", () => {
+  const book = new Book(),
+    wire = new Sentinel(book);
+  wire.catalog(catalog());
+  const other = catalog();
+  other.devices[0].anchor.Persistent = "new cpu";
+  const result = historical(
+    {
+      epochs: [
+        { catalog: catalog(), batches: [batch()] },
+        { catalog: other, batches: [batch(2)] },
+        { catalog: catalog(), batches: [batch(3)] },
+      ],
+      truncated: false,
+    },
+    book.channels.get(key),
+  );
+  assert.deepEqual(
+    result.points.map((p) => [p.seq, p.gap]),
+    [
+      [1, true],
+      [3, true],
+    ],
+  );
+  assert.match(result.message, /excluded/);
+});

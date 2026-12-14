@@ -33,6 +33,8 @@ import {
   Recordings,
   type Recording,
 } from "./Panels";
+import { Observation } from "./Observation";
+import { SlidersHorizontal } from "lucide-react";
 import { Directory } from "./DirectoryPane";
 import "./explorer.css";
 
@@ -44,6 +46,7 @@ const tabs = [
   "Recordings",
   "Overhead",
   "Directory",
+  "Observation",
 ];
 const icons = [
   ListTree,
@@ -53,6 +56,7 @@ const icons = [
   FolderOpen,
   Gauge,
   Workflow,
+  SlidersHorizontal,
 ];
 type Props = {
   session: Session;
@@ -306,6 +310,7 @@ export const Explorer = memo(function Explorer({
         {tab === 4 && (
           <Recordings {...{ files, update, book }} load={switchTo} />
         )}
+        {tab === 7 && <Observation session={session} />}
         {tab === 6 && <Directory {...{ session, visible }} />}
         {tab === 5 && <Overhead {...{ session, open }} />}
       </div>
