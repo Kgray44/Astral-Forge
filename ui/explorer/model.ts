@@ -36,6 +36,8 @@ export type Channel = {
 };
 export type Reading = {
   us: number;
+  // Optional display decimation across confirmed contiguous source samples.
+  sampledFrom?: number;
   mono?: number;
   seq: number;
   run: string;
@@ -52,6 +54,24 @@ export type Series = Channel & {
   received?: number;
   age?: number;
 };
+function searchText(d: Channel) {
+  return [
+    d.name,
+    d.id,
+    d.device,
+    d.label,
+    d.domain,
+    d.family,
+    d.provider,
+    d.source,
+    d.unit,
+    d.origin,
+    d.kind,
+    d.verification,
+  ]
+    .join(" ")
+    .toLowerCase();
+}
 export type Notice = {
   us: number;
   title: string;
@@ -98,6 +118,7 @@ export function current(s: Series, live: boolean, now: number, status: string) {
 }
 function nativeDomain(m: Metric) {
   const d = m.device.split(".")[0];
+  if (Object.hasOwn(Object.prototype, d)) return "Unassigned";
   return (
     (
       {
@@ -119,18 +140,20 @@ function nativeDomain(m: Metric) {
 }
 export function nativeChannel(id: string, m: Metric, b: Batch): Channel {
   const { name, device, source, unit, quality } = m;
-  const family = id.startsWith("lp.")
-    ? "Logical processors"
-    : ((
-        {
-          W: "Power",
-          MHz: "Clock",
-          "MiB/s": "Throughput",
-          MiB: "Capacity",
-          "°C": "Temperature",
-          "%": "Percentage",
-        } as Record<string, string>
-      )[unit] ?? "Status");
+  const family = Object.hasOwn(Object.prototype, unit)
+    ? "Status"
+    : id.startsWith("lp.")
+      ? "Logical processors"
+      : ((
+          {
+            W: "Power",
+            MHz: "Clock",
+            "MiB/s": "Throughput",
+            MiB: "Capacity",
+            "°C": "Temperature",
+            "%": "Percentage",
+          } as Record<string, string>
+        )[unit] ?? "Status");
   return {
     key: nativeKey(id),
     id,
@@ -195,12 +218,13 @@ export function nativeReading(p: Point, s: Channel, b?: Batch): Reading {
 }
 export function discontinuous(prev: Reading, p: Reading, stale: number) {
   const dt = p.us - prev.us;
+  const sampled = p.sampledFrom === prev.seq;
   return (
     p.gap ||
     p.run !== prev.run ||
-    p.seq !== prev.seq + 1 ||
+    (!sampled && p.seq !== prev.seq + 1) ||
     dt <= 0 ||
-    dt > stale ||
+    (!sampled && dt > stale) ||
     (p.mono != null &&
       prev.mono != null &&
       (p.mono < prev.mono || Math.abs(p.mono - prev.mono - dt) > 500_000))
@@ -210,6 +234,7 @@ export function discontinuous(prev: Reading, p: Reading, stale: number) {
 // Private presentation state. The native sampler and Echo own collection and storage.
 export class Book {
   live: boolean;
+  capacity: number;
   channels = new Map<string, Series>();
   providers = new Map<string, ProviderInfo>();
   events: Notice[] = [];
@@ -228,8 +253,9 @@ export class Book {
   previous?: Batch;
   watched = new Set<string>();
   periods = new Map<string, number>();
-  constructor(live = false) {
+  constructor(live = false, capacity = MAX_SERIES) {
     this.live = live;
+    this.capacity = capacity;
   }
   note(event: Notice) {
     if (this.events.length === 256) {
@@ -242,28 +268,13 @@ export class Book {
   describe(d: Channel) {
     const old = this.channels.get(d.key);
     requireValid(
-      old || this.channels.size < MAX_SERIES,
+      old || this.channels.size < this.capacity,
       "Catalog exceeds 8,192 metrics",
     );
     const s: Series = {
       ...d,
       points: [],
-      search: [
-        d.name,
-        d.id,
-        d.device,
-        d.label,
-        d.domain,
-        d.family,
-        d.provider,
-        d.source,
-        d.unit,
-        d.origin,
-        d.kind,
-        d.verification,
-      ]
-        .join(" ")
-        .toLowerCase(),
+      search: searchText(d),
     };
     this.channels.set(d.key, s);
     this.catalog++;
@@ -319,6 +330,16 @@ export class Book {
     )
       return;
     if (this.live && s.points.length >= 601) s.points.shift();
+    if (
+      this.live &&
+      last &&
+      prior &&
+      last !== prior &&
+      !p.gap &&
+      good(prior.quality) &&
+      good(last.quality)
+    )
+      p.sampledFrom = last.seq;
     s.points.push(p);
   }
   watch(keys: string[]) {
@@ -365,6 +386,16 @@ export class Book {
     );
     const ids = Object.keys(b.metrics);
     requireValid(ids.length <= MAX_SERIES, "Catalog limit reached");
+    for (const id of ids) {
+      const m = b.metrics[id];
+      requireValid(
+        m &&
+          [m.name, m.device, m.unit, m.source, id].every(
+            (x) => typeof x === "string" && x.length <= 512 && x.trim(),
+          ),
+        "Invalid metric",
+      );
+    }
     if (prev && (b.gap || b.run !== prev.run || b.seq !== prev.seq + 1))
       this.note({
         us: b.utc * 1000,
@@ -372,16 +403,25 @@ export class Book {
         detail: "Sentinel · sequence " + b.seq,
       });
     const seen = new Set<string>();
+    // Leave room for the new discovery set even after heavy device churn.
+    if (this.live && this.channels.size + ids.length > this.capacity) {
+      const missing = ids.filter(
+        (id) => !this.channels.has(nativeKey(id)),
+      ).length;
+      if (this.channels.size + missing > this.capacity) {
+        for (const [key, s] of this.channels) {
+          if (s.provider !== "Phase 1" || Object.hasOwn(b.metrics, s.id))
+            continue;
+          this.gone(s, b.utc * 1000);
+          this.channels.delete(key);
+          this.nativeIds.delete(key);
+          if (this.channels.size + missing <= this.capacity) break;
+        }
+      }
+    }
     for (const id of ids) {
       const m = b.metrics[id],
         key = nativeKey(id);
-      requireValid(
-        m &&
-          [m.name, m.device, m.unit, m.source, id].every(
-            (x) => typeof x === "string" && x.length <= 512,
-          ),
-        "Invalid metric",
-      );
       seen.add(key);
       let s = this.channels.get(key);
       if (
@@ -407,6 +447,19 @@ export class Book {
       if (s.state !== state) {
         s.state = state;
         this.catalog++;
+      }
+      if (good(m.quality)) {
+        const origin =
+          m.quality === "Measured"
+            ? m.source.includes("NVML")
+              ? "Driver report"
+              : "Unspecified"
+            : m.quality;
+        if (s.origin !== origin) {
+          s.origin = origin;
+          s.search = searchText(s);
+          this.catalog++;
+        }
       }
       const r = nativeReading(
         { utc: b.utc, run: b.run, seq: b.seq, gap: b.gap, metric: m },

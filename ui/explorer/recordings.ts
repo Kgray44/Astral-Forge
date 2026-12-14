@@ -93,7 +93,9 @@ function labSample(book: Book, row: Record<string, unknown>, seq: number) {
       number =
         typeof raw === "boolean" && id === "ac"
           ? Number(raw)
-          : finite(raw)
+          : finite(raw) &&
+              (unit !== "%" || (raw >= 0 && raw <= 100)) &&
+              (unit === "°C" || raw >= 0)
             ? raw
             : null;
     book.add(s, {
@@ -191,7 +193,7 @@ export async function readRecording(file: Blob, signal: AbortSignal) {
           : "First Light";
     if (!format) format = type;
     check(format === type, "Mixed protocols");
-    if (type === "Sentinel v1") sentinel.reply(row);
+    if (type === "Sentinel v1") sentinel.consume(row);
     else if (type === "Phase 1") {
       check(
         row.version === 1 &&
@@ -199,8 +201,12 @@ export async function readRecording(file: Blob, signal: AbortSignal) {
           [row.utc, row.boot, row.run, row.seq, row.interval, row.mono].every(
             validInt,
           ) &&
+          [row.utc, row.mono, row.interval].every((t) => validInt(t * 1000)) &&
+          row.seq > 0 &&
           typeof row.cpu === "string" &&
           typeof row.gpu === "string" &&
+          row.gpu.length <= 512 &&
+          row.cpu.length <= 512 &&
           row.metrics &&
           typeof row.metrics === "object" &&
           !Array.isArray(row.metrics),

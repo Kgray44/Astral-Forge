@@ -225,6 +225,8 @@ export class Sentinel {
   book: Book;
   last = new Map<string, Batch>();
   active = "";
+  cursor = 0;
+  interrupted = new Set<string>();
   constructor(book: Book) {
     this.book = book;
   }
@@ -426,6 +428,7 @@ export class Sentinel {
     );
     const gap = !!(
       b.gap ||
+      this.interrupted.has(provider) ||
       restart ||
       (prev &&
         (sequence !== prev.sequence + 1 ||
@@ -457,9 +460,15 @@ export class Sentinel {
         ...decode(s, p, stamp),
         raw: { sample: p, stamp, sequence, gap: b.gap },
       };
+      if (p.age_us >= s.stale && p.value !== null) {
+        reading.quality = "Stale";
+        reading.number = null;
+        reading.exact = "—";
+      }
       return { s, reading, age: p.age_us };
     });
     this.active = provider;
+    this.interrupted.delete(provider);
     this.last.set(provider, b);
     if (gap)
       this.book.note({
@@ -469,7 +478,39 @@ export class Sentinel {
       });
     for (const { s, reading, age } of readings) this.book.add(s, reading, age);
   }
+  // Telemetry::discover and ::subscribe are Envelope<Catalog> and Envelope<Page>.
+  // Keep their host cursor separate from per-provider sequences.
+  consume(frame: { version: number; body: unknown }) {
+    check(
+      frame.version === 1 && object(frame.body),
+      "Expected Sentinel v1 envelope",
+    );
+    const body = frame.body as Record<string, unknown>;
+    if ("metrics" in body) return this.catalog(frame.body as Catalog);
+    if (!("cursor" in body)) return this.reply(frame);
+    const { cursor, lost, batches } = body;
+    check(
+      validInt(cursor) &&
+        validInt(lost) &&
+        Array.isArray(batches) &&
+        batches.length <= 256 &&
+        cursor >= this.cursor &&
+        cursor - this.cursor >= lost + batches.length,
+      "Invalid subscription cursor",
+    );
+    if (lost) {
+      for (const name of this.book.providers.keys()) this.interrupted.add(name);
+      this.book.note({
+        us: batches[0]?.stamp?.utc_us ?? this.book.last,
+        title: "Subscription gap",
+        detail: lost + " lost records before cursor " + cursor,
+      });
+    }
+    for (const batch of batches) this.batch(batch);
+    this.cursor = cursor;
+  }
   // Explicitly framed Serde Response. Untagged Health belongs to a single provider session.
+  // A stopped session must not imply that old observations are still available.
   reply(frame: unknown) {
     const { version, body } = frame as {
       version: number;
@@ -489,6 +530,10 @@ export class Sentinel {
       "Expected Sentinel v1 response",
     );
     const reply = body.Ok;
+    if (reply === "Stopped" && this.book.providers.size === 1) {
+      for (const s of this.book.channels.values())
+        this.book.gone(s, this.book.last);
+    }
     if (
       typeof reply === "string" &&
       ["Idle", "Stopped", "Ready"].includes(reply)

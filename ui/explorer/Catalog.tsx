@@ -10,6 +10,7 @@ import {
   Check,
   ChevronRight,
   History,
+  Network,
   Plus,
   Search,
 } from "lucide-react";
@@ -82,7 +83,7 @@ function Inspector({
               ? (age / SECOND).toFixed(1) + " s old"
               : book.live
                 ? "Waiting"
-                : "Recorded"}{" "}
+                : "Replay"}{" "}
             · {s.origin}
           </small>
         </div>
@@ -305,7 +306,90 @@ const facets: Record<Facet, string> = {
   source: "Source",
   state: "Capability",
 };
+function Topology({
+  list,
+  drill,
+}: {
+  list: Series[];
+  drill: (filters: Partial<Record<Facet, string>>) => void;
+}) {
+  const [path, select] = useState<string[]>([]);
+  const [page, go] = useState(0);
+  const level = (["domain", "device", "family"] as const)[path.length];
+  const groups = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; count: number; available: number }
+    >();
+    for (const s of list) {
+      if (
+        (path[0] && s.domain !== path[0]) ||
+        (path[1] && s.device !== path[1])
+      )
+        continue;
+      const entry = map.get(s[level]) ?? {
+        name: level === "device" ? s.label + " · " + s.device : s[level],
+        count: 0,
+        available: 0,
+      };
+      entry.count++;
+      if (s.state === "Available") entry.available++;
+      map.set(s[level], entry);
+    }
+    return [...map];
+  }, [list, path, level]);
+  function visit(next: string[]) {
+    select(next);
+    go(0);
+  }
+  return (
+    <div className="hardware">
+      <div className="row">
+        {["Overview", ...path].map((part, i) => (
+          <button key={i} onClick={() => visit(path.slice(0, i))}>
+            {part}
+          </button>
+        ))}
+      </div>
+      <label>
+        {facets[level]} · {groups.length}
+      </label>
+      {!groups.length && <p>No matches in this branch.</p>}
+      {groups.slice(page * 24, page * 24 + 24).map(([key, g]) => (
+        <button
+          className="entry"
+          key={key}
+          onClick={() => {
+            if (level === "family")
+              drill({ domain: path[0], device: path[1], family: key });
+            else visit([...path, key]);
+          }}
+        >
+          <span>{g.name}</span>
+          <small>
+            {g.available} / {g.count} available
+          </small>
+          <ChevronRight />
+        </button>
+      ))}
+      {groups.length > 24 && (
+        <div className="row">
+          <button disabled={!page} onClick={() => go(page - 1)}>
+            Previous
+          </button>
+          <button
+            disabled={(page + 1) * 24 >= groups.length}
+            onClick={() => go(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 export function Catalog(props: Props) {
+  const [tree, browse] = useState(false);
   const [filter, search] = useState(""),
     [filters, set] = useState<Partial<Record<Facet, string>>>({});
   const query = useDeferredValue(filter).trim().toLowerCase();
@@ -348,63 +432,86 @@ export function Catalog(props: Props) {
               value={filter}
               onChange={(e) => {
                 search(e.target.value);
-                set({});
               }}
             />
           </div>
           <button
+            aria-pressed={tree}
+            onClick={() => {
+              browse(!tree);
+              set({});
+            }}
+          >
+            <Network />
+            Hardware
+          </button>
+          <button
             onClick={() => {
               search("");
+              browse(false);
               set({});
             }}
           >
             Clear
           </button>
         </div>
-        <div className="facets">
-          {options.map(({ f, choices }, i) => (
-            <select
-              key={f}
-              aria-label={facets[f]}
-              value={filters[f] ?? ""}
-              onChange={(e) => {
-                const next = { ...filters, [f]: e.target.value };
-                for (const o of options.slice(i + 1)) delete next[o.f];
-                set(next);
-              }}
-            >
-              <option value="">{facets[f]}</option>
-              {filters[f] && !choices.has(filters[f]!) && (
-                <option value={filters[f]}>{filters[f]} · absent</option>
-              )}
-              {[...choices].map(([v, label]) => (
-                <option value={v} key={v}>
-                  {label}
-                </option>
+        {tree ? (
+          <Topology
+            key={query}
+            list={results}
+            drill={(next) => {
+              set(next);
+              browse(false);
+            }}
+          />
+        ) : (
+          <>
+            <div className="facets">
+              {options.map(({ f, choices }, i) => (
+                <select
+                  key={f}
+                  aria-label={facets[f]}
+                  value={filters[f] ?? ""}
+                  onChange={(e) => {
+                    const next = { ...filters, [f]: e.target.value };
+                    for (const o of options.slice(i + 1)) delete next[o.f];
+                    set(next);
+                  }}
+                >
+                  <option value="">{facets[f]}</option>
+                  {filters[f] && !choices.has(filters[f]!) && (
+                    <option value={filters[f]}>{filters[f]} · absent</option>
+                  )}
+                  {[...choices].map(([v, label]) => (
+                    <option value={v} key={v}>
+                      {label}
+                    </option>
+                  ))}
+                  {choices.size >= 150 && (
+                    <option disabled>Search to narrow the list</option>
+                  )}
+                </select>
               ))}
-              {choices.size >= 150 && (
-                <option disabled>Search to narrow the list</option>
+            </div>
+            <div className="hierarchy">
+              <span>
+                {results.length.toLocaleString()} /{" "}
+                {list.length.toLocaleString()} METRICS
+              </span>
+              {s && (
+                <>
+                  <ChevronRight />
+                  {s.domain}
+                  <ChevronRight />
+                  {s.label}
+                  <ChevronRight />
+                  {s.family}
+                </>
               )}
-            </select>
-          ))}
-        </div>
-        <div className="hierarchy">
-          <span>
-            {results.length.toLocaleString()} / {list.length.toLocaleString()}{" "}
-            METRICS
-          </span>
-          {s && (
-            <>
-              <ChevronRight />
-              {s.domain}
-              <ChevronRight />
-              {s.label}
-              <ChevronRight />
-              {s.family}
-            </>
-          )}
-        </div>
-        <Rows {...props} list={results} selected={s?.key ?? ""} />
+            </div>
+            <Rows {...props} list={results} selected={s?.key ?? ""} />
+          </>
+        )}
       </div>
       {s ? (
         <Inspector {...props} s={s} />

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { Book, MAX_LANES, sourceOf, current } from "./model.ts";
-import { Monitor, self } from "./performance.ts";
+import { Book, MAX_LANES, MAX_SERIES, sourceOf, current } from "./model.ts";
+import { Monitor, self, interfaceSeriesCount } from "./performance.ts";
 import type { Snapshot } from "../contract.ts";
 
 export class Session {
-  live = new Book(true);
+  live = new Book(true, MAX_SERIES + interfaceSeriesCount);
   monitor = new Monitor(this.live);
   book = this.live;
   listeners = new Set<() => void>();
@@ -27,9 +27,9 @@ export class Session {
       const prev = this.live.previous;
       const old = this.live.snapshot;
       this.live.ingest(s, t);
-      if (this.active && prev !== this.live.previous) {
+      if (this.active && this.book.live && prev !== this.live.previous) {
         this.monitor.arrival = t;
-        this.monitor.data.set("ingest", performance.now() - t);
+        this.monitor.observe("ingest", performance.now() - t);
       }
       if (old && (s.dropped > old.dropped || s.faults > old.faults))
         this.live.note({
@@ -71,6 +71,8 @@ export class Session {
     );
   }
   start() {
+    // Replay is immutable. It needs neither the live update clock nor new samples.
+    if (!this.book.live) return () => {};
     this.active = true;
     let revision = -1,
       last = 0;
@@ -78,8 +80,7 @@ export class Session {
       const t = performance.now();
       if (
         t - last < this.period ||
-        (revision === this.book.revision &&
-          (!this.book.live || t - last < 1000))
+        (revision === this.book.revision && t - last < 1000)
       )
         return;
       this.now = last = t;

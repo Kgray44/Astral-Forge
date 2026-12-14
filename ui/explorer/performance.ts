@@ -78,9 +78,14 @@ const catalog: Catalog = {
     },
   })),
 };
+export const interfaceSeriesCount = fields.length;
 export class Monitor {
   feed: Sentinel;
-  data = new Map<string, number>();
+  data = new Map<string, { value: number; at: number }>();
+  observe(id: string, value: number) {
+    if (Number.isFinite(value) && value >= 0)
+      this.data.set(id, { value, at: Math.round(performance.now() * 1000) });
+  }
   sequence = 0;
   published = 0;
   arrival = 0;
@@ -91,11 +96,11 @@ export class Monitor {
   layout() {
     const now = performance.now();
     if (this.published) {
-      this.data.set("publish", now - this.published);
+      this.observe("publish", now - this.published);
       this.published = 0;
     }
     if (this.arrival) {
-      this.data.set("arrival", now - this.arrival);
+      this.observe("arrival", now - this.arrival);
       this.arrival = 0;
     }
   }
@@ -108,7 +113,7 @@ export class Monitor {
       if (last && t > last && intervals.length < 512) intervals.push(t - last);
       last = t;
       if (input) {
-        this.data.set("input", performance.now() - input);
+        this.observe("input", performance.now() - input);
         input = 0;
       }
       raf = requestAnimationFrame(frame);
@@ -119,27 +124,28 @@ export class Monitor {
     document.addEventListener("click", action, true);
     document.addEventListener("input", action, true);
     raf = requestAnimationFrame(frame);
+    let prior = 0;
     const timer = setInterval(() => {
-      const mono_us = Math.round(performance.now() * 1000);
       const bytes = (
         performance as Performance & { memory?: { usedJSHeapSize: number } }
       ).memory?.usedJSHeapSize;
-      if (bytes != null) this.data.set("heap", bytes / 1048576);
+      if (bytes != null) this.observe("heap", bytes / 1048576);
       if (intervals.length) {
         intervals.sort((a, b) => a - b);
-        this.data.set("raf", intervals[Math.ceil(0.95 * intervals.length) - 1]);
+        this.observe("raf", intervals[Math.ceil(0.95 * intervals.length) - 1]);
         intervals.length = 0;
       }
+      const mono_us = Math.round(performance.now() * 1000);
       const samples = fields.map(([id]) => {
         const n = this.data.get(id);
         return {
           id,
           quality:
             n == null ? (id === "heap" ? "Unavailable" : "Missing") : "Good",
-          age_us: 0,
-          interval_us: 0,
+          age_us: n ? mono_us - n.at : 0,
+          interval_us: id === "raf" && prior ? mono_us - prior : 0,
           uncertainty: null,
-          value: n == null ? null : { Gauge: n },
+          value: n == null ? null : { Gauge: n.value },
         };
       });
       this.feed.batch({
@@ -152,8 +158,9 @@ export class Monitor {
           mono_us,
         },
         samples,
-        gap: this.sequence === 1,
+        gap: !prior,
       });
+      prior = mono_us;
       this.data.clear();
     }, 1000);
     return () => {

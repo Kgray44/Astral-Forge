@@ -48,6 +48,7 @@ type Node = {
 };
 type Frame = { t: number; gap: boolean; [id: string]: number | null | boolean };
 const nodes = layout as Node[];
+const sceneKeys = new Set([...nodes.map((n) => n.key), "write", "tx"]);
 const Topology = Scene as ComponentType<{
   samples: Frame[];
   n: Node;
@@ -113,13 +114,15 @@ function useFeed(session: Session) {
           prev?.run !== b.run ||
           b.seq !== prev.seq + 1 ||
           prev.metrics.gpu?.device !== b.metrics.gpu?.device;
-        const frame: Frame = {
-          t: b.utc / 1000,
-          gap,
-          ...Object.fromEntries(
-            Object.entries(b.metrics).map(([k, m]) => [k, m.value]),
-          ),
-        };
+        // The scene never reads the full catalog. Keep its 30-second buffer small.
+        const frame: Frame = { t: b.utc / 1000, gap };
+        for (const k in b.metrics) {
+          if (
+            sceneKeys.has(k) ||
+            (k.startsWith("disk.") && k.endsWith(".read"))
+          )
+            frame[k] = b.metrics[k].value;
+        }
         prev = b;
         record((a) => [
           ...a.filter((f) => f.t < frame.t && f.t > frame.t - 30),
@@ -148,7 +151,8 @@ function useFeed(session: Session) {
     }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
-        const panel = document.querySelector<HTMLDetailsElement>("footer details");
+        const panel =
+          document.querySelector<HTMLDetailsElement>("footer details");
         if (panel) {
           panel.open = true;
           panel.scrollIntoView({ block: "nearest" });
@@ -250,9 +254,11 @@ function App() {
   const b = s?.latest,
     metrics = b?.metrics ?? {},
     rows = live ? metrics : {};
-  const drives = Object.keys(metrics).filter(
-    (k) => k.startsWith("disk.") && k.endsWith(".read"),
-  );
+  const drives = !atlas
+    ? []
+    : Object.keys(metrics).filter(
+        (k) => k.startsWith("disk.") && k.endsWith(".read"),
+      );
   const focus =
     atlas && n.key === "read" && drives.includes(drive) ? drive : n.key;
   const m = metrics[focus],
@@ -272,13 +278,16 @@ function App() {
       npuW: "Neural processor",
     } as Record<string, string | undefined>
   )[n.key];
-  const extras = Object.entries(metrics).filter(
-    ([id, v]) =>
-      id !== focus &&
-      v.device === m?.device &&
-      !id.startsWith("lp.") &&
-      !["ceiling", "reasons", "die"].includes(id),
-  );
+  const extras =
+    page === 2
+      ? []
+      : Object.entries(metrics).filter(
+          ([id, v]) =>
+            id !== focus &&
+            v.device === m?.device &&
+            !id.startsWith("lp.") &&
+            !["ceiling", "reasons", "die"].includes(id),
+        );
   const inspect = useCallback((key: string) => {
     select(key);
     go(3);
@@ -335,6 +344,7 @@ function App() {
         </nav>
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>
+            {page === 2 ? "Collector · " : ""}
             {state}
           </strong>
           <span>{b ? new Date(b.utc).toLocaleTimeString() : "—"}</span>

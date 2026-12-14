@@ -289,6 +289,112 @@ test("benchmark case pairing with incomplete recordings and absent data", async 
   assert.equal(compareTrials(t, { ...t, name: "other" }).length, 0);
   assert.equal(compareTrials(t, { ...t, result: { seconds: 4 } })[0].delta, 2);
 });
+test("intentional thinning preserves continuity but never bridges a real gap", () => {
+  const b = new Book(true),
+    k = nativeKey("busy");
+  b.watch([k]);
+  b.periods.set("PDH", 5);
+  for (let i = 1; i <= 6; i++) b.ingest(snapshot(i));
+  b.ingest(snapshot(8));
+  const s = b.channels.get(k);
+  assert.deepEqual(
+    s.points.map((p) => p.seq),
+    [1, 6, 8],
+  );
+  assert(!discontinuous(s.points[0], s.points[1], s.stale));
+  assert(discontinuous(s.points[1], s.points[2], s.stale));
+});
+test("invalid or cancelled file import cannot leak into live observation", async () => {
+  await assert.rejects(
+    parse([{ ...snapshot(1).latest, utc: Number.MAX_SAFE_INTEGER }]),
+  );
+  await assert.rejects(
+    parse([
+      envelope({ Catalog: catalog() }),
+      envelope({ Batch: { ...batch(), sequence: 0 } }),
+    ]),
+  );
+  const b = new Book(true);
+  b.ingest(snapshot(1));
+  const bad = snapshot(2, { ...metric, value: 90 });
+  bad.latest.metrics.extra = {};
+  assert.throws(() => b.ingest(bad));
+  assert.equal(b.channels.get(nativeKey("busy")).latest.number, 0);
+});
+test("subscription cursor loss separates contiguous provider samples and expiry masks values", async () => {
+  const discovery = { version: 1, body: catalog() };
+  const page = (cursor, lost, ...batches) => ({
+    version: 1,
+    body: { cursor, lost, batches },
+  });
+  const frames = [
+    discovery,
+    page(1, 0, batch()),
+    page(4, 2, batch(2)),
+    page(
+      5,
+      0,
+      batch(3, [{ ...sample("id0", { Gauge: 42 }), age_us: 3000000 }]),
+    ),
+  ];
+  const { book } = await parse(frames);
+  const s = book.channels.get(key);
+  assert(s.points[1].gap);
+  assert.equal(s.latest.quality, "Stale");
+  assert.equal(s.latest.number, null);
+  assert.equal(s.latest.raw.sample.value.Gauge, 42);
+  assert(book.events.some((e) => e.title === "Subscription gap"));
+  await assert.rejects(parse([...frames, page(4, 0, batch(4))]), /cursor/);
+});
+test("full native catalog coexists with interface telemetry and can retire devices", () => {
+  const session = new Session();
+  const full = snapshot(1);
+  full.latest.metrics = Object.fromEntries(
+    Array.from({ length: 8192 }, (_, i) => ["sensor." + i, metric]),
+  );
+  session.ingest(full);
+  assert.equal(session.live.channels.size, 8198);
+  assert.equal(session.error, "");
+  session.ingest(snapshot(2));
+  assert.equal(session.live.channels.size, 8198);
+  assert.equal(session.live.channels.get(nativeKey("busy")).latest.number, 0);
+});
+test("ending UI observation releases timers, frame callback, listeners and subscriptions", () => {
+  const original = { setInterval, clearInterval };
+  const doc = new EventTarget(),
+    timers = new Set(),
+    frames = new Set();
+  globalThis.document = doc;
+  globalThis.setInterval = (fn) => {
+    timers.add(fn);
+    return fn;
+  };
+  globalThis.clearInterval = (fn) => timers.delete(fn);
+  globalThis.requestAnimationFrame = (fn) => {
+    frames.add(fn);
+    return fn;
+  };
+  globalThis.cancelAnimationFrame = (fn) => frames.delete(fn);
+  try {
+    const session = new Session();
+    const unsub = session.subscribe(() => {});
+    const stop = session.start(),
+      end = session.monitor.start();
+    assert.equal(timers.size, 2);
+    assert.equal(frames.size, 1);
+    stop();
+    end();
+    unsub();
+    assert.equal(session.active, false);
+    assert.equal(session.listeners.size + timers.size + frames.size, 0);
+    assert.equal(session.monitor.data.size, 0);
+  } finally {
+    Object.assign(globalThis, original);
+    delete globalThis.document;
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  }
+});
 test("corrupt local preferences fail closed", () => {
   globalThis.localStorage = { getItem: () => "{bad" };
   assert.deepEqual(loadDashboards(), []);

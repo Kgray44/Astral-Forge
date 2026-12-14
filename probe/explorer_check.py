@@ -126,6 +126,13 @@ def run(args):
             assert "Unsupported" in page.locator(".signal").inner_text()
             click("Clear")
             assert page.locator("canvas").count() == 0
+            click("Hardware")
+            page.locator(".hardware .entry").filter(has_text="CPU").click()
+            page.locator(".hardware .entry").filter(has_text="Synthetic CPU").click()
+            page.locator(".hardware .entry").filter(has_text="Temperature").click()
+            assert page.locator(".pick").count() == 1
+            assert "Unsupported" in page.locator(".signal").inner_text()
+            click("Clear")
             page.get_by_label("Domain", exact=True).select_option("GPU")
             assert page.locator(".pick").count() == 1
             click("Clear")

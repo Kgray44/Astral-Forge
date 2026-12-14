@@ -1,3 +1,18 @@
+.explorer .hardware {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.explorer .hardware .entry small {
+  margin-left: auto;
+}
+.explorer .hardware label {
+  color: var(--ice);
+  margin: 20px 0 12px;
+}
+.explorer .hardware .entry svg {
+  color: var(--ice);
+}
 .app.explorer-page {
   grid-template-rows: auto 1fr auto;
 }

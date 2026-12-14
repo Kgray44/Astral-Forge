@@ -174,7 +174,14 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
     setCursor(undefined);
     setRetrieval(book.live);
   }
-  const stamp = (us: number) => new Date(us / 1000).toLocaleString();
+  const stamp = (us: number) =>
+    new Date(us / 1000).toLocaleString(undefined, {
+      dateStyle: "short",
+      timeStyle: "medium",
+    }) +
+    " · " +
+    (Math.floor(us) % SECOND) +
+    " µs";
   return (
     <div className="comparison">
       <div className="row">
@@ -298,6 +305,9 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
                       Nearest sample ·{" "}
                       {point
                         ? time(point.us) +
+                          " · " +
+                          (point.us % SECOND) +
+                          " µs" +
                           " · " +
                           point.quality +
                           " · " +
