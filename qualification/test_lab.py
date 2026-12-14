@@ -21,6 +21,9 @@ def pairs():
         ui="closed",
         config="test",
         complete=True,
+        admitted=True,
+        isolated=True,
+        cleanup_verified=True,
         cpu_percent=0.2,
     )
     return [
@@ -168,6 +171,9 @@ class Lab(unittest.TestCase):
             ("duration_us", 1),
             ("logical_cpus", 12),
             ("complete", False),
+            ("admitted", False),
+            ("isolated", False),
+            ("cleanup_verified", None),
             ("mode", "benchmark"),
             ("environment", "other"),
             ("energy_j", float("nan")),
