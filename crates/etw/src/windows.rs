@@ -455,6 +455,7 @@ pub(crate) fn guarded_record(
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
+    access::require_process_identity()?;
     let mut lease = lease::Lease::start(c.duration_ms)?;
     let result = record_with_lease(c, cancel, host, codes, Some(&mut lease));
     let cleanup = lease.finish();

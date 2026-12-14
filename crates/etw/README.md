@@ -2,9 +2,9 @@
 
 Use this Windows CLI for an explicit, short investigation. Discovery only enumerates providers and the caller's group membership. The first capture is the actual access test. No automatic recording, elevation, ETL files, graphics hooks, trace uploads or change to Phase 1.
 
-## First capture
+## Permission inventory
 
-Run from `crates/etw` in a PowerShell window. On the AERO, check the two drive reserves before building. Use a quiet window for cost comparisons.
+See the [capability matrix and T10 admission sequence](../../docs/evidence/etw-access-t5.md) for all 11 profiles. On the reference token, only MemoryInfo and Memory have delivered live data. Use the following read-only checks from `crates/etw` in PowerShell. The optional audit uses PowerShell 7 and reports selected built-in role masks without identities. No recording is needed.
 
 ```powershell
 powershell.exe -NoProfile -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 536870912 -EstimatedDBytes 0
@@ -13,6 +13,17 @@ cargo build --release --locked
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 $etw = '.\target\release\astral-etw.exe'
 & $etw discover MemoryInfo
+& $etw permissions Scheduling
+./examples/permissions.ps1
+```
+
+`permissions` reads the effective token, session defaults, control GUID enable rights and T4 conflict state. Unknown or missing evidence cannot grant access. A denied descriptor query can coexist with successful tracing. The actual Windows call remains decisive. The CLI reports per-operation Win32 results through `health.diagnostics` on success and a JSON line on stderr on failure. Zero means that operation succeeded. A missing key means there is no result for that stage. `watchdog.confirmed` is a separate boolean counter, with 1 for a confirmed helper exit and 0 for an unresolved failure. Keep the primary and cleanup results together.
+
+## First capture
+
+For a separate, explicitly approved physical window, the outer controller must hold the [T8 qualification lease](https://github.com/Kgray44/Astral-Forge/pull/13) through cleanup. Use an integrated build with that gate or the coordinated outer host. Run only the selected command. Recheck the drive reserves and workload conditions before starting.
+
+```powershell
 & $etw capture MemoryInfo 1200
 & $etw capture Memory 1600 --rolling 100 --events
 ```
@@ -56,9 +67,9 @@ A read-only preflight checks for T4's AF- prefix and the T5 name. Independent la
 
 ## Native host and graphics
 
-Use a dedicated native worker with the common host clock, boot and run resolver. The standalone CLI deliberately scopes each invocation separately. Keep T0 [Governor](../sentinel/src/admission.rs) admission active with `Config::budget()`, explicit Etw and HighFrequency approval, exclusive logger and visible stop. The period is a drain budget. Revoke expired work. In an executable routing the private lease entry point to `run_lease`, select `Diagnostics::new(config, host_clock)?.with_watchdog()`. The plain library constructor requires independent supervision by its host. Never run blocking Subscribe on the UI thread.
+Use a dedicated native worker with the common host clock, boot and run resolver. The standalone CLI deliberately scopes each invocation separately. Keep T0 [Governor](../sentinel/src/admission.rs) admission active with `Config::budget()`, explicit Etw and HighFrequency approval, exclusive logger and visible stop. The period is a drain budget. Revoke expired work. In an executable routing the private lease entry point to `run_lease`, use `let (worker, budget) = Diagnostics::for_session(config, host_clock, &conditions)?;` and connect through the shared T0 Runtime with that exact budget. `Diagnostics::new` now provides inventory only. One authorized attempt consumes the worker's recording capability, including on denial. Never run blocking Subscribe on the UI thread.
 
-Initialize → Discover → Subscribe in Event mode with just `diagnostic.event` → Next until Idle → Unsubscribe → Shutdown. Subscribe waits for one bounded window, stops tracing and returns the ordered queue. Use Health after failures, then Recover and Discover again. Recovery increments generation. Token membership and inventory are distinct from successful observation. The catalog begins Unverified. Actual ETW samples are OS reports. Tape replay marks the catalog Recorded. Echo owns durable retention.
+Initialize → Discover → Subscribe in Event mode with just `diagnostic.event` → Next until Idle → Unsubscribe → Shutdown. Subscribe waits for one bounded window, stops tracing and returns the ordered queue. Use Health after failures, then Recover and Discover again. Recovery increments generation. A new session requires fresh authorization and a new worker. Token membership and inventory are distinct from successful observation. The catalog begins Unverified. Actual ETW samples are OS reports. Tape replay marks the catalog Recorded. Echo owns durable retention.
 
 T4 owns PresentMon. T0 excludes a second Etw lease. Use `correlate(frame_catalog, frame_batch, event_batch, radius_us)` on compatible already-collected T0 evidence with the same boot, run and native QPC domain. It compares T4 CPUStartQPC with a T5 timestamp, retains optional GPUBusy or MsGPUBusy, and reports same-process only for exact task anchors. Positive offsets follow CPU frame start. No live T4 session is launched, attached or interrupted. A shared acquisition path is required before integrated concurrent use. Temporal proximity is an observation. An interrupt near a slow frame can coincide with storage, GPU work or unrelated activity. Establishing causation requires a controlled comparison.
 

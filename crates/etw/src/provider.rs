@@ -187,6 +187,7 @@ impl Diagnostics {
         }
     }
     fn fail(&mut self, e: Fault) -> Response {
+        self.backend = None;
         self.health.last_fault = Some(e);
         self.health.state = capability(e);
         self.capture = None;
@@ -291,6 +292,7 @@ impl Provider for Diagnostics {
         match request {
             Request::Health => Ok(Reply::Health(self.health.clone())),
             Request::Shutdown => {
+                self.backend = None;
                 self.origin = None;
                 self.capture = None;
                 self.last = None;
@@ -298,11 +300,15 @@ impl Provider for Diagnostics {
                 Ok(Reply::Stopped)
             }
             Request::Unsubscribe => {
+                self.backend = None;
                 self.capture = None;
                 Ok(Reply::Ready)
             }
             _ if cancel.check().is_err() => self.fail(Fault::Cancelled),
             Request::Initialize | Request::Recover => {
+                if request == Request::Recover || self.origin.is_some() {
+                    self.backend = None;
+                }
                 if self.capture.is_some() {
                     return Err(Fault::Conflict);
                 }

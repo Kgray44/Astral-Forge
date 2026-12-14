@@ -2,6 +2,23 @@
 use super::*;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
+/// The reader thread and watchdog use the process identity. Fail closed if
+/// the calling thread carries a different token, even if it is more restricted.
+pub(super) fn require_process_identity() -> Result<(), Fault> {
+    let mut thread_token = null_mut();
+    // SAFETY: a token handle is returned only on success and closed here.
+    unsafe {
+        if OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 0, &mut thread_token) != 0 {
+            CloseHandle(thread_token);
+            return Err(Fault::Denied);
+        }
+        if GetLastError() != ERROR_NO_TOKEN {
+            return Err(Fault::Denied);
+        }
+    }
+    Ok(())
+}
+
 fn effective(access: u32) -> Result<OwnedHandle, Permission> {
     let mut handle = null_mut();
     // SAFETY: both functions return a new owned handle on success. Never
