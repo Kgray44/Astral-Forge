@@ -8,6 +8,8 @@ Astral Forge is a Windows-first, local-first workstation intelligence platform d
 
 > **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
 
+**T10 · Universal Telemetry Fusion** connects the desktop to Sentinel v1 and Echo. Open **Signals → Observation** for profiles and provider health. [Setup and capability matrix](docs/operations/fusion-t10.md) · [Integration evidence](docs/evidence/fusion-t10.md) · [Independent qualification](docs/operations/qualification-t10.md). Physical qualification and owner acceptance remain open.
+
 ## First Ignition
 
 [The Starforge](docs/design/brand-identity.md) and [First Ignition](docs/design/first-ignition.md) are available in an isolated brand and startup preview. The four-act film continues into a simulated System Core. [Local verification](docs/evidence/first-ignition.md) covers the render, playback and preview. Owner visual acceptance and native integration remain open.

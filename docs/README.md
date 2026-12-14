@@ -16,6 +16,9 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Contract decision](decisions/T0-01-sentinel-contract.md) | Series identity, arbitration and history |
 | [Worker decision](decisions/T0-02-sentinel-isolation.md) | Failure isolation and resource ownership |
 | [Sentinel evidence](evidence/sentinel-v1.md) | Windows observations, synthetic tests, overhead and limits |
+| [T10 desktop integration](operations/fusion-t10.md) | Registration, dependencies, profiles, build, recovery and rollback |
+| [T10 evidence](evidence/fusion-t10.md) | Replay, hosted performance, failure checks and open gates |
+| [T8 qualification](operations/qualification-t10.md) | Independent physical acceptance procedure |
 | [Echo T7](design/echo-t7.md) | Local replay, retention, analysis and host integration |
 | [Echo evidence](evidence/echo-t7.md) | Storage comparison, recovery, reproducibility and limits |
 | [Echo durable history](evidence/echo-durable.md) | Hosted mixed-rate workloads, storage budgets, query latency and T10 limits |
