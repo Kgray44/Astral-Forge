@@ -1,0 +1,529 @@
+"""Opt-in Windows integration checks on the reference laptop. Run from project root."""
+
+from pathlib import Path
+import argparse
+import base64
+import json
+import os
+import socket
+import statistics
+import subprocess
+import time
+import threading
+import shutil
+from lab import Sentinel, psutil, watch, guard, stop
+from observe import sync_playwright
+import win32con
+import win32gui
+import win32process
+
+out = Path("captures")
+clock = time.monotonic
+
+
+class Monitor:
+    """Bound normal UI checks separately from the stricter workload admission."""
+
+    def __init__(self, workload=False):
+        self.workload = workload
+        self.done = threading.Event()
+        self.failure = None
+        self.p = None
+        self.sensor = Sentinel()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+
+    def begin(self):
+        for _ in range(120):
+            time.sleep(1)
+            d = self.sensor.sample()
+            if not watch(d, False):
+                self.thread.start()
+                return
+        raise InterruptedError("No cool, idle admission window")
+
+    def loop(self):
+        start = clock()
+        try:
+            while not self.done.wait(0.7):
+                if clock() - start > 170 or any(
+                    shutil.disk_usage(v + ":/").free <= 31 * 1024**3 for v in "CD"
+                ):
+                    raise InterruptedError("Time or storage budget")
+                d = self.sensor.sample()
+                if self.workload:
+                    watch(d, True)
+                else:
+                    if (
+                        stop.exists()
+                        or not d["ac"]
+                        or d["age"] > 0.6
+                        or d["limit"] < 100
+                        or d["throttle"]
+                        or d["zone"] >= 88
+                        or d["temp"] >= min(74, d["ceiling"] - 14)
+                        or d["apuW"] >= 43
+                        or d["power"] >= 40
+                    ):
+                        raise InterruptedError("UI thermal or power hold")
+        except Exception as e:
+            self.failure = e
+            print("Hold", e, flush=True)
+            if self.p is not None and self.p.poll() is None:
+                self.p.kill()
+
+    def verify(self):
+        if self.failure:
+            raise self.failure
+
+    def end(self):
+        self.done.set()
+        self.thread.join(3)
+        self.verify()
+
+
+def environment():
+    return {k: v for k, v in os.environ.items() if k.upper() != "REACTBITS_LICENSE_KEY"}
+
+
+def ready():
+    subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(guard),
+            "-EstimatedCBytes",
+            str(768 << 20),
+            "-EstimatedDBytes",
+            str(256 << 20),
+        ],
+        check=True,
+    )
+    if stop.exists():
+        raise InterruptedError("manual stop")
+    if any(
+        p.info["name"] in ("astral-forge.exe", "sentinel-check.exe")
+        for p in psutil.process_iter(["name"])
+    ):
+        raise RuntimeError("Exit existing Astral Forge first")
+    out.mkdir(exist_ok=True)
+
+
+def compare(folder, prefix, monitor):
+    sensor = Sentinel()
+    with (
+        (prefix / "native.jsonl").open("x") as data,
+        (prefix / "storage.jsonl").open("x") as receipt,
+    ):
+        p = subprocess.Popen(
+            [folder / "sentinel-check.exe", "compare"],
+            env=environment(),
+            stdout=data,
+            stderr=receipt,
+        )
+        monitor.p = p
+        rows = []
+        try:
+            for _ in range(18):
+                time.sleep(1)
+                d = sensor.sample()
+                if (
+                    stop.exists()
+                    or not d["ac"]
+                    or d["throttle"]
+                    or d["limit"] < 100
+                    or d["temp"] >= 74
+                    or d["zone"] >= 88
+                ):
+                    raise InterruptedError("reference hold")
+                rows.append(d)
+                if p.poll() is not None:
+                    break
+            assert p.wait(timeout=3) == 0
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+    (prefix / "reference.json").write_text(json.dumps(rows))
+    batches = [
+        json.loads(v) for v in (prefix / "native.jsonl").read_text().splitlines()
+    ]
+    last = batches[-1]["metrics"]
+    print(
+        "native",
+        {
+            k: (m["value"], m["quality"])
+            for k, m in last.items()
+            if not k.startswith("lp.")
+        },
+    )
+    print("LPs", sum(k.startswith("lp.") for k in last))
+    for k in (
+        "busy",
+        "mhz",
+        "apuW",
+        "cpuW",
+        "gpu",
+        "power",
+        "graphics",
+        "vram",
+        "temp",
+        "zone",
+        "memory",
+        "charge",
+        "read",
+        "rx",
+    ):
+        delta = []
+        for b in batches[1:]:
+            r = min(rows, key=lambda v: abs(1000 * v["t"] - b["utc"]))
+            value = b["metrics"][k]["value"]
+            if (
+                value is not None
+                and r.get(k) is not None
+                and abs(1000 * r["t"] - b["utc"]) < 500
+            ):
+                delta.append(abs(value - r[k]))
+        print(k, len(delta), round(statistics.median(delta), 4) if delta else "missing")
+    print((prefix / "storage.jsonl").read_text())
+
+
+def window(p, name):
+    def match(hwnd, hits):
+        if win32process.GetWindowThreadProcessId(hwnd)[1] != p.pid:
+            return
+        if name == "main":
+            if win32gui.GetWindowText(hwnd) == "Astral Forge":
+                hits.append(hwnd)
+        elif win32gui.GetClassName(hwnd) == name:
+            hits.append(hwnd)
+
+    for _ in range(40):
+        hits = []
+        win32gui.EnumWindows(match, hits)
+        if hits:
+            return hits[0]
+        time.sleep(0.05)
+    raise RuntimeError("Missing native window " + name)
+
+
+def tray(p, label):
+    # Request a right-click from our own tray-icon 0.27 window only.
+    # Verify the actual native menu and target item before dispatching it.
+    hwnd = window(p, "tray_icon_app")
+    win32gui.PostMessage(hwnd, 6002, 0, win32con.WM_RBUTTONUP)
+    menu_window = window(p, "#32768")
+    menu = win32gui.SendMessage(menu_window, 0x01E1, 0, 0)  # MN_GETHMENU
+    import ctypes
+
+    api = ctypes.windll.user32
+    entries = {}
+    for pos in range(api.GetMenuItemCount(menu)):
+        text = ctypes.create_unicode_buffer(100)
+        api.GetMenuStringW(menu, pos, text, 100, 0x400)
+        entries[text.value.replace("&", "")] = api.GetMenuItemID(menu, pos)
+    print("Tray", list(entries), flush=True)
+    win32gui.PostMessage(hwnd, win32con.WM_CANCELMODE, 0, 0)
+    if label not in entries:
+        raise RuntimeError("Menu mismatch")
+    time.sleep(0.2)
+    win32gui.PostMessage(hwnd, win32con.WM_COMMAND, entries[label], 0)
+    time.sleep(0.5)
+
+
+def connect(play, port):
+    for _ in range(50):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                break
+        except OSError:
+            time.sleep(0.1)
+    browser = play.chromium.connect_over_cdp(f"http://127.0.0.1:{port}", timeout=7000)
+    for _ in range(50):
+        for ctx in browser.contexts:
+            for page in ctx.pages:
+                if page.url.startswith(
+                    ("http://tauri.localhost/", "https://tauri.localhost/")
+                ):
+                    page.set_default_timeout(5000)
+                    page.wait_for_selector(".status .on")
+                    return page
+        time.sleep(0.1)
+    raise RuntimeError("No observatory WebView")
+
+
+def launch(folder, prefix):
+    env = environment()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+        f"--remote-debugging-port={port} --disk-cache-size=8388608"
+    )
+    env["WEBVIEW2_USER_DATA_FOLDER"] = str((prefix / "webview").resolve())
+    p = psutil.Popen([folder / "astral-forge.exe"], env=env)
+    return p, port
+
+
+def finish(p):
+    if p.poll() is None:
+        try:
+            tray(p, "Exit Astral Forge")
+            p.wait(timeout=4)
+        except Exception as error:
+            print("Tray shutdown failed", error)
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+            raise
+
+
+def button(page, name):
+    return page.get_by_role("button", name=name, exact=True).first
+
+
+def check(page, prefix, p, folder, port):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    cdp = page.context.new_cdp_session(page)
+    frames = []
+    size = 0
+
+    def record(event):
+        nonlocal size
+        cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
+        timestamp = event["metadata"]["timestamp"]
+        if (
+            (frames and timestamp - frames[-1][0] < 1 / 25)
+            or size > 128 * 1024**2
+            or len(frames) >= 800
+        ):
+            return
+        raw = base64.b64decode(event["data"])
+        size += len(raw)
+        name = f"motion-{len(frames):04d}.jpg"
+        (prefix / name).write_bytes(raw)
+        frames.append((timestamp, name))
+
+    cdp.on("Page.screencastFrame", record)
+    cdp.send(
+        "Page.startScreencast",
+        {
+            "format": "jpeg",
+            "quality": 90,
+            "everyNthFrame": 2,
+            "maxWidth": 1600,
+            "maxHeight": 1000,
+        },
+    )
+
+    def capture(label):
+        if stop.exists():
+            raise InterruptedError("stop")
+        page.wait_for_timeout(950)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(path=prefix / (label + ".png"), full_page=True)
+        print(
+            label,
+            page.locator(".status").inner_text(),
+            page.locator("canvas").count(),
+            flush=True,
+        )
+
+    print(page.locator("body").inner_text()[:1100], flush=True)
+    capture("core")
+    button(page, "Hardware Atlas").focus()
+    page.keyboard.press("Enter")
+    for name in ["CPU", "Storage", "GPU", "iGPU"]:
+        button(page, name).click()
+        capture(name)
+        if name == "Storage":
+            for disk in page.locator(".drives button").all()[1:3]:
+                disk.click()
+                page.wait_for_timeout(750)
+    button(page, "Signals").click()
+    page.get_by_label("Search metrics").fill("NVML")
+    assert page.locator(".signal").count() >= 5
+    capture("signals")
+    page.locator(".signal").first.click()
+    page.get_by_label("Inspect recorded sample").press("ArrowLeft")
+    capture("history")
+    button(page, "System Core").click()
+    button(page, "Flat").click()
+    capture("flat")
+    assert not page.locator("canvas").count()
+    button(page, "Spatial").click()
+    page.emulate_media(reduced_motion="reduce")
+    capture("reduced")
+    assert not page.locator("canvas").count()
+    cdp.send("Page.stopScreencast")
+    if len(frames) > 1:
+        with (prefix / "motion.txt").open("x") as stream:
+            for (at, name), (next_at, _) in zip(frames, frames[1:]):
+                print(f"file {name}\nduration {next_at - at:.6f}", file=stream)
+            print("file", frames[-1][1], file=stream)
+    cdp.send(
+        "Emulation.setDeviceMetricsOverride",
+        dict(width=1100, height=760, deviceScaleFactor=2, mobile=False),
+    )
+    capture("dpi")
+    cdp.send("Emulation.clearDeviceMetricsOverride")
+    page.emulate_media(reduced_motion="no-preference")
+    main = window(p, "main")
+    win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
+    page.wait_for_timeout(1800)
+    print(
+        "minimize",
+        page.evaluate(
+            "[document.hidden,document.querySelector('.native').dataset.render]"
+        ),
+    )
+    assert not page.locator("canvas").count()
+    win32gui.ShowWindow(main, win32con.SW_RESTORE)
+    capture("restored")
+    tray(p, "Pause Sentinel")
+    page.wait_for_selector(".status strong:text('Paused')")
+    capture("paused")
+    tray(p, "Resume Sentinel")
+    page.wait_for_selector(".status .on")
+    win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
+    time.sleep(6)
+    assert p.poll() is None and not win32gui.IsWindow(main)
+    child = subprocess.run([folder / "astral-forge.exe"], env=environment(), timeout=6)
+    assert child.returncode == 0
+    print("reopened", window(p, "main"), flush=True)
+    assert not errors, errors
+
+
+def usage(p):
+    if not p:
+        return 0, 0
+    cpu = rss = 0
+    for child in [p, *p.children(recursive=True)]:
+        try:
+            t = child.cpu_times()
+            cpu += t.user + t.system
+            rss += child.memory_info().rss
+        except psutil.NoSuchProcess:
+            continue
+    return cpu, rss / 1048576
+
+
+def cost(folder, prefix, monitor):
+    sensor = Sentinel()
+    source = "\n".join(f"def f{i}(x): return x * {i} + 11" for i in range(128))
+
+    def measure(mode, p=None, page=None):
+        time.sleep(2)
+        monitor.verify()
+        if page:
+            page.evaluate("""()=>{window.afFrames=[];let start=performance.now(),last=start
+            function step(t){afFrames.push(t-last);last=t;if(t-start<10000)requestAnimationFrame(step)}
+            if(!document.hidden)requestAnimationFrame(step)}""")
+        before, _ = usage(p)
+        begin = clock()
+        samples = []
+        durations = []
+        for i in range(10):
+            monitor.verify()
+            samples.append(sensor.sample())
+            for _ in range(3):
+                scope = {}
+                start = clock()
+                exec(compile(source, "reference", "exec"), scope)
+                assert scope["f127"](2) == 265
+                durations.append(clock() - start)
+                time.sleep(0.1)
+            time.sleep(max(0, begin + i + 1 - clock()))
+        after, mem = usage(p)
+        wall = clock() - begin
+        monitor.verify()
+        row = dict(
+            mode=mode,
+            wall=wall,
+            cpu=100 * (after - before) / wall / psutil.cpu_count(),
+            rss=mem,
+            compile_ms=1000 * statistics.median(durations),
+            units_per_active_second=len(durations) / sum(durations),
+        )
+        for k in ("zone", "temp", "busy", "gpu", "power", "apuW"):
+            row[k] = statistics.mean(d[k] for d in samples)
+        if page:
+            intervals = page.evaluate("afFrames.slice(1)")
+            row.update(
+                hidden=page.evaluate("document.hidden"),
+                canvases=page.locator("canvas").count(),
+                raf_hz=1000 / statistics.mean(intervals) if intervals else 0,
+                p95_ms=sorted(intervals)[int(0.95 * len(intervals))]
+                if intervals
+                else None,
+            )
+        print(row, flush=True)
+        with (prefix / "cost.jsonl").open("a") as f:
+            print(json.dumps(row), file=f)
+
+    measure("baseline")
+    collector = psutil.Popen(
+        [folder / "sentinel-check.exe", "collector"], env=environment()
+    )
+    monitor.p = collector
+    try:
+        measure("collector", collector)
+        assert collector.wait(timeout=38) == 0
+    finally:
+        if collector.poll() is None:
+            collector.kill()
+            collector.wait()
+    with sync_playwright() as play:
+        p, port = launch(folder, prefix)
+        monitor.p = p
+        try:
+            page = connect(play, port)
+            main = window(p, "main")
+            measure("spatial", p, page)
+            button(page, "Flat").click()
+            measure("flat", p, page)
+            button(page, "Spatial").click()
+            win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
+            measure("minimized", p, page)
+            win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
+            time.sleep(3)
+            assert not win32gui.IsWindow(main)
+            measure("closed", p)
+        finally:
+            finish(p)
+
+
+def run():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=["compare", "journey", "cost"])
+    parser.add_argument("folder", type=Path)
+    args = parser.parse_args()
+    ready()
+    prefix = out / ("native-" + str(time.time_ns()))
+    prefix.mkdir()
+    print(prefix, flush=True)
+    monitor = Monitor(args.mode == "cost")
+    monitor.begin()
+    try:
+        if args.mode == "compare":
+            compare(args.folder, prefix, monitor)
+        elif args.mode == "cost":
+            cost(args.folder, prefix, monitor)
+        else:
+            with sync_playwright() as play:
+                p, port = launch(args.folder, prefix)
+                monitor.p = p
+                try:
+                    page = connect(play, port)
+                    check(page, prefix, p, args.folder, port)
+                finally:
+                    finish(p)
+    finally:
+        monitor.end()
+
+
+if __name__ == "__main__":
+    run()
