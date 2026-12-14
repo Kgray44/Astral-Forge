@@ -89,9 +89,10 @@
   "nativeWindows": {
     "package": "T1",
     "status": "LOCALLY_VERIFIED",
-    "scope": "Read-only Sentinel v1 workers and coverage explorer, T1.01 to T1.10",
+    "scope": "Read-only Sentinel v1 workers, bounded discovery, sampling policy and T9 catalog replay, T1.01 to T1.10",
     "evidence": "docs/evidence/windows-native.md",
-    "integration": "Phase 1 adoption, T8 qualification and owner acceptance pending"
+    "registration": "crates/windows-native/registration.json",
+    "integration": "T10 registration prepared. Desktop adoption, T8 qualification and owner acceptance pending"
   },
   "externalGates": [
     "Connected cooling tray calibration",

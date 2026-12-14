@@ -2,6 +2,8 @@
 
 This Windows x64 Rust crate implements T1.01–T1.10 as twelve separately selectable sources. See [physical evidence and gaps](../../docs/evidence/windows-native.md). It uses the repository's [Sentinel v1](../sentinel/src/v1.rs), [runtime](../sentinel/src/runtime.rs), [worker](../sentinel/src/worker.rs) and [replay SDK](../sentinel/src/sdk.rs). No service, listener, driver installation, hardware control or monitoring application is required.
 
+Start with the [production manifest](registration.json) and [T10 integration guide](T10.md) for bounded catalogs, policy and T9 replay. The following broad inspection commands are opt-in diagnostics. Keep physical trials on hold during other owners' qualification windows. The outer inspection and cost scripts take the shared Windows mutex `Global\AstralForge.Qualification.v1` before preflight. An existing or denied slot stops the script. The lock does not authorize hardware work.
+
 ## Local use
 
 Use PowerShell 7 and Rust MSVC with the Windows SDK. Run commands in this directory. Keep private output under the ignored captures directory. On AERO check ReserveGuard before building, with live headroom on both fixed drives. The build allowance below covers this crate with an existing Rust installation and cached dependencies. Reassess for a different toolchain, caches or target directory.
@@ -36,14 +38,14 @@ For each System log category the count is capped at 64 over 24 hours. The latest
 
 Instantiate WindowsProvider with an allowlisted group and a host-supplied boot epoch in a trusted leaf. The executable accepts serve GROUP BOOT for typed stdio or reads ASTRAL_WINDOWS_GROUP, ASTRAL_WINDOWS_BOOT and optional ASTRAL_WINDOWS_PID from a dedicated child environment. Avoid mutating global environment variables inside a multithreaded application. The standalone capture command configures only its own process before starting threads. Use T0's serve and Worker with a trusted install manifest. Application packaging must bind fixed group and boot configuration before enabling auto-start. Never accept executable paths or management requests from the UI.
 
-Use Initialize, Discover, Sample with explicit IDs, Health, Recover and Shutdown. Each discovery opens a fresh generation and resets intervals. Providers validate the host clock, reject duplicate/unknown series, and return only the requested subset. Each acquisition shares one native snapshot within the group. Asking for fewer IDs reduces output, not all acquisition work. Poll groups independently through the T0 scheduler. Stop and rediscover after device changes, resume, PID churn or a rediscover diagnostic. Retain catalogs with batches. Unavailable descriptors that recover require rediscovery before publishing good values. A sample interval is the elapsed host request interval, not evidence of the device's internal refresh rate. Age zero denotes the current host observation, with unknown upstream age. Do not treat repeated values as proof of freshness.
+Use Initialize, Discover, Sample with explicit IDs, Health, Recover and Shutdown. Unchanged discovery preserves the current generation and intervals. A replacement or explicit recovery starts a fresh generation. Providers validate the host clock, reject duplicate/unknown series, and return only the requested subset. Each acquisition shares one native snapshot within the group. Asking for fewer IDs reduces output, not all acquisition work. Poll groups independently through the T0 scheduler. Stop and rediscover after device changes, resume, PID churn or a rediscover diagnostic. Retain catalogs with batches. Unavailable descriptors that recover require rediscovery before publishing good values. A sample interval is the elapsed host request interval, not evidence of the device's internal refresh rate. Age zero denotes the current host observation, with unknown upstream age. Do not treat repeated values as proof of freshness.
 
 | Group | Default interval | Scope |
 |---|---:|---|
-| core | 1 s | PDH processor, system, cache, paging, memory, experimental meters and zones |
+| core | 1 s | GetSystemTimes plus diagnostic PDH processor, system, cache, paging, memory, experimental meters and zones |
 | memory | 1 s | GlobalMemoryStatusEx, GetPerformanceInfo, pages and page size, commit pressure |
 | disk | 1 s | PDH physical and logical instances, rates, latency and queue lengths |
-| network | 1 s | IP Helper per-interface cumulative and derived data, TCP and IP v4/v6 |
+| network | 1 s | IP Helper per-interface cumulative and derived data, TCP, UDP and IP v4/v6 |
 | power | 5 s | AC, saver, active scheme, aggregate battery and firmware estimates |
 | process, thread | 5 s | Toolhelp32, limited query handles, PSAPI, CPU time and TCP ownership. Broad scans on demand. Use a PID filter for targeted polling |
 | gpu | 5 s | On-demand PDH engine and memory instances, process identity when accessible |
