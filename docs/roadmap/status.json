@@ -22,9 +22,10 @@
     "package": "T7",
     "contract": "Sentinel v1",
     "status": "LOCALLY_VERIFIED",
-    "scope": "Echo Rust library and offline recording report, bounded history and analytics",
+    "scope": "Echo library, offline report, configurable storage and concurrent reads. Hosted synthetic file tests through 10,000 active series.",
     "evidence": "docs/evidence/echo-t7.md",
-    "integration": "Live Phase 1 adoption, physical calibration and owner review pending"
+    "durableEvidence": "docs/evidence/echo-durable.md",
+    "integration": "Single-writer T10 handoff documented. Live adoption, physical calibration and owner review pending"
   },
   "etwDiagnostics": {
     "package": "T5",
