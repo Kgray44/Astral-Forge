@@ -1,0 +1,28 @@
+name: Echo T7
+on:
+  pull_request:
+    paths: ['crates/echo/**', 'crates/sentinel/**', '.github/workflows/echo-t7.yml']
+  push:
+    branches: [main]
+    paths: ['crates/echo/**', 'crates/sentinel/**', '.github/workflows/echo-t7.yml']
+permissions:
+  contents: read
+jobs:
+  echo:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: crates/echo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets
+      - name: Synthetic storage comparison
+        run: cargo run --locked --release --example scale
