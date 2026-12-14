@@ -30,6 +30,8 @@ Astral Forge distinguishes an application merely being open from active foregrou
 
 The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
 
+[T4 graphics diagnostics](crates/graphics/README.md) measures frame pacing per process and swap chain, records bounded PresentMon sessions and profiles the First Light UI. The [verification record](docs/evidence/graphics-t4.md) separates recorded traces, browser callbacks and physical display tests.
+
 [T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
 
 ## Design principles

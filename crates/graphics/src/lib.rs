@@ -1,5 +1,6 @@
 //! PresentMon console 2.6.1. A single target per session, one event per CSV row.
 pub mod analysis;
+pub mod attribution;
 mod schema;
 use astral_sentinel::v1::*;
 use schema::*;
