@@ -307,7 +307,7 @@ function App() {
   const [drive, focusDrive] = useState("");
   const live = state === "Live",
     atlas = page === 1,
-    animate = moving(visible, reduce, still, flat);
+    animate = live && moving(visible, reduce, still, flat);
   const b = s?.latest,
     metrics = b?.metrics ?? {},
     rows = live ? metrics : {};

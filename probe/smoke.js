@@ -50,6 +50,11 @@ window.addEventListener("DOMContentLoaded", async () => {
     await wait("history", () => el(".archive"));
     click("nav button:first-child");
     await wait("core", () => el(".space"));
+    await wait("stale", () =>
+      el(".status strong").textContent === "Stale" &&
+      el("[data-render=suspended]") && !el("canvas")
+    );
+    await wait("reconnected", () => el(".status .on"));
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let suspended = false;
     const observer = new MutationObserver(() => {

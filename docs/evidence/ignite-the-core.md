@@ -31,7 +31,9 @@ Private `captures/native-1797275551450486500/native.jsonl` SHA-256 `7bb3c2d1992f
 
 ## Integration with parallel telemetry work
 
-Interface checkpoint reviewed against the ten Phase T assignments and active worktrees. These are integration boundaries, not assertions that other branches have shipped.
+Interface checkpoint reviewed against the ten Phase T assignments and active worktrees. Main through `31f1cec` incorporates T0 and T6. The other branches have independent evidence and integration gates.
+
+Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec56e67` on the six native frames above preserved 324 observations including 49 nulls, one gap and two catalog generations. Checked identifiers, names, devices, sources, values, units, quality mapping, recorded provenance, sequence, epoch, run, UTC, monotonic and interval conversion. Three unoptimized local runs took 2,611 / 2,600 / 2,584 µs for adapter decode, validation and catalog comparison per six-frame stream. File IO and independent parity assertions excluded. This does not measure live provider overhead.
 
 | Area | Phase 1 boundary and integration check |
 |---|---|
@@ -44,7 +46,7 @@ Interface checkpoint reviewed against the ten Phase T assignments and active wor
 
 ## Safety and remaining proof
 
-Windows CI on `96ffbea` passed 13 Rust tests, public frontend and executable builds and three TypeScript/Node checks. The hosted native test introduced subsequently reached Core, Atlas, Flat, Signals, unsupported search and History but failed to observe minimize at `99bb13c`. The follow-up reads window state as well as subscribing to events and latches the suspended DOM before restore. Check the PR run for the current revision. A hosted run does not qualify local AERO performance. Local Python safety tests passed 3/3. The public executable used for the original AERO smoke predates the reopen and minimize changes.
+[Windows CI on bfea0cb](https://github.com/Kgray44/Astral-Forge/actions/runs/49373200415) passed 13 Rust tests, both public frontend builds, native link, TypeScript and three Node checks. Its actual hosted WebView2 reached Core, Atlas, Flat, Signals, unsupported search and History. It observed suspended rendering on minimize and recovery on restore, tray pause and resume, window close with the process alive, single-instance reopen and tray exit. The earlier minimize failure at `99bb13c` led to checking native window state as well as subscribing to events. See PR checks for subsequent revisions. A hosted run does not qualify local AERO performance. Local Python safety tests passed 3/3. The public executable used for the original AERO smoke predates the reopen and minimize changes.
 
 Local UI attempts were interrupted by the monitor or failed to reach a cool, idle start. The last admission attempt reported sensor loss. No representative screenshot, local movie, tray journey or six-mode data set resulted. The local private frontend build alone cannot establish native visual parity. Pause active qualification until the required sensors are available and a quiet test interval is possible.
 

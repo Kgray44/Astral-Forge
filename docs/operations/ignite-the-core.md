@@ -47,4 +47,12 @@ python probe/native_check.py cost $folder
 - **journey** opens a dedicated instance on the real desktop. This opt-in test uses a temporary WebView2 profile and loopback debugger for the owned WebView. It records application frames only. The Windows menu check targets the owned tray window and validates menu text before dispatch. Keep captures private. Close the application first. The regular application uses its usual local history location.
 - **cost** runs ten-second windows after a short settling period for baseline, collector, spatial, flat, minimized and closed UI. Each window uses 30 short in-memory First Light compile/check units spaced by sleeps. The collector-only helper exits after 15 seconds. Report active-work latency separately from elapsed throughput. CPU is normalized to logical processors and process-tree RSS includes shared pages. GPU utilization, GPU W and APU W are system observations. Animation callbacks are not hardware frame times. Require at least three complete trials for variance and reconcile ordering effects before drawing conclusions.
 
-The separate CI-only `smoke` feature embeds a fixed test script into the public WebView. Use ordinary builds for operation. No diagnostic control commands are added to production IPC.
+Each invocation writes a separate private directory. Only `complete.txt` indicates the selected check finished. An interrupted run may contain partial native and reference streams. Never use it to claim a completed trial. The monitor rejects overlapping builds and common competing observers by image name. It cannot detect every unrelated workload.
+
+To verify an existing recording against the merged T0 contract, pass the file and the actual revision that generated it. This offline check accepts at most 32 batches and 8 MiB, opens no sensor and emits counts and timing only. It does not migrate a database.
+
+```powershell
+cargo run --locked --manifest-path crates/sentinel/Cargo.toml --example verify_ignite -- captures/<run>/native.jsonl <source-revision>
+```
+
+The separate CI-only `smoke` feature embeds a fixed test script into the public WebView. It deliberately rejects snapshot requests during the stale test while acquisition continues. Use ordinary builds for operation. No diagnostic control commands are added to production IPC.

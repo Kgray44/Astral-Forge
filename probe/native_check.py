@@ -16,16 +16,37 @@ from observe import sync_playwright
 import win32con
 import win32gui
 import win32process
+import win32ts
 
 out = Path("captures")
 clock = time.monotonic
+COMPETITORS = {
+    "cargo.exe",
+    "rustc.exe",
+    "link.exe",
+    "msbuild.exe",
+    "cl.exe",
+    "ninja.exe",
+    "observe.exe",
+    "lab.exe",
+    "sentinel-reference.exe",
+    "presentmon.exe",
+    "ffmpeg.exe",
+}
+
+
+def competing():
+    # Inspect image names in memory only. No PID, paths or command lines in evidence.
+    return any(
+        name and name.casefold() in COMPETITORS
+        for _, _, name, _ in win32ts.WTSEnumerateProcesses(None, 1, 0)
+    )
 
 
 class Monitor:
-    """Bound normal UI checks separately from the stricter workload admission."""
+    """Apply First Light admission to the entire session, including transitions."""
 
-    def __init__(self, workload=False):
-        self.workload = workload
+    def __init__(self):
         self.done = threading.Event()
         self.failure = None
         self.p = None
@@ -33,13 +54,22 @@ class Monitor:
         self.thread = threading.Thread(target=self.loop, daemon=True)
 
     def begin(self):
+        reason = None
         for _ in range(120):
             time.sleep(1)
             d = self.sensor.sample()
-            if not watch(d, False):
+            reason = watch(d, False) or ("overlapping work" if competing() else None)
+            if not reason:
                 self.thread.start()
                 return
-        raise InterruptedError("No cool, idle admission window")
+        raise InterruptedError(f"No cool, idle admission window ({reason})")
+
+    def own(self, p):
+        self.p = p
+        if self.failure and p.poll() is None:
+            p.kill()
+            p.wait()
+        self.verify()
 
     def loop(self):
         start = clock()
@@ -49,22 +79,9 @@ class Monitor:
                     shutil.disk_usage(v + ":/").free <= 31 * 1024**3 for v in "CD"
                 ):
                     raise InterruptedError("Time or storage budget")
-                d = self.sensor.sample()
-                if self.workload:
-                    watch(d, True)
-                else:
-                    if (
-                        stop.exists()
-                        or not d["ac"]
-                        or d["age"] > 0.6
-                        or d["limit"] < 100
-                        or d["throttle"]
-                        or d["zone"] >= 88
-                        or d["temp"] >= min(74, d["ceiling"] - 14)
-                        or d["apuW"] >= 43
-                        or d["power"] >= 40
-                    ):
-                        raise InterruptedError("UI thermal or power hold")
+                watch(self.sensor.sample(), True)
+                if competing():
+                    raise InterruptedError("overlapping work")
         except Exception as e:
             self.failure = e
             print("Hold", e, flush=True)
@@ -89,6 +106,7 @@ def ready():
     subprocess.run(
         [
             "powershell.exe",
+            "-MTA",
             "-NoProfile",
             "-ExecutionPolicy",
             "Bypass",
@@ -115,20 +133,24 @@ def compare(folder, prefix, monitor):
     sensor = Sentinel()
     with (
         (prefix / "native.jsonl").open("x") as data,
+        (prefix / "reference.jsonl").open("x") as reference,
         (prefix / "storage.jsonl").open("x") as receipt,
     ):
+        monitor.verify()
         p = subprocess.Popen(
             [folder / "sentinel-check.exe", "compare"],
             env=environment(),
             stdout=data,
             stderr=receipt,
         )
-        monitor.p = p
+        monitor.own(p)
         rows = []
         try:
             for _ in range(18):
                 time.sleep(1)
+                monitor.verify()
                 d = sensor.sample()
+                print(json.dumps(d), file=reference, flush=True)
                 if (
                     stop.exists()
                     or not d["ac"]
@@ -146,9 +168,9 @@ def compare(folder, prefix, monitor):
             if p.poll() is None:
                 p.kill()
                 p.wait()
-    (prefix / "reference.json").write_text(json.dumps(rows))
     batches = [
-        json.loads(v) for v in (prefix / "native.jsonl").read_text().splitlines()
+        json.loads(v)
+        for v in (prefix / "native.jsonl").read_text(encoding="utf8").splitlines()
     ]
     last = batches[-1]["metrics"]
     print(
@@ -275,7 +297,7 @@ def finish(p):
     if p.poll() is None:
         try:
             tray(p, "Exit Astral Forge")
-            p.wait(timeout=4)
+            assert p.wait(timeout=4) == 0
         except Exception as error:
             print("Tray shutdown failed", error)
             if p.poll() is None:
@@ -469,10 +491,11 @@ def cost(folder, prefix, monitor):
             print(json.dumps(row), file=f)
 
     measure("baseline")
+    monitor.verify()
     collector = psutil.Popen(
         [folder / "sentinel-check.exe", "collector"], env=environment()
     )
-    monitor.p = collector
+    monitor.own(collector)
     try:
         measure("collector", collector)
         assert collector.wait(timeout=38) == 0
@@ -481,8 +504,9 @@ def cost(folder, prefix, monitor):
             collector.kill()
             collector.wait()
     with sync_playwright() as play:
+        monitor.verify()
         p, port = launch(folder, prefix)
-        monitor.p = p
+        monitor.own(p)
         try:
             page = connect(play, port)
             main = window(p, "main")
@@ -509,7 +533,17 @@ def run():
     prefix = out / ("native-" + str(time.time_ns()))
     prefix.mkdir()
     print(prefix, flush=True)
-    monitor = Monitor(args.mode == "cost")
+    monitor = Monitor()
+    try:
+        exercise(args, prefix, monitor)
+    except Exception as e:
+        reason = str(e) if isinstance(e, InterruptedError) else type(e).__name__
+        (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
+        raise
+    (prefix / "complete.txt").write_text(args.mode)
+
+
+def exercise(args, prefix, monitor):
     monitor.begin()
     try:
         if args.mode == "compare":
@@ -518,8 +552,9 @@ def run():
             cost(args.folder, prefix, monitor)
         else:
             with sync_playwright() as play:
+                monitor.verify()
                 p, port = launch(args.folder, prefix)
-                monitor.p = p
+                monitor.own(p)
                 try:
                     page = connect(play, port)
                     check(page, prefix, p, args.folder, port)

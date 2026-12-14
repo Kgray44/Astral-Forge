@@ -220,6 +220,23 @@ impl Drop for Engine {
     }
 }
 #[test]
+fn pressure_counts_whole_and_partial_chunks() {
+    // Missing volume makes admission fail deterministically without filling a drive.
+    let state = State::new(Mutex::new(Snapshot::default()));
+    let (tx, rx) = mpsc::sync_channel(CHUNK + 3);
+    for _ in 0..=CHUNK {
+        tx.send(Event::Sample(Batch::default())).unwrap()
+    }
+    tx.send(Event::Flush).unwrap();
+    tx.send(Event::Stop).unwrap();
+    writer(PathBuf::new(), Limits::configured(), state.clone(), rx);
+    let s = state.lock().unwrap();
+    assert_eq!(s.dropped, (CHUNK + 1) as u64);
+    assert_eq!(s.saved, 0);
+    assert!(s.storage.contains("suspended"));
+}
+
+#[test]
 fn lifecycle() {
     let path =
         std::env::temp_dir().join(format!("af-life-{}-{}.sqlite", std::process::id(), ticks()));
