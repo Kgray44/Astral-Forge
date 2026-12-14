@@ -121,11 +121,15 @@ export class DirectoryClient {
     this.events.warn("");
     let failed = 0,
       reason = "";
-    for (let i = 0; i < files.length && !this.closed; i++) {
-      this.events.progress("Reading " + (i + 1) + " / " + files.length);
+    const pending = Array.from(files);
+    for (let i = 0; i < pending.length && !this.closed; i++) {
+      this.events.progress("Reading " + (i + 1) + " / " + pending.length);
       try {
-        if (files[i].size > FRAME) throw Error("File exceeds 8 MiB");
-        await this.send({ type: "load", bytes: await files[i].arrayBuffer() });
+        if (pending[i].size > FRAME) throw Error("File exceeds 8 MiB");
+        await this.send({
+          type: "load",
+          bytes: await pending[i].arrayBuffer(),
+        });
         void this.search();
       } catch (e) {
         failed++;

@@ -70,6 +70,63 @@ def measure(page, ctx, count):
     cdp.detach()
 
 
+def catalog_file(provider, count, generation=1):
+    # Synthetic T1-style response stream, metadata only, no task access.
+    device = dict(
+        local_id="thread",
+        label="Render worker",
+        state="Available",
+        kind="Thread",
+        anchor={
+            "Task": {
+                "boot": "synthetic",
+                "id": 42,
+                "creation_ticks": str(2**64 - generation),
+            }
+        },
+    )
+    metrics = [
+        dict(
+            id=f"load-{i:04d}",
+            name=f"Thread load {i}",
+            original_id=f"counter/{i}",
+            device="thread",
+            taxonomy="Utilization",
+            semantics="Instantaneous",
+            unit="%",
+            original_unit="%",
+            kind="Gauge",
+            description="Synthetic thread activity",
+            source="Synthetic trace",
+            state="Unsupported" if i == 1 else "Available",
+            cadence=dict(
+                min_us=10, default_us=1000000, max_us=2000000, stale_us=3000000
+            ),
+            verification="Synthetic",
+            **{"class": "Synthetic"},
+        )
+        for i in range(count)
+    ]
+    catalog = dict(
+        provider=provider,
+        provider_version="1",
+        generation=generation,
+        devices=[device],
+        modes=["Poll"],
+        dependencies={},
+        privileges={},
+        conflicts=[],
+        metrics=metrics,
+    )
+    raw = (
+        json.dumps({"version": 1, "body": {"Ok": {"Catalog": catalog}}})
+        + '\n{"version":1,"body":{"Ok":"Idle"}}'
+    )
+    return dict(
+        name=provider + ".jsonl", mimeType="application/json", buffer=raw.encode()
+    )
+
+
 def run(args):
     out = Path("output/playwright") / ("t9-" + str(time.time_ns()))
     out.mkdir(parents=True)
@@ -187,6 +244,50 @@ def run(args):
                 measure(page, ctx, 6010)
                 click("Catalog")
             page.evaluate("window.extra=0")
+            click("Directory")
+            click("Local catalogs")
+            picker = page.get_by_label("Catalog files")
+            picker.set_input_files([catalog_file("a", 4096), catalog_file("b", 4100)])
+            page.wait_for_selector('.directory[data-total="8196"]')
+            assert page.locator(".directory .pick").count() <= 24
+            click("Last directory page")
+            page.wait_for_selector('.directory[data-page="64"]')
+            page.locator(".directory .pick").first.press("End")
+            page.keyboard.press("Enter")
+            page.wait_for_selector(".directory .instrument details")
+            assert "4099" in page.locator(".directory h2").inner_text()
+            page.locator(".directory summary").click()
+            assert "18446744073709551615" in page.locator(".directory pre").inner_text()
+            page.locator(".directory summary").click()
+            click("First directory page")
+            page.wait_for_selector('.directory[data-page="0"]')
+            capture("directory")
+            page.get_by_label("Search directory").fill("load-0001")
+            page.wait_for_selector('.directory[data-count="2"]')
+            assert "Unsupported" in page.locator(".directory .pick").first.inner_text()
+            click("Clear")
+            click("Topology")
+            page.locator(".directory .pick").filter(has_text="Thread").first.click()
+            page.wait_for_function(
+                'document.querySelector(".directory select").value==="device"'
+            )
+            page.locator(".directory .pick").filter(
+                has_text="Render worker"
+            ).last.click()
+            page.locator(".directory .pick").filter(
+                has_text="Utilization"
+            ).first.click()
+            page.wait_for_selector('.directory[data-count="4100"]')
+            picker.set_input_files(catalog_file("b", 2, 2))
+            page.wait_for_selector('.directory[data-total="4098"]')
+            assert "Selection retired" in page.locator(".directory").inner_text()
+            click("Clear")
+            page.wait_for_selector('.directory[data-count="4098"]')
+            picker.set_input_files(catalog_file("b", 5))
+            page.wait_for_selector('.directory [role="alert"]')
+            assert page.locator(".directory").get_attribute("data-total") == "4098"
+            click("Discard")
+            click("Catalog")
             page.set_viewport_size(dict(width=640, height=700))
             capture("narrow")
             cdp = ctx.new_cdp_session(page)

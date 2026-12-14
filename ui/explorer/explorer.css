@@ -503,15 +503,15 @@ main.exploring {
   }
 }
 
-.directory .tools {
+.directory .directory-tools {
   margin-bottom: 16px;
 }
-.directory .tools span,
+.directory .directory-tools span,
 .directory .paging span {
   font: 12px var(--mono);
   color: var(--ice);
 }
-.directory .tools span {
+.directory .directory-tools span {
   margin-left: auto;
 }
 .directory .paging {
@@ -561,7 +561,7 @@ main.exploring {
   color: #69ecc1;
 }
 .directory .catalog-body {
-  height: max(445px, calc(100dvh - 302px));
+  height: max(390px, calc(100dvh - 338px));
 }
 @media (max-width: 970px) {
   .directory .catalog-body {

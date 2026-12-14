@@ -9,6 +9,7 @@ import {
   summary,
   windowRows,
 } from "./explorer/model.ts";
+import { DirectoryIndex, initial, PAGE, FRAME } from "./explorer/directory.ts";
 import { Sentinel } from "./explorer/sentinel.ts";
 import {
   readRecording,
@@ -401,6 +402,145 @@ test("corrupt local preferences fail closed", () => {
   delete globalThis.localStorage;
 });
 
+const packet = (c) =>
+  new TextEncoder().encode(JSON.stringify({ version: 1, body: c })).buffer;
+
+test("incremental directory spans exact tiers with bounded pages and reachability", () => {
+  const index = new DirectoryIndex();
+  let base = 0;
+  for (const total of [20000, 32768, 65536, 100000, 131072]) {
+    while (base < total) {
+      const n = Math.min(8192, total - base);
+      const c = catalog(n);
+      c.provider = "slot-" + base;
+      c.metrics.at(-1).original_id = "needle/" + (base + n - 1);
+      c.metrics.at(-1).state = "Unsupported";
+      index.load(packet({ Ok: { Catalog: c } }));
+      base += n;
+    }
+    const first = index.view(initial);
+    assert.equal(first.total, total);
+    assert.equal(first.count, total);
+    assert.equal(first.rows.length, PAGE);
+    const last = index.view({ ...initial, page: first.pages - 1 });
+    assert.equal(last.page * PAGE + last.rows.length, total);
+    const search = index.view({ ...initial, text: "NEEDLE/" + (total - 1) });
+    assert.equal(search.count, 1);
+    assert.deepEqual(search.rows[0], last.rows.at(-1));
+    assert.equal(search.rows[0].state, "Unsupported");
+    const selected = index.pick(last.rows.at(-1).target);
+    assert.equal(selected.catalog.metrics.length, 1);
+    assert.equal(selected.catalog.devices.length, 1);
+    assert.equal(
+      selected.catalog.metrics[0].original_id,
+      "needle/" + (total - 1),
+    );
+    const grouped = index.view({ ...initial, group: "state" });
+    const filter = grouped.rows.find((r) => r.name === "Unsupported").filter;
+    assert.equal(
+      index.view({ ...initial, filters: [filter] }).count,
+      first.sources.length,
+    );
+  }
+  assert.throws(() => index.load(packet(catalog())), /Directory full/);
+  assert.equal(index.view(initial).total, 131072);
+  assert.deepEqual(index.sync([]), []);
+  assert.equal(index.view(initial).bytes, 0);
+});
+
+test("directory task churn evicts old selections, group keys and stale manifests", () => {
+  const index = new DirectoryIndex(),
+    c = catalog(3);
+  c.devices[0] = {
+    ...c.devices[0],
+    kind: "Thread",
+    anchor: {
+      Task: { id: 17, boot: "b", creation_ticks: "18446744073709551615" },
+    },
+  };
+  index.load(packet(c));
+  const first = index.view(initial),
+    target = first.rows[0].target;
+  assert.deepEqual(index.pick(target).catalog.devices, c.devices);
+  const f = index.view({ ...initial, group: "device" }).rows[0].filter;
+  const second = { ...structuredClone(c), provider: "second" };
+  second.devices[0].anchor.Task.boot = "next";
+  index.load(packet(second));
+  assert.equal(index.view({ ...initial, group: "device" }).length, 2);
+  assert.equal(index.view({ ...initial, filters: [f] }).count, 3);
+  for (let generation = 2; generation <= 300; generation++) {
+    c.generation = generation;
+    c.devices[0].anchor.Task.creation_ticks = String(generation);
+    c.metrics[0].id = "incarnation" + generation;
+    index.load(packet(c));
+    const current = index.view(initial);
+    assert.equal(current.total, 6);
+    assert.equal(current.sources.length, 2);
+    assert.equal(
+      current.bytes,
+      packet(c).byteLength + packet(second).byteLength,
+    );
+  }
+  assert.throws(() => index.pick(target));
+  assert.equal(index.view({ ...initial, filters: [f] }).count, 0);
+  const manifest = index.view(initial).sources;
+  assert.deepEqual(index.sync(manifest), []);
+  assert.deepEqual(index.sync([manifest[1]]), []);
+  assert.equal(index.view(initial).total, 3);
+  const next = { ...manifest[0], revision: 600 };
+  assert.deepEqual(index.sync([next]), [next]);
+  assert.equal(index.view(initial).total, 0);
+  assert.throws(() => index.load(packet(second), next));
+  index.load(packet(c), next);
+  assert.equal(index.view(initial).sources[0].revision, 600);
+  assert.throws(() => index.load(packet(c)));
+});
+
+test("file projection is atomic across malformed and stale generations, frames and streams", () => {
+  const index = new DirectoryIndex(),
+    c = catalog();
+  const text = new TextDecoder(),
+    bytes = new TextEncoder();
+  const stream = (...cs) =>
+    bytes.encode(
+      cs.map((x) => text.decode(packet({ Ok: { Catalog: x } }))).join("\n"),
+    ).buffer;
+  index.load(stream(c, { ...c, generation: 2 }));
+  const original = index.view(initial);
+  assert.equal(original.sources[0].generation, 2);
+  for (const bad of [
+    packet(c),
+    stream(c, { ...c, provider: "other", generation: 3 }),
+    packet({ ...c, generation: 3, metrics: [...c.metrics, ...c.metrics] }),
+    new Uint8Array([255]).buffer,
+    new ArrayBuffer(FRAME + 1),
+    packet({ ...c, generation: 3, metrics: Array(8193).fill(c.metrics[0]) }),
+  ]) {
+    assert.throws(() => index.load(bad));
+    assert.deepEqual(index.view(initial), original);
+  }
+  index.load(packet({ catalog: { ...c, generation: 3 }, batches: [] }));
+  assert.equal(index.view(initial).sources[0].generation, 3);
+});
+
+test("raw T4 events preserve partial status, gaps and explicit provider loss", async () => {
+  const raw = (body) => ({ version: 1, body });
+  const c = catalog();
+  const events = [
+    raw(c),
+    raw(batch()),
+    raw(batch(3, [sample("id0", null, "Gone")])),
+  ];
+  const { book } = await parse(events);
+  assert.equal(book.complete, false);
+  const s = book.channels.get(key);
+  assert.equal(s.latest.gap, true);
+  assert.equal(s.latest.quality, "Gone");
+  assert.equal(s.latest.number, null);
+  await assert.rejects(parse(events.slice(1)));
+  await assert.rejects(parse([...events, raw({ ...batch(4), generation: 2 })]));
+});
+
 import { Stream, historical } from "./explorer/stream.ts";
 test("production page preserves stale age, cursor loss, health and restarted generations", () => {
   const book = new Book(true),
@@ -469,4 +609,12 @@ test("Echo history rejects replacement anchors and splits catalog epochs", () =>
     ],
   );
   assert.match(result.message, /excluded/);
+});
+
+test("one exact device anchor can have two unrelated provider channels", () => {
+  const index = new DirectoryIndex(), c = catalog(2);
+  index.load(packet(c));
+  index.load(packet({ ...structuredClone(c), provider: "other" }));
+  assert.equal(index.view({ ...initial, group: "device" }).length, 1);
+  assert.equal(index.view(initial).total, 4);
 });

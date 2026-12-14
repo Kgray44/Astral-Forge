@@ -56,9 +56,9 @@ jobs:
             $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
-      - name: Exercise WebView2 and tray with public assets
-        run: python probe/native_ci.py
-        timeout-minutes: 4
       - name: Measure the synthetic provider directory in WebView2
         run: python probe/directory_ci.py
+        timeout-minutes: 4
+      - name: Exercise WebView2 and tray with public assets
+        run: python probe/native_ci.py
         timeout-minutes: 4
