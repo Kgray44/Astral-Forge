@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ECHO = "5eb1bfb542953ce5cee5ecb8e35a5b4faa68ac3c"
+RETENTION = "04ecb5c4795b1758e125e320635116b60f639ac9"
 EXPLORER = "0c5bf37c417b660e6d12b908174f8dc8362c5fb0"
 FUSION_REPORT = "ba2b67795c29d315f200c055db473abf947fbf79"
 
@@ -23,8 +24,8 @@ def read(ref, name):
     return git("cat-file", "blob", spec)
 
 
-def trials(suffix):
-    rows = list(map(json.loads, read(ECHO, f"echo-durable{suffix}.jsonl").splitlines()))
+def trials(name, ref=ECHO):
+    rows = list(map(json.loads, read(ref, name).splitlines()))
     keyed = {(r["active"], r["mode"], r["rep"]): r for r in rows}
     expected = {
         (n, mode, rep)
@@ -38,7 +39,7 @@ def trials(suffix):
 
 
 def echo():
-    a, b = trials(""), trials("-repeat")
+    a, b = trials("echo-durable.jsonl"), trials("echo-durable-repeat.jsonl")
     result = []
     for key, left in a.items():
         right = b[key]
@@ -92,6 +93,113 @@ def echo():
                 }
             )
     return result
+
+
+def readers(row):
+    queries = row["reads"]
+    if (
+        sorted(q["kind"] for q in queries) != ["history", "series_p95"]
+        or any(q["latency_us"]["n"] <= 0 or q["timeouts"] < 0 for q in queries)
+        or not any(q["overlapping_reader"] for q in queries)
+        or not any(q["started_during_retention"] for q in queries)
+    ):
+        raise ValueError("incomplete concurrent reads")
+    timeouts = sum(q["timeouts"] for q in queries)
+    return timeouts + sum(q["latency_us"]["n"] for q in queries), timeouts
+
+
+def recovered(row, reference):
+    # Match logical inputs and retained data independently of the on-disk layout.
+    fields = (
+        "events",
+        "input_frames",
+        "input_samples",
+        "nulls",
+        "source_catalog_bytes",
+        "source_frame_bytes",
+    )
+    if any(row[k] != reference[k] for k in fields):
+        raise ValueError("changed workload")
+    if row["mode"] == "control":
+        return
+    db, recovery = row["layout"], row["recovery"]
+    v = recovery["verified"]
+    if (
+        row["dropped"]
+        or row["rejected"]
+        or row["virtual_seconds"] != 60
+        or row["io"]["closed"] != [db["database_bytes"], 0, 0, 0]
+        or not recovery["marker"]
+        or recovery["exit"] != 23
+        or v["epoch_checksums"] != row["epochs"]
+        or v["reread_samples"] != row["retained_samples"]
+        or v["reread_frames"] != db["frames"]
+        or row["retained_samples"] != reference["retained_samples"]
+        or db["summaries"] != reference["layout"]["summaries"]
+        or (row["mode"] == "paced" and row["elapsed_us"] < 60_000_000)
+    ):
+        raise ValueError("incomplete storage or recovery receipt")
+
+
+def retention():
+    original = trials("echo-durable.jsonl")
+    traffic = trials("echo-retention/traffic.jsonl", RETENTION)
+    attempts = 0
+    for key, row in traffic.items():
+        recovered(row, original[key])
+        if row["mode"] == "control":
+            continue
+        total, failures = readers(row)
+        if failures or row["overdue"] or row["layout"]["journal_mode"] != "wal":
+            raise ValueError("retention regression")
+        attempts += total
+
+    lines = read(RETENTION, "echo-retention/default.jsonl").splitlines()
+    pairs = {}
+    for line in lines:
+        row = json.loads(line)
+        key = row["active"], row["mode"], row["rep"]
+        recovered(row, traffic[key])
+        pairs[key, row["layout"]["journal_mode"]] = row
+    expected = {k for k in traffic if k[0] == 10000 and k[1] in ("zlib", "paced")}
+    if len(lines) != 8 or set(pairs) != {
+        (k, j) for k in expected for j in ("delete", "wal")
+    }:
+        raise ValueError("incomplete or duplicate storage pair")
+    totals = {}
+    for journal in ("delete", "wal"):
+        counts = [readers(pairs[k, journal]) for k in expected]
+        paced = pairs[(10000, "paced", 0), journal]
+        if paced["recovery"]["verified"]["summary_audit"] != {
+            "count": 49100,
+            "crc": 2107485759,
+        }:
+            raise ValueError("changed logical summaries")
+        totals[journal] = dict(
+            attempts=sum(t for t, _ in counts),
+            timeouts=sum(f for _, f in counts),
+            paced_bytes=paced["io"]["closed"][0],
+            late_ticks=paced["overdue"],
+        )
+    if totals["wal"]["timeouts"] or totals["wal"]["late_ticks"]:
+        raise ValueError("candidate missed reader or writer deadline")
+    cycle = json.loads(read(RETENTION, "echo-retention/cycle.json"))
+    minutes = cycle["per_minute"]
+    reads, failures = readers(cycle)
+    if (
+        cycle["active"] != 10000
+        or not cycle["reopened"]
+        or failures
+        or cycle["virtual_seconds"] != 240
+        or len(minutes) != 4
+        or cycle["committed"] != 755744
+        or cycle["removed_streams"] != 14
+        or any(m["frames"] != 5275 or m["database_bytes"] > 32 << 20 for m in minutes)
+        or any(m["summaries"] != 69100 for m in minutes[1:])
+        or minutes[-1]["database_bytes"] != minutes[-2]["database_bytes"]
+    ):
+        raise ValueError("incomplete retention cycle")
+    return dict(paired=totals, traffic_reads=attempts, cycle_reads=reads)
 
 
 def explorer():
@@ -191,6 +299,12 @@ if __name__ == "__main__":
     )
     print(
         json.dumps(
-            {"echo": echo(), "webview": explorer(), "fusion": verified}, allow_nan=False
+            {
+                "echo": echo(),
+                "retention": retention(),
+                "webview": explorer(),
+                "fusion": verified,
+            },
+            allow_nan=False,
         )
     )

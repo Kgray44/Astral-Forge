@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 import audit
+import consumers
 import first_light
 import gpu_windows
 from review import FIELDS, MODES, consolidated, paired, validate
@@ -49,6 +50,28 @@ def pairs():
 
 
 class Lab(unittest.TestCase):
+    def test_storage_receipt_exclusions(self):
+        path = audit.ROOT / "docs/evidence/echo-retention/default.jsonl"
+        paced = [
+            r
+            for r in map(json.loads, path.read_bytes().splitlines())
+            if r["mode"] == "paced"
+        ]
+        old, new = sorted(paced, key=lambda r: r["layout"]["journal_mode"])
+        consumers.recovered(new, old)
+        self.assertEqual(consumers.readers(old)[1], 12)
+        self.assertEqual(consumers.readers(new)[1], 0)
+        with self.assertRaisesRegex(ValueError, "concurrent"):
+            consumers.readers(dict(new, reads=new["reads"][:1]))
+        for patch in (
+            dict(input_samples=1),
+            dict(elapsed_us=59_999_999),
+            dict(io=dict(new["io"], closed=[new["io"]["closed"][0], 0, 4096, 0])),
+            dict(recovery=dict(new["recovery"], marker=False)),
+        ):
+            with self.assertRaises(ValueError):
+                consumers.recovered(dict(new, **patch), old)
+
     def test_license_inventory(self):
         self.assertGreater(audit.check(), 0)
 

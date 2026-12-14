@@ -1,6 +1,6 @@
 {
   "asOf": "2026-12-14",
-  "main": "c5b8ab591683b6f55de6979bfeff097b1544edb1",
+  "main": "04ecb5c4795b1758e125e320635116b60f639ac9",
   "scope": "Pinned PR snapshot. A string identifies only the evidenced scope at a gate. Null indicates no claim. Physical entries include explicitly scoped source-owner observations. Production integration requires a working host path. See registry.json for independent device gates and docs/evidence/qualification-t8.md for tested revisions and exclusions.",
   "states": [
     "implemented",
@@ -18,11 +18,11 @@
     {
       "stream": "Phase 1",
       "pr": 3,
-      "revision": "5b3a489a76526ed3c4fcae0472f1ef40823afb92",
+      "revision": "e12b156618a70586e56f7f8036760e438eb1e028",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/5b3a489a76526ed3c4fcae0472f1ef40823afb92/docs/evidence/ignite-the-core.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/e12b156618a70586e56f7f8036760e438eb1e028/docs/evidence/ignite-the-core.md",
       "implemented": "Native collector, tray and WebView",
       "contract_verified": "Native v1 decoder parity at 34db439",
       "synthetic_verified": "Lifecycle and replay harness",
@@ -98,11 +98,11 @@
     {
       "stream": "T3",
       "pr": 8,
-      "revision": "22adce5d8fa890c1b5ffed77d0227537d1b1a59c",
+      "revision": "8172ad3f56eab205656a6256eaa150b093c95c98",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/22adce5d8fa890c1b5ffed77d0227537d1b1a59c/docs/evidence/gpu-t3.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/8172ad3f56eab205656a6256eaa150b093c95c98/docs/evidence/gpu-t3.md",
       "implemented": "Nine graphics sources plus XRT import",
       "contract_verified": "Nine lifecycle checks without discovery at 76e5af0",
       "synthetic_verified": "XRT privacy and ambiguous import",
@@ -118,11 +118,11 @@
     {
       "stream": "T4",
       "pr": 11,
-      "revision": "4471ff1a87b75e57401e039999a3f77207828619",
+      "revision": "145e0a82c690b7fdecf402a2decaf688e8552488",
       "base": "main",
       "merge": null,
-      "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/4471ff1a87b75e57401e039999a3f77207828619/docs/evidence/graphics-t4.md",
+      "state": "open",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/145e0a82c690b7fdecf402a2decaf688e8552488/docs/evidence/graphics-t4.md",
       "implemented": "PresentMon and frame analysis",
       "contract_verified": "T4 parser through T0 and Echo",
       "synthetic_verified": "QPC, attribution, ambiguity, PID reuse and loss",
@@ -185,20 +185,20 @@
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/01d08dd06ec1f9fc87998f5cf76ffa862d72a014/docs/evidence/echo-t7.md",
       "implemented": "Echo SQLite store and Horizon",
       "contract_verified": "Catalog identity, cursor, checked windows and recovery",
-      "synthetic_verified": "Capacity, migration, interruption, 21 matched file cases and restart. Two paced read timeouts at 10000 active in repeat.",
+      "synthetic_verified": "Capacity, migration, interruption and restart. #15 repeat had two paced read timeouts. #18 four matched arms at 10000 active saw 50/5462 timeouts on schema 2 and 0/4998 on schema 3. Repeated expiry checked separately.",
       "recorded_data_verified": "Native recording and analysis cases",
       "physically_verified": null,
       "production_integrated": "61ec4d1 hosted Windows debug desktop only. Real Phase 1 available memory via Sentinel, in-memory Echo, series IPC and Explorer in WebView2. No durable desktop or AERO pass.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "Durable desktop writes and recovery under physical admission. In-memory hosted success leaves disk gate open.",
+      "blocked": "Measure writer queue contention, durable desktop recovery and physical writes. Standalone reader timings exclude the desktop queue.",
       "conflict": null
     },
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "1ba8a4fa338547bb3c135b8d2b4aa04e479ef52c",
+      "revision": "c44e442302004eccae5b207fea4e9943ff5a3324",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -206,7 +206,7 @@
       "implemented": "Independent lab, pinned readers, cross-process exclusion and matched-window review",
       "contract_verified": "Registry, evidence, SDK, paired trials",
       "synthetic_verified": "Five-mode pipeline, discovery to 100000, faults and Windows controller contention",
-      "recorded_data_verified": "First Light, native, SDK, partial T4 events and private SM2 through Explorer and Fusion",
+      "recorded_data_verified": "First Light, native, SDK, partial and completed T4 streams, T3 receipts and both SM2 recordings. See evidence for reader coverage.",
       "physically_verified": "Read-only Windows OS comparison only",
       "production_integrated": null,
       "integrated_qualification_passed": null,
@@ -238,7 +238,7 @@
     {
       "stream": "T10",
       "pr": 16,
-      "revision": "ba2b67795c29d315f200c055db473abf947fbf79",
+      "revision": "5247828574dada54a94a865a1606072d8c6c0b48",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -246,17 +246,17 @@
       "implemented": "Native Fusion, UI subscriber and Echo linkage in source. See the pinned T10 audit.",
       "contract_verified": "Production reader at 61ec4d1. Whole pages, cursor, epochs and history boundaries.",
       "synthetic_verified": "Malformed update recovery, loss, state change, stale masking, pause and isolated identity changes.",
-      "recorded_data_verified": "Six recordings with synthetic transport. Sensor recordings stay offline. Separate source-owner Echo replay and restart report for 7362 private observations.",
+      "recorded_data_verified": "Six recordings via synthetic transport. T10 reports seven private inputs through separate schema 3 Echo stores and Explorer at 42c1e2d, 10494 samples including 589 nulls.",
       "physically_verified": null,
       "production_integrated": "61ec4d1 hosted Windows debug desktop only. Real Phase 1 available memory via Sentinel, in-memory Echo, series IPC and Explorer in WebView2. No durable desktop or AERO pass.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "AERO candidate c1f5f8a files verified. ReserveGuard denied native controller budget. Native IPC cost isolation, durable desktop, safety, cross-login and physical qualification outstanding.",
+      "blocked": "AERO package 42c1e2d integrity checked. ReserveGuard denied controller budget. Isolated IPC costs, durable desktop, safety, cross-login and physical qualification outstanding.",
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-14T21:15:46Z",
+  "checkedUtc": "2026-12-14T21:39:29Z",
   "followups": [
     {
       "stream": "T5",
@@ -283,13 +283,24 @@
     {
       "stream": "T5",
       "pr": 17,
-      "revision": "06989e4c6fef88e2fabfa1993d43f19ee39329b2",
+      "revision": "7f44da87c90c75367d661b5d59bada227d80097d",
       "base": "codex/fusion-t10",
-      "merge": null,
-      "state": "draft",
-      "conflict": false,
-      "scope": "Attended diagnostics in a separate draft on T10. First attempt at b45d310 failed before receipt. No new access or qualification inferred.",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/06989e4c6fef88e2fabfa1993d43f19ee39329b2/docs/evidence/etw-uac-t5.md"
+      "merge": "f771d885c64f32b4b99b9ff85441e821a6dc5ceb",
+      "state": "merged",
+      "conflict": null,
+      "scope": "Attended path merged into #16 only. The two attempts produced no usable capture. Timeout tests do not establish elevated access.",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/f771d885c64f32b4b99b9ff85441e821a6dc5ceb/docs/evidence/etw-uac-t5.md"
+    },
+    {
+      "stream": "T7",
+      "pr": 18,
+      "revision": "7273c8e3fc3acd84fb0ff7cdec23be15d5b28324",
+      "base": "main",
+      "merge": "04ecb5c4795b1758e125e320635116b60f639ac9",
+      "state": "merged",
+      "conflict": null,
+      "scope": "Schema 3, bounded WAL, summary retention and independent readers. Desktop still queues reads through the writer.",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/04ecb5c4795b1758e125e320635116b60f639ac9/docs/evidence/echo-retention.md"
     }
   ]
 }

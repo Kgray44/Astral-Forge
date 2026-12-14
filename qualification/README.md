@@ -29,6 +29,13 @@ $lab = '.\qualification\target\debug\lab.exe'
 & $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
 ```
 
+For Echo schema 3, run the two upstream checks as well. Keep all earlier timeout counts in the evidence.
+
+```powershell
+python -B crates/echo/examples/durable/compare.py docs/evidence/echo-retention/default.jsonl
+python -B crates/echo/examples/durable/verify.py docs/evidence/echo-retention/traffic.jsonl
+```
+
 The consumer check reads the exact Echo and Explorer receipts referenced in `consumers.py`, checks matched inputs, recovery, contention, delivered rates and transfer sizes, and excludes incomplete display journeys. It also recalculates the published Fusion statistics at `ba2b677` from the [18 windows](../docs/evidence/qualification-t8-fusion.json) in [the successful Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49392764464/job/152021123692). Preserve each Hosted window, callback, policy, engine and desktop line and the four Directory scaling objects in order. The checker requires those Git objects locally.
 
 Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The combined check extracts the eight crate trees, the Phase 1 readiness bridge, native and npm lockfiles and Explorer’s four recording and directory modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
@@ -91,7 +98,7 @@ Independently run `& $lab replay "$stage\crates\gpu\src\radeon.json"` and `& $la
 
 ## Catalog size and subscriptions
 
-The [T10 qualification procedure](../docs/operations/qualification-t10.md) covers physical admission, shutdown and comparison. [acceptance.json](acceptance.json) governs workstream disposition. The [provider registry](registry.json) holds independent device and capability gates. Run `python -B qualification/review.py` to validate both. Check proposed changes against PR state, base and merge history with `gh pr list --limit 100 --state all --json number,state,isDraft,headRefOid,baseRefName,mergeCommit,mergeable`. Verify each pinned evidence path with `git cat-file -e <revision>:<path>` and each merge with `git merge-base --is-ancestor <merge> <main>`. Review scope manually on head changes. The T8 row pins the tested code before its evidence update.
+The [T10 qualification procedure](../docs/operations/qualification-t10.md) covers physical admission, shutdown and comparison. [acceptance.json](acceptance.json) governs workstream disposition. The [provider registry](registry.json) holds independent device and capability gates. Run `python -B qualification/review.py` to validate both. Check proposed changes against PR state, base and merge history with `gh pr list --limit 100 --state all --json number,state,isDraft,headRefOid,baseRefName,mergeCommit,mergeable`. Verify each pinned evidence path with `git cat-file -e <revision>:<path>` and each merge with `git merge-base --is-ancestor <merge> <recorded-target-tip>`. For a stacked change, check the actual base branch and record whether it reached main. Review scope manually on head changes. The T8 row pins the tested code before its evidence update.
 
 Hosted [qualification CI](../.github/workflows/qualification-t8.yml) builds the release discovery example with the locked stage and Node 24. Locally the equivalent correctness command after a separately budgeted build is `node --max-old-space-size=512 qualification/discovery.mjs $stage $discovery --check` with `$discovery` pointing to the release example. This uses 128 descriptors only. Leave the five-tier run to hosted CI. Extract the 15 T8_DISCOVERY JSON objects per successful job, preserving platform, revision and job URL. Never include interrupted jobs or compare across unlike builds.
 

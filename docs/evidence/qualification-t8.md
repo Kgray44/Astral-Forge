@@ -2,7 +2,7 @@
 
 **IN_PROGRESS · 2026-12-14. No provider or release promoted to qualified.** [Lab and reproduction](../../qualification/README.md) · [Acceptance matrix](../../qualification/acceptance.json) · [56 detailed records](../../qualification/registry.json) · [Dependency review](../../qualification/LICENSES.md)
 
-Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `c5b8ab5`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
+Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `04ecb5c`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
 
 ## Integrated acceptance and physical admission
 
@@ -15,10 +15,10 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T1 | #12 draft | Windows registration, replay and hosted display snapshot. Confirm real host limits. |
 | T2 | #7 draft | SM2, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
-| T4 | #11 draft | Two completed AERO functional captures after the PR snapshot. No presentation or performance pass. |
-| T5 | #10 and #14 merged, #17 draft on T10 | Memory events and [access review](etw-access-t5.md). The separate attended path is outside the merged component. |
+| T4 | #11 open | Two completed AERO functional captures. No presentation or performance pass. |
+| T5 | #10 and #14 merged to main, #17 merged to T10 only | Memory events and [access review](etw-access-t5.md). The attended path still needs fresh consent and a successful capture. |
 | T6 | #5 merged | Task cycles and imports only. |
-| T7 | #6 and #15 merged | Echo replay and recovery. Repeat durability and physical write tests on the integrated store. |
+| T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
 | T10 | #16 draft | Hosted Windows path at 61ec4d1 through volatile Echo. Packaged desktop gate open. |
@@ -29,7 +29,7 @@ T0 Governor enforces per-instance claims. Two unrelated instances have separate 
 
 The [Windows job at 632ca16](https://github.com/Kgray44/Astral-Forge/actions/runs/49387138871/job/152001126643) confirmed a Python controller excluded a separate Sentinel Rust process, a subsequent child acquired and exited without Drop, and a new Python owner again excluded the Rust process. Private test names only. Python also refused recursion and recovered after exceptions. Windows registration and refresh, 21 T2 library tests, nine GPU lifecycle checks and six combined checks passed. No live ETW, low-level access or performance workload. Other login sessions and uncooperative programs were not exercised. See the subsequent native ownership review below.
 
-T8 coordinated the active streams around T2's exclusive observation. T2 reported releasing both locks at 20:31:46 UTC. At 20:48 UTC T2 again held both locks, this time for live SM2 acquisition. No competing T8 work ran. T4 remains next for two short, independently admitted functional windows under one controller. T3 is reserved after T4, followed by T5. Phase 1, T1 and T10 received the hold. [T4 preflight](https://github.com/Kgray44/Astral-Forge/blob/8b89349/probe/graphics.py) excludes the HWiNFO process itself. Retain this hold through sensor ownership and cleanup. T3's sleeping-adapter arm lacks a compatible independent GPU safety feed. Exclude it. ETW rights and any elevated diagnostic consent require separate verification in the owning stream. Other work remains offline or hosted. Require explicit release and fresh preflight for every handoff. Recheck sensor engines, trace ownership, builds, user activity and reserves. No slot grants physical authorization.
+T8 coordinated the active streams around T2's exclusive observation. T2 reported releasing both locks at 20:31:46 UTC. At 20:48 UTC T2 again held both locks, this time for live SM2 acquisition. No competing T8 work ran. The initial queue placed T4 first for two independently admitted functional windows, followed by T3 and T5. See the dated handoffs below. Phase 1, T1 and T10 received the hold. [T4 preflight](https://github.com/Kgray44/Astral-Forge/blob/8b89349/probe/graphics.py) excludes the HWiNFO process itself. Retain this hold through sensor ownership and cleanup. T3's sleeping-adapter arm lacks a compatible independent GPU safety feed. Exclude it. ETW rights and any elevated diagnostic consent require separate verification in the owning stream. Other work remains offline or hosted. Require explicit release and fresh preflight for every handoff. Recheck sensor engines, trace ownership, builds, user activity and reserves. No slot grants physical authorization.
 
 ### Physical handoffs after SM2 acquisition
 
@@ -139,6 +139,10 @@ The [ba2b677 job](https://github.com/Kgray44/Astral-Forge/actions/runs/493945331
 The same job's ordinary [WebView journey](https://github.com/Kgray44/Astral-Forge/blob/ba2b677/probe/smoke.js) recorded `display-read` after Dormant and Engineering. T8 checked the actual success branch. The live Directory projection verified sequence and one item. On switching to Standard, a new run was required and the original display sample from the prior run matched Echo by value. This supports scoped T1 production integration for a hosted display snapshot. It does not verify other T1 workers or independent display accuracy.
 
 ### AERO desktop candidate held
+
+At 21:39 UTC T8 independently matched the superseding [42c1e2d development package](https://github.com/Kgray44/Astral-Forge/commit/42c1e2d) to manifest SHA-256 `1a852c3c8c431d47844fd99c1b67ad254967e0552b9f9d6fdbcdad5f826d04b3`. Verified seven x64 PE files, 13 Git inputs including the controller and three built frontend files. Standard, public plain, no smoke. No executable launched. [5247828](https://github.com/Kgray44/Astral-Forge/blob/5247828/docs/evidence/fusion-t10.md) changes only the evidence and operations documents. It includes #18 on main and #17 on T10. The T10 team reports 10,494 observations with 589 nulls across seven private schema 3 reopen tests. This is separate from T8's independent recording checks. At 21:40:41 UTC ReserveGuard denied the same 768 MiB C and 256 MiB D request with 32,623,058,944 and 81,182,572,544 bytes free. Neither file verification nor a released lock admits the desktop.
+
+#### Earlier candidate and controller
 
 T8 independently checked the private Standard candidate [c1f5f8a](https://github.com/Kgray44/Astral-Forge/commit/c1f5f8a). Manifest SHA-256 `9d05301c1cb77a34ac5f2c7619c027270a0218081dce6633f0ae9c00afec800b`. All seven staged files had x64 PE headers and matched their recorded hashes. Eight committed inputs matched the Git blobs and three generated frontend files matched the T10 output. This establishes file identity only. It is a debug build with public plain assets and smoke disabled.
 
@@ -269,6 +273,19 @@ Exactly 64 subscriptions at each size. Observed 32 sequences at 1 Hz and 32 at 2
 At 100,000 descriptors the hot ring retained half the delivered batches despite a small active set. Rust process memory also exceeded the initial 100 MB collector target at the two highest tiers. Measure the production allocation and catalog sharing before expanding any default. This is a Node model and process-pipe measurement. WebView2 rendering, native endpoint timing, energy, sustained retention and hardware responsiveness remain separate gates.
 
 ### Independent checks of hosted consumer measurements
+
+#### Schema 3 on main
+
+[Echo #18](echo-retention.md) changed storage and recovery. T8 recomputed the results from [four paired cases](echo-retention/default.jsonl), [30 traffic cases](echo-retention/traffic.jsonl) and [one repeated expiry](echo-retention/cycle.json) with [consumers.py](../../qualification/consumers.py). At 10,000 active slots with a 2 MiB cache, three accelerated cases and one paced minute per version yielded the results below. The denominators vary because the readers looped concurrently. Keep the baseline deadline misses visible. Do not pool these with the earlier #15 repeat.
+
+| Store | Read timeouts / attempts | Late paced ticks | Closed paced bytes | Summaries / CRC |
+|---|---:|---:|---:|---:|
+| Schema 2 | 50 / 5,462 | 2 | 20,717,568 | 49,100 / 2107485759 |
+| Schema 3 | 0 / 4,998 | 0 | 6,832,128 | 49,100 / 2107485759 |
+
+The separate 12 MiB cache traffic set matched the older input counts and byte lengths at 1,000, 5,000 and 10,000 active slots. Its 21 file trials recorded 16,308 successful reads, no timeouts, a recovered marker after exit 23, matching retained counts and no surviving sidecars on clean close. The 240 simulated seconds in the expiry case recorded 1,320 reads, 755,744 committed observations and 14 retired streams. The last two checkpoints each used 9,879,552 bytes with 5,275 frames and 69,100 summaries. No multi-day, device or power-loss inference. The [native archive at 5247828](https://github.com/Kgray44/Astral-Forge/blob/5247828/native/src/archive.rs) still queues reads through the writer. Measure that wait separately.
+
+#### Earlier storage and display measurements
 
 The [receipt check](../../qualification/consumers.py) compares [T7 A](echo-durable.jsonl) with [T7 B](echo-durable-repeat.jsonl) at 5eb1bfb. Thirty matched inputs, 21 matched file pairs, matching recovered counts and epoch checksums. All six paced minutes met the 60 deadlines. The 10,000-active runs each committed 188,936 observations and retained 112,186 raw or event observations. The kernel charged 223,899,648 write bytes for a 20,717,568-byte final file in each. The slowest ticks took 652.287 and 920.874 ms. Readers timed out 0/4,460 and 2/4,297 times respectively. Preserve these failures in the denominator. Keep progress reporting and reader deadlines independent from ingestion.
 
