@@ -2,6 +2,8 @@
 #![recursion_limit = "512"]
 #[path = "durable/check.rs"]
 mod check;
+#[path = "durable/cycle.rs"]
+mod cycle;
 #[path = "durable/meter.rs"]
 mod meter;
 #[path = "durable/workload.rs"]
@@ -49,7 +51,7 @@ fn main() {
     let active: usize = args[0].parse().unwrap();
     assert!([1000, 5000, 10000].contains(&active));
     let scenario = args[1].as_str();
-    assert!(["plain", "zlib", "paced", "control"].contains(&scenario));
+    assert!(["plain", "zlib", "paced", "control", "cycle"].contains(&scenario));
     let rep: u64 = args[2].parse().unwrap();
     assert!(rep < 3);
     if scenario == "control" {
@@ -59,7 +61,12 @@ fn main() {
     let dir = temp(std::process::id());
     std::fs::create_dir(&dir).unwrap();
     std::fs::File::create_new(dir.join("owned")).unwrap();
-    let result = run(&dir, active, scenario, rep);
+    let result = if scenario == "cycle" {
+        assert_eq!((active, rep), (10000, 0));
+        cycle::run(&dir.join("history.sqlite"))
+    } else {
+        run(&dir, active, scenario, rep)
+    };
     // Only delete the files created by this trial. A failed run remains on the ephemeral VM.
     for name in ["history.sqlite", "pressure.sqlite", "owned"] {
         let p = dir.join(name);

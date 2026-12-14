@@ -58,6 +58,9 @@ jobs:
           trial paced 0
           python3 examples/durable/verify.py "$out" "$ACTIVE"
           rm -- "$out"
+          if [[ "$ACTIVE" == 10000 ]]; then
+            timeout -k 5s 150s target/release/examples/durable 10000 cycle 0
+          fi
   default-cache:
     runs-on: ubuntu-latest
     timeout-minutes: 20
