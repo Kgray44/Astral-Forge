@@ -120,5 +120,12 @@
     "Home external OLED characterization",
     "Home router/network characterization",
     "Verified OpenAI API entitlement and authorized live test"
-  ]
+  ],
+  "hardwareTelemetry": {
+    "track": "T2",
+    "status": "IMPLEMENTED",
+    "windowsBatteryAndNvme": "LOCALLY_VERIFIED",
+    "cpuThermalAndLibreHardwareMonitor": "EXTERNAL_BLOCKED",
+    "evidence": "docs/evidence/hardware-t2.md"
+  }
 }

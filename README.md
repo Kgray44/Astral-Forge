@@ -81,6 +81,8 @@ Skip the licensed command for the public fallback. The build automatically uses 
 
 ## Verify and reproduce
 
+- [T2 hardware inspection](crates/hardware/README.md) reads Windows battery and NVMe health and watches for HWiNFO CPU reports. See the [compatibility matrix and licensing report](docs/evidence/hardware-t2.md) for tested sources and remaining physical checks.
+
 - `python -m unittest discover -s probe` runs the isolated safety tests. `python probe/observe.py journey` captures the live walkthrough under output/playwright. `python probe/display_check.py` checks high DPI and a labeled missing-sensor fixture. `python probe/cost.py` compares observer modes.
 - Run `probe/inventory.ps1` locally for capability checks. Inspect the [evidence and bounds](docs/evidence/first-light.md) before testing. The lab assumes this reference laptop, AC, checkout on C, writable D and the local ReserveGuard. Keep the terminal visible. Stop with Ctrl+C or create `captures/STOP`. Input cancels the current case and subsequent cases wait for idle.
 - Reproduce the baseline only in a quiet window with `python probe/lab.py --start storage-C storage-D development mixed idle single dual burst memory raster compute`. Use `python probe/report.py <completed-jsonl>` and `python probe/storage.py <completed-jsonl>` on the resulting private file in captures.
