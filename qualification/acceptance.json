@@ -85,7 +85,7 @@
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/138c7030d89d61b9980044b97842b0d9ec17c774/docs/evidence/hardware-t2.md",
       "implemented": "Battery, storage and read-only sensor adapters",
       "contract_verified": "T0 descriptors and resource intersections",
-      "synthetic_verified": "SM2 parser and failure fixtures",
+      "synthetic_verified": "SM2 parser and failure fixtures. Retain a separate fixed-worker timeout at 4c17177 in Windows job 152046702674.",
       "recorded_data_verified": "Battery and two six-poll SM2 tapes. All 6282 SM2 fields matched including definition drift.",
       "physically_verified": "Battery, drive health and live SM2 delivery on AERO. T2 acquired, T8 independently replayed. No accuracy pass.",
       "production_integrated": null,
@@ -198,7 +198,7 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "c44e442302004eccae5b207fea4e9943ff5a3324",
+      "revision": "4c17177367b9a2eee3b2970ae52046637521845f",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -238,7 +238,7 @@
     {
       "stream": "T10",
       "pr": 16,
-      "revision": "5247828574dada54a94a865a1606072d8c6c0b48",
+      "revision": "bb625718bc5d397069a894c5a15ef9be6bd46806",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -252,11 +252,11 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "AERO package 42c1e2d integrity checked. ReserveGuard denied controller budget. Isolated IPC costs, durable desktop, safety, cross-login and physical qualification outstanding.",
+      "blocked": "AERO package 42c1e2d and corrected controller bb62571 integrity checked. ReserveGuard denied controller budget. Isolated IPC costs, durable desktop, safety, cross-login and physical qualification outstanding.",
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-14T21:39:29Z",
+  "checkedUtc": "2026-12-14T21:49:17Z",
   "followups": [
     {
       "stream": "T5",

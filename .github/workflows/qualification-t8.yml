@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'qualification/**'
+      - 'probe/machine_lease.py'
+      - 'probe/sensors.py'
+      - 'probe/lab.py'
+      - 'probe/observe.py'
+      - 'probe/display_check.py'
+      - 'probe/cost.py'
       - 'crates/sentinel/**'
       - 'crates/*/Cargo.lock'
       - 'native/Cargo.lock'
@@ -14,6 +20,12 @@ on:
     branches: [main]
     paths:
       - 'qualification/**'
+      - 'probe/machine_lease.py'
+      - 'probe/sensors.py'
+      - 'probe/lab.py'
+      - 'probe/observe.py'
+      - 'probe/display_check.py'
+      - 'probe/cost.py'
       - 'crates/sentinel/**'
       - 'crates/*/Cargo.lock'
       - 'native/Cargo.lock'

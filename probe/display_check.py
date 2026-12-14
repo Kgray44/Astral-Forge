@@ -1,9 +1,11 @@
 """High DPI and explicit, isolated failure fixture. Never part of the live feed."""
 
-from observe import connect, launch, sync_playwright, output, Sentinel, feed
+from observe import connect, launch, sync_playwright, output, feed
+from machine_lease import qualification_lease
+from sensors import reference_sensor
 import time
 
-with sync_playwright() as play:
+with qualification_lease(), reference_sensor() as sensor, sync_playwright() as play:
     browser = launch(play)
     context = browser.new_context(
         viewport=dict(width=1280, height=800), device_scale_factor=2, offline=True
@@ -12,7 +14,7 @@ with sync_playwright() as play:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     connect(page)
-    feed(page, Sentinel(), 3)
+    feed(page, sensor, 3)
     output.mkdir(exist_ok=True, parents=True)
     page.screenshot(path=output / "dpi.png", full_page=True)
     assert page.evaluate(
