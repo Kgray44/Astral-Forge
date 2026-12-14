@@ -16,6 +16,8 @@ In the native candidate, open **Signals → Telemetry Explorer** for searchable 
 
 ## The experience
 
+In **Signals → Directory**, choose **Local catalogs** to browse multiple Sentinel v1 files or **Registered** for providers connected by the native host. [Discovery limits, T10 integration and scaling checks](docs/evidence/explorer-scale.md)
+
 Open a living, spatial command center driven by real hardware telemetry. Explore the CPU, GPU, memory, storage and thermal system; investigate historical workload sessions; build synthetic benchmarks; compare optimizations; and select specialized performance profiles or let Nexus AutoTune adapt continuously within verified safety boundaries.
 
 Astral Forge distinguishes an application merely being open from active foreground use and productive background work. It learns the machine's operating environments, including external cooling, and treats uncertain observations honestly.
