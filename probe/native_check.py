@@ -13,6 +13,7 @@ import threading
 import shutil
 from lab import Sentinel, psutil, watch, guard, stop
 from machine_lease import qualification_lease
+from native_pairs import summarize
 from observe import sync_playwright
 import win32con
 import win32gui
@@ -222,33 +223,10 @@ def compare(folder, prefix, monitor):
         },
     )
     print("LPs", sum(k.startswith("lp.") for k in last))
-    for k in (
-        "busy",
-        "mhz",
-        "apuW",
-        "cpuW",
-        "gpu",
-        "power",
-        "graphics",
-        "vram",
-        "temp",
-        "zone",
-        "memory",
-        "charge",
-        "read",
-        "rx",
-    ):
-        delta = []
-        for b in batches[1:]:
-            r = min(rows, key=lambda v: abs(1000 * v["t"] - b["utc"]))
-            value = b["metrics"][k]["value"]
-            if (
-                value is not None
-                and r.get(k) is not None
-                and abs(1000 * r["t"] - b["utc"]) < 500
-            ):
-                delta.append(abs(value - r[k]))
-        print(k, len(delta), round(statistics.median(delta), 4) if delta else "missing")
+    result = summarize(batches, rows)
+    print(json.dumps(result))
+    if not result["pairs"]:
+        raise InterruptedError("No unambiguous paired samples")
     print((prefix / "storage.jsonl").read_text())
 
 
@@ -658,7 +636,7 @@ def cost(folder, prefix, monitor):
             finish(p)
 
 
-def run():
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["compare", "journey", "cost"])
     parser.add_argument("folder", type=Path)
@@ -703,4 +681,5 @@ def exercise(args, prefix, monitor):
 
 
 if __name__ == "__main__":
-    run()
+    # main owns the only lease so even a denied attempt gets a private receipt.
+    main()
