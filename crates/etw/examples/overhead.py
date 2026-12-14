@@ -38,6 +38,12 @@ def admit(ours):
         if process.pid in ours:
             continue
         name = (process.info["name"] or "").lower().removesuffix(".exe")
+        if name == "astral-etw" and ours:
+            try:
+                if process.ppid() in ours:
+                    continue
+            except psutil.NoSuchProcess:
+                continue
         if name in BUILD or name.startswith(("astral", "presentmon", "sentinel-")):
             raise RuntimeError("Other collector, build or benchmark")
         if (
@@ -89,7 +95,13 @@ def trial(mode):
         while proc.poll() is None:
             if time.monotonic() - started >= 5:
                 raise RuntimeError("Deadline")
-            current = [proc, *proc.children()]
+            try:
+                current = [
+                    proc,
+                    *(p for p in proc.children() if p.name().lower() == EXE.name),
+                ]
+            except psutil.NoSuchProcess:
+                continue
             private = total = 0
             for p in current:
                 try:
@@ -105,13 +117,14 @@ def trial(mode):
             rss, count = max(rss, private), max(count, total)
             if rss > 128 << 20:
                 raise RuntimeError("RSS")
-            # Include only our own recovery helper if created during this poll.
-            admit({proc.pid, *handles, *(p.pid for p in proc.children())})
+            admit({proc.pid, *handles})
             time.sleep(0.12)
         wall = time.monotonic() - started
         out, _ = proc.communicate(timeout=1)
         if proc.returncode or len(handles) != (1 if mode == "idle" else 2):
-            raise RuntimeError("Incomplete trial")
+            raise RuntimeError(
+                f"Incomplete {mode} trial, exit {proc.returncode}, {len(handles)} CLI processes"
+            )
         admit(set())
         cpu = 0
         for handle in handles.values():

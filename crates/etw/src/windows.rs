@@ -177,6 +177,47 @@ impl Properties {
     }
 }
 
+// T4 reserves AF- for its randomized PresentMon session names. Query
+// only for overlap. No logger names or identifiers leave this preflight.
+fn overlaps(name: &[u16]) -> bool {
+    let prefix = |s: &str| {
+        name.len() >= s.len()
+            && s.bytes()
+                .zip(name)
+                .all(|(a, &b)| b <= 127 && a.eq_ignore_ascii_case(&(b as u8)))
+    };
+    prefix("AF-") || prefix(NAME)
+}
+
+fn check_conflicts() -> Result<(), Fault> {
+    let mut slots: Vec<_> = (0..128)
+        .map(|_| {
+            let mut props = Properties::new();
+            props.prop.LogFileNameOffset = props.prop.LoggerNameOffset + 2048;
+            props
+        })
+        .collect();
+    let mut ptrs: Vec<_> = slots
+        .iter_mut()
+        .map(|p| std::ptr::from_mut(p).cast())
+        .collect();
+    let mut count = 0;
+    let code = unsafe { QueryAllTracesW(ptrs.as_mut_ptr(), ptrs.len() as u32, &mut count) };
+    if code == ERROR_MORE_DATA || count as usize > slots.len() {
+        return Err(Fault::Exhausted);
+    }
+    check(code)?;
+    for slot in &slots[..count as usize] {
+        if slot.prop.LoggerNameOffset as usize != size_of::<EVENT_TRACE_PROPERTIES>() {
+            return Err(Fault::Invalid);
+        }
+        if overlaps(&slot.strings) {
+            return Err(Fault::Conflict);
+        }
+    }
+    Ok(())
+}
+
 struct Owned {
     handle: CONTROLTRACE_HANDLE,
     guid: u128,
@@ -424,6 +465,7 @@ fn record_with_lease(
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
+    check_conflicts()?;
     let cpus = unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) };
     if cpus == 0 || cpus.saturating_mul(2) > c.buffers {
         return Err(Fault::Exhausted);
@@ -596,6 +638,9 @@ mod tests {
     }
     #[test]
     fn errors_are_actionable() {
+        assert!(overlaps(&"af-example".encode_utf16().collect::<Vec<_>>()));
+        assert!(overlaps(&name()));
+        assert!(!overlaps(&"unrelated".encode_utf16().collect::<Vec<_>>()));
         assert_eq!(check(ERROR_ACCESS_DENIED), Err(Fault::Denied));
         assert_eq!(
             check(ERROR_WMI_INSTANCE_NOT_FOUND),
