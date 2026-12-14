@@ -66,6 +66,10 @@ Skip the licensed command for the public fallback. The build automatically uses 
 - Reproduce the baseline only in a quiet window with `python probe/lab.py --start storage-C storage-D development mixed idle single dual burst memory raster compute`. Use `python probe/report.py <completed-jsonl>` and `python probe/storage.py <completed-jsonl>` on the resulting private file in captures.
 - See the [stack decision and Phase 1 recommendations](docs/decisions/0001-first-light.md). Owner review and connected home hardware calibration remain open.
 
+## Native Windows instrumentation
+
+The [T1 guide](crates/windows-native/README.md) covers read-only Sentinel v1 workers, private counter discovery and targeted capture. See the [Windows evidence](docs/evidence/windows-native.md) for observed coverage, access limits and cost. The adapters are opt-in pending coordinated desktop adoption.
+
 ## Repository scope
 
 This repository contains source and engineering documentation. Credentials, personal telemetry, machine-specific captures and restricted third-party assets must not be committed. Public visibility is not an open-source license; licensing and redistribution decisions remain with the owner.
