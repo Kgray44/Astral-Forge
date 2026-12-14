@@ -25,7 +25,6 @@ jobs:
       - run: cargo fmt --manifest-path native/Cargo.toml --check
       - run: cargo test --locked --manifest-path native/Cargo.toml
       - run: cargo build --locked --manifest-path native/Cargo.toml
-      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - run: npm run check
       - uses: actions/setup-python@v5
         with:
@@ -49,6 +48,13 @@ jobs:
             $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
+      - run: cargo build --locked --manifest-path native/Cargo.toml --example hosted_collector
+      - name: Compare public Windows modes on a disposable worker
+        run: python probe/hosted_cost.py
+        timeout-minutes: 4
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - name: Measure the synthetic provider directory in WebView2
         run: python probe/directory_ci.py
         timeout-minutes: 4
