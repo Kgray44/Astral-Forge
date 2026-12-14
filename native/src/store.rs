@@ -39,6 +39,16 @@ impl Limits {
 fn room(free: u64, extra: u64) -> bool {
     free > FLOOR.saturating_add(extra)
 }
+pub fn volumes() -> Option<[u64; 2]> {
+    let mut free = [0; 2];
+    for (root, n) in [r"C:\", r"D:\"].iter().zip(&mut free) {
+        let name: Vec<_> = root.encode_utf16().chain([0]).collect();
+        if unsafe { GetDiskFreeSpaceExW(name.as_ptr(), n, null_mut(), null_mut()) } == 0 {
+            return None;
+        }
+    }
+    Some(free)
+}
 pub fn admitted(path: &Path) -> bool {
     let Some(volume) = path.to_str().and_then(|p| p.get(..3)) else {
         return false;
@@ -138,6 +148,33 @@ impl Store {
         }
         Self::recover(path, limits)
     }
+    /// Historical schema 1 used plain JSON. Open both formats without a DDL
+    /// migration, journal mode change or recovery rename in the production host.
+    pub fn legacy(path: &Path, limits: Limits) -> Result<Option<Self>> {
+        if !path
+            .try_exists()
+            .map_err(|_| "Cannot inspect legacy history")?
+        {
+            return Ok(None);
+        }
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| "Legacy history unavailable")?;
+        db.execute_batch(
+            "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY;",
+        )
+        .map_err(|_| "Legacy history unavailable")?;
+        let version: i32 = db
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|_| "Invalid history")?;
+        if !(1..=SCHEMA).contains(&version) {
+            return Err("Unsupported history version".into());
+        }
+        Ok(Some(Self {
+            db,
+            limits,
+            isolated: false,
+        }))
+    }
     fn recover(path: &Path, limits: Limits) -> Result<Self> {
         std::fs::create_dir_all(path.parent().ok_or("Missing folder")?)
             .map_err(|_| "Folder unavailable")?;
@@ -206,7 +243,16 @@ impl Store {
         let start = request
             .start
             .max(now().saturating_sub(self.limits.days * 86400000));
-        let mut stmt=self.db.prepare("SELECT codec,payload FROM chunks WHERE hi>=? AND lo<=? ORDER BY hi DESC,id DESC LIMIT 302").map_err(|_|"History unavailable")?;
+        let v: i32 = self
+            .db
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .map_err(|_| "Invalid history")?;
+        let sql = if v == 1 {
+            "SELECT 0,payload FROM chunks WHERE hi>=? AND lo<=? ORDER BY hi DESC,id DESC LIMIT 302"
+        } else {
+            "SELECT codec,payload FROM chunks WHERE hi>=? AND lo<=? ORDER BY hi DESC,id DESC LIMIT 302"
+        };
+        let mut stmt = self.db.prepare(sql).map_err(|_| "History unavailable")?;
         let mut rows = stmt
             .query(params![start, request.end])
             .map_err(|_| "Range unavailable")?;
@@ -292,9 +338,9 @@ pub struct History {
 #[derive(Serialize)]
 pub struct Point {
     pub utc: u64,
-    run: u64,
-    seq: u64,
-    gap: bool,
+    pub run: u64,
+    pub seq: u64,
+    pub gap: bool,
     pub metric: Option<Metric>,
 }
 

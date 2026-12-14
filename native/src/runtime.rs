@@ -1,8 +1,13 @@
 use crate::{
+    archive::{self, Archive, Permit, Record},
+    directory::Directory,
+    fusion::{Fusion, Subscription, Update},
     metrics::{ticks, Batch},
-    sentinel::Collector,
-    store::{self, History, Limits, Request, Store, CHUNK},
+    observation::{Policy, Selection},
+    store::{History, Limits, Request},
 };
+use astral_echo::store::SeriesPage;
+use astral_sentinel::v1::{Cancellation, Envelope, Fault};
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -16,10 +21,22 @@ use std::{
 
 type Reply = Result<History, String>;
 enum Event {
-    Sample(Batch),
+    Sample(Record, u64),
     Query(Request, SyncSender<Reply>),
+    Series(
+        String,
+        String,
+        u64,
+        u64,
+        SyncSender<Result<SeriesPage, Fault>>,
+    ),
     Flush,
     Erase,
+    Stop,
+}
+enum Control {
+    Read(Subscription, SyncSender<Result<Envelope<Update>, Fault>>),
+    Wake,
     Stop,
 }
 #[derive(Serialize, Clone, Default)]
@@ -31,153 +48,242 @@ pub struct Snapshot {
     pub saved: u64,
     pub storage: String,
     pub faults: u64,
-    // Elapsed time inside acquisition only. Excludes waiting and the storage worker.
     pub acquisition_us: Option<u64>,
     pub age: u64,
     pub days: u64,
     pub mib: u64,
+    pub observation: Selection,
+    pub policy: Option<Policy>,
+    pub echo_batches: u64,
+    #[serde(skip)]
+    epoch: u64,
 }
 type State = Arc<Mutex<Snapshot>>;
 struct Workers {
     sampling: JoinHandle<()>,
     writing: JoinHandle<()>,
-    stop: mpsc::Sender<()>,
 }
 pub struct Engine {
     state: State,
     events: SyncSender<Event>,
+    control: SyncSender<Control>,
     workers: Mutex<Option<Workers>>,
+    cancel: Cancellation,
 }
-fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>) {
-    let mut db: Option<Store> = None;
-    let mut pending = Vec::with_capacity(CHUNK);
-    while let Ok(event) = rx.recv() {
+fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, permit: Permit) {
+    let mut db = Archive::new(path, limits, permit);
+    let mut pending: Vec<Record> = vec![];
+    let mut due = Instant::now() + Duration::from_secs(10);
+    loop {
+        let event = match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            Ok(e) => e,
+            Err(mpsc::RecvTimeoutError::Disconnected) => Event::Stop,
+            Err(_) => Event::Flush,
+        };
         let stop = matches!(event, Event::Stop);
         match event {
-            Event::Sample(b) => {
-                pending.push(b);
-                if pending.len() < CHUNK {
+            Event::Sample(record, flush) => {
+                if pending.is_empty() {
+                    due = Instant::now() + Duration::from_secs(flush);
+                }
+                let core = record.batch.provider == crate::observation::CORE;
+                pending.push(record);
+                if pending.len() < 16
+                    && (!core || pending.len() < flush as usize)
+                    && Instant::now() < due
+                {
                     continue;
                 }
             }
-            Event::Query(q, reply) => {
-                let result = db
-                    .as_ref()
-                    .ok_or_else(|| "Waiting for the first durable batch".to_string())
-                    .and_then(|s| s.history(&q));
-                let _ = reply.try_send(result);
+            Event::Query(q, tx) => {
+                let _ = tx.try_send(db.history(&q));
+                continue;
+            }
+            Event::Series(p, id, start, end, tx) => {
+                let _ = tx.try_send(db.series(&p, &id, start, end));
                 continue;
             }
             Event::Erase => {
                 pending.clear();
-                db = None;
-                let result = store::erase(&path);
+                let result = db.erase();
                 let mut s = state.lock().unwrap();
                 if result.is_ok() {
                     s.saved = 0;
-                    s.latest = None
+                    s.echo_batches = 0;
+                    s.latest = None;
                 }
                 s.storage = result.err().unwrap_or_else(|| "History deleted".into());
                 continue;
             }
-            _ => {}
+            _ => (),
         }
-        if !pending.is_empty() {
-            let result = (|| -> Result<String, String> {
-                if !store::admitted(&path) {
-                    return Err("Reserve · writes suspended".into());
-                }
-                if db.is_none() {
-                    db = Some(Store::connect(&path, limits)?)
-                }
-                let s = db.as_mut().unwrap();
-                s.append(&pending, true)?;
-                Ok(if s.isolated {
-                    "Recovered · damaged file isolated"
-                } else {
-                    "Recording"
-                }
-                .into())
-            })();
-            let mut s = state.lock().unwrap();
-            match result {
-                Ok(msg) => {
-                    s.storage = msg;
-                    s.saved += pending.len() as u64
-                }
-                Err(msg) => {
-                    s.storage = msg;
-                    s.dropped += pending.len() as u64;
-                    db = None
+        due = Instant::now() + Duration::from_secs(10);
+        if let Err(e) = db.maintain() {
+            state.lock().unwrap().storage = format!("Echo maintenance · {e:?}");
+        }
+        let mut failure = None;
+        let mut saved = 0;
+        // Group only adjacent, identical epochs. Transactions never cross runs.
+        while !pending.is_empty() {
+            let first = &pending[0].batch;
+            let n = pending
+                .iter()
+                .take_while(|r| {
+                    r.batch.provider == first.provider
+                        && r.batch.generation == first.generation
+                        && r.batch.stamp.run == first.stamp.run
+                })
+                .count();
+            match db.append(&pending[..n]) {
+                Ok(()) => saved += n as u64,
+                Err(e) => {
+                    failure = Some(e);
+                    state.lock().unwrap().dropped += n as u64;
                 }
             }
-            pending.clear()
+            pending.drain(..n);
+        }
+        if saved > 0 || failure.is_some() {
+            let mut s = state.lock().unwrap();
+            s.saved += saved;
+            s.echo_batches += saved;
+            s.storage = match failure {
+                None => "Recording · Echo".into(),
+                Some(Fault::Exhausted) => "Echo suspended · reserve, lease or capacity".into(),
+                Some(f) => format!("Echo gap · {f:?}"),
+            };
         }
         if stop {
             break;
         }
     }
 }
+fn sampler(
+    directory: Directory,
+    state: State,
+    events: SyncSender<Event>,
+    rx: Receiver<Control>,
+    permit: Permit,
+    bytes: u64,
+    cancel: Cancellation,
+) {
+    let mut fusion = None;
+    let mut due = Instant::now();
+    let mut epoch = 0;
+    let mut dropped = 0;
+    loop {
+        let (paused, selection, generation) = {
+            let s = state.lock().unwrap();
+            (s.paused, s.observation, s.epoch)
+        };
+        if epoch != generation {
+            fusion = None;
+            epoch = generation;
+            due = Instant::now();
+            let _ = events.try_send(Event::Flush);
+        }
+        if !paused && Instant::now() >= due {
+            let start = Instant::now();
+            let result =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), Fault> {
+                    if fusion.is_none() {
+                        fusion = Some(Fusion::new(
+                            directory.clone(),
+                            selection,
+                            permit.clone(),
+                            bytes,
+                            cancel.clone(),
+                        )?);
+                    }
+                    let flush = selection.policy()?.flush;
+                    let loss = state.lock().unwrap().dropped;
+                    let pressure = loss > dropped;
+                    dropped = loss;
+                    fusion.as_mut().unwrap().step(pressure, |raw, record| {
+                        let mut s = state.lock().unwrap();
+                        if s.epoch != epoch || s.paused {
+                            return;
+                        }
+                        if let Some(b) = raw {
+                            s.latest = Some(b);
+                            s.acquisition_us = Some(start.elapsed().as_micros() as u64);
+                        }
+                        if events.try_send(Event::Sample(record, flush)).is_err() {
+                            s.dropped += 1;
+                            s.storage = "Echo queue saturated".into();
+                        }
+                    })
+                }));
+            if !matches!(result, Ok(Ok(()))) {
+                fusion = None;
+                if cancel.check().is_err() {
+                    break;
+                }
+                let mut s = state.lock().unwrap();
+                s.faults += 1;
+                s.dropped += 1;
+            }
+            // GetTickCount64 can be slightly coarser than the wait timer. The
+            // monotonic acquisition deadline in Fusion independently enforces cadence.
+            due = start + Duration::from_millis(1016);
+            if due <= Instant::now() {
+                due = Instant::now() + Duration::from_millis(200);
+            }
+        } else if paused {
+            due = Instant::now() + Duration::from_secs(1);
+        }
+        match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            Ok(Control::Read(q, tx)) => {
+                let _ = tx.try_send(
+                    fusion
+                        .as_ref()
+                        .ok_or(Fault::Unavailable)
+                        .and_then(|f| f.read(q)),
+                );
+            }
+            Ok(Control::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            _ => (),
+        }
+    }
+}
 impl Engine {
     pub fn start(path: PathBuf) -> Self {
+        Self::with_selection(path, Directory::default(), Selection::default())
+    }
+    pub fn with_selection(path: PathBuf, directory: Directory, selection: Selection) -> Self {
         let limits = Limits::configured();
         let state = State::new(Mutex::new(Snapshot {
             days: limits.days,
             mib: limits.mib,
             storage: "Buffering".into(),
+            observation: selection,
+            policy: selection.policy().ok(),
             ..Default::default()
         }));
         let (events, rx) = mpsc::sync_channel(16);
-        let (stop, quit) = mpsc::channel();
-        let write_state = state.clone();
-        let writing = thread::spawn(move || writer(path, limits, write_state, rx));
-        let sample_state = state.clone();
-        let tx = events.clone();
+        let (control, input) = mpsc::sync_channel(4);
+        let permit = Permit::default();
+        let cancel = Cancellation::default();
+        let (ws, wp) = (state.clone(), permit.clone());
+        let writing = thread::spawn(move || writer(path, limits, ws, rx, wp));
+        let (ss, tx, stop) = (state.clone(), events.clone(), cancel.clone());
         let sampling = thread::spawn(move || {
-            let mut sensor = None;
-            loop {
-                let start = Instant::now();
-                if !sample_state.lock().unwrap().paused {
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        sensor.get_or_insert_with(Collector::new).sample()
-                    }));
-                    let elapsed = start.elapsed().as_micros() as u64;
-                    let mut s = sample_state.lock().unwrap();
-                    s.acquisition_us = Some(elapsed);
-                    match result {
-                        Ok(b) if !s.paused => {
-                            s.latest = Some(b.clone());
-                            if tx.try_send(Event::Sample(b)).is_err() {
-                                s.dropped += 1;
-                                s.storage = "Write queue unavailable".into()
-                            }
-                        }
-                        Err(_) => {
-                            sensor = None;
-                            s.faults += 1;
-                            s.dropped += 1
-                        }
-                        _ => {}
-                    }
-                } else {
-                    sensor = None
-                }
-                if !matches!(
-                    quit.recv_timeout(Duration::from_secs(1).saturating_sub(start.elapsed())),
-                    Err(mpsc::RecvTimeoutError::Timeout)
-                ) {
-                    break;
-                }
-            }
+            sampler(
+                directory,
+                ss,
+                tx,
+                input,
+                permit,
+                archive::policy(limits).reservation(),
+                stop,
+            )
         });
         Self {
             state,
             events,
-            workers: Mutex::new(Some(Workers {
-                sampling,
-                writing,
-                stop,
-            })),
+            control,
+            cancel,
+            workers: Mutex::new(Some(Workers { sampling, writing })),
         }
     }
     pub fn snapshot(&self) -> Snapshot {
@@ -189,16 +295,33 @@ impl Engine {
             .unwrap_or(0);
         s
     }
+    pub fn select(&self, selection: Selection) -> Result<(), Fault> {
+        let policy = selection.policy()?;
+        let mut s = self.state.lock().unwrap();
+        if s.observation != selection {
+            s.epoch += 1;
+            s.latest = None;
+            s.observation = selection;
+            s.policy = Some(policy);
+            let _ = self.control.try_send(Control::Wake);
+        }
+        Ok(())
+    }
     pub fn pause(&self, paused: bool) {
         let mut s = self.state.lock().unwrap();
-        s.paused = paused;
-        if paused {
-            let _ = self.events.try_send(Event::Flush);
+        if paused != s.paused {
+            s.paused = paused;
+            s.epoch += 1;
+            if paused {
+                let _ = self.events.try_send(Event::Flush);
+            } else {
+                s.latest = None;
+            }
+            let _ = self.control.try_send(Control::Wake);
         }
     }
     pub fn erase_paused(&self) -> bool {
-        let s = self.state.lock().unwrap();
-        s.paused && self.events.try_send(Event::Erase).is_ok()
+        self.state.lock().unwrap().paused && self.events.try_send(Event::Erase).is_ok()
     }
     pub fn history(&self, q: Request) -> Reply {
         q.validate()?;
@@ -209,9 +332,30 @@ impl Engine {
         rx.recv_timeout(Duration::from_secs(3))
             .map_err(|_| "Query timed out".to_owned())?
     }
+    pub fn series(&self, p: String, id: String, start: u64, end: u64) -> Result<SeriesPage, Fault> {
+        if p.len() > 128 || id.len() > 512 || end <= start || end - start > 300_000_000 {
+            return Err(Fault::Invalid);
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.events
+            .try_send(Event::Series(p, id, start, end, tx))
+            .map_err(|_| Fault::Exhausted)?;
+        rx.recv_timeout(Duration::from_secs(3))
+            .map_err(|_| Fault::Timeout)?
+    }
+    pub fn subscribe(&self, q: Subscription) -> Result<Envelope<Update>, Fault> {
+        q.validate()?;
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.control
+            .try_send(Control::Read(q, tx))
+            .map_err(|_| Fault::Exhausted)?;
+        rx.recv_timeout(Duration::from_secs(2))
+            .map_err(|_| Fault::Timeout)?
+    }
     pub fn shutdown(&self) {
         if let Some(w) = self.workers.lock().unwrap().take() {
-            let _ = w.stop.send(());
+            self.cancel.cancel();
+            let _ = self.control.send(Control::Stop);
             let _ = w.sampling.join();
             let _ = self.events.send(Event::Stop);
             let _ = w.writing.join();
@@ -223,35 +367,5 @@ impl Drop for Engine {
         self.shutdown()
     }
 }
-#[test]
-fn pressure_counts_whole_and_partial_chunks() {
-    // Missing volume makes admission fail deterministically without filling a drive.
-    let state = State::new(Mutex::new(Snapshot::default()));
-    let (tx, rx) = mpsc::sync_channel(CHUNK + 3);
-    for _ in 0..=CHUNK {
-        tx.send(Event::Sample(Batch::default())).unwrap()
-    }
-    tx.send(Event::Flush).unwrap();
-    tx.send(Event::Stop).unwrap();
-    writer(PathBuf::new(), Limits::configured(), state.clone(), rx);
-    let s = state.lock().unwrap();
-    assert_eq!(s.dropped, (CHUNK + 1) as u64);
-    assert_eq!(s.saved, 0);
-    assert!(s.storage.contains("suspended"));
-}
-
-#[test]
-fn lifecycle() {
-    let path =
-        std::env::temp_dir().join(format!("af-life-{}-{}.sqlite", std::process::id(), ticks()));
-    assert!(!path.exists());
-    let engine = Engine::start(path.clone());
-    assert!(!engine.erase_paused());
-    engine.pause(true);
-    assert!(engine.snapshot().paused);
-    engine.pause(false);
-    assert!(!engine.snapshot().paused);
-    engine.shutdown();
-    engine.shutdown();
-    store::erase(&path).unwrap();
-}
+#[cfg(test)]
+mod tests;

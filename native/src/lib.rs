@@ -1,6 +1,9 @@
+mod archive;
 pub mod directory;
+pub mod fusion;
 pub mod metrics;
 mod nvml;
+pub mod observation;
 mod pdh;
 pub mod runtime;
 pub mod sentinel;

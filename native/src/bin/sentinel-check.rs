@@ -119,6 +119,7 @@ fn main() {
     engine.shutdown();
     assert!(engine.snapshot().saved > 0);
     store::erase(&path).unwrap();
+    store::erase(&path.with_extension("echo.sqlite")).unwrap();
     if mode == "compare" {
         assert!(frames.len() >= 10);
         for mode in [false, true, true, false, false, true] {

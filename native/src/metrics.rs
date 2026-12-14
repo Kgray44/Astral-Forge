@@ -106,6 +106,14 @@ impl Clock {
             seq: 0,
         }
     }
+    pub(crate) fn stamp(&self, utc: u64, mono: u64) -> astral_sentinel::v1::Stamp {
+        astral_sentinel::v1::Stamp {
+            boot: format!("phase1.{}", self.boot),
+            run: format!("phase1.{}.{}", self.boot, self.run),
+            mono_us: mono * 1000,
+            utc_us: utc * 1000,
+        }
+    }
     pub fn next(&mut self, utc: u64, mono: u64) -> Batch {
         let interval = mono.saturating_sub(self.last);
         let gap = self.seq == 0

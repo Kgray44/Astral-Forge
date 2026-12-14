@@ -1,6 +1,8 @@
 #![windows_subsystem = "windows"]
 use astral_forge::{
     directory::{Directory, Source},
+    fusion::{Subscription, Update},
+    observation::Selection,
     runtime::{Engine, Snapshot},
     store::{History, Request},
 };
@@ -97,6 +99,38 @@ fn smoke_result(values: std::collections::BTreeMap<String, u64>) -> Result<(), F
     .map_err(|_| Fault::Failed)
 }
 
+#[tauri::command]
+fn observation(engine: tauri::State<'_, Engine>, selection: Selection) -> Result<(), Fault> {
+    engine.select(selection)
+}
+#[tauri::command]
+async fn telemetry(
+    app: AppHandle,
+    run: String,
+    after: u64,
+    known: std::collections::BTreeMap<String, u64>,
+) -> Result<Envelope<Update>, Fault> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Engine>()
+            .subscribe(Subscription { run, after, known })
+    })
+    .await
+    .map_err(|_| Fault::Failed)?
+}
+#[tauri::command]
+async fn echo_series(
+    app: AppHandle,
+    provider: String,
+    id: String,
+    start: u64,
+    end: u64,
+) -> Result<astral_echo::store::SeriesPage, Fault> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Engine>().series(provider, id, start, end)
+    })
+    .await
+    .map_err(|_| Fault::Failed)?
+}
 fn show(app: &AppHandle) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("main") {
         w.show()?;
@@ -155,6 +189,9 @@ fn main() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         snapshot,
         history,
+        telemetry,
+        echo_series,
+        observation,
         explorer_manifest,
         explorer_catalog,
         explorer_live,
@@ -165,6 +202,9 @@ fn main() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         snapshot,
         history,
+        telemetry,
+        echo_series,
+        observation,
         explorer_manifest,
         explorer_catalog,
         explorer_live
@@ -175,7 +215,11 @@ fn main() {
         }))
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("sentinel.sqlite");
-            app.manage(Engine::start(path));
+            app.manage(Engine::with_selection(
+                path,
+                app.state::<Directory>().inner().clone(),
+                Selection::default(),
+            ));
             let item =
                 |id: &str, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);
             let open = item("show", "Open observatory")?;

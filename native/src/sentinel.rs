@@ -64,24 +64,36 @@ pub struct Collector {
     clock: Clock,
     pdh: Pdh,
     nv: Result<nvml::Nvml, Quality>,
+    nv_enabled: bool,
     prev: Option<Traffic>,
     cpu: String,
 }
 impl Collector {
     pub fn new() -> Self {
+        Self::with_nvml(true)
+    }
+    pub(crate) fn with_nvml(nv_enabled: bool) -> Self {
         Self {
             clock: Clock::new(),
             pdh: Pdh::new(),
-            nv: nvml::Nvml::load(),
+            nv: if nv_enabled {
+                nvml::Nvml::load()
+            } else {
+                Err(Quality::Denied)
+            },
+            nv_enabled,
             prev: None,
             cpu: cpu_name(),
         }
     }
     pub fn sample(&mut self) -> Batch {
-        let mut b = self.clock.next(now(), ticks());
+        let b = self.clock.next(now(), ticks());
+        self.read(b)
+    }
+    pub(crate) fn read(&mut self, mut b: Batch) -> Batch {
         b.cpu = self.cpu.clone();
         self.pdh.sample(&mut b);
-        if b.seq % 30 == 0 && self.nv.is_err() {
+        if self.nv_enabled && b.seq % 30 == 0 && self.nv.is_err() {
             self.nv = nvml::Nvml::load()
         }
         nvml::sample(&mut b, &self.nv);
