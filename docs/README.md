@@ -18,6 +18,7 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Sentinel evidence](evidence/sentinel-v1.md) | Windows observations, synthetic tests, overhead and limits |
 | [Echo T7](design/echo-t7.md) | Local replay, retention, analysis and host integration |
 | [Echo evidence](evidence/echo-t7.md) | Storage comparison, recovery, reproducibility and limits |
+| [Echo durable history](evidence/echo-durable.md) | Hosted mixed-rate workloads, storage budgets, query latency and T10 limits |
 | [Synthetic laboratory](design/crucible.md) | Workloads and experimental method |
 | [Thermal intelligence](design/helios.md) | Cooling and environmental modeling |
 | [Adaptive optimization](design/nexus.md) | Overdrive, profiles and AutoTune |
