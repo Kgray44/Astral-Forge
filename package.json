@@ -1,0 +1,20 @@
+{
+ "name": "astral-forge-first-light",
+ "private": true,
+ "type": "module",
+ "scripts": {
+  "build": "node build.mjs",
+  "licensed": "node licensed.mjs"
+ },
+ "dependencies": {
+  "@fontsource-variable/space-grotesk": "5.3.1",
+  "@fontsource/ibm-plex-mono": "5.3.2",
+  "@react-three/fiber": "9.8.2",
+  "esbuild": "0.28.2",
+  "lucide-react": "1.91.0",
+  "motion": "15.0.2",
+  "react": "19.3.1",
+  "react-dom": "19.3.1",
+  "three": "0.187.0"
+ }
+}

@@ -6,7 +6,7 @@
 
 Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
 
-> **Development status:** Founding design baseline v1.0. Implementation has not begun. Everything described below is a planned capability, not an existing feature.
+> **Phase 0 · First Light** is locally verified on the reference Windows laptop. It includes a live read-only observatory, bounded synthetic probes and a portable AC baseline. The broader experience below is the product direction. Phase 1 remains planned.
 
 ## The experience
 
@@ -40,9 +40,31 @@ Astral Forge distinguishes an application merely being open from active foregrou
 
 Start with the [documentation index](docs/README.md), then the [governing charter](docs/governance/charter.md), [phase plan](docs/roadmap/phase-plan.md), and [experience design](docs/design/experience.md).
 
-## Status
+## Run First Light
 
-Phase 0 — First Light is ready to begin. No application binary, benchmark results, supported-hardware claims, API account entitlement, or verified optimization gains exist yet.
+From the repository root on the configured AERO X16, run `python probe/observe.py open`. Select a node, enter Hardware Atlas or search Signals by metric or source. Tab and Enter operate the controls. Flat view and pause limit motion. Close the dedicated browser to end collection. No listener, startup task or tuning service is installed.
+
+For a fresh Windows checkout use Python 3.12, Node 24 and Playwright Chromium. Check storage headroom first. This feasibility build has reference-machine labels and English counter paths.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
+npm ci --ignore-scripts
+# Licensed users only, with REACTBITS_LICENSE_KEY already in the private environment
+npm run licensed
+npm run build
+.\.venv\Scripts\python.exe probe/observe.py open
+```
+
+Skip the licensed command for the public fallback. The build automatically uses local licensed assets when present. Keep dist, restricted-assets and all captures private. The existing laptop checkout uses an ignored project-local Python dependency directory instead of a venv.
+
+## Verify and reproduce
+
+- `python -m unittest discover -s probe` runs the isolated safety tests. `python probe/observe.py journey` captures the live walkthrough under output/playwright. `python probe/display_check.py` checks high DPI and a labeled missing-sensor fixture. `python probe/cost.py` compares observer modes.
+- Run `probe/inventory.ps1` locally for capability checks. Inspect the [evidence and bounds](docs/evidence/first-light.md) before testing. The lab assumes this reference laptop, AC, checkout on C, writable D and the local ReserveGuard. Keep the terminal visible. Stop with Ctrl+C or create `captures/STOP`. Input cancels the current case and subsequent cases wait for idle.
+- Reproduce the baseline only in a quiet window with `python probe/lab.py --start storage-C storage-D development mixed idle single dual burst memory raster compute`. Use `python probe/report.py <completed-jsonl>` and `python probe/storage.py <completed-jsonl>` on the resulting private file in captures.
+- See the [stack decision and Phase 1 recommendations](docs/decisions/0001-first-light.md). Owner review and connected home hardware calibration remain open.
 
 ## Repository scope
 

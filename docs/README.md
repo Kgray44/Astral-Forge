@@ -20,5 +20,7 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Phase plan](roadmap/phase-plan.md) | Implementation sequence and exit gates |
 | [First Light execution brief](roadmap/phase-0.md) | Immediate implementation task |
 | [Status](roadmap/status.json) | Machine-readable delivery status |
+| [First Light evidence](evidence/first-light.md) | Portable baseline, capability matrix and costs |
+| [Runtime and motion decision](decisions/0001-first-light.md) | Stack choice and proposed Phase 1 sequence |
 
 Future records: docs/decisions/ for ADRs; docs/evidence/ for sanitized acceptance receipts; docs/operations/ for implemented user and recovery guides. Create these when actual records exist. Do not commit private raw evidence.
