@@ -74,7 +74,7 @@ fn request(t: u64) -> Request {
         stamp: stamp(t),
     }
 }
-fn batch(h: &mut Hardware, t: u64) -> Batch {
+pub(super) fn batch(h: &mut Hardware, t: u64) -> Batch {
     let reply = h.handle(request(t), &Cancellation::default()).unwrap();
     let data = serde_json::to_vec(&Envelope::new(&reply)).unwrap();
     let Reply::Batch(b) = serde_json::from_slice::<Envelope<Reply>>(&data)
@@ -363,6 +363,17 @@ fn admission_requires_clearance_and_revokes_on_competition() {
     );
     conditions.external_sensor_clear = false;
     assert!(gov.revoked(6, &conditions).contains(&lease));
+    let mut other = Governor::default();
+    other
+        .admit(7, Source::Hwinfo.budget(), &conditions)
+        .unwrap();
+    assert_eq!(
+        other.admit(8, Source::Storage.budget(), &conditions),
+        Err(Fault::Conflict)
+    );
+    other
+        .admit(9, Source::Platform.budget(), &conditions)
+        .unwrap();
 }
 #[test]
 fn replay_redacted_battery_observation() {
@@ -538,6 +549,28 @@ fn repeated_observation_is_not_a_new_poll_and_recovery_is_rate_limited() {
     assert!(b2.samples[0].age_us > b.samples[0].age_us);
     assert_eq!(batch(&mut h, 110).samples[0].quality, Quality::Stale);
 }
+#[test]
+fn repeated_poll_survives_wall_clock_jitter_in_live_hub() {
+    let mut h = setup();
+    let mut hub = astral_sentinel::hub::Hub::new(4, 1 << 20).unwrap();
+    hub.register(h.current.as_ref().unwrap().catalog.clone())
+        .unwrap();
+    let first = batch(&mut h, 101);
+    let anchor = first.stamp.mono_us - first.samples[0].age_us;
+    hub.ingest(first).unwrap();
+    let mut req = request(102);
+    if let Request::Sample { stamp, .. } = &mut req {
+        stamp.utc_us += 6_000;
+    }
+    h.attempted = None;
+    let Ok(Reply::Batch(second)) = h.handle(req, &Cancellation::default()) else {
+        panic!()
+    };
+    assert!(!second.gap);
+    assert_eq!(second.stamp.mono_us - second.samples[0].age_us, anchor);
+    hub.ingest(second).unwrap();
+}
+
 #[test]
 fn capacity_and_catalog_wire_limit() {
     let mut bytes = fixture(true);

@@ -29,7 +29,12 @@ fn uptime() -> u64 {
     0
 }
 
-fn inspect(source: Source, details: bool, replay: bool) -> Result<(), Fault> {
+fn inspect(
+    source: Source,
+    details: bool,
+    replay: bool,
+    export_rounds: usize,
+) -> Result<Option<Vec<u8>>, Fault> {
     let started = Instant::now();
     let exe = std::env::current_exe().map_err(|_| Fault::Dependency)?;
     let cancel = Cancellation::default();
@@ -50,59 +55,97 @@ fn inspect(source: Source, details: bool, replay: bool) -> Result<(), Fault> {
     )?;
     let result = (|| {
         let cat = runtime.hub().discover(p)?.clone();
-        let ids = cat.metrics.iter().map(|m| m.id.clone()).collect();
-        let time = stamp()?;
-        runtime.advance(time.clone(), &conditions)?;
-        let Reply::Batch(b) = runtime.manage(p, Request::Sample { ids, stamp: time }, &cancel)?
-        else {
-            return Err(Fault::Failed);
+        let export = export_rounds > 0;
+        let mut tape = if replay || export {
+            Some(Tape::new("local", cat.clone())?)
+        } else {
+            None
         };
-        let Reply::Health(h) = runtime.manage(p, Request::Health, &cancel)? else {
-            return Err(Fault::Failed);
-        };
-        println!(
-            "{} {} devices={} series={} good={} elapsed_us={} diagnostics={:?}",
-            cat.provider,
-            cat.provider_version,
-            cat.devices.len(),
-            cat.metrics.len(),
-            b.samples
+        let mut captured = Vec::new();
+        for round in 0..export_rounds.max(1) {
+            if round > 0 {
+                std::thread::sleep(std::time::Duration::from_micros(
+                    source.cadence().default_us,
+                ));
+            }
+            let ids = cat
+                .metrics
                 .iter()
-                .filter(|m| m.quality == Quality::Good)
-                .count(),
-            started.elapsed().as_micros(),
-            h.diagnostics
-        );
-        for (m, v) in cat.metrics.iter().zip(&b.samples) {
-            if details || m.taxonomy.starts_with("cpu.temperature.") {
-                let d = cat
-                    .devices
-                    .iter()
-                    .find(|d| d.local_id == m.device)
-                    .ok_or(Fault::Invalid)?;
+                .filter(|m| round == 0 || m.original_id.ends_with(".current"))
+                .map(|m| m.id.clone())
+                .collect();
+            let time = stamp()?;
+            runtime.advance(time.clone(), &conditions)?;
+            let Reply::Batch(b) =
+                runtime.manage(p, Request::Sample { ids, stamp: time }, &cancel)?
+            else {
+                return Err(Fault::Failed);
+            };
+            let Reply::Health(h) = runtime.manage(p, Request::Health, &cancel)? else {
+                return Err(Fault::Failed);
+            };
+            if !export {
                 println!(
-                    "  {} {} {} {:?} {:?} {} age_us={}",
-                    d.label, m.original_id, m.name, v.quality, v.value, m.original_unit, v.age_us
+                    "{} {} devices={} series={} good={} elapsed_us={} diagnostics={:?}",
+                    cat.provider,
+                    cat.provider_version,
+                    cat.devices.len(),
+                    cat.metrics.len(),
+                    b.samples
+                        .iter()
+                        .filter(|m| m.quality == Quality::Good)
+                        .count(),
+                    started.elapsed().as_micros(),
+                    h.diagnostics
                 );
+                for (m, v) in cat.metrics.iter().zip(&b.samples) {
+                    if details || m.taxonomy.starts_with("cpu.temperature.") {
+                        let d = cat
+                            .devices
+                            .iter()
+                            .find(|d| d.local_id == m.device)
+                            .ok_or(Fault::Invalid)?;
+                        println!(
+                            "  {} {} {} {:?} {:?} {} age_us={}",
+                            d.label,
+                            m.original_id,
+                            m.name,
+                            v.quality,
+                            v.value,
+                            m.original_unit,
+                            v.age_us
+                        );
+                    }
+                }
+            }
+            if let Some(tape) = &mut tape {
+                tape.record("local", &cat, &b)?;
+                captured.push(b);
             }
         }
-        if replay {
-            let mut tape = Tape::new("local", cat.clone())?;
-            tape.record("local", &cat, &b)?;
+        if let Some(mut tape) = tape {
             tape.finish("local")?;
             let bytes = tape.encode()?;
-            let mut hub = Hub::new(4, 32 * 1024 * 1024)?;
+            let mut hub = Hub::new(captured.len() + 1, 32 * 1024 * 1024)?;
             let n = Tape::decode(&bytes)?.replay(&mut hub, &cancel)?;
-            if n != 1 || hub.evidence(1).map(|(_, batch)| batch) != Some(&b) {
+            if n != captured.len()
+                || captured
+                    .iter()
+                    .enumerate()
+                    .any(|(i, b)| hub.evidence(i as u64 + 1).map(|(_, batch)| batch) != Some(b))
+            {
                 return Err(Fault::Invalid);
+            }
+            if export {
+                return Ok(Some(bytes));
             }
             println!(
                 "  replay ok bytes={} utc_us={}",
                 bytes.len(),
-                b.stamp.utc_us
+                captured[0].stamp.utc_us
             );
         }
-        Ok(())
+        Ok(None)
     })();
     if !runtime.shutdown().is_empty() {
         return Err(Fault::Disconnected);
@@ -193,20 +236,62 @@ fn watch_cpu() -> Result<(), Fault> {
     Ok(())
 }
 fn main() {
-    if std::env::args().any(|a| a == "--watch-cpu") {
+    use std::io::Write;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    // Reject mixed modes and typos before any device can be opened.
+    if args.len() == 1
+        && matches!(
+            args[0].as_str(),
+            "--sm2-tape" | "--sm2-series" | "--platform-tape"
+        )
+    {
+        let source = if args[0] != "--platform-tape" {
+            Source::Hwinfo
+        } else {
+            Source::Platform
+        };
+        let result = inspect(
+            source,
+            false,
+            true,
+            if args[0] == "--sm2-series" { 6 } else { 1 },
+        )
+        .and_then(|data| {
+            std::io::stdout()
+                .lock()
+                .write_all(&data.ok_or(Fault::Failed)?)
+                .map_err(|_| Fault::Failed)
+        });
+        if let Err(e) = result {
+            eprintln!("{e:?}");
+            std::process::exit(1)
+        }
+        return;
+    }
+    if args.len() == 1 && args[0] == "--watch-cpu" {
         if let Err(e) = watch_cpu() {
             eprintln!("{e:?}");
             std::process::exit(1)
         }
         return;
     }
-    let details = std::env::args().any(|a| a == "--details");
+    if args
+        .iter()
+        .any(|a| !matches!(a.as_str(), "--details" | "--replay-check"))
+    {
+        eprintln!("Use --sm2-tape, --sm2-series, --platform-tape, --watch-cpu or [--details] [--replay-check]");
+        std::process::exit(2)
+    }
+    let details = args.iter().any(|a| a == "--details");
     let replay = std::env::args().any(|a| a == "--replay-check");
     let mut failed = false;
     for source in [Source::Hwinfo, Source::Platform, Source::Storage] {
-        if let Err(e) = inspect(source, details, replay) {
+        if let Err(e) = inspect(source, details, replay, 0) {
             println!("{} {e:?}", source.id());
-            failed |= !matches!(e, Fault::Unavailable | Fault::Denied | Fault::Unsupported);
+            failed |= !matches!(
+                e,
+                Fault::Unavailable | Fault::Denied | Fault::Unsupported | Fault::Conflict
+            );
         }
     }
     println!("hardware.libre inactive (exclusive admission required)");

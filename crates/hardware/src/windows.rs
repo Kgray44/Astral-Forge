@@ -266,6 +266,11 @@ fn disk(n: u32, s: &mut Snapshot) -> Result<(), Fault> {
 }
 fn disks(boot: &str, c: &Cancellation) -> Result<Snapshot, Fault> {
     let _guard = lock(windows_sys::w!(r"Global\AstralForge.StorageHealth.v1"))?;
+    // A different runtime may have enrolled the publisher. Reject uncertain
+    // presence too. Absence is insufficient for general low-level clearance.
+    if !matches!(mapping(), Err(Fault::Unavailable)) {
+        return Err(Fault::Conflict);
+    }
     let mut s = Snapshot::new(
         Source::Storage,
         boot,
@@ -383,19 +388,19 @@ fn worker(script: &str, c: &Cancellation) -> Result<serde_json::Value, Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn isolated_mapping_roundtrip_and_disappearance() {
-        let data = crate::tests::fixture(true);
-        let name: Vec<u16> = format!(r"Local\AstralForge.Test.{}", std::process::id())
+    fn object(kind: &str) -> Vec<u16> {
+        format!(r"Local\AstralForge.Test.{kind}.{}", std::process::id())
             .encode_utf16()
             .chain([0])
-            .collect();
-        let mutex: Vec<u16> = format!(r"Local\AstralForge.TestMutex.{}", std::process::id())
-            .encode_utf16()
-            .chain([0])
-            .collect();
-        let read = || handle(unsafe { OpenFileMappingW(FILE_MAP_READ, 0, name.as_ptr()) });
-        // The test writes only an anonymous paging-file-backed test fixture.
+            .collect()
+    }
+    fn test_read(_: Source, boot: &str, _: &Cancellation) -> Result<Snapshot, Fault> {
+        let open = || handle(unsafe { OpenFileMappingW(FILE_MAP_READ, 0, object("map").as_ptr()) });
+        let data = sm2_view(open, object("mutex").as_ptr())?;
+        hwinfo::decode(&data, boot)
+    }
+    fn publish(data: &[u8]) -> OwnedHandle {
+        // Only this test thread accesses the fixture. Never write an existing object.
         unsafe {
             let h = CreateFileMappingW(
                 INVALID_HANDLE_VALUE,
@@ -403,7 +408,7 @@ mod tests {
                 PAGE_READWRITE,
                 0,
                 data.len() as u32,
-                name.as_ptr(),
+                object("map").as_ptr(),
             );
             assert_ne!(GetLastError(), ERROR_ALREADY_EXISTS);
             let h = handle(h).unwrap();
@@ -411,15 +416,61 @@ mod tests {
             assert!(!view.Value.is_null());
             std::ptr::copy_nonoverlapping(data.as_ptr(), view.Value.cast(), data.len());
             UnmapViewOfFile(view);
-            assert_eq!(
-                sm2_view(read, mutex.as_ptr()).unwrap_err(),
-                Fault::Unavailable
-            );
-            let _m = handle(CreateMutexW(null(), 0, mutex.as_ptr())).unwrap();
-            assert_eq!(sm2_view(read, mutex.as_ptr()).unwrap(), data);
-            drop(h);
+            h
         }
-        assert_eq!(read().unwrap_err(), Fault::Unavailable);
+    }
+    #[test]
+    fn isolated_mapping_freeze_loss_reconnect_and_shutdown() {
+        let mut data = crate::tests::fixture(true);
+        let map = publish(&data);
+        let c = Cancellation::default();
+        let mut provider = Hardware::new(Source::Hwinfo, "b").unwrap();
+        provider.read = test_read;
+        assert_eq!(provider.handle(Request::Initialize, &c), Ok(Reply::Ready));
+        let discover = |h: &mut Hardware| {
+            h.attempted = None;
+            let Ok(Reply::Catalog(cat)) = h.handle(Request::Discover, &c) else {
+                panic!()
+            };
+            cat.generation
+        };
+        assert_eq!(
+            provider.handle(Request::Discover, &c),
+            Err(Fault::Unavailable)
+        );
+        let _mutex = handle(unsafe { CreateMutexW(null(), 0, object("mutex").as_ptr()) }).unwrap();
+        let first = discover(&mut provider);
+        let sample = |h: &mut Hardware, t, quality| {
+            h.attempted = None;
+            let b = crate::tests::batch(h, t);
+            let s = &b.samples[0];
+            assert_eq!(s.quality, quality);
+            assert_eq!(s.value.is_some(), quality == Quality::Good);
+            assert!(b.gap);
+        };
+        sample(&mut provider, 101, Quality::Good);
+        sample(&mut provider, 110, Quality::Stale);
+        // Sharing stops with the mutex still present, as can happen at expiry.
+        drop(map);
+        sample(&mut provider, 111, Quality::Gone);
+        assert_eq!(
+            provider.health.diagnostics["mapping_closed_or_session_expired"],
+            1
+        );
+        data[12..20].copy_from_slice(&112u64.to_le_bytes());
+        let map = publish(&data);
+        assert!(discover(&mut provider) > first);
+        sample(&mut provider, 113, Quality::Good);
+        drop(map);
+        data[..4].copy_from_slice(b"DEAD");
+        let _closed = publish(&data);
+        sample(&mut provider, 114, Quality::Gone);
+        assert_eq!(provider.health.last_fault, Some(Fault::Disconnected));
+        assert_eq!(provider.handle(Request::Shutdown, &c), Ok(Reply::Stopped));
+        assert_eq!(
+            provider.handle(Request::Discover, &c),
+            Err(Fault::Unavailable)
+        );
     }
     #[test]
     fn fixed_worker_codes_and_cancellation() {
