@@ -1,0 +1,24 @@
+name: Native Windows providers
+on:
+  pull_request:
+    paths: ['crates/windows-native/**', 'crates/sentinel/**', '.github/workflows/windows-native.yml']
+  push:
+    branches: [main]
+    paths: ['crates/windows-native/**', 'crates/sentinel/**', '.github/workflows/windows-native.yml']
+permissions:
+  contents: read
+jobs:
+  providers:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: crates/windows-native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets
+      - run: cargo build --locked --release
