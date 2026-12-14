@@ -18,6 +18,7 @@ import time
 import uuid
 
 from machine_lease import qualification_lease
+from sensor_owners import SENSOR_TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
 site.addsitedir(str(ROOT / ".private/python"))
@@ -46,15 +47,9 @@ def qualification_slot():
 
 def check_sensor_owners():
     # These engines have no established overlap approval on the reference host.
-    busy = {
-        "hwinfo64.exe",
-        "hwinfo32.exe",
-        "hwmonitor.exe",
-        "hwmonitor64.exe",
-        "mythcool.exe",
-    }
     if any(
-        (p.info["name"] or "").lower() in busy for p in psutil.process_iter(["name"])
+        (p.info["name"] or "").casefold() in SENSOR_TOOLS
+        for p in psutil.process_iter(["name"])
     ):
         raise InterruptedError("External sensor owner")
 

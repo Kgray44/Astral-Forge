@@ -16,6 +16,7 @@ import shutil
 from lab import Sentinel, psutil, watch, guard, stop
 from machine_lease import low_level_lease, qualification_lease
 from native_pairs import summarize
+from sensor_owners import SENSOR_TOOLS
 from observe import sync_playwright
 import win32con
 import win32gui
@@ -24,7 +25,6 @@ import win32ts
 
 out = Path("captures")
 clock = time.monotonic
-SENSOR_TOOLS = {"hwinfo.exe", "hwinfo32.exe", "hwinfo64.exe", "hardware-watch.exe"}
 COMPETITORS = {
     "cargo.exe",
     "rustc.exe",
@@ -833,6 +833,8 @@ def admitted_run(args):
                 exercise(args, prefix, monitor)
             finally:
                 monitor.sensor.close()
+            # Exclude an overlap that began during the last watchdog interval.
+            check_sensor_owner()
         (prefix / "complete.txt").write_text(args.mode)
     except Exception as e:
         reason = (

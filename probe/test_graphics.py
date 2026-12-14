@@ -95,9 +95,22 @@ class Supervisor(unittest.TestCase):
             patch.object(smoke.time, "sleep"),
             patch.object(smoke, "_trial") as trial,
         ):
-            with self.assertRaisesRegex(InterruptedError, "External sensor"):
-                smoke.smoke(args)
+            for name in (
+                "HWiNFO.exe",
+                "HwInfo32.exe",
+                "HWiNFO64.exe",
+                "HARDWARE-watch.exe",
+                "HWMonitor.exe",
+                "HWMonitor64.exe",
+                "MythCool.exe",
+            ):
+                processes.return_value = [Mock(info={"name": name})]
+                with self.subTest(name=name), self.assertRaisesRegex(
+                    InterruptedError, "External sensor"
+                ):
+                    smoke.smoke(args)
             sensor.assert_not_called()
+            budget.assert_not_called()
             lease.reset_mock()
             processes.return_value = []
             smoke.smoke(args)

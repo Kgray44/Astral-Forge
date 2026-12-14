@@ -124,6 +124,9 @@ class Admission(unittest.TestCase):
                 "hwinfo32.exe",
                 "HWiNFO.exe",
                 "hardware-WATCH.exe",
+                "HWMonitor.exe",
+                "HWMonitor64.exe",
+                "MythCool.EXE",
             ]:
                 with (
                     self.subTest(name=name),
@@ -150,6 +153,28 @@ class Admission(unittest.TestCase):
             with self.assertRaisesRegex(InterruptedError, "Sensor session"):
                 native.Monitor().begin()
             sensor.return_value.sample.assert_not_called()
+
+    def test_owner_on_release_prevents_a_complete_receipt(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "out", Path(tmp)),
+            patch.object(native, "reserve_receipt"),
+            patch.object(native, "ready"),
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "exercise"),
+            patch.object(
+                native.win32ts,
+                "WTSEnumerateProcesses",
+                side_effect=[[], [(0, 0, "MythCool.exe", None)]],
+            ),
+            patch("sys.argv", ["native_check.py", "compare", "."]),
+        ):
+            with self.assertRaisesRegex(InterruptedError, "Sensor session"):
+                native.main()
+            sensor.return_value.close.assert_called_once()
+            self.assertEqual(len(list(Path(tmp).glob("native-*/interrupted.txt"))), 1)
+            self.assertFalse(list(Path(tmp).glob("native-*/complete.txt")))
+            self.enter()
 
     def test_enrollment_and_cleanup_use_a_private_job(self):
         import sys

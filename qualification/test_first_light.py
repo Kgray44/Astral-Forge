@@ -41,6 +41,7 @@ class FirstLight(unittest.TestCase):
             )
         }
         self.enterContext(patch.dict(sys.modules, fake, machine_lease=self.leases))
+        sys.modules["sensor_owners"] = load_probe("sensor_owners")
         self.sensors = sys.modules["sensors"] = load_probe("sensors")
         self.lab = load_probe("lab")
         self.assertIs(self.lab.Sentinel, self.sensors.Sentinel)
@@ -104,6 +105,23 @@ class FirstLight(unittest.TestCase):
         self.pdh.CollectQueryData.assert_called_once()
         self.pdh.CloseQuery.assert_called_once()
         self.nv.nvmlShutdown.assert_called_once()
+
+    def test_all_conflicting_engines_refused_before_sensor_open(self):
+        for name in (
+            "HWiNFO.exe",
+            "HWiNFO32.exe",
+            "HWiNFO64.exe",
+            "Hardware-WATCH.exe",
+            "HWMonitor.exe",
+            "HWMonitor64.exe",
+            "MythCool.exe",
+        ):
+            self.inventory.return_value = [(1, 2, name, None)]
+            with self.subTest(name=name), self.assertRaises(InterruptedError):
+                with self.leases.qualification_lease(), self.sensors.reference_sensor():
+                    self.fail("external owner")
+        self.nv.nvmlInit.assert_not_called()
+        self.pdh.OpenQuery.assert_not_called()
 
     def test_partial_initialization_releases_sensor_before_leases(self):
         self.pdh.CollectQueryData.side_effect = OSError
