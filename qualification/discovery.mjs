@@ -18,10 +18,16 @@ const moduleAt = (name) =>
   );
 const { Book, MAX_SERIES } = await moduleAt("model");
 const { Sentinel } = await moduleAt("sentinel");
+const { DirectoryIndex, PAGE, initial } = await moduleAt("directory");
 const tiers = hosted ? [8192, 20000, 32768, 65536, 100000] : [128];
 
 async function run(total, rep) {
   const reader = new Sentinel(new Book());
+  const index = new DirectoryIndex();
+  const selected = new Sentinel(new Book(true, 1));
+  const directory = { load_us: 0, browse_us: 0, search_us: 0, apply_us: 0 };
+  let finalTarget, pages = 0;
+  const us = (n) => Math.round(n * 1000);
   const child = spawn(resolve(exe), [String(total)], {
     windowsHide: true,
     timeout: 110000,
@@ -75,9 +81,48 @@ async function run(total, rep) {
           blocked++;
         }
         install += performance.now() - t;
+        const input = new TextEncoder().encode(line);
+        t = performance.now();
+        index.load(input.buffer);
+        directory.load_us += us(performance.now() - t);
+        if (parsed === total) {
+          const last = frame.body.metrics.at(-1);
+          t = performance.now();
+          const first = index.view(initial);
+          const tail = index.view({ ...initial, page: first.pages - 1 });
+          directory.browse_us = us(performance.now() - t);
+          pages = first.pages;
+          assert.equal(first.count, total);
+          assert.equal(pages, Math.ceil(total / PAGE));
+          assert.equal(tail.rows.length, total - (pages - 1) * PAGE);
+          finalTarget = tail.rows.at(-1).target;
+          assert.equal(finalTarget.provider, frame.body.provider);
+          assert.equal(finalTarget.id, last.id);
+          t = performance.now();
+          const found = index.view({
+            ...initial,
+            text: last.id,
+            filters: [{ field: "provider", value: frame.body.provider }],
+          });
+          directory.search_us = us(performance.now() - t);
+          assert(found.rows.some((r) => r.target?.id === last.id));
+          const choice = index.pick(finalTarget);
+          assert.deepEqual(choice.catalog.metrics, [last]);
+          selected.catalog(choice.catalog);
+        }
       } else {
         assert.equal(frame.body.lost, 0);
         seen += frame.body.batches.reduce((n, b) => n + b.samples.length, 0);
+        for (const b of frame.body.batches) {
+          if (b.provider !== finalTarget.provider) continue;
+          const samples = b.samples.filter((s) => s.id === finalTarget.id);
+          if (!samples.length) continue;
+          const start = performance.now();
+          selected.batch({ ...b, samples });
+          directory.apply_us += us(performance.now() - start);
+          const channel = selected.book.channels.values().next().value;
+          assert.deepEqual(channel.latest.raw.sample, samples[0]);
+        }
         if (!blocked) {
           reader.consume(frame);
           apply += performance.now() - t;
@@ -94,8 +139,10 @@ async function run(total, rep) {
   assert.equal(seen, 192);
   if (!blocked) assert.equal(reader.book.samples, seen);
   assert.equal(reader.book.channels.size, Math.min(total, MAX_SERIES));
-  const us = (n) => Math.round(n * 1000);
+  const selectedSamples = selected.book.samples;
+  assert.equal(selectedSamples, report.providers === 1 ? 4 : 2);
   const frontend = {
+    directory: { ...directory, pages, total, selectedSamples },
     installed: reader.book.channels.size,
     rejected_catalogs: blocked,
     decode_us: us(decode),
