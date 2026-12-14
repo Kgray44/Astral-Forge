@@ -34,6 +34,7 @@ jobs:
       - name: Exercise the offline Explorer and report synthetic UI timings
         run: python probe/explorer_check.py --hosted
         timeout-minutes: 2
+      - run: python -m unittest discover -s probe
       - name: Ensure the hosted worker has WebView2
         shell: pwsh
         run: |
