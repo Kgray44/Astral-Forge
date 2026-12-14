@@ -124,7 +124,7 @@ def validate(data):
                 raise ValueError("physical evidence needs a device-specific receipt")
             if gate == "physical":
                 evidence(env["driverEvidence"])
-    if not {f"T{i}" for i in range(10)} <= owners:
+    if not {f"T{i}" for i in range(11)} <= owners:
         raise ValueError("missing workstream")
     return len(seen)
 
@@ -236,7 +236,14 @@ def paired(rows):
                     "config",
                 )
             )
-            if r["complete"] is not True or r["mode"] not in MODES or not all(context):
+            if (
+                any(
+                    r.get(flag) is not True
+                    for flag in ("complete", "admitted", "isolated", "cleanup_verified")
+                )
+                or r["mode"] not in MODES
+                or not all(context)
+            ):
                 raise ValueError("incomplete or unidentified trial")
             if any(
                 type(n) is not int or n <= 0

@@ -431,14 +431,15 @@
       "environment": "fixture",
       "target": "sensor inventory",
       "supported": [],
-      "dependency": "HWiNFO shared memory, version unverified",
+      "dependency": "HWiNFO64 8.48-5990 installed. SM2 unavailable during T2 watch",
       "privileges": "standard reader, device access conditional",
       "conflicts": [
-        "sensor.low-level"
+        "sensor.low-level",
+        "storage.health"
       ],
       "criterion": "Detect expired data, preserve source units and prevent simultaneous engines.",
       "state": "implemented",
-      "method": "resource-key inspection and lease tests",
+      "method": "T0 lease conflict tests and T2 SM2 fixtures. No live CPU field.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -500,14 +501,15 @@
         "Capacity",
         "Voltage",
         "Rate",
-        "CycleCount"
+        "CycleCount",
+        "PowerState"
       ],
       "dependency": "Windows battery class poclass.1 (recording)",
       "privileges": "standard reader, device access conditional",
       "conflicts": [],
       "criterion": "No inferred fan speed or adapter capacity. Reconcile firmware and units.",
       "state": "recorded-data verification passed",
-      "method": "T2 snapshot excerpt and tape replay",
+      "method": "T2 excerpt and digest-pinned physical tape through T0 and T10 reader",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -515,7 +517,7 @@
       "passed": {
         "recorded": "docs/evidence/qualification-t8.md"
       },
-      "verificationScope": "sanitized Windows battery class recording"
+      "verificationScope": "Recorded battery fields only. Pack temperature unsupported."
     },
     {
       "owner": "T2",
@@ -593,12 +595,32 @@
       "dependency": "Installed dxcore runtime, version unverified",
       "privileges": "standard user subject to driver policy",
       "conflicts": [
-        "same adapter domain",
-        "Phase 1 NVML where applicable"
+        "dxcore.engines"
       ],
       "criterion": "Verify compute and NPU identity without inferring utilization. Check sleep, reconnect and single ownership.",
       "state": "implemented",
       "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.engines",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "DXCore engine activity",
+      "supported": [],
+      "dependency": "Installed dxcore runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "dxcore.engines"
+      ],
+      "criterion": "Exclude simultaneous compute enumeration. Match device, engine identity, interval, inactive state and reset behavior. Never infer work from capability.",
+      "state": "implemented",
+      "method": "Lifecycle without discovery at 76e5af0",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -759,7 +781,7 @@
       ],
       "criterion": "Match task and timebase, reject wrong PID, separate displayed, generated and dropped frames. Validate statistics and stutters with captured rows.",
       "state": "implemented",
-      "method": "synthetic frame, attribution, loss, expiry and statistics tests plus Echo roundtrip",
+      "method": "synthetic frame, attribution, loss, expiry and statistics tests plus Echo roundtrip. Matched five interrupted event streams. No completion.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -1036,17 +1058,19 @@
       "conflicts": [],
       "criterion": "Reproduce seeded trials, reject invalid evidence, enforce resource bounds and reconcile all open gates.",
       "state": "implemented",
-      "method": "offline checks",
+      "method": "Offline fault and replay checks, hosted synthetic tiers and Windows cross-process exclusion",
       "date": "2026-12-14",
       "evidence": [
-        "docs/evidence/qualification-t8.md"
+        "docs/evidence/qualification-t8.md",
+        "docs/evidence/qualification-t8-discovery-windows.json",
+        "docs/evidence/qualification-t8-discovery-linux.json"
       ],
       "passed": {}
     },
     {
       "owner": "T9",
       "provider": "Explorer",
-      "version": "ce9b3d8",
+      "version": "d48d4a5",
       "environment": "aero",
       "target": "recording reader, provenance and navigation",
       "supported": [
@@ -1054,14 +1078,15 @@
         "Radeon",
         "MemoryInfo",
         "First Light",
-        "native Phase 1"
+        "native Phase 1",
+        "Partial T4 event envelopes"
       ],
-      "dependency": "Explorer TypeScript at ce9b3d8, Node 24.18.0",
+      "dependency": "Explorer TypeScript at d48d4a5, Node 24.18.0",
       "privileges": "standard user, offline read",
       "conflicts": [],
       "criterion": "Verify live and replay journeys, 1500 series, stale masks, keyboard, contrast, DPI, motion, hidden suspension and owner review.",
       "state": "recorded-data verification passed",
-      "method": "dispatch and compare three SDK fixtures, First Light and six native batches",
+      "method": "Three SDK tapes, First Light, six native batches and five incomplete frame streams",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -1241,6 +1266,34 @@
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T10",
+      "provider": "Fusion",
+      "environment": "fixture",
+      "version": "bf9cf41",
+      "target": "Sentinel subscriber and Echo history projection",
+      "supported": [
+        "PSAPI",
+        "Radeon",
+        "MemoryInfo",
+        "Windows battery"
+      ],
+      "dependency": "Pinned production TypeScript reader and Node 24.18.0",
+      "privileges": "standard user, offline",
+      "conflicts": [
+        "single active collector",
+        "duplicate worker domains"
+      ],
+      "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
+      "state": "implemented",
+      "method": "Four recorded tapes with synthetic transport. No physical desktop claim.",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md",
+        "docs/operations/qualification-t10.md"
       ],
       "passed": {}
     }

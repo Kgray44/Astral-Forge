@@ -8,11 +8,45 @@ use astral_sentinel::{
     v1::*,
 };
 
+#[cfg(windows)]
+#[test]
+fn hardware_and_gpu_keys_survive_host_composition() {
+    use astral_gpu::Source as Gpu;
+    let c = Conditions {
+        approved: [Activity::LowLevel].into(),
+        external_sensor_clear: true,
+        ..Default::default()
+    };
+    let claim = |s: Gpu| s.budget(5_000_000, 10_000_000, 1).unwrap();
+    let mut g = Governor::default();
+    let compute = g.admit(0, claim(Gpu::Compute), &c).unwrap();
+    assert_eq!(g.admit(0, claim(Gpu::Engines), &c), Err(Fault::Conflict));
+    assert!(g.release(compute));
+    for src in [Gpu::Nvml, Gpu::Nvapi, Gpu::Adl, Gpu::Igcl] {
+        let graphics = claim(src);
+        assert!(graphics.activities.contains(&Activity::LowLevel));
+        assert!(graphics.exclusive.contains(&"sensor.low-level".to_string()));
+        assert_eq!(
+            g.admit(0, graphics.clone(), &Conditions::default()),
+            Err(Fault::Denied)
+        );
+        let lease = g.admit(0, graphics, &c).unwrap();
+        // A passive SM2 reader can still represent a polling owner.
+        let mut passive = astral_qualification::budget(Activity::Background);
+        passive.exclusive = Source::Hwinfo.resources();
+        assert_eq!(g.admit(0, passive, &c), Err(Fault::Conflict));
+        assert_eq!(g.revoked(1, &Conditions::default()), vec![lease]);
+        assert!(g.release(lease));
+    }
+}
+
 #[test]
 fn single_owner_and_trace_budget() {
     for (a, b) in [
         (Source::Hwinfo, Source::Libre),
         (Source::Storage, Source::Libre),
+        (Source::Storage, Source::Hwinfo),
+        (Source::Hwinfo, Source::Storage),
     ] {
         let mut governor = Governor::default();
         let mut make = |source: Source| {

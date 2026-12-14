@@ -11,9 +11,10 @@ ROOT = HERE.parent
 
 def locked(root, *, staged=False):
     pins = json.loads((HERE / "stack/revisions.json").read_text(encoding="utf8"))
-    crates = set(pins) - {"explorer", "phase1"}
+    crates = set(pins) - {"explorer", "phase1", "fusion"}
     paths = [root / "qualification/stack/Cargo.lock"]
     if staged:
+        paths.append(root / "fusion/native/Cargo.lock")
         paths.extend(
             root / "crates" / member / "Cargo.lock" for member in sorted(crates)
         )

@@ -4,7 +4,7 @@ $guard = Join-Path $env:LOCALAPPDATA 'AeroStorageWatch\ReserveGuard.ps1'
 & powershell.exe -NoProfile -File $guard -EstimatedCBytes 16777216 -EstimatedDBytes 0 | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Storage admission failed' }
 function Test-QuietLabWindow {
-  $busy = Get-Process -Name cargo,rustc,cl,link,msbuild,ninja,cmake,cc1,benchmark,astral-forge,sentinel-check,ffmpeg,esbuild -ErrorAction SilentlyContinue
+  $busy = Get-Process -Name cargo,rustc,cl,link,msbuild,ninja,cmake,cc1,benchmark,astral-forge,sentinel-check,ffmpeg,esbuild,HWiNFO64,HwMonitor64,MythCool,hardware-watch,PresentMon,astral-etw,astral-gpu,astral-windows -ErrorAction SilentlyContinue
   $other = Get-CimInstance Win32_Process -Filter "Name='node.exe' or Name='python.exe' or Name='dotnet.exe'" | Where-Object { $_.CommandLine -match '(?i)(\bbuild\b|benchmark|probe[/\\](lab|cost)|\bwebpack\b|esbuild|\btsc\b)' }
   return !($busy -or $other)
 }
