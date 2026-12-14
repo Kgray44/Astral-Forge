@@ -105,8 +105,16 @@ def run():
                     print("Hosted callbacks", mode, hz, p95, flush=True)
                 index += 1
         main, fields = stage("done")
-        saved, dropped, faults = map(int, fields)
-        print("Hosted desktop", saved, dropped, faults, flush=True)
+        saved, dropped, faults, emulated = map(int, fields)
+        print(
+            "Hosted desktop",
+            saved,
+            dropped,
+            faults,
+            "emulated motion preference",
+            emulated,
+            flush=True,
+        )
         assert faults == 0
         win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
         time.sleep(3)
