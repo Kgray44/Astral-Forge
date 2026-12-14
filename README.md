@@ -26,6 +26,10 @@ Astral Forge distinguishes an application merely being open from active foregrou
 | Oracle | Optional OpenAI-assisted analysis and API observatory |
 | Horizon | Longitudinal performance intelligence |
 
+## Sentinel v1
+
+The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
+
 ## Design principles
 
 - Real measurements, never fabricated telemetry.
