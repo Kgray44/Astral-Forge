@@ -35,7 +35,6 @@ jobs:
           foreach ($group in "audio","events","display") {
             New-Item -ItemType HardLink -Path "native/target/debug/astral-windows-$group.exe" -Target (Resolve-Path "native/target/debug/astral-windows.exe") -ErrorAction Stop
           }
-      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - run: npm run check
       - uses: actions/setup-python@v5
         with:
@@ -59,6 +58,14 @@ jobs:
             $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
+      - run: cargo build --locked --manifest-path native/Cargo.toml --example hosted_collector
+      - run: Copy-Item -LiteralPath native/target/debug/examples/hosted_collector.exe -Destination native/target/debug/hosted_collector.exe
+      - name: Compare public Windows modes on a disposable worker
+        run: python probe/hosted_cost.py
+        timeout-minutes: 4
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - name: Measure the synthetic provider directory in WebView2
         run: python probe/directory_ci.py
         timeout-minutes: 4

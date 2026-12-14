@@ -573,71 +573,113 @@ def check(page, prefix, p, folder, port):
 
 def usage(p):
     if not p:
-        return 0, 0
-    cpu = rss = 0
+        return {}, 0
+    cpu, rss = {}, 0
     for child in [p, *p.children(recursive=True)]:
         try:
             t = child.cpu_times()
-            cpu += t.user + t.system
+            cpu[(child.pid, child.create_time())] = t.user + t.system
             rss += child.memory_info().rss
         except psutil.NoSuchProcess:
-            continue
+            raise InterruptedError("Process tree changed during measurement")
     return cpu, rss / 1048576
+
+
+def tree_cpu(before, after, wall, processors):
+    if before.keys() != after.keys() or any(after[k] < t for k, t in before.items()):
+        return None
+    return 100 * sum(after[k] - t for k, t in before.items()) / wall / processors
+
+
+def observe_cost(mode, seconds, verify, p=None, page=None, sample=None):
+    """Matched in-memory work. All sensor ownership stays with the caller."""
+    if not 1 <= seconds <= 10:
+        raise ValueError("Window outside time budget")
+    source = "\n".join(f"def f{i}(x): return x * {i} + 11" for i in range(128))
+    if page:
+        if mode not in ("spatial", "flat"):
+            raise ValueError("Do not drive the hidden renderer")
+        render = "spatial" if mode == "spatial" else "suspended"
+        page.wait_for_selector(
+            f'.native[data-visible="true"][data-render="{render}"] .status .on'
+        )
+        page.wait_for_selector(
+            f'button[aria-label="{mode.title()}"][aria-pressed=true]'
+        )
+        page.evaluate(
+            """ms=>{
+          const times=window.afFrames=[];
+          const end=performance.now()+ms;
+          function step(t){
+            if(document.hidden || window.afFrames!==times || t>end || times.length>=4000)return;
+            times.push(t);requestAnimationFrame(step);
+          }
+          requestAnimationFrame(step);
+        }""",
+            seconds * 1000,
+        )
+    before, _ = usage(p)
+    begin = clock()
+    samples, durations = [], []
+    for i in range(seconds):
+        verify()
+        if sample:
+            samples.append(sample())
+        for _ in range(3):
+            scope = {}
+            start = clock()
+            exec(compile(source, "reference", "exec"), scope)
+            assert scope["f127"](2) == 265
+            durations.append(clock() - start)
+            time.sleep(0.1)
+        time.sleep(max(0, begin + i + 1 - clock()))
+    after, mem = usage(p)
+    wall = clock() - begin
+    verify()
+    row = dict(
+        mode=mode,
+        wall=wall,
+        cpu=tree_cpu(before, after, wall, psutil.cpu_count()),
+        rss=mem,
+        compile_ms=1000 * statistics.median(durations),
+        units_per_active_second=len(durations) / sum(durations),
+        units_per_second=len(durations) / wall,
+    )
+    if samples:
+        for k in ("zone", "temp", "busy", "gpu", "power", "apuW"):
+            row[k] = statistics.mean(d[k] for d in samples)
+    if page:
+        times = page.evaluate("afFrames.slice()")
+        intervals = sorted(b - a for a, b in zip(times, times[1:]) if b > a)
+        row.update(
+            hidden=page.evaluate("document.hidden"),
+            canvases=page.locator("canvas").count(),
+            raf_hz=1000 / statistics.mean(intervals) if intervals else None,
+            p95_ms=intervals[(95 * len(intervals) - 1) // 100] if intervals else None,
+        )
+        if row["hidden"] or not page.locator(".status .on").count():
+            raise InterruptedError(
+                "Lost foreground or live telemetry during measurement"
+            )
+    return row
 
 
 def cost(folder, prefix, monitor):
     sensor = open_reference()
-    source = "\n".join(f"def f{i}(x): return x * {i} + 11" for i in range(128))
+
+    def reference():
+        check_sensor_owner()
+        return sensor.sample()
 
     def measure(mode, p=None, page=None):
         time.sleep(2)
         monitor.verify()
-        if page:
-            page.evaluate("""()=>{window.afFrames=[];let start=performance.now(),last=start
-            function step(t){afFrames.push(t-last);last=t;if(t-start<10000)requestAnimationFrame(step)}
-            if(!document.hidden)requestAnimationFrame(step)}""")
-        before, _ = usage(p)
-        begin = clock()
-        samples = []
-        durations = []
-        for i in range(10):
-            monitor.verify()
-            check_sensor_owner()
-            samples.append(sensor.sample())
-            for _ in range(3):
-                scope = {}
-                start = clock()
-                exec(compile(source, "reference", "exec"), scope)
-                assert scope["f127"](2) == 265
-                durations.append(clock() - start)
-                time.sleep(0.1)
-            time.sleep(max(0, begin + i + 1 - clock()))
-        after, mem = usage(p)
-        wall = clock() - begin
-        monitor.verify()
-        row = dict(
-            mode=mode,
-            wall=wall,
-            cpu=100 * (after - before) / wall / psutil.cpu_count(),
-            rss=mem,
-            compile_ms=1000 * statistics.median(durations),
-            units_per_active_second=len(durations) / sum(durations),
-        )
-        for k in ("zone", "temp", "busy", "gpu", "power", "apuW"):
-            row[k] = statistics.mean(d[k] for d in samples)
-        if page:
-            intervals = page.evaluate("afFrames.slice(1)")
-            row.update(
-                hidden=page.evaluate("document.hidden"),
-                canvases=page.locator("canvas").count(),
-                raf_hz=1000 / statistics.mean(intervals) if intervals else 0,
-                p95_ms=sorted(intervals)[int(0.95 * len(intervals))]
-                if intervals
-                else None,
-            )
+        row = observe_cost(mode, 10, monitor.verify, p, page, reference)
         print(row, flush=True)
         with (prefix / "cost.jsonl").open("a") as f:
             print(json.dumps(row), file=f)
+        if row["cpu"] is None:
+            raise InterruptedError("Process identity or CPU clock changed")
 
     measure("baseline")
     monitor.verify()
@@ -668,7 +710,9 @@ def cost(folder, prefix, monitor):
             measure("flat", p, page)
             button(page, "Spatial").click()
             win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
-            measure("minimized", p, page)
+            assert win32gui.IsIconic(main)
+            measure("minimized", p)
+            assert win32gui.IsIconic(main)
             win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
             time.sleep(3)
             assert not win32gui.IsWindow(main)
