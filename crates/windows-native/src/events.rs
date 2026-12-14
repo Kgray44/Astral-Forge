@@ -136,13 +136,82 @@ pub fn read(f: &mut Frame) -> Result<(), Fault> {
             Err(q) => (Err(q), Err(q)),
         };
         f.put(name, &xpath, "records (capped)", Kind::Gauge, count);
+        // A lookback can predate this run. Keep its latest record inspectable
+        // without placing it on the live timeline at the time of polling.
+        let snapshot = match &event {
+            Ok(Value::Event(fields)) => en(format!(
+                "{}/{}/{}/{}/{}",
+                fields["provider"],
+                fields["event_id"],
+                fields["level"],
+                fields["record_id"],
+                fields["created_filetime"]
+            )),
+            Ok(_) => Err(Quality::Invalid),
+            Err(q) => Err(*q),
+        };
         f.put(
             &format!("{name}_latest"),
             &xpath,
-            "latest record",
+            "provider/id/level/record/FILETIME",
+            Kind::Enumeration,
+            snapshot,
+        );
+        f.put(
+            &format!("{name}_event"),
+            &xpath,
+            "newest occurrence in interval",
             Kind::Event,
             event,
         );
     }
     Ok(())
+}
+
+/// T0 correlates by stamp minus age. Never backfill events across a gap or
+/// report the previous interval's newest event twice.
+pub(super) fn occurrence_age(
+    fields: &BTreeMap<String, String>,
+    stamp: &Stamp,
+    interval: u64,
+) -> Result<u64, Quality> {
+    let ticks = fields
+        .get("created_filetime")
+        .and_then(|v| v.parse::<u64>().ok())
+        .ok_or(Quality::Invalid)?;
+    let created = (ticks / 10)
+        .checked_sub(11_644_473_600_000_000)
+        .ok_or(Quality::Invalid)?;
+    let age = stamp
+        .utc_us
+        .checked_sub(created)
+        .ok_or(Quality::Unavailable)?;
+    if age >= interval || age > stamp.mono_us {
+        return Err(Quality::Missing);
+    }
+    Ok(age)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn do_not_retimestamp_history() {
+        let mut fields = BTreeMap::from([("created_filetime".into(), "116444736000007000".into())]);
+        let mut s = Stamp {
+            mono_us: 500,
+            utc_us: 1000,
+            boot: "boot".into(),
+            run: "run".into(),
+        };
+        assert_eq!(occurrence_age(&fields, &s, 500), Ok(300));
+        assert_eq!(occurrence_age(&fields, &s, 300), Err(Quality::Missing));
+        assert_eq!(occurrence_age(&fields, &s, 0), Err(Quality::Missing));
+        s.mono_us = 100;
+        assert_eq!(occurrence_age(&fields, &s, 500), Err(Quality::Missing));
+        s.utc_us = 600;
+        assert_eq!(occurrence_age(&fields, &s, 500), Err(Quality::Unavailable));
+        fields.clear();
+        assert_eq!(occurrence_age(&fields, &s, 500), Err(Quality::Invalid));
+    }
 }

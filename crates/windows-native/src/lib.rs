@@ -487,7 +487,14 @@ impl WindowsProvider {
                 };
                 let mut samples = Vec::with_capacity(ids.len());
                 for id in ids {
-                    let result = values.remove(&id).unwrap_or(Err(omitted));
+                    let mut result = values.remove(&id).unwrap_or(Err(omitted));
+                    let mut age_us = 0;
+                    if let Ok(Value::Event(fields)) = &result {
+                        match events::occurrence_age(fields, &stamp, interval) {
+                            Ok(age) => age_us = age,
+                            Err(q) => result = Err(q),
+                        }
+                    }
                     let result = if stale && result.is_ok() {
                         Err(Quality::Stale)
                     } else {
@@ -498,7 +505,7 @@ impl WindowsProvider {
                         quality: result.as_ref().err().copied().unwrap_or(Quality::Good),
                         value: result.ok(),
                         interval_us: interval,
-                        age_us: 0,
+                        age_us,
                         uncertainty: None,
                     });
                 }
