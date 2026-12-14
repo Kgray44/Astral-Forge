@@ -36,7 +36,7 @@ The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts
 
 [T4 graphics diagnostics](crates/graphics/README.md) measures frame pacing per process and swap chain, records bounded PresentMon sessions and profiles the First Light UI. The [verification record](docs/evidence/graphics-t4.md) separates recorded traces, browser callbacks and physical display tests.
 
-[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis.
+[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis. The [permission matrix](docs/evidence/etw-access-t5.md) covers all 11 profiles and single-session admission for T10.
 
 [T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
 
