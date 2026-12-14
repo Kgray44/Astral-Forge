@@ -18,7 +18,9 @@ use std::{
 #[cfg(test)]
 mod recovery;
 mod retention;
+mod series;
 pub use retention::{Progress, MINUTE, TEN};
+pub use series::{Epoch, SeriesPage};
 pub const SECOND: u64 = 1_000_000;
 pub const DAY: u64 = 86_400 * SECOND;
 const MIB: u64 = 1 << 20;
