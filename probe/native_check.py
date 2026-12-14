@@ -1,6 +1,7 @@
 """Opt-in Windows integration checks on the reference laptop. Run from project root."""
 
 from contextlib import contextmanager
+from collections import Counter
 from pathlib import Path
 import argparse
 import base64
@@ -92,7 +93,15 @@ class Monitor:
             self.delivered = sample["t"]
             return sample.copy()
 
-    def begin(self):
+    def begin(self, prefix=None):
+        # Summarize only checked samples. Never save the whole First Light row,
+        # process identities, or individual input timestamps during admission.
+        reasons = Counter()
+        ranges = {
+            key: []
+            for key in ("zone", "temp", "ceiling", "apuW", "power", "busy", "gpu")
+        }
+        longest = 0
         reason = None
         quiet = 0
         for _ in range(120):
@@ -102,6 +111,23 @@ class Monitor:
             d = self.sensor.sample()
             reason = watch(d, False) or ("overlapping work" if competing() else None)
             quiet = 0 if reason else quiet + 1
+            reasons[reason or "ready"] += 1
+            longest = max(longest, quiet)
+            for key, values in ranges.items():
+                values.append(d[key])
+            if prefix is not None and (quiet >= 4 or sum(reasons.values()) % 30 == 0):
+                summary = {
+                    "checks": sum(reasons.values()),
+                    "reasons": reasons,
+                    "longest_ready": longest,
+                    "min_median_max": {
+                        k: [min(v), statistics.median(v), max(v)]
+                        for k, v in ranges.items()
+                    },
+                }
+                with (prefix / "admission.jsonl").open("a", encoding="ascii") as log:
+                    print(json.dumps(summary, allow_nan=False), file=log)
+                print("Admission", summary, flush=True)
             if quiet >= 4:
                 self.publish(started, d)
                 self.thread.start()
@@ -811,7 +837,7 @@ def main():
 
 
 def exercise(args, prefix, monitor):
-    monitor.begin()
+    monitor.begin(prefix)
     try:
         if args.mode == "compare":
             compare(args.folder, prefix, monitor)

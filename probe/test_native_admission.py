@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -129,7 +130,9 @@ class Admission(unittest.TestCase):
                 self.assertEqual((attempt / "complete.txt").exists(), not fail)
                 self.assertEqual((attempt / "interrupted.txt").exists(), fail)
                 if not fail:
-                    self.assertEqual((attempt / "complete.txt").read_bytes(), b"compare")
+                    self.assertEqual(
+                        (attempt / "complete.txt").read_bytes(), b"compare"
+                    )
 
     def test_partial_initialization_and_repeat_close_release_only_owned_resources(self):
         import sensors
@@ -174,6 +177,43 @@ class Admission(unittest.TestCase):
                     with self.assertRaisesRegex(InterruptedError, "Sensor session"):
                         native.Monitor()
             sensor.assert_not_called()
+
+    def test_preflight_records_only_aggregate_checks_and_requires_a_streak(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "competing", return_value=False),
+            patch.object(native.time, "sleep"),
+            patch.object(
+                native, "watch", side_effect=[None] * 3 + ["thermal hold"] + [None] * 4
+            ),
+        ):
+            sensor.return_value.sample.side_effect = [
+                dict(
+                    zone=80 + i,
+                    temp=50,
+                    ceiling=88,
+                    apuW=15,
+                    power=10,
+                    busy=4,
+                    gpu=2,
+                    private="not recorded",
+                )
+                for i in range(8)
+            ]
+            monitor = native.Monitor()
+            with patch.object(monitor.thread, "start") as start:
+                monitor.begin(Path(tmp))
+            start.assert_called_once()
+            log = (Path(tmp) / "admission.jsonl").read_text()
+            self.assertNotIn("private", log)
+            self.assertNotIn("not recorded", log)
+            proof = json.loads(log)
+            self.assertEqual(proof["checks"], 8)
+            self.assertEqual(proof["longest_ready"], 4)
+            self.assertEqual(proof["reasons"], {"ready": 7, "thermal hold": 1})
+            self.assertEqual(proof["min_median_max"]["zone"], [80, 83.5, 87])
+            self.assertFalse((Path(tmp) / "complete.txt").exists())
 
     def test_observer_appears_before_first_read(self):
         with (
