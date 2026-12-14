@@ -48,22 +48,16 @@ pub(crate) fn validate_stamp(stamp: &Stamp) -> Result<(), Fault> {
     Ok(())
 }
 
-type Record = fn(Config, &Cancellation, &dyn Fn() -> Stamp) -> Result<timeline::Capture, Fault>;
-#[cfg(not(windows))]
-fn unsupported(
-    _: Config,
-    _: &Cancellation,
-    _: &dyn Fn() -> Stamp,
-) -> Result<timeline::Capture, Fault> {
-    Err(Fault::Unsupported)
-}
+pub(crate) type Codes = BTreeMap<String, u32>;
+type Record =
+    fn(Config, &Cancellation, &dyn Fn() -> Stamp, &mut Codes) -> Result<timeline::Capture, Fault>;
 
 /// Use on a dedicated Sentinel worker. Subscribe collects one bounded window
 /// before returning. Next drains it without starting another session.
 pub struct Diagnostics {
     config: Config,
     now: Box<dyn Fn() -> Stamp + Send>,
-    backend: Record,
+    backend: Option<Record>,
     health: Health,
     generation: u64,
     sequence: u64,
@@ -73,19 +67,16 @@ pub struct Diagnostics {
     capture: Option<timeline::Capture>,
 }
 impl Diagnostics {
+    /// Inventory only. A native recording requires fresh session authorization.
     pub fn new(
         config: Config,
         host_clock: impl Fn() -> Stamp + Send + 'static,
     ) -> Result<Self, Fault> {
         config.validate()?;
-        #[cfg(windows)]
-        let backend = windows::record;
-        #[cfg(not(windows))]
-        let backend = unsupported;
         Ok(Self {
             config,
             now: Box::new(host_clock),
-            backend,
+            backend: None,
             health: Health {
                 state: Capability::Unavailable,
                 last_fault: None,
@@ -99,11 +90,37 @@ impl Diagnostics {
             capture: None,
         })
     }
-    /// For a worker whose executable routes --etw-lease to run_lease.
-    #[cfg(windows)]
-    pub fn with_watchdog(mut self) -> Self {
-        self.backend = windows::guarded_record;
-        self
+    /// Arm one attempt in a dedicated worker routing --etw-lease to run_lease.
+    /// The host must admit this exact budget through T0 before Subscribe, keep
+    /// the outer machine lease through cleanup, and cancel on revocation.
+    pub fn for_session(
+        config: Config,
+        host_clock: impl Fn() -> Stamp + Send + 'static,
+        conditions: &astral_sentinel::admission::Conditions,
+    ) -> Result<(Self, astral_sentinel::admission::Budget), Fault> {
+        let budget = config.budget()?;
+        if !conditions.visible_stop
+            || !conditions.watchdog
+            || !budget.activities.is_subset(&conditions.approved)
+        {
+            return Err(Fault::Denied);
+        }
+        #[cfg(windows)]
+        {
+            let mut worker = Self::new(config, host_clock)?;
+            worker.backend = Some(windows::guarded_record);
+            Ok((worker, budget))
+        }
+        #[cfg(not(windows))]
+        {
+            drop(host_clock);
+            Err(Fault::Unsupported)
+        }
+    }
+
+    /// Numeric operation results, including failed/partially completed sessions.
+    pub fn health(&self) -> &Health {
+        &self.health
     }
 
     pub fn summary(&self) -> Option<&Summary> {
@@ -155,7 +172,7 @@ impl Diagnostics {
             modes: vec![Mode::Event],
             dependencies: self.discovery.sources.clone(),
             privileges,
-            conflicts: vec!["AstralForge.Sentinel.T5".into()],
+            conflicts: vec![EXCLUSIVE.into()],
             devices: vec![Device {
                 local_id: "host".into(),
                 kind: DeviceKind::System,
@@ -170,6 +187,7 @@ impl Diagnostics {
         }
     }
     fn fail(&mut self, e: Fault) -> Response {
+        self.backend = None;
         self.health.last_fault = Some(e);
         self.health.state = capability(e);
         self.capture = None;
@@ -182,7 +200,22 @@ impl Diagnostics {
         let Some(stamp) = &self.origin else {
             return Err(Fault::Unavailable);
         };
-        let result = (self.backend)(self.config, cancel, self.now.as_ref());
+        // Authorization is consumed even on a native denial. Recover, Initialize,
+        // and Unsubscribe cannot arm another session.
+        self.health.diagnostics.clear();
+        let Some(record) = self.backend.take() else {
+            return self.fail(if cfg!(windows) {
+                Fault::Denied
+            } else {
+                Fault::Unsupported
+            });
+        };
+        let result = record(
+            self.config,
+            cancel,
+            self.now.as_ref(),
+            &mut self.health.diagnostics,
+        );
         match result {
             Err(e) => self.fail(e),
             Ok(c) => {
@@ -193,8 +226,8 @@ impl Diagnostics {
                     return self.fail(Fault::Incompatible);
                 }
                 let s = &c.summary;
-                self.health.diagnostics = BTreeMap::from([
-                    ("retained".into(), s.retained),
+                self.health.diagnostics.extend([
+                    (String::from("retained"), s.retained),
                     ("events_lost".into(), s.loss.events),
                     ("buffers_lost".into(), s.loss.realtime_buffers),
                     ("dropped".into(), s.loss.dropped),
@@ -259,6 +292,7 @@ impl Provider for Diagnostics {
         match request {
             Request::Health => Ok(Reply::Health(self.health.clone())),
             Request::Shutdown => {
+                self.backend = None;
                 self.origin = None;
                 self.capture = None;
                 self.last = None;
@@ -266,11 +300,15 @@ impl Provider for Diagnostics {
                 Ok(Reply::Stopped)
             }
             Request::Unsubscribe => {
+                self.backend = None;
                 self.capture = None;
                 Ok(Reply::Ready)
             }
             _ if cancel.check().is_err() => self.fail(Fault::Cancelled),
             Request::Initialize | Request::Recover => {
+                if request == Request::Recover || self.origin.is_some() {
+                    self.backend = None;
+                }
                 if self.capture.is_some() {
                     return Err(Fault::Conflict);
                 }
