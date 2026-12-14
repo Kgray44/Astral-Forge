@@ -314,7 +314,7 @@ def connect(play, port):
                     ("http://tauri.localhost/", "https://tauri.localhost/")
                 ):
                     page.set_default_timeout(5000)
-                    page.wait_for_selector(".status .on")
+                    page.wait_for_selector(".ignition, .native")
                     return page
         time.sleep(0.1)
     raise RuntimeError("No observatory WebView")
@@ -445,6 +445,14 @@ def check(page, prefix, p, folder, port):
         )
 
     print("Connected to native observatory", flush=True)
+    if page.locator(".ignition").count():
+        page.screenshot(path=prefix / "opening.png")
+    page.wait_for_selector(".status .on", timeout=24000)
+    print(
+        "Handoff",
+        page.locator(".native").evaluate("e=>[e.dataset.release,e.dataset.textures]"),
+        flush=True,
+    )
     capture("core")
     button(page, "Hardware Atlas").focus()
     page.keyboard.press("Enter")
@@ -613,6 +621,10 @@ def cost(folder, prefix, monitor):
         monitor.own(p)
         try:
             page = connect(play, port)
+            if page.locator(".ignition").count():
+                button(page, "Skip First Ignition").click()
+            page.wait_for_selector(".status .on")
+            page.wait_for_timeout(4000)
             main = window(p, "main")
             measure("spatial", p, page)
             button(page, "Flat").click()

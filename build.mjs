@@ -1,13 +1,28 @@
 import { build } from "esbuild";
-import { writeFile } from "node:fs/promises";
+import { writeFile, copyFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 const native = process.argv.includes("--native");
 const out = native ? "dist/native" : "dist";
+const ignition = "./experience/first-ignition";
+const production = process.env.ASTRAL_IGNITION;
+const score =
+  native &&
+  !process.argv.includes("--plain") &&
+  !!production &&
+  ["First-Ignition.wav", "Awakening.wav"].every((file) =>
+    existsSync(resolve(production, "Score", file)),
+  );
+const plate = score && existsSync(resolve(production, "Approach.png"));
 const licensed =
+  (!native ||
+    ["binary-orbits", "luminous-type", "staggered-text"].every((k) =>
+      existsSync(ignition + "/restricted-assets/" + k + ".tsx"),
+    )) &&
   ["astral-shell", "staggered-text", "particle-chart"].every((name) =>
     existsSync("restricted-assets/" + name + ".tsx"),
-  ) && !process.argv.includes("--plain");
+  ) &&
+  !process.argv.includes("--plain");
 await build({
   entryPoints: [native ? "ui/native.tsx" : "ui/main.jsx"],
   bundle: true,
@@ -24,11 +39,32 @@ await build({
       },
     },
   ],
-  alias: { "motion-kit": licensed ? "./ui/pro.jsx" : "./ui/plain.jsx" },
-  loader: { ".woff2": "dataurl", ".woff": "dataurl" },
+  alias: {
+    "motion-kit": licensed ? "./ui/pro.jsx" : "./ui/plain.jsx",
+    "ignition-kit": ignition + (licensed ? "/private.jsx" : "/plain.jsx"),
+  },
+  loader: {
+    ".woff2": "dataurl",
+    ".woff": "dataurl",
+    ".png": "dataurl",
+    ".svg": "dataurl",
+  },
   outfile: out + "/core.js",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    __SCORE__: JSON.stringify(score),
+    __PLATE__: JSON.stringify(plate),
+  },
 });
+if (native) {
+  for (const file of ["First-Ignition.wav", "Awakening.wav", "Approach.png"]) {
+    const dest = resolve(out, file);
+    const image = file.endsWith(".png");
+    if (image ? plate : score)
+      await copyFile(resolve(production, image ? "." : "Score", file), dest);
+    else await rm(dest, { force: true });
+  }
+}
 await writeFile(
   out + "/index.html",
   `<!doctype html><html lang="en"><head>

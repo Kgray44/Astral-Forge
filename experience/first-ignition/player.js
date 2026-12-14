@@ -4,7 +4,16 @@ let baked;
 import { modes, arrival, reveal } from "./choreography.mjs";
 
 // This clock belongs to a single presentation. No hardware dependencies.
-export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
+export function play({
+  mode,
+  stage,
+  meter,
+  audio,
+  onFinish,
+  onAct,
+  stats,
+  native = false,
+}) {
   const duration = modes[mode];
   let begun = false,
     elapsed = 0,
@@ -12,11 +21,13 @@ export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
     id = 0,
     engine,
     closed = false,
-    paused = false;
+    paused = false,
+    suspended = false;
+  const hidden = () => document.hidden || suspended;
   let frame = 0,
     lastAct = "",
     slow = 0,
-    limit = 1920,
+    limit = native ? 1600 : 1920,
     lastPaint = 0;
   const full = mode === "First Ignition",
     wake = mode === "Awakening";
@@ -41,7 +52,7 @@ export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
   };
   function resize() {
     if (engine) engine.resize(...size());
-    if (paused) paint();
+    if (paused && !hidden()) paint();
   }
   function release() {
     if (engine) {
@@ -122,7 +133,7 @@ export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
   }
   function tick(now) {
     id = 0;
-    if (closed || document.hidden || paused) return;
+    if (closed || hidden() || paused) return;
     const delta = previous ? now - previous : 0;
     previous = now;
     elapsed = Math.min(duration, elapsed + delta / 1000);
@@ -133,7 +144,7 @@ export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
       stats.limit = limit;
     }
     // At 165 Hz this settles near 82 Hz. Avoid back-to-back work on high refresh devices.
-    const gap = engine ? 10 : 32;
+    const gap = engine ? (native ? 15 : 10) : 32;
     if (now - lastPaint >= gap || elapsed >= duration) {
       paint();
       lastPaint = now;
@@ -146,15 +157,15 @@ export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
     previous = 0;
     cancelAnimationFrame(id);
     id = 0;
-    stage.classList.toggle("paused", paused || document.hidden);
-    if (paused || document.hidden) audio.stop();
+    stage.classList.toggle("paused", paused || hidden());
+    if (paused || hidden()) audio.stop();
     else {
       if (begun) audio.seek(elapsed);
       id = requestAnimationFrame(begun ? tick : begin);
     }
   }
   function begin() {
-    if (closed) return;
+    if (closed || hidden()) return;
     if ((full || wake) && !baked.complete) {
       id = requestAnimationFrame(begin);
       return;
@@ -189,7 +200,12 @@ export function play({ mode, stage, meter, audio, onFinish, onAct, stats }) {
       return paused;
     },
     sound() {
-      if (!paused && !document.hidden) audio.seek(elapsed);
+      if (!paused && !hidden()) audio.seek(elapsed);
+    },
+    suspend(value) {
+      if (suspended === value) return;
+      suspended = value;
+      visibility();
     },
   };
 }

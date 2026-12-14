@@ -155,7 +155,8 @@ export function Archive({
           <div className="ticks">
             <span>{time(start)}</span>
             <span>
-              {values.length} readings · peak{" "}
+              {values.length} readings · min{" "}
+              {values.length ? Math.min(...values).toFixed(3) : "—"} · peak{" "}
               {values.length
                 ? high === 1
                   ? Math.max(...values).toFixed(3)

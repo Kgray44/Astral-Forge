@@ -1,5 +1,8 @@
 export type Kind =
   | "application"
+  | "collector"
+  | "power"
+  | "network"
   | "telemetry"
   | "inventory"
   | "cpu"
@@ -15,6 +18,11 @@ export type Kind =
   | "core";
 export type Status =
   | "pending"
+  | "unsupported"
+  | "denied"
+  | "disconnected"
+  | "unknown"
+  | "paused"
   | "available"
   | "unavailable"
   | "stale"

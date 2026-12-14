@@ -14,6 +14,9 @@ export const families = [
   "environment",
   "profiles",
   "core",
+  "collector",
+  "power",
+  "network",
 ];
 export const statuses = [
   "pending",
@@ -21,6 +24,11 @@ export const statuses = [
   "unavailable",
   "stale",
   "error",
+  "unsupported",
+  "denied",
+  "disconnected",
+  "unknown",
+  "paused",
 ];
 export function createPort(boot, simulated = false) {
   if (typeof boot !== "string" || !boot) throw Error("Boot identity required");
@@ -53,7 +61,7 @@ export function createPort(boot, simulated = false) {
     // A restored service cannot revive readings from a previous connection.
     const next = { ...snapshot };
     if (kind === "telemetry" && status !== "available") {
-      for (const id of families.slice(3, 11)) {
+      for (const id of [...families.slice(3, 11), "power", "network"]) {
         const old = next[id];
         if (old?.status === "available")
           next[id] = Object.freeze({

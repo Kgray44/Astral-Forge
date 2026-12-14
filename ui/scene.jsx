@@ -314,6 +314,8 @@ function Topology({
   compact,
   atlas,
   native = false,
+  environment,
+  capabilities,
   children = null,
 }) {
   const d = live ? samples.at(-1) || empty : empty;
@@ -324,7 +326,7 @@ function Topology({
     >
       {!flat && (
         <>
-          <Sky />
+          {native ? <SafeGlobe>{environment}</SafeGlobe> : <Sky />}
           <svg
             className="orbits"
             viewBox="0 0 800 600"
@@ -365,7 +367,13 @@ function Topology({
                   <path
                     d={path}
                     opacity={n === m ? 0.85 : 0.28}
-                    strokeWidth={n === m ? 2 : 1}
+                    strokeDasharray={
+                      native && d[m.key] == null ? "3 9" : undefined
+                    }
+                    strokeWidth={
+                      (n === m ? 2 : 1) +
+                      (native ? Math.min(1, (d[m.key] ?? 0) / m.scale) * 2 : 0)
+                    }
                   />
                 </g>
               );
@@ -389,7 +397,7 @@ function Topology({
           >
             <div className="corona" />
             <div className="star" />
-            {animate && (
+            {animate && !native && (
               <SafeGlobe>
                 <Globe compact={compact} />
               </SafeGlobe>
@@ -416,7 +424,26 @@ function Topology({
           aria-pressed={m === n}
           onClick={() => choose(m)}
           className="node"
-          style={{ "--c": m.color, left: m.x + "%", top: m.y + "%" }}
+          data-channel={m.key}
+          data-state={
+            native
+              ? capabilities?.[
+                  {
+                    busy: "cpu",
+                    read: "storage",
+                    rx: "network",
+                    zone: "thermal",
+                    npuW: "npu",
+                  }[m.key] ?? m.key
+                ]?.status
+              : undefined
+          }
+          style={{
+            "--c": m.color,
+            left: m.x + "%",
+            top: m.y + "%",
+            "--activity": Math.min(1, (d[m.key] ?? 0) / m.scale),
+          }}
         >
           <i>
             <m.Icon size={19} />
@@ -425,7 +452,13 @@ function Topology({
             {m.label}
             <b>
               {fmt(d[m.key], m.unit)}{" "}
-              <small>{d[m.key] != null ? m.unit : "N/A"}</small>
+              <small>
+                {d[m.key] != null
+                  ? m.unit
+                  : native && m.key === "igpu" && live
+                    ? "Unsupported"
+                    : "N/A"}
+              </small>
             </b>
           </span>
           {flat && <Trace samples={samples} n={m} />}

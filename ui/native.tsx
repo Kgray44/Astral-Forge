@@ -35,6 +35,17 @@ import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import "./native.css";
+import {
+  useSource,
+  useIgnition,
+  Inventory,
+  logo,
+  emblem,
+  Arrival,
+  Light,
+  atmosphere,
+} from "./ignition";
+import "./starforge.css";
 
 type Node = {
   key: string;
@@ -56,6 +67,8 @@ const Topology = Scene as ComponentType<{
   compact: boolean;
   atlas: boolean;
   native: boolean;
+  environment: React.ReactNode;
+  capabilities: Record<string, { status: string; activity?: number }>;
   children: React.ReactNode;
 }>;
 const pages = ["System Core", "Hardware Atlas", "Signals", "History"];
@@ -176,7 +189,10 @@ function useFeed() {
     visible,
     reduce,
     error,
-    state: status(s, elapsed),
+    state:
+      error && status(s, elapsed) !== "Stale"
+        ? "Disconnected"
+        : status(s, elapsed),
     elapsed,
   };
 }
@@ -307,9 +323,18 @@ function App() {
     [compact, lower] = useState(false);
   const [id, select] = useState("busy");
   const [drive, focusDrive] = useState("");
+  const capabilities = useSource(s, state, error);
+  const film = useIgnition(capabilities, visible, reduce, () => {
+    go(0);
+    toggle(false);
+    pause(false);
+  });
   const live = state === "Live",
     atlas = page === 1,
-    animate = live && moving(visible, reduce, still, flat);
+    animate =
+      !film.opening &&
+      live &&
+      moving(visible, reduce, still || film.quiet, flat);
   const b = s?.latest,
     metrics = b?.metrics ?? {},
     rows = live ? metrics : {};
@@ -359,23 +384,38 @@ function App() {
     id = requestAnimationFrame(check);
     return () => cancelAnimationFrame(id);
   }, [animate, page, compact]);
+  useEffect(() => {
+    const back = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        !film.opening &&
+        !document.querySelector("dialog[open]")
+      )
+        go(0);
+    };
+    window.addEventListener("keydown", back);
+    return () => window.removeEventListener("keydown", back);
+  }, [!!film.opening]);
+  if (film.opening) return film.opening;
   const style = { "--c": n.color } as CSSProperties;
+  const observed = frames.flatMap((f) =>
+    typeof f[focus] === "number" ? [f[focus] as number] : [],
+  );
   return (
     <div
       className={"app native " + (animate ? "" : "still")}
       data-render={animate && page < 2 ? "spatial" : "suspended"}
       data-visible={visible}
+      style={atmosphere as CSSProperties}
+      data-release={film.report?.renderer?.residual?.geometries}
+      data-textures={film.report?.renderer?.residual?.textures}
     >
       <header>
         <div className="brand">
-          <svg viewBox="0 0 44 42">
-            <path
-              fill="#89ecff"
-              d="M22 1L1 39l11-4L22 15l6 12-10 2-3 6 23-5z"
-            />
-            <path fill="#a99afb" d="M27 34l16 6-4-8z" />
-          </svg>
-          Astral Forge
+          <picture>
+            <source media="(max-width:1150px)" srcSet={emblem} />
+            <img alt="Astral Forge" src={logo} />
+          </picture>
         </div>
         <nav aria-label="Observatory">
           {pages.map((name, i) => {
@@ -392,6 +432,7 @@ function App() {
             );
           })}
         </nav>
+        {film.settings}
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>
             {state}
@@ -421,7 +462,7 @@ function App() {
                 ))}
               </div>
             )}
-            {!reduce && (
+            {!reduce && !film.quiet && (
               <button
                 className="motion"
                 onClick={() => pause(!still)}
@@ -439,6 +480,16 @@ function App() {
           ) : (
             <Topology
               native
+              environment={
+                <Arrival
+                  frame={film.plate}
+                  active={animate}
+                  compact={compact}
+                  focus={n.key}
+                  atlas={atlas}
+                />
+              }
+              capabilities={capabilities}
               {...{ n, choose, live, flat, animate, compact, atlas }}
               samples={frames}
             >
@@ -486,7 +537,14 @@ function App() {
               <Trace n={{ ...n, key: focus }} samples={frames} />
             </div>
             <div className="ticks">
-              <span>−30 s</span>
+              <span>
+                {observed.length
+                  ? "30 s · " +
+                    fmt(Math.min(...observed), n.unit) +
+                    " – " +
+                    fmt(Math.max(...observed), n.unit)
+                  : "−30 s"}
+              </span>
               <span>
                 {b
                   ? ((s!.age + elapsed) / 1000).toFixed(1) + " s at last check"
@@ -519,7 +577,13 @@ function App() {
             {m?.source} · {live ? m?.quality : state}
           </div>
           <button className="action" onClick={() => go(atlas ? 0 : 1)}>
-            {atlas ? "Return to core" : "Explore in Atlas"}
+            {animate ? (
+              <Light text={atlas ? "Return to core" : "Explore in Atlas"} />
+            ) : atlas ? (
+              "Return to core"
+            ) : (
+              "Explore in Atlas"
+            )}
             <ArrowUpRight />
           </button>
         </aside>
@@ -573,19 +637,22 @@ function App() {
         </span>
         <details>
           <summary>Diagnostics</summary>
-          <p>
-            Schema {b?.version} · run {b?.run} · sample {b?.seq} · interval{" "}
-            {b?.interval} ms
-            <br />
-            UTC {b && new Date(b.utc).toISOString()} · uptime {b?.mono} ms
-            <br />
-            Estimated boot {b && new Date(b.boot).toISOString()}
-            <br />
-            History · {s?.days} days / {s?.mib} MiB · {s?.faults} collector
-            faults
-            <br />
-            Tray menu to pause, resume, delete or exit. Read only.
-          </p>
+          <div className="diagnosticSheet">
+            <Inventory data={capabilities} />
+            <p>
+              Schema {b?.version} · run {b?.run} · sample {b?.seq} · interval{" "}
+              {b?.interval} ms
+              <br />
+              UTC {b && new Date(b.utc).toISOString()} · uptime {b?.mono} ms
+              <br />
+              Estimated boot {b && new Date(b.boot).toISOString()}
+              <br />
+              History · {s?.days} days / {s?.mib} MiB · {s?.faults} collector
+              faults
+              <br />
+              Tray menu to pause, resume, delete or exit. Read only.
+            </p>
+          </div>
         </details>
       </footer>
     </div>

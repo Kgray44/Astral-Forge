@@ -14,12 +14,43 @@ window.addEventListener("DOMContentLoaded", async () => {
   };
   const click = (s) => el(s).click();
   try {
+    const skip = '[aria-label="Skip First Ignition"]';
+    await wait("ignition", () => el(skip) || el(".native"));
+    if (el(skip)) click(skip);
     await wait(
       "startup",
       () =>
         el(".status .on") && document.querySelectorAll(".node").length === 8,
     );
     if (document.documentElement.scrollWidth > innerWidth) throw Error("width");
+    click('[aria-label="Replay First Ignition"]');
+    await wait("replaying", () => el(skip) || el(".native"));
+    await new Promise((r) => setTimeout(r, 1150));
+    if (el(skip)) {
+      click('[aria-label="Pause"]');
+      await wait("interrupted", () => el(".ignition.paused"));
+      click('[aria-label="Resume"]');
+      await wait("playing", () => el(".ignition:not(.paused)"));
+      click(skip);
+    }
+    await wait("released", () => el(".status .on") && !el(".movie"));
+    for (const n of ["release", "textures"]) {
+      const count = el(".native").dataset[n];
+      if (count !== undefined && count !== "0") throw Error(n);
+    }
+    let hidden = false;
+    const hideObserver = new MutationObserver(() => {
+      if (el('[data-visible="false"][data-render=suspended]') && !el("canvas"))
+        hidden = true;
+    });
+    hideObserver.observe(el(".native"), {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    await wait("hide", () => hidden);
+    hideObserver.disconnect();
+    await wait("shown", () => el('[data-visible="true"]') && el(".status .on"));
     const atlas = el("nav button:nth-child(2)");
     atlas.focus();
     if (document.activeElement !== atlas) throw Error("focus");
@@ -50,9 +81,12 @@ window.addEventListener("DOMContentLoaded", async () => {
     await wait("history", () => el(".archive"));
     click("nav button:first-child");
     await wait("core", () => el(".space"));
-    await wait("stale", () =>
-      el(".status strong").textContent === "Stale" &&
-      el("[data-render=suspended]") && !el("canvas")
+    await wait(
+      "stale",
+      () =>
+        el(".status strong").textContent === "Stale" &&
+        el("[data-render=suspended]") &&
+        !el("canvas"),
     );
     await wait("reconnected", () => el(".status .on"));
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;

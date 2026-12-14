@@ -36,8 +36,8 @@
   "firstIgnition": {
     "status": "LOCALLY_VERIFIED",
     "scope": "Brand assets, four-act film and standalone preview with simulated device events",
-    "ownerVisualReview": "PENDING",
-    "nativeIntegration": "PLANNED",
+    "ownerVisualReview": "Art direction selected. Native walkthrough pending",
+    "nativeIntegration": "IN_PROGRESS",
     "evidence": "docs/evidence/first-ignition.md"
   },
   "phases": [
