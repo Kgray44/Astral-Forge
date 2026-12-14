@@ -63,7 +63,7 @@ The local licensed debug executable with the revised handoff linked successfully
 
 ## Integration with parallel telemetry work
 
-Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `f9ca5c8` incorporates T0, T5, T6 and T7. The other branches have independent evidence and integration gates.
+Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `f8d3b26` incorporates T0, T5, T6 and T7, including the [T5 permission matrix](etw-access-t5.md). No trace is started by the desktop. The other branches have independent evidence and integration gates.
 
 Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec56e67` on the six native frames above preserved 324 observations including 49 nulls, one gap and two catalog generations. Checked identifiers, names, devices, sources, values, units, quality mapping, recorded provenance, sequence, epoch, run, UTC, monotonic and interval conversion. Three unoptimized local runs took 2,611 / 2,600 / 2,584 µs for adapter decode, validation and catalog comparison per six-frame stream. File IO and independent parity assertions excluded. This does not measure live provider overhead.
 
@@ -78,6 +78,8 @@ Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec
 | T10 fusion | The separate integration worktree combines published revisions. Pin the tested desktop and provider commits there. Retain the distinction between recorded data and live provider coverage |
 
 ## Safety and remaining proof
+
+[Hosted Windows at f46c4f1](https://github.com/Kgray44/Astral-Forge/actions/runs/49386144635) passed the strengthened lifecycle test. After seven seconds of background startup there was no user-facing window or WebView2 child. The test excludes the two layered event windows belonging to Tao and the single-instance plugin. Opened through the native tray, exercised the public UI including snapshot failure, minimize and pause, then destroyed the window. After checking destruction and waiting six more seconds, a second launch reopened the same process. Run identity matched, monotonic time advanced and the sequence increased by at least three samples beyond the allowance for opening the window. This establishes continued sampling on that worker. It does not measure AERO collector cost, durable closed-window writes, hardware frame presentation or audio suspension.
 
 The latest AERO comparison, walkthrough and cost attempts timed out before admission. Preserved interruption records privately. Held further physical checks for T2 and T4. Adopted the exact shared Python lease from T8 `bb082cb` in the native trial controller. Eight local Python tests passed, including private-name Windows contention and release, an existing unowned mutex, simulated access denial with an interruption receipt, and competing observer detection before sensor construction and before the first read. These tests use no production slot or live sensor. A successful test does not qualify a physical run.
 
