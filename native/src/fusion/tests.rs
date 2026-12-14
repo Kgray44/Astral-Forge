@@ -52,12 +52,12 @@ fn missing_worker_isolated_from_core() {
     f.install = std::env::temp_dir()
         .join("astral-missing-workers")
         .join("absent");
-    assert_eq!(f.start(Source::Display, &c), Err(Fault::Dependency));
-    f.retire(Source::Display, Fault::Dependency);
+    assert_eq!(f.start(Source::Pnp, &c), Err(Fault::Dependency));
+    f.retire(Source::Pnp, Fault::Dependency);
     assert!(f
         .providers()
         .iter()
-        .any(|r| r.provider == "windows.display" && r.retry_ms.is_some()));
+        .any(|r| r.provider == "graphics.pnp" && r.retry_ms.is_some()));
     assert!(f.host.host_valid(f.core.unwrap(), &c));
 }
 
@@ -216,4 +216,42 @@ fn recorded_restart() {
         echo_path(&path).metadata().unwrap().len()
     );
     erase(&echo_path(&path)).unwrap();
+}
+
+#[test]
+fn one_shot_manifest_and_permissions() {
+    let (mut f, c) = fixture();
+    let root = std::env::temp_dir()
+        .join("af-missing-workers")
+        .join("absent");
+    f.install = root;
+    for (s, active, declared) in [
+        (Source::Display, 32, 96),
+        (Source::Audio, 32, 192),
+        (Source::Events, 16, 32),
+    ] {
+        let plan = windows_plan(s).unwrap();
+        assert_eq!((plan.active_limit, plan.catalog_limit), (active, declared));
+        assert!(matches!(f.read_once(s), Err(Fault::Denied)));
+        assert_eq!(f.start(s, &c), Err(Fault::Denied));
+    }
+    f.policy = Selection {
+        profile: Profile::Engineering,
+        ..Default::default()
+    }
+    .policy()
+    .unwrap();
+    for s in [Source::Hwinfo, Source::Storage] {
+        assert_eq!(f.start(s, &c), Err(Fault::Denied));
+        assert!(matches!(f.read_once(s), Err(Fault::Denied)));
+    }
+    assert!(matches!(
+        f.read_once(Source::Display),
+        Err(Fault::Dependency)
+    ));
+    assert!(matches!(
+        f.read_once(Source::Display),
+        Err(Fault::Exhausted)
+    ));
+    assert!(f.host.host_valid(f.core.unwrap(), &c));
 }

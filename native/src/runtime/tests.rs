@@ -42,13 +42,14 @@ fn lifecycle_without_sensor_access() {
     let path =
         std::env::temp_dir().join(format!("af-life-{}-{}.sqlite", std::process::id(), ticks()));
     assert!(!path.exists());
-    let engine = Engine::with_selection(
+    let engine = Engine::spawn(
         path.clone(),
         Directory::default(),
         Selection {
             profile: Profile::Dormant,
             ..Default::default()
         },
+        || Ok(()),
     );
     assert!(!engine.erase_paused());
     assert_eq!(engine.snapshot().saved, 0);
@@ -161,4 +162,19 @@ fn schema_one_remains_read_only() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
     assert!(!archive::echo_path(&path).exists());
     store::erase(&path).unwrap();
+}
+
+#[test]
+fn failed_exclusion_prevents_sampler_and_writer_start() {
+    let engine = Engine::spawn(
+        PathBuf::new(),
+        Directory::default(),
+        Selection::default(),
+        || Err::<(), _>(Fault::Conflict),
+    );
+    engine.shutdown();
+    let s = engine.snapshot();
+    assert!(s.storage.contains("Conflict"));
+    assert!(s.latest.is_none() && s.saved == 0);
+    assert!(engine.subscribe(Subscription::default()).is_err());
 }

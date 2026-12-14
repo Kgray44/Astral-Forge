@@ -69,6 +69,21 @@ impl Worker {
     /// Only host-selected, fixed leaf modes and the opaque host boot epoch.
     /// Never forward a webview command, an imported argument or a shell string.
     pub fn start_with_args(path: &Path, args: &[&str], timeout: Duration) -> Result<Self, Fault> {
+        Self::launch(path, args, None, timeout)
+    }
+    /// Set only this fixed worker's epoch. Do not mutate the multithreaded host environment.
+    pub fn start_with_boot(path: &Path, boot: &str, timeout: Duration) -> Result<Self, Fault> {
+        if boot.is_empty() || boot.len() > 96 || boot.chars().any(char::is_control) {
+            return Err(Fault::Invalid);
+        }
+        Self::launch(path, &[], Some(boot), timeout)
+    }
+    fn launch(
+        path: &Path,
+        args: &[&str],
+        boot: Option<&str>,
+        timeout: Duration,
+    ) -> Result<Self, Fault> {
         if args.len() > 4
             || args.iter().any(|v| {
                 v.is_empty()
@@ -84,7 +99,16 @@ impl Worker {
             return Err(Fault::Invalid);
         }
         let mut cmd = Command::new(path);
-        cmd.args(args);
+        cmd.args(args).env_remove("REACTBITS_LICENSE_KEY");
+        if !args.is_empty() || boot.is_some() {
+            cmd.env_remove("ASTRAL_WINDOWS_PID")
+                .env_remove("ASTRAL_WINDOWS_DIAGNOSTIC")
+                .env_remove("ASTRAL_WINDOWS_GROUP")
+                .env_remove("ASTRAL_WINDOWS_BOOT");
+        }
+        if let Some(boot) = boot {
+            cmd.env("ASTRAL_WINDOWS_BOOT", boot);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

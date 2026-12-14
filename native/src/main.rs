@@ -104,6 +104,15 @@ fn observation(engine: tauri::State<'_, Engine>, selection: Selection) -> Result
     engine.select(selection)
 }
 #[tauri::command]
+async fn sample_once(
+    app: AppHandle,
+    source: astral_forge::observation::Source,
+) -> Result<usize, Fault> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Engine>().sample_once(source))
+        .await
+        .map_err(|_| Fault::Failed)?
+}
+#[tauri::command]
 async fn telemetry(
     app: AppHandle,
     run: String,
@@ -190,6 +199,7 @@ fn main() {
         snapshot,
         history,
         telemetry,
+        sample_once,
         echo_series,
         observation,
         explorer_manifest,
@@ -203,6 +213,7 @@ fn main() {
         snapshot,
         history,
         telemetry,
+        sample_once,
         echo_series,
         observation,
         explorer_manifest,

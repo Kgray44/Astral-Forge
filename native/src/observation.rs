@@ -47,8 +47,9 @@ impl Default for Selection {
         }
     }
 }
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
+    Platform,
     Pnp,
     Display,
     Events,
@@ -57,7 +58,8 @@ pub enum Source {
     Audio,
 }
 impl Source {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::Platform,
         Self::Pnp,
         Self::Display,
         Self::Events,
@@ -67,6 +69,7 @@ impl Source {
     ];
     pub fn id(self) -> &'static str {
         match self {
+            Self::Platform => astral_hardware::Source::Platform.id(),
             Self::Pnp => "graphics.pnp",
             Self::Display => "windows.display",
             Self::Events => "windows.events",
@@ -77,11 +80,20 @@ impl Source {
     }
     pub fn binary(self) -> &'static str {
         match self {
+            Self::Platform => "hardware-platform.exe",
             Self::Pnp => "astral-gpu.exe",
             Self::Storage => "hardware-storage.exe",
             Self::Hwinfo => "hardware-hwinfo.exe",
-            _ => "astral-windows.exe",
+            Self::Events => "astral-windows-events.exe",
+            Self::Audio => "astral-windows-audio.exe",
+            Self::Display => "astral-windows-display.exe",
         }
+    }
+    pub fn manual(self) -> bool {
+        matches!(self, Self::Audio | Self::Events | Self::Display)
+    }
+    pub fn restricted(self) -> bool {
+        matches!(self, Self::Storage | Self::Hwinfo)
     }
     pub fn period(self) -> u64 {
         match self {
@@ -91,6 +103,44 @@ impl Source {
             _ => 30,
         }
     }
+}
+#[derive(Deserialize)]
+pub struct WindowsPlan {
+    provider: String,
+    worker: String,
+    pub catalog_limit: usize,
+    pub active_limit: u32,
+    pub lease_us: u64,
+    pub exclusive: Vec<String>,
+    modes: Vec<String>,
+}
+pub fn windows_plan(s: Source) -> Result<WindowsPlan, Fault> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        sentinel_version: u32,
+        providers: Vec<WindowsPlan>,
+    }
+    let registration: Manifest = serde_json::from_str(include_str!(
+        "../../crates/windows-native/registration.json"
+    ))
+    .map_err(|_| Fault::Invalid)?;
+    let p = registration
+        .providers
+        .into_iter()
+        .find(|x| x.provider == s.id())
+        .ok_or(Fault::Unsupported)?;
+    if registration.sentinel_version != 1
+        || !s.manual()
+        || p.worker != s.binary()
+        || !p.modes.iter().any(|m| m == "OnDemand")
+        || p.active_limit == 0
+        || p.active_limit > 32
+        || p.catalog_limit > 192
+        || p.lease_us > 180 * SECOND
+    {
+        return Err(Fault::Incompatible);
+    }
+    Ok(p)
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Policy {
@@ -117,10 +167,10 @@ impl Selection {
         ) = match self.profile {
             Dormant => (0, &[], 0, 0, &[]),
             Passive => (2, &[Pnp], 1024, 10, &[]),
-            Standard => (1, &[Pnp, Display], 2048, 5, &[]),
+            Standard => (1, &[Pnp], 2048, 5, &[]),
             Engineering => (
                 1,
-                &[Pnp, Display, Events, Storage, Hwinfo, Audio],
+                &[Pnp, Display, Events, Platform, Storage, Hwinfo, Audio],
                 6144,
                 3,
                 &["PresentMon", "ETW", "Profiling"],
@@ -131,7 +181,7 @@ impl Selection {
             Microarchitecture => (1, &[Pnp], 2048, 3, &["Profiling"]),
             Forensic => (
                 1,
-                &[Pnp, Display, Events, Storage, Hwinfo],
+                &[Pnp, Display, Events, Platform, Storage, Hwinfo],
                 6144,
                 1,
                 &["ETW"],
@@ -139,7 +189,7 @@ impl Selection {
             Custom => (
                 self.custom_seconds,
                 if self.sensors {
-                    &[Pnp, Display, Storage, Hwinfo]
+                    &[Pnp, Display, Platform, Storage, Hwinfo]
                 } else {
                     &[Pnp]
                 },

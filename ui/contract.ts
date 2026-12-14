@@ -39,6 +39,7 @@ export interface Snapshot {
   observation?: Selection;
   policy?: {
     core_seconds: number;
+    sources: string[];
     series: number;
     flush: number;
     diagnostics: string[];

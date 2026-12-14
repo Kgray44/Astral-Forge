@@ -3,7 +3,7 @@ use crate::{
     directory::Directory,
     fusion::{Fusion, Subscription, Update},
     metrics::{ticks, Batch},
-    observation::{Policy, Selection},
+    observation::{Policy, Selection, Source},
     store::{History, Limits, Request},
 };
 use astral_echo::store::SeriesPage;
@@ -35,6 +35,7 @@ enum Event {
     Stop,
 }
 enum Control {
+    Sample(Source, u64, SyncSender<Result<usize, Fault>>),
     Read(Subscription, SyncSender<Result<Envelope<Update>, Fault>>),
     Wake,
     Stop,
@@ -61,7 +62,6 @@ pub struct Snapshot {
 type State = Arc<Mutex<Snapshot>>;
 struct Workers {
     sampling: JoinHandle<()>,
-    writing: JoinHandle<()>,
 }
 pub struct Engine {
     state: State,
@@ -171,6 +171,8 @@ fn sampler(
     let mut due = Instant::now();
     let mut epoch = 0;
     let mut dropped = 0;
+    // Scope cooldowns to the desktop lifetime, including profile changes.
+    let mut deadlines = std::collections::BTreeMap::new();
     loop {
         let (paused, selection, generation) = {
             let s = state.lock().unwrap();
@@ -233,6 +235,43 @@ fn sampler(
             due = Instant::now() + Duration::from_secs(1);
         }
         match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            Ok(Control::Sample(source, requested, tx)) => {
+                let result = (|| {
+                    {
+                        let s = state.lock().map_err(|_| Fault::Failed)?;
+                        if s.epoch != requested
+                            || s.epoch != epoch
+                            || s.paused
+                            || !selection.policy()?.sources.contains(&source)
+                            || !source.manual()
+                        {
+                            return Err(Fault::Denied);
+                        }
+                    }
+                    let t = Instant::now();
+                    if deadlines.get(&source).is_some_and(|until| *until > t) {
+                        return Err(Fault::Exhausted);
+                    }
+                    let f = fusion.as_mut().ok_or(Fault::Unavailable)?;
+                    deadlines.insert(source, t + Duration::from_secs(source.period()));
+                    let r = f.read_once(source)?;
+                    let n = r.batch.samples.len();
+                    let mut s = state.lock().map_err(|_| Fault::Failed)?;
+                    if s.epoch != epoch || s.paused {
+                        return Err(Fault::Cancelled);
+                    }
+                    if events
+                        .try_send(Event::Sample(r, selection.policy()?.flush))
+                        .is_err()
+                    {
+                        s.dropped += 1;
+                        s.storage = "Echo queue saturated".into();
+                        return Err(Fault::Exhausted);
+                    }
+                    Ok(n)
+                })();
+                let _ = tx.try_send(result);
+            }
             Ok(Control::Read(q, tx)) => {
                 let _ = tx.try_send(
                     fusion
@@ -251,6 +290,19 @@ impl Engine {
         Self::with_selection(path, Directory::default(), Selection::default())
     }
     pub fn with_selection(path: PathBuf, directory: Directory, selection: Selection) -> Self {
+        Self::spawn(
+            path,
+            directory,
+            selection,
+            crate::ownership::Ownership::acquire,
+        )
+    }
+    fn spawn<T: 'static>(
+        path: PathBuf,
+        directory: Directory,
+        selection: Selection,
+        acquire: fn() -> Result<T, Fault>,
+    ) -> Self {
         let limits = Limits::configured();
         let state = State::new(Mutex::new(Snapshot {
             days: limits.days,
@@ -265,25 +317,42 @@ impl Engine {
         let permit = Permit::default();
         let cancel = Cancellation::default();
         let (ws, wp) = (state.clone(), permit.clone());
-        let writing = thread::spawn(move || writer(path, limits, ws, rx, wp));
         let (ss, tx, stop) = (state.clone(), events.clone(), cancel.clone());
         let sampling = thread::spawn(move || {
-            sampler(
-                directory,
-                ss,
-                tx,
-                input,
-                permit,
-                archive::policy(limits).reservation(),
-                stop,
-            )
+            // No writer, acquisition, or capability probe until exclusion succeeds.
+            // The owner thread joins the writer before releasing either gate.
+            let _owner = match acquire() {
+                Ok(g) => g,
+                Err(f) => {
+                    let mut s = ss.lock().unwrap();
+                    s.storage =
+                        format!("Observation blocked · {f:?} · reopen after other collectors exit");
+                    s.faults += 1;
+                    return;
+                }
+            };
+            let stop_writer = tx.clone();
+            let writing = thread::spawn(move || writer(path, limits, ws, rx, wp));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                sampler(
+                    directory,
+                    ss,
+                    tx,
+                    input,
+                    permit,
+                    archive::policy(limits).reservation(),
+                    stop,
+                )
+            }));
+            let _ = stop_writer.send(Event::Stop);
+            let _ = writing.join();
         });
         Self {
             state,
             events,
             control,
             cancel,
-            workers: Mutex::new(Some(Workers { sampling, writing })),
+            workers: Mutex::new(Some(Workers { sampling })),
         }
     }
     pub fn snapshot(&self) -> Snapshot {
@@ -343,6 +412,18 @@ impl Engine {
         rx.recv_timeout(Duration::from_secs(3))
             .map_err(|_| Fault::Timeout)?
     }
+    pub fn sample_once(&self, source: Source) -> Result<usize, Fault> {
+        if !source.manual() {
+            return Err(Fault::Denied);
+        }
+        let epoch = self.state.lock().map_err(|_| Fault::Failed)?.epoch;
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.control
+            .try_send(Control::Sample(source, epoch, tx))
+            .map_err(|_| Fault::Exhausted)?;
+        rx.recv_timeout(Duration::from_secs(10))
+            .map_err(|_| Fault::Timeout)?
+    }
     pub fn subscribe(&self, q: Subscription) -> Result<Envelope<Update>, Fault> {
         q.validate()?;
         let (tx, rx) = mpsc::sync_channel(1);
@@ -357,8 +438,6 @@ impl Engine {
             self.cancel.cancel();
             let _ = self.control.send(Control::Stop);
             let _ = w.sampling.join();
-            let _ = self.events.send(Event::Stop);
-            let _ = w.writing.join();
         }
     }
 }

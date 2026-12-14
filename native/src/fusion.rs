@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const REVISION: &str = concat!("ignite-11a37df+fusion-", env!("CARGO_PKG_VERSION"));
+const REVISION: &str = concat!("ignite-f46c4f1+fusion-", env!("CARGO_PKG_VERSION"));
 const TTL: u64 = 300 * SECOND;
 #[derive(Clone, Serialize)]
 pub struct ProviderState {
@@ -103,6 +103,11 @@ impl Projection {
         }
         let slot = Arc::new(Mutex::new(b.clone()));
         let shared = slot.clone();
+        let stale: BTreeMap<_, _> = c
+            .metrics
+            .iter()
+            .map(|d| (d.id.clone(), d.cadence.stale_us))
+            .collect();
         self.directory.register(c.clone(), move |id| {
             let guard = shared.try_lock().map_err(|_| Fault::Exhausted)?;
             let Some(sample) = guard.samples.iter().find(|s| s.id == id) else {
@@ -112,6 +117,11 @@ impl Projection {
             let mut stamp = guard.stamp.clone();
             let elapsed = (metrics::ticks() * 1000).saturating_sub(stamp.mono_us);
             v.age_us += elapsed;
+            if v.age_us >= *stale.get(id).ok_or(Fault::Invalid)? && v.value.is_some() {
+                v.value = None;
+                v.uncertainty = None;
+                v.quality = Quality::Stale;
+            }
             stamp.mono_us += elapsed;
             stamp.utc_us += elapsed;
             Ok(Some(Batch {
@@ -151,6 +161,7 @@ pub struct Fusion {
     install: PathBuf,
     active: BTreeMap<Source, Active>,
     retry: BTreeMap<Source, (u64, Fault)>,
+    once: BTreeMap<Source, (u64, Health, usize)>,
     cancel: Cancellation,
     adaptive: Sampling,
     core_due: u64,
@@ -214,11 +225,6 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
             "Windows",
             "On demand · no broad scans",
         ),
-        row(
-            "hardware.platform",
-            "Power and battery",
-            "Aggregate owned by Phase 1",
-        ),
     ];
     if policy.diagnostics.contains(&"ETW") {
         let permissions = astral_etw::permissions(astral_etw::Profile::Lifecycle);
@@ -279,6 +285,7 @@ impl Fusion {
             install,
             active: BTreeMap::new(),
             retry: BTreeMap::new(),
+            once: BTreeMap::new(),
             cancel,
             adaptive: Sampling::default(),
             core_due: 0,
@@ -328,45 +335,31 @@ impl Fusion {
             .insert(s, (self.stamp.mono_us + s.period().max(30) * SECOND, f));
     }
     fn start(&mut self, s: Source, c: &Conditions) -> Result<(), Fault> {
+        if !matches!(s, Source::Pnp | Source::Platform) {
+            return Err(Fault::Denied);
+        }
         let id = s.id();
         let path = self.install.join(s.binary());
         if !path.is_file() {
             return Err(Fault::Dependency);
         }
-        let boot = &self.stamp.boot;
         let t = Instant::now();
-        match s {
-            Source::Hwinfo | Source::Storage => {
-                let src = if s == Source::Hwinfo {
-                    astral_hardware::Source::Hwinfo
-                } else {
-                    astral_hardware::Source::Storage
-                };
-                src.connect(&mut self.host, boot, &self.install, c, &self.cancel)?;
-            }
-            _ => {
-                let (args, budget) = if s == Source::Pnp {
-                    (
-                        vec!["pnp", boot.as_str()],
-                        astral_gpu::Source::Power.budget(
-                            s.period() * SECOND,
-                            TTL,
-                            self.policy.series as u32,
-                        )?,
-                    )
-                } else {
-                    (
-                        vec![
-                            "serve",
-                            id.strip_prefix("windows.").ok_or(Fault::Invalid)?,
-                            boot.as_str(),
-                        ],
-                        background(s.period() * SECOND, self.policy.series, &[]),
-                    )
-                };
-                let worker = Worker::start_with_args(&path, &args, Duration::from_millis(900))?;
-                self.host.connect(id, worker, budget, c, &self.cancel)?;
-            }
+        if s == Source::Platform {
+            astral_hardware::Source::Platform.connect(
+                &mut self.host,
+                &self.stamp.boot,
+                &self.install,
+                c,
+                &self.cancel,
+            )?;
+        } else {
+            let budget = astral_gpu::Source::Power.budget(s.period() * SECOND, TTL, 64)?;
+            let worker = Worker::start_with_args(
+                &path,
+                &["pnp", &self.stamp.boot],
+                Duration::from_millis(900),
+            )?;
+            self.host.connect(id, worker, budget, c, &self.cancel)?;
         }
         let cat = self.host.hub().discover(id)?.clone();
         let used: usize = self
@@ -383,7 +376,7 @@ impl Fusion {
         }
         let mut configured = 0;
         for m in &cat.metrics {
-            if m.state == Capability::Available {
+            if m.state == Capability::Available && configured < 64 {
                 self.host.configure(id, &m.id, m.cadence.default_us)?;
                 configured += 1;
             }
@@ -402,6 +395,75 @@ impl Fusion {
         self.rebuild()?;
         Ok(())
     }
+    /// Only the named group is opened, once per explicit request, never by a
+    /// subscription or timer. A new registration starts a new catalog epoch.
+    pub(crate) fn read_once(&mut self, s: Source) -> Result<Record, Fault> {
+        if !self.policy.sources.contains(&s) || !s.manual() {
+            return Err(Fault::Denied);
+        }
+        self.cancel.check()?;
+        let now = metrics::ticks();
+        let t = now * 1000;
+        if self.once.get(&s).is_some_and(|(until, _, _)| *until > t)
+            || self.retry.get(&s).is_some_and(|(until, _)| *until > t)
+        {
+            return Err(Fault::Exhausted);
+        }
+        self.stamp = self.clock.stamp(metrics::now(), now);
+        let c = conditions();
+        self.leases(&c)?;
+        let plan = windows_plan(s)?;
+        let id = s.id();
+        let next = t + s.period() * SECOND;
+        let result = (|| {
+            let mut budget = background(s.period() * SECOND, plan.active_limit as usize, &[]);
+            budget.duration_us = plan.lease_us;
+            budget.exclusive = plan.exclusive;
+            let path = self.install.join(s.binary());
+            if !path.is_file() {
+                return Err(Fault::Dependency);
+            }
+            let worker =
+                Worker::start_with_boot(&path, &self.stamp.boot, Duration::from_millis(1400))?;
+            self.host.connect(id, worker, budget, &c, &self.cancel)?;
+            let cat = self.host.hub().discover(id)?;
+            if cat.metrics.len() > plan.catalog_limit {
+                return Err(Fault::Exhausted);
+            }
+            let ids: Vec<String> = cat
+                .metrics
+                .iter()
+                .filter(|m| m.state == Capability::Available)
+                .take(plan.active_limit as usize)
+                .map(|m| m.id.clone())
+                .collect();
+            if ids.is_empty() {
+                return Err(Fault::Unavailable);
+            }
+            let count = ids.len();
+            self.stamp = self.clock.stamp(metrics::now(), metrics::ticks());
+            self.leases(&conditions())?;
+            let cursor = self.host.sample_once(id, ids, &self.cancel)?;
+            let Reply::Health(h) = self.host.manage(id, Request::Health, &self.cancel)? else {
+                return Err(Fault::Invalid);
+            };
+            let record = self.record(cursor)?;
+            self.once.insert(s, (next, h, count));
+            Ok(record)
+        })();
+        let stop = self.host.disconnect(id);
+        if let Err(f) = result {
+            self.once.remove(&s);
+            self.projection.forget(id);
+            self.retry.insert(s, (next, f));
+        } else {
+            self.retry.remove(&s);
+            if let Err(f) = stop {
+                self.retry.insert(s, (next, f));
+            }
+        }
+        result
+    }
     fn rebuild(&mut self) -> Result<(), Fault> {
         let mut sampling = Sampling::default();
         for (src, a) in &self.active {
@@ -410,6 +472,7 @@ impl Fusion {
                 .metrics
                 .iter()
                 .filter(|m| m.state == Capability::Available)
+                .take(64)
             {
                 sampling.configure(
                     cat,
@@ -434,7 +497,15 @@ impl Fusion {
         )?;
         cat.conflicts = CORE_KEYS.iter().map(|k| k.to_string()).collect();
         for d in &mut cat.metrics {
-            d.verification = Verification::Observed;
+            let value = raw.metrics.get(&d.id).and_then(|m| m.value);
+            if matches!(d.id.as_str(), "memory" | "rx" | "tx") {
+                d.class = Class::Derived;
+            }
+            d.verification = if value.is_some() {
+                Verification::Observed
+            } else {
+                Verification::Unverified
+            };
             d.cadence.default_us = self.policy.core_seconds * SECOND;
             d.cadence.max_us = 10 * SECOND;
             d.cadence.stale_us = 3_100_000.max(d.cadence.default_us * 2);
@@ -481,7 +552,9 @@ impl Fusion {
             }
         }
         if t >= self.core_due {
-            let mut b = self.clock.next(utc, mono);
+            let mut b = self
+                .clock
+                .next_at(utc, mono, self.policy.core_seconds * 1000);
             if self.sensor.is_none() {
                 b.gap = true;
             }
@@ -526,7 +599,9 @@ impl Fusion {
         // Stage discovery. A missing optional dependency never aborts the core.
         if t >= self.last_attempt + SECOND && !pressure {
             let next = self.policy.sources.iter().copied().find(|s| {
-                !self.active.contains_key(s)
+                !s.manual()
+                    && !s.restricted()
+                    && !self.active.contains_key(s)
                     && self.retry.get(s).is_none_or(|(retry, _)| *retry <= t)
             });
             if let Some(src) = next {
@@ -585,7 +660,19 @@ impl Fusion {
                     .discover(name)
                     .map_or(0, |c| c.metrics.len());
             } else if let Some(s) = src.filter(|s| self.policy.sources.contains(s)) {
-                r.status = "Discovering".into();
+                r.status = if s.restricted() {
+                    "Held · independent low-level clearance required"
+                } else if s.manual() {
+                    "On demand"
+                } else {
+                    "Discovering"
+                }
+                .into();
+                if let Some((_, health, count)) = self.once.get(s) {
+                    r.status = "Snapshot · read on demand".into();
+                    r.health = Some(health.clone());
+                    r.metrics = *count;
+                }
                 if let Some((retry, f)) = self.retry.get(s) {
                     r.retry_ms = Some(retry.saturating_sub(self.stamp.mono_us) / 1000);
                     r.status = format!("{f:?}");

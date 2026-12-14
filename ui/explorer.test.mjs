@@ -612,7 +612,8 @@ test("Echo history rejects replacement anchors and splits catalog epochs", () =>
 });
 
 test("one exact device anchor can have two unrelated provider channels", () => {
-  const index = new DirectoryIndex(), c = catalog(2);
+  const index = new DirectoryIndex(),
+    c = catalog(2);
   index.load(packet(c));
   index.load(packet({ ...structuredClone(c), provider: "other" }));
   assert.equal(index.view({ ...initial, group: "device" }).length, 1);

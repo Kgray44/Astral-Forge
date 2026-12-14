@@ -38,6 +38,27 @@ export function Observation({ session }: { session: Session }) {
       lock(false);
     }
   }
+  async function read(source: string) {
+    lock(true);
+    try {
+      const n = await invoke<number>("sample_once", { source });
+      say(
+        source +
+          " · " +
+          n +
+          " signals received. Another read is available in 30 seconds.",
+      );
+      await session.pull();
+    } catch (e) {
+      say(
+        source +
+          " · " +
+          (e === "Exhausted" ? "Wait 30 seconds before retrying." : String(e)),
+      );
+    } finally {
+      lock(false);
+    }
+  }
   return (
     <div className="split observation">
       <div>
@@ -82,7 +103,7 @@ export function Observation({ session }: { session: Session }) {
                 checked={v.sensors}
                 onChange={(e) => choose({ ...v, sensors: e.target.checked })}
               />{" "}
-              Include display, storage health and shared sensors
+              Add battery details and enable display snapshots
             </label>
           </div>
         )}
@@ -99,6 +120,26 @@ export function Observation({ session }: { session: Session }) {
           pause takes priority. Profiles never authorize tuning, tracing or
           physical tests.
         </p>
+        {policy.sources.some((s) =>
+          ["Audio", "Events", "Display"].includes(s),
+        ) && (
+          <>
+            <label>Read once · 30 s minimum interval per source</label>
+            <div className="row">
+              {policy.sources
+                .filter((s) => ["Audio", "Events", "Display"].includes(s))
+                .map((s) => (
+                  <button
+                    key={s}
+                    disabled={busy || snap.paused || !!choice}
+                    onClick={() => read(s)}
+                  >
+                    Read {s.toLowerCase()}
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
         <p role="status">{error}</p>
         <label>Active policy</label>
         <p>

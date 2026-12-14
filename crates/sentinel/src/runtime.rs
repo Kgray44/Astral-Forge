@@ -349,6 +349,29 @@ impl Runtime {
         }
         Ok(out)
     }
+    /// A single explicit request. Return its original committed cursor so
+    /// hosts can forward exactly the checked batch to storage and subscribers.
+    pub fn sample_once(
+        &mut self,
+        p: &str,
+        ids: Vec<String>,
+        cancel: &Cancellation,
+    ) -> Result<u64, Fault> {
+        if !self.hub.discover(p)?.modes.contains(&Mode::OnDemand) {
+            return Err(Fault::Unsupported);
+        }
+        let r = Request::Sample {
+            ids,
+            stamp: self.now.clone(),
+        };
+        let answer = self
+            .invoke(p, r, cancel, true)
+            .and_then(|(_, n)| n.ok_or(Fault::Invalid));
+        if let Err(f) = answer {
+            self.fault(p, f);
+        }
+        answer
+    }
     fn invoke(
         &mut self,
         p: &str,

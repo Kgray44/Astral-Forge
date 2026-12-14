@@ -115,9 +115,12 @@ impl Clock {
         }
     }
     pub fn next(&mut self, utc: u64, mono: u64) -> Batch {
+        self.next_at(utc, mono, 1000)
+    }
+    pub(crate) fn next_at(&mut self, utc: u64, mono: u64, expected_ms: u64) -> Batch {
         let interval = mono.saturating_sub(self.last);
         let gap = self.seq == 0
-            || !(500..=2100).contains(&interval)
+            || !(500..=expected_ms + 1100).contains(&interval)
             || utc.abs_diff(self.utc + interval) > 500;
         self.last = mono;
         self.utc = utc;
