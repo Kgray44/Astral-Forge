@@ -427,24 +427,30 @@
     {
       "owner": "T2",
       "provider": "hardware.hwinfo",
-      "version": "0.1.0",
-      "environment": "fixture",
+      "version": "0.1.0/SM2.1",
+      "environment": "aero",
       "target": "sensor inventory",
-      "supported": [],
-      "dependency": "HWiNFO64 8.48-5990 installed. SM2 unavailable during T2 watch",
+      "supported": [
+        "CPU (Tctl/Tdie)",
+        "CPU SOC"
+      ],
+      "dependency": "HWiNFO64 8.48-5990, HWiNFO_SENS_SM2",
       "privileges": "standard reader, device access conditional",
       "conflicts": [
         "sensor.low-level",
         "storage.health"
       ],
-      "criterion": "Detect expired data, preserve source units and prevent simultaneous engines.",
-      "state": "implemented",
-      "method": "T0 lease conflict tests and T2 SM2 fixtures. No live CPU field.",
+      "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
+      "state": "recorded-data verification passed",
+      "method": "Six real polls by T2. T8 double replay, source identity, Explorer and Fusion parity, injected stale masking.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "Recorded transport and source semantics only. No per-field accuracy or thermal authorization."
     },
     {
       "owner": "T2",
@@ -1070,7 +1076,7 @@
     {
       "owner": "T9",
       "provider": "Explorer",
-      "version": "d48d4a5",
+      "version": "0c5bf37",
       "environment": "aero",
       "target": "recording reader, provenance and navigation",
       "supported": [
@@ -1079,9 +1085,10 @@
         "MemoryInfo",
         "First Light",
         "native Phase 1",
-        "Partial T4 event envelopes"
+        "Partial T4 event envelopes",
+        "SM2 recording"
       ],
-      "dependency": "Explorer TypeScript at d48d4a5, Node 24.18.0",
+      "dependency": "Explorer TypeScript at 0c5bf37, Node 24.18.0",
       "privileges": "standard user, offline read",
       "conflicts": [],
       "criterion": "Verify live and replay journeys, 1500 series, stale masks, keyboard, contrast, DPI, motion, hidden suspension and owner review.",
@@ -1273,13 +1280,14 @@
       "owner": "T10",
       "provider": "Fusion",
       "environment": "fixture",
-      "version": "bf9cf41",
+      "version": "e173764",
       "target": "Sentinel subscriber and Echo history projection",
       "supported": [
         "PSAPI",
         "Radeon",
         "MemoryInfo",
-        "Windows battery"
+        "Windows battery",
+        "SM2 recording"
       ],
       "dependency": "Pinned production TypeScript reader and Node 24.18.0",
       "privileges": "standard user, offline",
@@ -1289,7 +1297,7 @@
       ],
       "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
       "state": "implemented",
-      "method": "Four recorded tapes with synthetic transport. No physical desktop claim.",
+      "method": "Five recordings with synthetic transport, loss, reset, stale and power-state change checks. No live desktop claim.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",

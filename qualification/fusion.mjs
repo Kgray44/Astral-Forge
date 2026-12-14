@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 async function replay(stage, battery) {
   const moduleAt = (name) =>
     import(pathToFileURL(resolve(stage, "fusion/ui/explorer", name + ".ts")).href);
-  const { Book, keyOf } = await moduleAt("model");
+  const { Book, keyOf, current } = await moduleAt("model");
   const { Stream, historical } = await moduleAt("stream");
   const inputs = [
     ["sentinel/tests/fixtures/psapi-process-count.json", 5],
@@ -63,6 +63,12 @@ async function replay(stage, battery) {
         assert.deepEqual(s.latest.raw.stamp, batch.stamp);
         assert.equal(s.age, sample.age_us + 3250);
         if (sample.value === null) assert.equal(s.latest.number, null);
+        if (s.state === "Available" && sample.quality === "Good") {
+          const expired = current(s, true, s.received + s.stale / 1000 + 1, "Live");
+          assert.equal(expired.quality, "Stale");
+          assert.equal(expired.value, "—");
+          assert.equal(current(s, true, s.received, "Paused").value, "—");
+        }
         seen++;
       }
       assert.throws(() => stream.consume(update, 0), /Bad cursor/);
@@ -80,11 +86,17 @@ async function replay(stage, battery) {
     assert.equal(historical(changed, lane).points.length, 0);
     const status = { run, mono_us: batches.at(-1).stamp.mono_us + 3000,
       cursor: batches.length + 2, lost: 2, skipped: 1, dropped: 3, providers: [], frames: [] };
+    status.changes = [{ cursor: status.cursor, utc_us: batches.at(-1).stamp.utc_us,
+      device: "synthetic", from: "D3", to: "D0" }];
+    status.lost_changes = 1;
     stream.consume({ version, body: status }, 0);
+    assert.equal(stream.lostChanges, 1);
+    assert.equal(book.events.at(-2).title, "Adapter power state");
     assert.equal(stream.skipped, 1);
     assert.equal(stream.dropped, 3);
     assert(stream.wire.interrupted.has(provider));
-    stream.consume({ version, body: { ...status, run: run + ".next", cursor: 0, lost: 0 } }, 0);
+    stream.consume({ version, body: { ...status, run: run + ".next", cursor: 0, lost: 0, changes: [], lost_changes: 0 } }, 0);
+    assert.equal(stream.lostChanges, 0);
     assert.equal(book.channels.size, 0);
     assert.deepEqual(stream.request().known, {});
   }

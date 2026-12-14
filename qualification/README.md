@@ -17,6 +17,7 @@ $env:CARGO_BUILD_JOBS = '1'
 $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'qualification\target'
 python -B -m unittest discover -s qualification
 python -B qualification/review.py
+python -B qualification/consumers.py
 python -B qualification/audit.py
 cargo fmt --manifest-path qualification/Cargo.toml --check
 Confirm-LabSpace
@@ -27,6 +28,8 @@ $lab = '.\qualification\target\debug\lab.exe'
 & $lab synthetic
 & $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
 ```
+
+The consumer check reads the exact Echo and Explorer receipts referenced in `consumers.py`, checks matched inputs, recovery, contention, delivered rates and transfer sizes, and excludes incomplete display journeys. It needs those Git objects locally.
 
 Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The combined check extracts the eight crate trees, the Phase 1 readiness bridge, native and npm lockfiles and Explorer’s four recording and directory modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
 
@@ -95,6 +98,8 @@ Hosted [qualification CI](../.github/workflows/qualification-t8.yml) builds the 
 Each repetition starts a fresh Rust child for each tier, in ascending, descending, then ascending order. Catalogs use one provider per 8,192 descriptors or remaining fraction. Each catalog and each subscription page travels in its own bounded v1 envelope. The Node reader acknowledges receipt before parsing and finishes processing before the next frame. IPC time includes pipe delivery, Node line handling, scheduling and the receipt acknowledgment. Encoding, subsequent JSON decode and model operations have their own timers. The 100 s internal deadline, 110 s parent timeout, frame checks and Node heap limit bound each tier. The test measures a process pipe and frontend code in Node. Native WebView IPC, worker messaging and display timing remain separate gates.
 
 Only 64 IDs are active. Compare each delivered monotonic sequence to [0, 1] s or [0, 0.5, 1, 1.5] s as appropriate. Subscribe after each tick. Keep the starting cursor too and measure the cost to a late subscriber at the end. Verify complete history before and after Echo serialization. Exercise both the whole-catalog recording model and T9's incremental directory with identical source frames. Check index count, first and last page, filtered search and exact descriptor selection. Feed only matching samples to the selected one-series view. This last projection is a lab operation without a live T10 endpoint.
+
+For T2, `node --max-old-space-size=256 qualification/sm2.mjs $stage $sm2Tape` accepts only the digest-pinned, closed six-poll SM2 tape from 20:49 UTC. Compare the original T0 tape separately with `& $lab replay $sm2Tape`. The offline check joins the actual hardware group, instance, reading and statistic, verifies poll timing and provenance, compares all fields in Explorer and Fusion and exercises stale masking. No shared memory or sensor is opened. Isolate constant or ambiguous channels. A changing publisher timestamp cannot certify individual row freshness.
 
 For T4, `node qualification/partial_frames.mjs $stage $graphicsFolder` checks five digest-pinned incomplete capture subdirectories in the private graphics folder. It verifies the task and recording identity, generic importer incomplete status and each field through Sentinel.batch. Never synthesize a completion record from this check.
 

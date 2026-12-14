@@ -2,7 +2,7 @@
 
 **IN_PROGRESS · 2026-12-14. No provider or release promoted to qualified.** [Lab and reproduction](../../qualification/README.md) · [Acceptance matrix](../../qualification/acceptance.json) · [56 detailed records](../../qualification/registry.json) · [Dependency review](../../qualification/LICENSES.md)
 
-Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `f8d3b26`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
+Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `c5b8ab5`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
 
 ## Integrated acceptance and physical admission
 
@@ -13,12 +13,12 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | Phase 1 | #3 draft | Native public desktop and AERO observations. Original interruption remains open. |
 | T0 | #2 merged | Windows counts and replay. Unresolved population difference. |
 | T1 | #12 draft | Windows registration and replay. Confirm real host limits. |
-| T2 | #7 draft | Battery and storage evidence. No SM2 CPU reading. |
+| T2 | #7 draft | SM2, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Nine lifecycle checks, Radeon replay. Measure wake transitions separately. |
 | T4 | #11 draft | Recorded events, no completed AERO functional pair. |
 | T5 | #10 and #14 merged | Memory events and [access review](etw-access-t5.md). Current-token limits remain. |
 | T6 | #5 merged | Task cycles and imports only. |
-| T7 | #6 merged, #15 separate draft | Echo replay and recovery. Repeat durability and physical write tests on the integrated store. |
+| T7 | #6 and #15 merged | Echo replay and recovery. Repeat durability and physical write tests on the integrated store. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1 | Recording and directory checks. Live rendering and acceptance open. |
 | T10 | #16 draft | Source integration and isolated subscriber replay. Full desktop gate open. |
@@ -27,13 +27,26 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 
 T0 Governor enforces per-instance claims. Two unrelated instances have separate lease maps. Session-local lock names, ETW name checks and a producer's SM2 copy mutex cannot serialize the whole qualification. The [shared admission protocol](../operations/qualification-t10.md#exclusive-admission-and-shutdown) therefore adds one Windows mutex to cooperating outer controllers. It keeps the existing resource-specific exclusions, T0 approvals, watchdog and safety checks. The [entry point inventory](../../qualification/README.md#shared-machine-admission) also lists gaps. Never nest guarded CLIs or infer clearance from a released mutex.
 
-The [Windows job at 632ca16](https://github.com/Kgray44/Astral-Forge/actions/runs/49387138871/job/152001126643) confirmed a Python controller excluded a separate Sentinel Rust process, a subsequent child acquired and exited without Drop, and a new Python owner again excluded the Rust process. Private test names only. Python also refused recursion and recovered after exceptions. Windows registration and refresh, 21 T2 library tests, nine GPU lifecycle checks and six combined checks passed. No live ETW, low-level access or performance workload. Other login sessions and uncooperative programs were not exercised. An unrestricted launch of a second production host still needs separate protection.
+The [Windows job at 632ca16](https://github.com/Kgray44/Astral-Forge/actions/runs/49387138871/job/152001126643) confirmed a Python controller excluded a separate Sentinel Rust process, a subsequent child acquired and exited without Drop, and a new Python owner again excluded the Rust process. Private test names only. Python also refused recursion and recovered after exceptions. Windows registration and refresh, 21 T2 library tests, nine GPU lifecycle checks and six combined checks passed. No live ETW, low-level access or performance workload. Other login sessions and uncooperative programs were not exercised. See the subsequent native ownership review below.
 
-T8 coordinated the active streams around T2's exclusive observation. T2 reported releasing both locks at 20:31:46 UTC. No competing T8 work ran. T4 remains next for two short, independently admitted functional windows under one controller. T3, Phase 1, T1 and T10 received the hold. Other work remains offline or hosted. Require explicit release and fresh preflight for every handoff. Recheck sensor engines, trace ownership, builds, user activity and reserves. No slot grants physical authorization.
+T8 coordinated the active streams around T2's exclusive observation. T2 reported releasing both locks at 20:31:46 UTC. At 20:48 UTC T2 again held both locks, this time for live SM2 acquisition. No competing T8 work ran. T4 remains next for two short, independently admitted functional windows under one controller. T3 is reserved after T4, followed by T5. Phase 1, T1 and T10 received the hold. [T4 preflight](https://github.com/Kgray44/Astral-Forge/blob/8b89349/probe/graphics.py) excludes the HWiNFO process itself. Retain this hold through sensor ownership and cleanup. T3's sleeping-adapter arm lacks a compatible independent GPU safety feed. Exclude it. ETW rights and any elevated diagnostic consent require separate verification in the owning stream. Other work remains offline or hosted. Require explicit release and fresh preflight for every handoff. Recheck sensor engines, trace ownership, builds, user activity and reserves. No slot grants physical authorization.
 
 ### T2 and T4 recorded evidence
 
-[T2's receipt](https://github.com/Kgray44/Astral-Forge/blob/1e404db/docs/evidence/hardware-t2.md) reports MythCool and HwMonitor64 absent. HWiNFO64 8.48-5990 remained open without a readable SM2 map through a 60 s passive watch. T8 independently observed the process still present after release. No raw CPU field was available. The reported 87.05 °C reading belongs to an unidentified ACPI zone. Retain First Light's existing 83 °C start gate for that zone and all other limits. No CPU identification, thermal clearance or change in admission. Once T2 supplies a safe observation, match group, instance, reading ID, original label, unit, poll times, freshness and current versus averaged fields to the producer. Keep Tctl/Tdie, die average, CCD and SoC reports separate. Verify stale, disconnect and restart behavior before reevaluating any gate.
+[T2's early receipt](https://github.com/Kgray44/Astral-Forge/blob/1e404db/docs/evidence/hardware-t2.md) reported MythCool and HwMonitor64 absent, HWiNFO64 8.48-5990 open but no readable SM2 map. The earlier unidentified 87.05 °C ACPI observation remains separate. At 20:47:55 and 20:48:08 UTC T8 found neither SM2 object. At 20:48:34 both the global read-only mapping and mutex were accessible. T8 inspected presence only while T2 owned both leases and performed the sole live read.
+
+**SM2 delivery verified on this AERO, thermal admission unchanged.** [Offline check](../../qualification/sm2.mjs) of the private T2 tape from 20:49 UTC, SHA-256 `a9f7aebd9ae783cc9dd1db394b38872164f8dca3008a16c2ef0e97a082705073`. Sentinel replayed the closed tape twice. Explorer 0c5bf37 and Fusion e173764 matched all 3,141 samples and stamps including the initial gap. Provider `hardware.hwinfo` 0.1.0/SM2.1, 19 device groups and 349 readings. The first batch holds current, minimum, maximum and average fields. Five more batches contain current fields only. Each successive UTC stamp minus age advanced exactly two seconds. Ages ranged from 1,683,073 to 1,910,650 µs. All rows share the publisher tick. A good record and changing tick do not certify per-field freshness.
+
+The original group `f0000501.0` is `CPU [#0]: AMD Ryzen AI 7 350: Enhanced`. Below are type 1 current values in °C. These are source reports with unspecified measurement class and unverified accuracy. Summary fields have a separate reset window.
+
+| Reading ID | Label | Six-poll range | Admission assessment |
+|---|---|---|---|
+| 01000000.current | CPU (Tctl/Tdie) | 76.375–86.250 | Distinct combined control/die report. Candidate for observation only. |
+| 01000005.current | CPU SOC | 61.197–64.030 | Distinct SoC report. Keep separate. |
+| 01000008.current | CPU CCD1 (Tdie) | 22.000 throughout | Exclude from safety decisions pending validation. |
+| 01000004.current | CPU Core | 100.000 throughout | Exclude. All eight separately numbered cores varied on every poll. |
+
+The first Tctl/Tdie summary maximum of 87.625 °C describes the provider reset window. It is outside the six-current-value statistic. Fusion hid expired values after the 10 s descriptor horizon in a simulated time advance. That horizon is no proof of safe watchdog response. Keep First Light's separate 83 °C zone start gate, GPU, power, activity, AC and shutdown requirements. No generic CPU threshold, substitution of a summary for a current value, or reliance on either constant. Require validated per-channel timing, OEM limits and margins for this deployment, independent abort and actual sensor loss/restart checks before changing policy.
 
 Private battery tape SHA-256 `6b22f1287d92ad365d5c2af6dd047e1694ee9e0d1c1a900796d25c8e4488f899` replayed twice in T0 and once through T10's reader. One closed batch, one initial gap, seven good observations and unsupported battery temperature, age 3,182 µs. Original capacity mWh, voltage mV, signed rate mW, cycles and power state preserved. No simultaneous comparator or thermal inference.
 
@@ -44,6 +57,10 @@ Five interrupted [T4 captures](https://github.com/Kgray44/Astral-Forge/blob/28b4
 [Native source](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/native/src/fusion.rs) links Phase 1, optional workers, Sentinel subscriptions and Echo. [Policy](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/native/src/observation.rs) reserves storage and leaves diagnostic and low-level activation gated. The initial host configures available worker fields. Compare T1 registration limits and actual subscriptions before enabling more groups. Confirm single-instance ownership across logins, sensor-owner exclusions and shutdown. A production import is insufficient to pass a journey.
 
 The [first native build](https://github.com/Kgray44/Astral-Forge/actions/runs/49386517681/job/151998937422) failed with E0509 constructing Projection. The [fix](https://github.com/Kgray44/Astral-Forge/commit/beee11c) changes the initialization. Preserve this failed build outside performance comparisons. T8 independently exercised the [actual subscriber and history reader](https://github.com/Kgray44/Astral-Forge/blob/bf9cf41/ui/explorer/stream.ts) against PSAPI, Radeon, MemoryInfo and the private battery tape. All 23 original samples and stamps matched. Synthetic transport added 2 ms backlog and 1.25 ms transit. Tests verified adjusted age and nulls, rejected replayed cursors, announced two injected losses, tracked skips and drops, excluded changed original IDs from history and cleared old channels on run change. No native IPC or rendered timing claim.
+
+The [beee11c run](https://github.com/Kgray44/Astral-Forge/actions/runs/49387699814/job/152003130367) passed native compilation but timed out waiting for 4,100 directory matches. Both fixtures used the same boot, task ID and creation ticks, which denote one device under canonical grouping. T9 assigns distinct task IDs. Keep this failed journey separate.
+
+[Native ownership at d5b1616](https://github.com/Kgray44/Astral-Forge/blob/d5b1616/native/src/ownership.rs) checks membership in the named controller job and retains a handle to the existing qualification object for an enrolled child. Direct starts acquire the outer lease themselves. Both paths acquire a second observation guard. The controller sets kill-on-close before resuming its assigned child. Code inspection alone cannot establish cross-login cleanup or absence of competing old binaries. The [newer Fusion source](https://github.com/Kgray44/Astral-Forge/blob/e173764/native/src/fusion.rs) holds SM2 and direct drive polling, admits a battery path separately and disables duplicate core NVML. T8 retested the actual e173764 subscriber with synthetic cursor, adapter state, pause and stale transitions and the original recordings. This does not enroll the private SM2 source into production.
 
 Use the [T10 procedure](../operations/qualification-t10.md) to verify the packaged host, provider ownership, separate observer costs, overload recovery and owner journeys. No integrated pass or owner acceptance.
 
@@ -166,6 +183,21 @@ Exactly 64 subscriptions at each size. Observed 32 sequences at 1 Hz and 32 at 2
 | linux | 100,000 | 782 | 272.669 | 3.416 | 0.512 | 0.118 | 215,052,288 |
 
 At 100,000 descriptors the hot ring retained half the delivered batches despite a small active set. Rust process memory also exceeded the initial 100 MB collector target at the two highest tiers. Measure the production allocation and catalog sharing before expanding any default. This is a Node model and process-pipe measurement. WebView2 rendering, native endpoint timing, energy, sustained retention and hardware responsiveness remain separate gates.
+
+### Independent checks of hosted consumer measurements
+
+The [receipt check](../../qualification/consumers.py) compares [T7 A](echo-durable.jsonl) with [T7 B](echo-durable-repeat.jsonl) at 5eb1bfb. Thirty matched inputs, 21 matched file pairs, matching recovered counts and epoch checksums. All six paced minutes met the 60 deadlines. The 10,000-active runs each committed 188,936 observations and retained 112,186 raw or event observations. The kernel charged 223,899,648 write bytes for a 20,717,568-byte final file in each. The slowest ticks took 652.287 and 920.874 ms. Readers timed out 0/4,460 and 2/4,297 times respectively. Preserve these failures in the denominator. Keep progress reporting and reader deadlines independent from ingestion.
+
+All four [Explorer receipts](https://github.com/Kgray44/Astral-Forge/blob/0c5bf37/docs/evidence/explorer-scale.json) from 5debd18 matched the [hosted Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49387292510/job/152001687710). Recomputed delivered rates and effective transfer rates from counts, bytes and elapsed time within rounding. Excluded the earlier failed tray journey. Debug WebView2, one selected synthetic gauge, one complete journey, separate from the Node timings.
+
+| Discovered | First page ms | Full load ms | Animation callback p95 ms | Delivered observations/s |
+|---|---:|---:|---:|---:|
+| 20,000 | 271 | 549 | 18.1 | 4.00 |
+| 32,768 | 245 | 838 | 17.8 | 4.23 |
+| 65,536 | 244 | 1,650 | 18.0 | 3.79 |
+| 100,000 | 236 | 2,499 | 17.8 | 4.16 |
+
+Full load includes catalog serialization, IPC, indexing and display. At 100,000 series the transfer contained 43,239,134 bytes. The native working set was 123,858,944 bytes, child working sets summed to 591,167,488 bytes with possible shared-page duplication. The 8,192 tier has T8 model and pipe timings only. Callback intervals cannot establish presentation latency.
 
 ### Synthetic database performance
 
