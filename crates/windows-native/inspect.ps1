@@ -1,6 +1,14 @@
 # Run from a private, local checkout with PowerShell 7. Keep the output local.
 # Use the packaged T0 worker for each group. Never launch the Phase 1 UI here.
 $ErrorActionPreference = 'Stop'
+# Single outer controller. Initial ownership only, never join an existing lease.
+$created = $false
+$lease = [System.Threading.Mutex]::new($true, 'Global\AstralForge.Qualification.v1', [ref]$created)
+if (!$created) {
+    $lease.Dispose()
+    throw 'Qualification slot unavailable.'
+}
+try {
 $exe=Join-Path $PSScriptRoot 'target\release\astral-windows.exe'
 if (!(Test-Path -LiteralPath $exe)) { throw 'Build the locked release first.' }
 if (Get-Process -Name astral-forge,astral-windows -ErrorAction SilentlyContinue) { throw 'Another collector is running.' }
@@ -53,3 +61,6 @@ $reports = foreach ($group in 'explore','core','memory','network','power','disk'
 }
 ConvertTo-Json -InputObject $reports -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 'coverage.json') -Encoding utf8NoBOM
 if ($reports | Where-Object { $_.fault -or $_.truncated }) { throw 'Partial capture. Inspect coverage.json.' }
+} finally {
+    try { $lease.ReleaseMutex() } finally { $lease.Dispose() }
+}

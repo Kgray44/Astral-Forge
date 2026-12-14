@@ -2,6 +2,14 @@
 # Each output is a small aggregate. No raw counters or user identifiers.
 param([ValidateRange(1,5)][int]$Passes=3)
 $ErrorActionPreference='Stop'
+# Single outer controller. Initial ownership only, never join an existing lease.
+$created = $false
+$lease = [System.Threading.Mutex]::new($true, 'Global\AstralForge.Qualification.v1', [ref]$created)
+if (!$created) {
+    $lease.Dispose()
+    throw 'Qualification slot unavailable.'
+}
+try {
 $guard=Join-Path $env:LOCALAPPDATA 'AeroStorageWatch\ReserveGuard.ps1'
 $exe=Join-Path $PSScriptRoot 'target\release\astral-windows.exe'
 if (!(Test-Path -LiteralPath $exe)) { throw 'Build the locked release first.' }
@@ -55,4 +63,7 @@ foreach ($pass in 1..$Passes) {
             $p.Dispose()
         }
     }
+}
+} finally {
+    try { $lease.ReleaseMutex() } finally { $lease.Dispose() }
 }

@@ -4,8 +4,8 @@ use windows_sys::Win32::{
     NetworkManagement::IpHelper::*,
     Networking::WinSock::{AF_INET, AF_INET6},
     System::{
-        Diagnostics::ToolHelp::*, ProcessStatus::*, SystemInformation::GetSystemTimeAsFileTime,
-        Threading::*,
+        Diagnostics::ToolHelp::*, ProcessStatus::*,
+        SystemInformation::GetSystemTimePreciseAsFileTime, Threading::*,
     },
 };
 struct Handle(HANDLE);
@@ -29,9 +29,11 @@ impl Drop for Handle {
 fn ticks(t: FILETIME) -> u64 {
     (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
 }
+// The coarse clock can lag a just-created thread's FILETIME by a timer tick.
+// Keep the pre-snapshot reuse check strict, with no grace period.
 pub fn file_time() -> u64 {
     let mut t = FILETIME::default();
-    unsafe { GetSystemTimeAsFileTime(&mut t) }
+    unsafe { GetSystemTimePreciseAsFileTime(&mut t) }
     ticks(t)
 }
 fn verify(created: u64, exited: u64, before: u64) -> Result<u64, Quality> {
@@ -103,10 +105,8 @@ fn owners(af: u16) -> Result<BTreeMap<u32, u32>, Quality> {
     }
     Ok(out)
 }
-fn cpu(f: &mut Frame, h: &Handle, id: u32, before: u64, processors: u32) -> Result<(), Quality> {
+fn cpu(f: &mut Frame, (created, kernel, user): (u64, u64, u64), before: u64, processors: u32) {
     let thread = f.group == "thread";
-    let (created, kernel, user) = times(h, thread, before)?;
-    f.task(id, created, thread);
     f.source(
         if thread {
             "GetThreadTimes"
@@ -140,7 +140,6 @@ fn cpu(f: &mut Frame, h: &Handle, id: u32, before: u64, processors: u32) -> Resu
         Kind::Gauge,
         gauge((before - created) as f64 / 1e7),
     );
-    Ok(())
 }
 fn process(
     f: &mut Frame,
@@ -251,11 +250,35 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
         )
     })
     .map_err(fault)?;
-    let tcp = if threads {
-        [Err(Quality::Unavailable), Err(Quality::Unavailable)]
-    } else {
-        [owners(AF_INET), owners(AF_INET6)]
-    };
+    let prior = f.prior;
+    let mut retained: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let mut known = BTreeSet::new();
+    let mut wanted = BTreeSet::new();
+    if let Some(c) = prior {
+        for m in &c.metrics {
+            retained.entry(m.device.as_str()).or_default().push(m);
+        }
+        let ids: BTreeSet<_> = f.requested.iter().collect();
+        for d in &c.devices {
+            if let Anchor::Task { id, .. } = d.anchor {
+                known.insert(id);
+                if retained
+                    .get(d.local_id.as_str())
+                    .is_some_and(|v| v.iter().any(|m| ids.contains(&m.id)))
+                {
+                    wanted.insert(id);
+                }
+            }
+        }
+    }
+    let mut tcp = None;
+    let want_tcp = f.discovering
+        || f.requested
+            .iter()
+            .any(|id| id.ends_with(".established_v4") || id.ends_with(".established_v6"));
+    // Retain compact snapshot fields only. Never keep image names.
+    let mut candidates = Vec::new();
+    let mut scanned = 0;
     let mut p = PROCESSENTRY32W {
         dwSize: size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
@@ -283,16 +306,63 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
             }
             break;
         }
-        let (id, pid) = if threads {
-            (t.th32ThreadID, t.th32OwnerProcessID)
+        if scanned == policy::MAX_TASK_SCAN {
+            f.note("scan_limit");
+            break;
+        }
+        scanned += 1;
+        let (id, pid, priority) = if threads {
+            (t.th32ThreadID, t.th32OwnerProcessID, t.tpBasePri)
         } else {
-            (p.th32ProcessID, p.th32ProcessID)
+            (p.th32ProcessID, p.th32ProcessID, p.pcPriClassBase)
         };
         if id == 0 || f.pid.is_some_and(|target| pid != target) {
             continue;
         }
-        if f.rows.len() + if threads { 6 } else { 20 } > MAX_SERIES {
-            f.note("task_limit");
+        if !f.discovering && !wanted.contains(&id) {
+            if !known.contains(&id) && known.len() * if threads { 6 } else { 20 } < f.limit {
+                f.diagnostics.insert("rediscover".into(), 1);
+            }
+            continue;
+        }
+        candidates.push((
+            !known.contains(&id),
+            id,
+            pid,
+            priority,
+            p.cntThreads,
+            p.th32ParentProcessID,
+        ));
+    }
+    if f.discovering && !f.diagnostics.contains_key("scan_limit") {
+        let unseen = known.len() - candidates.iter().filter(|r| !r.0).count();
+        if unseen > 0 {
+            f.diagnostics.insert("gone_tasks".into(), unseen as u32);
+        }
+    }
+    // Existing identities get first refusal. Admission order is independent of Toolhelp order.
+    candidates.sort_unstable();
+    let width = if threads { 6 } else { 20 };
+    let count = candidates.len();
+    let probes = if f.production {
+        policy::MAX_TASK_PROBES
+    } else {
+        MAX_SERIES
+    };
+    for (i, (_, id, pid, priority, thread_count, parent)) in candidates.into_iter().enumerate() {
+        f.cancel.check()?;
+        if i >= probes || f.rows.len() + width > f.limit {
+            f.note(if i >= probes {
+                "probe_limit"
+            } else {
+                "task_limit"
+            });
+            f.diagnostics
+                .insert("omitted_task_candidates".into(), (count - i) as u32);
+            f.diagnostics.insert(
+                "potential_series_omitted".into(),
+                ((count - i) * width) as u32,
+            );
             break;
         }
         let h = Handle::open(unsafe {
@@ -303,10 +373,34 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
             }
         });
         let result = h.and_then(|h| {
-            cpu(f, &h, id, before, processors)?;
+            let fields = times(&h, threads, before)?;
+            f.task(id, fields.0, threads);
+            let old = retained.get(f.device.as_str());
+            if f.discovering && known.contains(&id) && old.is_none() {
+                f.note("reused_task_ids");
+                f.note("gone_tasks");
+            }
+            if !f.discovering && old.is_none() {
+                // Same numeric ID, different creation time. Never join the new data.
+                return Err(Quality::Gone);
+            }
+            if f.discovering && f.production {
+                if let Some(rows) = old.filter(|rows| {
+                    rows.len() == width && rows.iter().all(|d| d.state == Capability::Available)
+                }) {
+                    for m in rows {
+                        // Discovery returns descriptors only, never cached readings.
+                        f.rows.insert(m.id.clone(), Err(Quality::Reset));
+                        f.descriptors.push((*m).clone());
+                    }
+                    f.note("retained_tasks");
+                    return Ok(());
+                }
+            }
+            cpu(f, fields, before, processors);
             if threads {
                 f.source("Toolhelp32/THREADENTRY32", Class::OperatingSystem);
-                f.number("tpBasePri", "priority", t.tpBasePri as f64);
+                f.number("tpBasePri", "priority", priority as f64);
                 f.put(
                     "owner",
                     "th32OwnerProcessID (snapshot only)",
@@ -315,13 +409,30 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
                     en(pid),
                 );
             } else {
-                process(f, &h, &p, &tcp)
+                let p = PROCESSENTRY32W {
+                    th32ProcessID: id,
+                    pcPriClassBase: priority,
+                    cntThreads: thread_count,
+                    th32ParentProcessID: parent,
+                    ..Default::default()
+                };
+                let tables = tcp.get_or_insert_with(|| {
+                    if want_tcp {
+                        [owners(AF_INET), owners(AF_INET6)]
+                    } else {
+                        [Err(Quality::Unavailable), Err(Quality::Unavailable)]
+                    }
+                });
+                process(f, &h, &p, tables)
             }
             Ok(())
         });
         if let Err(q) = result {
+            if f.discovering && known.contains(&id) && q == Quality::Gone {
+                f.note("gone_tasks");
+            }
             f.note(&format!("task_{q:?}"));
-            if f.inaccessible.len() < MAX_SERIES {
+            if f.inaccessible.len() < f.limit {
                 f.inaccessible.insert(id, q);
             }
         }

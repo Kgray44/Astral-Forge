@@ -10,6 +10,7 @@ mod events;
 mod inventory;
 mod media;
 mod pdh;
+pub mod policy;
 mod system;
 mod tasks;
 pub use pdh::explore;
@@ -116,6 +117,10 @@ struct Frame<'a> {
     rows: BTreeMap<String, Reading>,
     descriptors: Vec<Descriptor>,
     discovering: bool,
+    production: bool,
+    limit: usize,
+    prior: Option<&'a Catalog>,
+    requested: &'a [String],
     inaccessible: BTreeMap<u32, Quality>,
     failed_arrays: Vec<(String, String, Quality)>,
     diagnostics: BTreeMap<String, u32>,
@@ -127,6 +132,9 @@ struct Frame<'a> {
     next: BTreeMap<String, u64>,
 }
 impl Frame<'_> {
+    fn omitted(&mut self, count: usize) {
+        *self.diagnostics.entry("omitted_series".into()).or_default() += count as u32;
+    }
     fn note(&mut self, key: &str) {
         *self.diagnostics.entry(key.to_owned()).or_default() += 1;
     }
@@ -135,7 +143,7 @@ impl Frame<'_> {
         if !self.discovering && self.group != "inventory" {
             return;
         }
-        if self.devices.len() >= MAX_SERIES {
+        if self.devices.len() >= self.limit && !self.devices.contains_key(id) {
             self.note("device_limit");
             return;
         }
@@ -174,7 +182,8 @@ impl Frame<'_> {
         self.class = c
     }
     fn put(&mut self, key: &str, raw: &str, unit: &str, kind: Kind, value: Reading) {
-        if self.rows.len() >= MAX_SERIES {
+        if self.rows.len() >= self.limit {
+            self.omitted(1);
             self.note("series_limit");
             return;
         }
@@ -225,7 +234,9 @@ impl Frame<'_> {
     }
     fn rate(&mut self, key: &str, raw: &str, unit: &str, total: u64, scale: f64) {
         let id = format!("{}.{}", self.device, key);
-        self.next.insert(id.clone(), total);
+        if self.rows.len() < self.limit {
+            self.next.insert(id.clone(), total);
+        }
         let value = delta(self.previous.get(&id).copied(), total, self.interval, scale);
         let class = self.class;
         self.class = Class::Derived;
@@ -240,7 +251,46 @@ fn delta(before: Option<u64>, now: u64, us: u64, scale: f64) -> Reading {
         .ok_or(Quality::Reset)?;
     gauge(diff as f64 * scale / us as f64)
 }
+// A partial enumeration is not evidence that a device disappeared.
+fn absence(group: &str, diagnostics: &BTreeMap<String, u32>) -> Quality {
+    if matches!(group, "process" | "thread") {
+        if diagnostics.contains_key("scan_limit") {
+            Quality::Missing
+        } else {
+            Quality::Gone
+        }
+    } else if matches!(group, "network" | "display")
+        && diagnostics.keys().all(|k| k == "rediscover")
+    {
+        Quality::Gone
+    } else {
+        Quality::Missing
+    }
+}
+fn check_wire(reply: &Reply) -> Result<(), Fault> {
+    // Count encoded bytes without constructing another JSON buffer.
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0 += buf.len();
+            if self.0 > policy::RESPONSE_BYTES {
+                return Err(std::io::ErrorKind::FileTooLarge.into());
+            }
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    serde_json::to_writer(Count(0), &Envelope::new(Ok::<_, Fault>(reply)))
+        .map_err(|_| Fault::Exhausted)
+}
+
 pub struct WindowsProvider {
+    policy: policy::Policy,
+    production: bool,
+    refreshed: Option<Instant>,
+    admitted: BTreeSet<String>,
     pid: Option<u32>,
     group: String,
     boot: String,
@@ -258,6 +308,12 @@ impl WindowsProvider {
         self.pid = Some(pid);
         self
     }
+    pub fn production(group: &str, boot: &str) -> Result<Self, Fault> {
+        let mut p = Self::new(group, boot)?;
+        p.production = true;
+        Ok(p)
+    }
+    /// Broad, local diagnostic profile. Use production() for host registration.
     pub fn new(group: &str, boot: &str) -> Result<Self, Fault> {
         if !GROUPS.contains(&group)
             || boot.trim().is_empty()
@@ -267,6 +323,10 @@ impl WindowsProvider {
             return Err(Fault::Invalid);
         }
         Ok(Self {
+            policy: policy::policy(group)?,
+            production: false,
+            refreshed: None,
+            admitted: BTreeSet::new(),
             pid: None,
             group: group.into(),
             boot: boot.into(),
@@ -286,6 +346,8 @@ impl WindowsProvider {
     }
     fn clear(&mut self) {
         self.catalog = None;
+        self.refreshed = None;
+        self.admitted.clear();
         self.last = None;
         self.previous.clear();
         self.pdh = None;
@@ -294,15 +356,25 @@ impl WindowsProvider {
         &mut self,
         cancel: &Cancellation,
         interval: u64,
+        requested: &[String],
     ) -> Result<(Catalog, BTreeMap<String, Reading>), Fault> {
+        let discovering = requested.is_empty();
         let mut f = Frame {
+            production: self.production,
+            prior: self.catalog.as_ref(),
+            requested,
+            limit: if self.production {
+                self.policy.catalog
+            } else {
+                MAX_SERIES
+            },
             pid: self.pid,
             group: &self.group,
             boot: &self.boot,
             cancel,
             devices: BTreeMap::new(),
             rows: BTreeMap::new(),
-            discovering: self.catalog.is_none(),
+            discovering,
             descriptors: vec![],
             inaccessible: BTreeMap::new(),
             failed_arrays: Vec::new(),
@@ -317,10 +389,18 @@ impl WindowsProvider {
         f.device("system", DeviceKind::System);
         match self.group.as_str() {
             "core" | "disk" | "gpu" => {
-                if self.pdh.is_none() {
-                    self.pdh = Some(pdh::Query::new(&self.group)?)
+                if self.group == "core" {
+                    system::cpu_busy(&mut f);
                 }
-                self.pdh.as_mut().unwrap().read(&mut f)?;
+                if discovering {
+                    // Keep the running query's interval intact across metadata probes.
+                    pdh::Query::new(&self.group, self.production)?.read(&mut f)?;
+                } else {
+                    if self.pdh.is_none() {
+                        self.pdh = Some(pdh::Query::new(&self.group, self.production)?)
+                    }
+                    self.pdh.as_mut().unwrap().read(&mut f)?;
+                }
             }
             "memory" => system::memory(&mut f),
             "network" => system::network(&mut f)?,
@@ -334,9 +414,18 @@ impl WindowsProvider {
         }
         cancel.check()?;
         self.health.diagnostics = f.diagnostics;
-        let metrics = f.descriptors;
+        let mut metrics = f.descriptors;
+        if discovering {
+            let referenced: BTreeSet<_> = metrics.iter().map(|m| &m.device).collect();
+            f.devices.retain(|id, _| referenced.contains(id));
+        }
+        metrics.sort_unstable_by(|a, b| a.id.cmp(&b.id));
         let mut values = f.rows;
-        if let Some(current) = &self.catalog {
+        if self.production && self.health.diagnostics.contains_key("duplicate_id") {
+            // A non-unique source key must never silently replace another device's value.
+            return Err(Fault::Conflict);
+        }
+        if let Some(current) = self.catalog.as_ref().filter(|_| !discovering) {
             // A wildcard query may fail as a whole. The instances did not
             // necessarily disappear. Preserve that source error on each row.
             for (prefix, suffix, q) in f.failed_arrays {
@@ -366,7 +455,9 @@ impl WindowsProvider {
                 }
             }
         }
-        self.health.state = if values.values().any(Result::is_ok) {
+        self.health.state = if values.values().any(Result::is_ok)
+            || metrics.iter().any(|m| m.state == Capability::Available)
+        {
             Capability::Available
         } else {
             values
@@ -378,28 +469,74 @@ impl WindowsProvider {
             provider: format!("windows.{}", self.group),
             provider_version: VERSION_STR.into(),
             generation: self.generation,
-            modes: if matches!(
-                self.group.as_str(),
-                "inventory" | "audio" | "events" | "gpu"
-            ) || (matches!(self.group.as_str(), "thread" | "process")
-                && self.pid.is_none())
-            {
-                vec![Mode::OnDemand]
-            } else {
-                vec![Mode::Poll, Mode::OnDemand]
-            },
+            modes: self.policy.modes(self.pid.is_some()),
             dependencies: BTreeMap::from([("windows".into(), Capability::Available)]),
             privileges: BTreeMap::from([("caller token".into(), Capability::Available)]),
-            conflicts: if self.pdh.is_some() {
-                vec![format!("pdh.windows.{}", self.group)]
-            } else {
-                vec![]
-            },
+            conflicts: self.policy.budget().exclusive,
             devices: f.devices.into_values().collect(),
             metrics,
         };
-        self.previous = f.next;
+        if !discovering {
+            self.previous = f.next;
+        }
         Ok((catalog, values))
+    }
+    fn discover(&mut self, c: &Cancellation) -> Response {
+        if self.production
+            && !matches!(self.group.as_str(), "process" | "thread")
+            && self
+                .refreshed
+                .is_some_and(|t| t.elapsed().as_secs() < self.policy.refresh_s)
+            && !self.health.diagnostics.contains_key("rediscover")
+            && self.health.last_fault.is_none()
+        {
+            if let Some(existing) = &self.catalog {
+                self.health.diagnostics.insert("cached_catalog".into(), 1);
+                return Ok(Reply::Catalog(existing.clone()));
+            }
+        }
+        let (mut next, _) = self.read(c, 0, &[])?;
+        self.health.last_fault = None;
+        if self.production
+            && self.catalog.is_some()
+            && self.health.diagnostics.contains_key("scan_limit")
+        {
+            // An incomplete task snapshot cannot retire the unvisited tail.
+            self.health
+                .diagnostics
+                .insert("refresh_incomplete".into(), 1);
+            return Ok(Reply::Catalog(
+                self.catalog.clone().ok_or(Fault::Unavailable)?,
+            ));
+        }
+        if self.catalog.as_ref() != Some(&next) {
+            next.generation = self.generation.checked_add(1).ok_or(Fault::Exhausted)?;
+            next.validate()?;
+            if self.production {
+                check_wire(&Reply::Catalog(next.clone()))?;
+            }
+            let previous: BTreeSet<_> = self
+                .catalog
+                .iter()
+                .flat_map(|cat| &cat.metrics)
+                .map(|m| &m.id)
+                .collect();
+            let current: BTreeSet<_> = next.metrics.iter().map(|m| &m.id).collect();
+            self.health.diagnostics.insert(
+                "added_series".into(),
+                current.difference(&previous).count() as u32,
+            );
+            self.health.diagnostics.insert(
+                "retired_series".into(),
+                previous.difference(&current).count() as u32,
+            );
+            self.generation = next.generation;
+            self.seq = 0;
+            self.clear();
+            self.catalog = Some(next.clone());
+        }
+        self.refreshed = Some(Instant::now());
+        Ok(Reply::Catalog(next))
     }
     fn dispatch(&mut self, r: Request, c: &Cancellation) -> Response {
         if matches!(r, Request::Shutdown) {
@@ -420,17 +557,17 @@ impl WindowsProvider {
             }
             Request::Health => Ok(Reply::Health(self.health.clone())),
             _ if !self.ready => Err(Fault::Disconnected),
-            Request::Discover => {
-                self.clear();
-                self.generation += 1;
-                self.seq = 0;
-                let (catalog, _) = self.read(c, 0)?;
-                catalog.validate()?;
-                self.catalog = Some(catalog.clone());
-                Ok(Reply::Catalog(catalog))
-            }
+            Request::Discover => self.discover(c),
             Request::Sample { ids, stamp } => {
                 let catalog = self.catalog.as_ref().ok_or(Fault::Unavailable)?;
+                if self.production
+                    && (ids.len() > self.policy.active
+                        || self.admitted.len()
+                            + ids.iter().filter(|id| !self.admitted.contains(*id)).count()
+                            > self.policy.active)
+                {
+                    return Err(Fault::Exhausted);
+                }
                 let allowed: BTreeSet<_> = catalog.metrics.iter().map(|d| &d.id).collect();
                 if ids.is_empty()
                     || ids.len() > MAX_SERIES
@@ -454,15 +591,28 @@ impl WindowsProvider {
                     || self.last.as_ref().is_some_and(|s| stamp.discontinuity(s));
                 let interval = if gap { 0 } else { elapsed };
                 let start = Instant::now();
-                let (_, mut values) = self.read(c, interval)?;
+                let (_, mut values) = self.read(c, interval, &ids)?;
+                if self.production {
+                    self.admitted.extend(ids.iter().cloned());
+                }
                 let current = self.catalog.as_ref().ok_or(Fault::Unavailable)?;
-                if current.metrics.len() != values.len()
-                    || current.metrics.iter().any(|m| {
-                        values
-                            .get(&m.id)
-                            .is_none_or(|r| r.is_ok() && m.state != Capability::Available)
-                    })
+                let targeted = matches!(self.group.as_str(), "process" | "thread");
+                if (!targeted && current.metrics.len() != values.len())
+                    || current
+                        .metrics
+                        .iter()
+                        .filter(|m| !targeted || ids.contains(&m.id))
+                        .any(|m| {
+                            values.get(&m.id).is_none_or(|r| match r {
+                                Ok(_) => m.state != Capability::Available,
+                                Err(
+                                    q @ (Quality::Gone | Quality::Denied | Quality::Unsupported),
+                                ) => capability(*q) != m.state,
+                                _ => false,
+                            })
+                        })
                 {
+                    self.refreshed = None;
                     self.health.diagnostics.insert("rediscover".into(), 1);
                 }
                 for m in &current.metrics {
@@ -475,19 +625,27 @@ impl WindowsProvider {
                     }
                 }
                 let stale = start.elapsed().as_micros() > policy.stale_us as u128;
-                let omitted = if self
-                    .health
-                    .diagnostics
-                    .keys()
-                    .any(|k| k.ends_with("_limit"))
-                {
-                    Quality::Missing
-                } else {
-                    Quality::Gone
-                };
+                let omitted = absence(&self.group, &self.health.diagnostics);
                 let mut samples = Vec::with_capacity(ids.len());
                 for id in ids {
                     let mut result = values.remove(&id).unwrap_or(Err(omitted));
+                    match result {
+                        Err(Quality::Gone) => {
+                            *self
+                                .health
+                                .diagnostics
+                                .entry("gone_series".into())
+                                .or_default() += 1
+                        }
+                        Err(Quality::Missing) => {
+                            *self
+                                .health
+                                .diagnostics
+                                .entry("missing_series".into())
+                                .or_default() += 1
+                        }
+                        _ => {}
+                    }
                     let mut age_us = 0;
                     if let Ok(Value::Event(fields)) = &result {
                         match events::occurrence_age(fields, &stamp, interval) {
@@ -536,6 +694,12 @@ impl Provider for WindowsProvider {
         let response =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.dispatch(r, c)))
                 .unwrap_or(Err(Fault::Failed));
+        let response = response.and_then(|reply| {
+            if self.production && matches!(reply, Reply::Batch(_) | Reply::Health(_)) {
+                check_wire(&reply)?;
+            }
+            Ok(reply)
+        });
         if let Err(fault) = response {
             self.health.last_fault = Some(fault);
             self.health.state = match fault {
@@ -544,9 +708,11 @@ impl Provider for WindowsProvider {
                 Fault::Unavailable | Fault::Disconnected => Capability::Unavailable,
                 _ => Capability::Failed,
             };
-            self.last = None;
-            self.previous.clear();
-            self.pdh = None;
+            if !matches!(fault, Fault::Invalid | Fault::Exhausted) {
+                self.last = None;
+                self.previous.clear();
+                self.pdh = None;
+            }
         }
         response
     }
@@ -569,6 +735,65 @@ mod tests {
         assert_eq!(en("bad\0label"), Err(Quality::Invalid));
         assert_eq!(win_error(5), Quality::Denied);
         assert_eq!(win_error(50), Quality::Unsupported);
+    }
+    #[test]
+    fn admission_charges_distinct_ids_until_generation_changes() {
+        let mut p = WindowsProvider::production("memory", "boot").unwrap();
+        p.policy.active = 1;
+        let c = Cancellation::default();
+        p.handle(Request::Initialize, &c).unwrap();
+        let Reply::Catalog(cat) = p.handle(Request::Discover, &c).unwrap() else {
+            panic!()
+        };
+        let read = |ids: Vec<String>, mono_us| Request::Sample {
+            ids,
+            stamp: Stamp {
+                boot: "boot".into(),
+                run: "run".into(),
+                mono_us,
+                utc_us: mono_us,
+            },
+        };
+        let a = cat.metrics[0].id.clone();
+        let b = cat.metrics[1].id.clone();
+        assert_eq!(
+            p.handle(read(vec![a.clone(), b.clone()], 1), &c),
+            Err(Fault::Exhausted)
+        );
+        assert_eq!(p.seq, 0);
+        p.handle(read(vec![a.clone()], 2), &c).unwrap();
+        p.refreshed = None;
+        assert_eq!(p.handle(Request::Discover, &c), Ok(Reply::Catalog(cat)));
+        assert_eq!(
+            p.handle(read(vec![b.clone()], 3), &c),
+            Err(Fault::Exhausted)
+        );
+        p.handle(read(vec![a], 4), &c).unwrap();
+        p.handle(Request::Recover, &c).unwrap();
+        p.handle(Request::Discover, &c).unwrap();
+        p.handle(read(vec![b], 5), &c).unwrap();
+    }
+    #[test]
+    fn partial_scans_and_wire_limits_are_explicit() {
+        assert_eq!(
+            absence("thread", &BTreeMap::from([("scan_limit".into(), 1)])),
+            Quality::Missing
+        );
+        assert_eq!(
+            absence("network", &BTreeMap::from([("interface_limit".into(), 1)])),
+            Quality::Missing
+        );
+        assert_eq!(
+            absence("network", &BTreeMap::from([("rediscover".into(), 1)])),
+            Quality::Gone
+        );
+        assert_eq!(absence("inventory", &BTreeMap::new()), Quality::Missing);
+        let oversized = Reply::Health(Health {
+            state: Capability::Available,
+            last_fault: None,
+            diagnostics: BTreeMap::from([("x".repeat(policy::RESPONSE_BYTES), 1)]),
+        });
+        assert_eq!(check_wire(&oversized), Err(Fault::Exhausted));
     }
     #[test]
     fn bounded_series_and_provider_defaults() {
