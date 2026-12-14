@@ -64,10 +64,27 @@ pub struct Worker {
 impl Worker {
     /// Path must come from the native host's trusted installation manifest.
     pub fn start(path: &Path, timeout: Duration) -> Result<Self, Fault> {
+        Self::start_with_args(path, &[], timeout)
+    }
+    /// Only host-selected, fixed leaf modes and the opaque host boot epoch.
+    /// Never forward a webview command, an imported argument or a shell string.
+    pub fn start_with_args(path: &Path, args: &[&str], timeout: Duration) -> Result<Self, Fault> {
+        if args.len() > 4
+            || args.iter().any(|v| {
+                v.is_empty()
+                    || v.len() > 128
+                    || !v
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            })
+        {
+            return Err(Fault::Invalid);
+        }
         if !path.is_absolute() || timeout.is_zero() || timeout > Duration::from_secs(30) {
             return Err(Fault::Invalid);
         }
         let mut cmd = Command::new(path);
+        cmd.args(args);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
