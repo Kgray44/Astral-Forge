@@ -7,7 +7,7 @@ import unittest
 
 import audit
 import first_light
-from review import FIELDS, MODES, paired, validate
+from review import FIELDS, MODES, consolidated, paired, validate
 
 
 def pairs():
@@ -96,6 +96,65 @@ class Lab(unittest.TestCase):
             self.assertEqual(
                 sum(r["candidate"]["samples"] for r in rows if r["rep"]), 28884
             )
+
+    def test_consolidated(self):
+        data = json.loads(
+            Path(__file__).with_name("acceptance.json").read_text(encoding="utf8")
+        )
+        self.assertEqual(consolidated(data), 12)
+        for key, value in [
+            ("contract_verified", True),
+            ("revision", "main"),
+            ("merge", "000"),
+            ("integrated_qualification_passed", "CI only"),
+            ("owner_accepted", "merged"),
+        ]:
+            invalid = copy.deepcopy(data)
+            invalid["records"][0][key] = value
+            with self.assertRaises(ValueError):
+                consolidated(invalid)
+        del data["records"][1]["unsupported"]
+        with self.assertRaises(ValueError):
+            consolidated(data)
+
+    def test_discovery_receipts(self):
+        for platform in ("windows", "linux"):
+            path = (
+                audit.ROOT
+                / "docs"
+                / "evidence"
+                / f"qualification-t8-discovery-{platform}.json"
+            )
+            receipt = json.loads(path.read_text(encoding="utf8"))
+            self.assertIs(receipt["synthetic"], True)
+            self.assertEqual(receipt["platform"], platform)
+            rows = receipt["rows"]
+            sizes = [8192, 20000, 32768, 65536, 100000]
+            self.assertEqual(len(rows), 15)
+            self.assertEqual(
+                {(r["series"], r["rep"]) for r in rows},
+                {(n, i) for n in sizes for i in (1, 2, 3)},
+            )
+            for r in rows:
+                self.assertEqual(
+                    [r[k] for k in ("active", "hz1", "hz2", "samples")],
+                    [64, 32, 32, 192],
+                )
+                self.assertLessEqual(r["hot_bytes"], 64 << 20)
+                self.assertEqual(r["hot_batches"] + r["late_loss"], r["batches"])
+                self.assertEqual(r["catalog_ipc"]["frames"], r["providers"])
+                self.assertEqual(r["page_ipc"]["frames"], 4)
+                front = r["frontend"]
+                directory = front["directory"]
+                self.assertEqual(directory["total"], r["series"])
+                self.assertEqual(directory["pages"], (r["series"] + 127) // 128)
+                self.assertEqual(
+                    directory["selectedSamples"], 4 if r["providers"] == 1 else 2
+                )
+                self.assertEqual(front["installed"], 8192)
+                self.assertEqual(front["rejected_catalogs"], r["providers"] - 1)
+                self.assertIs(front["complete"], r["series"] == 8192)
+                self.assertEqual(front["page_apply_us"] is None, not front["complete"])
 
     def test_paired_deltas(self):
         r = paired(pairs())

@@ -1,6 +1,6 @@
 # Telemetry qualification lab
 
-T8 independently exercises [Sentinel v1](../docs/design/sentinel-v1.md). [Results and blockers](../docs/evidence/qualification-t8.md) · [Acceptance matrix](registry.json) · [License review](LICENSES.md). The tools never launch benchmark workloads, elevate, configure hardware, install software, start traces or upload evidence.
+T8 independently exercises [Sentinel v1](../docs/design/sentinel-v1.md). [Results and blockers](../docs/evidence/qualification-t8.md) · [Acceptance matrix](acceptance.json) · [License review](LICENSES.md). The tools never launch benchmark workloads, elevate, configure hardware, install software, start traces or upload evidence.
 
 ## Reproduce from the repository root
 
@@ -28,7 +28,7 @@ $lab = '.\qualification\target\debug\lab.exe'
 & $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
 ```
 
-Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The combined check extracts the eight crate trees, the Phase 1 readiness bridge, native and npm lockfiles and Explorer’s three recording modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
+Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The combined check extracts the eight crate trees, the Phase 1 readiness bridge, native and npm lockfiles and Explorer’s four recording and directory modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
 
 ```powershell
 Confirm-LabSpace
@@ -72,8 +72,8 @@ Use the test selections below with the manifest in the staged crate directory. F
 
 | Crate | Test selection |
 |---|---|
-| windows-native | `--test replay` |
-| hardware | `--lib replay_redacted_battery_observation` |
+| windows-native | `--test registration --test replay` |
+| hardware | `--lib` |
 | gpu | `--lib replay_sanitized_radeon_with_shared_sdk_and_expire` and `--lib private_columns_excluded_and_ambiguous_reports_rejected` separately |
 | graphics | `--test replay --test attribution` |
 | etw | `--lib sanitized_windows_recording_replays_on_the_t0_port` |
@@ -81,6 +81,22 @@ Use the test selections below with the manifest in the staged crate directory. F
 | echo | `--test analysis --test host` |
 
 Independently run `& $lab replay "$stage\crates\gpu\src\radeon.json"` and `& $lab replay "$stage\crates\etw\fixtures\memory-info.json"`. Compare quality counts and gap flags against the receipt. Never pass a vendor dump directly to this command.
+
+## Catalog size and subscriptions
+
+The [T10 qualification procedure](../docs/operations/qualification-t10.md) covers physical admission, shutdown and comparison. [acceptance.json](acceptance.json) governs workstream disposition. The [provider registry](registry.json) holds independent device and capability gates. Run `python -B qualification/review.py` to validate both. Check proposed changes against PR state, base and merge history with `gh pr list --limit 100 --state all --json number,state,isDraft,headRefOid,baseRefName,mergeCommit,mergeable`. Verify each pinned evidence path with `git cat-file -e <revision>:<path>` and each merge with `git merge-base --is-ancestor <merge> <main>`. Review scope manually on head changes. The T8 row pins the tested code before its evidence update.
+
+Hosted [qualification CI](../.github/workflows/qualification-t8.yml) builds the release discovery example with the locked stage and Node 24. Locally the equivalent correctness command after a separately budgeted build is `node --max-old-space-size=512 qualification/discovery.mjs $stage $discovery --check` with `$discovery` pointing to the release example. This uses 128 descriptors only. Leave the five-tier run to hosted CI. Extract the 15 T8_DISCOVERY JSON objects per successful job, preserving platform, revision and job URL. Never include interrupted jobs or compare across unlike builds.
+
+Each repetition starts a fresh Rust child for each tier, in ascending, descending, then ascending order. Catalogs use one provider per 8,192 descriptors or remaining fraction. Each catalog and each subscription page travels in its own bounded v1 envelope. The Node reader acknowledges receipt before parsing and finishes processing before the next frame. IPC time includes pipe delivery, Node line handling, scheduling and the receipt acknowledgment. Encoding, subsequent JSON decode and model operations have their own timers. The 100 s internal deadline, 110 s parent timeout, frame checks and Node heap limit bound each tier. The test measures a process pipe and frontend code in Node. Native WebView IPC, worker messaging and display timing remain separate gates.
+
+Only 64 IDs are active. Compare each delivered monotonic sequence to [0, 1] s or [0, 0.5, 1, 1.5] s as appropriate. Subscribe after each tick. Keep the starting cursor too and measure the cost to a late subscriber at the end. Verify complete history before and after Echo serialization. Exercise both the whole-catalog recording model and T9's incremental directory with identical source frames. Check index count, first and last page, filtered search and exact descriptor selection. Feed only matching samples to the selected one-series view. This last projection is a lab operation without a live T10 endpoint.
+
+For T4, `node qualification/partial_frames.mjs $stage $graphicsFolder` checks five digest-pinned incomplete capture subdirectories in the private graphics folder. It verifies the task and recording identity, generic importer incomplete status and each field through Sentinel.batch. Never synthesize a completion record from this check.
+
+## Shared machine admission
+
+Use the [controller rules](../docs/operations/qualification-t10.md#exclusive-admission-and-shutdown). In this branch the guarded entry points include First Light lab and cost, T0 and T6 observation examples, T5 capture and idle, T6 observe and T8 os-check and stability. Python and Rust share the same Windows object. A raw runtime, old binary, unrelated sensor tool or existing host can still bypass cooperative exclusion. Multi-process comparisons require one owning controller for the entire series. Existing stand-alone CLIs that reacquire per invocation cannot be nested or treated as an uninterrupted sequence. Keep these comparisons on hold until the full path is supervised.
 
 ## Measurement accuracy
 

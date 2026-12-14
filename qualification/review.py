@@ -5,7 +5,8 @@ import math
 from pathlib import Path
 import statistics
 import sys
-from datetime import date
+from datetime import date, datetime
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("passive", "standard", "engineering", "benchmark", "diagnostic")
@@ -128,6 +129,77 @@ def validate(data):
     return len(seen)
 
 
+MILESTONES = (
+    "implemented",
+    "contract_verified",
+    "synthetic_verified",
+    "recorded_data_verified",
+    "physically_verified",
+    "production_integrated",
+    "integrated_qualification_passed",
+    "owner_accepted",
+    "unsupported",
+    "blocked",
+)
+
+
+def consolidated(data):
+    def revision(value):
+        return isinstance(value, str) and re.fullmatch("[0-9a-f]{40}", value)
+
+    if (
+        not revision(data["main"])
+        or tuple(data["states"]) != MILESTONES
+        or datetime.fromisoformat(data["checkedUtc"]).date()
+        != date.fromisoformat(data["asOf"])
+    ):
+        raise ValueError("invalid snapshot")
+    rows = data["records"]
+    streams = {"Phase 1", *(f"T{i}" for i in range(11))}
+    if len(rows) != len(streams) or {r["stream"] for r in rows} != streams:
+        raise ValueError("missing or duplicate stream")
+    seen = set()
+    for r in rows + data["followups"]:
+        if r["stream"] not in streams or not revision(r["revision"]):
+            raise ValueError("invalid revision")
+        pr = r["pr"]
+        if pr is None:
+            if r["state"] != "local" or r["merge"] or r["base"]:
+                raise ValueError("invalid local state")
+            continue
+        if type(pr) is not int or pr < 1 or pr in seen or not r["base"]:
+            raise ValueError("invalid PR")
+        seen.add(pr)
+        if r["state"] == "merged":
+            if not revision(r["merge"]) or r["conflict"]:
+                raise ValueError("missing merge")
+        elif r["state"] not in ("draft", "open") or r["merge"] is not None:
+            raise ValueError("invalid merge state")
+    for r in rows:
+        for key in MILESTONES:
+            if key not in r or (
+                r[key] is not None
+                and (not isinstance(r[key], str) or not r[key].strip())
+            ):
+                raise ValueError("missing gate or scope")
+        if any(r[k] for k in MILESTONES[:8]):
+            path = r["evidence"]
+            if not path or not r["implemented"]:
+                raise ValueError("missing implementation receipt")
+            ref = r["merge"] or r["revision"]
+            if not path.startswith(
+                f"https://github.com/Kgray44/Astral-Forge/blob/{ref}/docs/evidence/"
+            ):
+                evidence(path)
+        if r["integrated_qualification_passed"] and (
+            not all(r[k] for k in MILESTONES[:6]) or r["blocked"]
+        ):
+            raise ValueError("premature integration pass")
+        if r["owner_accepted"] and not r["integrated_qualification_passed"]:
+            raise ValueError("premature release acceptance")
+    return len(rows)
+
+
 def metric(x, key):
     if x is None:
         return None
@@ -204,6 +276,16 @@ if __name__ == "__main__":
                     )
                 ),
                 "acceptance records checked",
+            )
+            print(
+                consolidated(
+                    json.loads(
+                        (ROOT / "qualification/acceptance.json").read_text(
+                            encoding="utf8"
+                        )
+                    )
+                ),
+                "streams checked",
             )
         elif len(sys.argv) == 2:
             with open(sys.argv[1], "rb") as stream:
