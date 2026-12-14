@@ -227,8 +227,16 @@ impl Sampling {
             .iter()
             .find(|m| m.id == id)
             .ok_or(Fault::Unsupported)?;
-        if !c.modes.contains(&Mode::Poll) || d.state != Capability::Available {
+        if !c.modes.contains(&Mode::Poll) {
             return Err(Fault::Unsupported);
+        }
+        match d.state {
+            Capability::Available => {}
+            Capability::Unsupported => return Err(Fault::Unsupported),
+            Capability::Unavailable => return Err(Fault::Unavailable),
+            Capability::Failed => return Err(Fault::Failed),
+            Capability::Denied => return Err(Fault::Denied),
+            Capability::Gone => return Err(Fault::Disconnected),
         }
         if !d.cadence.supports(base) || admitted_min_us == 0 || base < admitted_min_us {
             return Err(Fault::Invalid);

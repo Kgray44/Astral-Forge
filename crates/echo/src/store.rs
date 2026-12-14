@@ -113,13 +113,17 @@ fn pack(raw: Vec<u8>, codec: Codec) -> Result<Vec<u8>> {
     data.push(VERSION as u8);
     data.extend_from_slice(&(raw.len() as u32).to_le_bytes());
     if matches!(codec, Codec::Zlib) && raw.len() >= 256 {
-        data.push(1);
+        data.push(0x81);
         let mut z = ZlibEncoder::new(data, Compression::new(3));
         z.write_all(&raw).map_err(|_| Fault::Failed)?;
-        return z.finish().map_err(|_| Fault::Failed);
+        data = z.finish().map_err(|_| Fault::Failed)?;
+    } else {
+        data.push(0x80);
+        data.extend_from_slice(&raw);
     }
-    data.push(0);
-    data.extend_from_slice(&raw);
+    let mut crc = flate2::Crc::new();
+    crc.update(&data);
+    data.extend_from_slice(&crc.sum().to_le_bytes());
     Ok(data)
 }
 fn raw_size(data: &[u8]) -> Result<usize> {
@@ -134,8 +138,23 @@ fn raw_size(data: &[u8]) -> Result<usize> {
 }
 fn decode<T: DeserializeOwned>(data: &[u8]) -> Result<T> {
     let n = raw_size(data)?;
+    // The high bit marks checksummed payloads. Retain support for the original codec tags.
+    let data = if data[5] & 0x80 != 0 {
+        if data.len() < 10 {
+            return Err(Fault::Invalid);
+        }
+        let (body, trailer) = data.split_at(data.len() - 4);
+        let mut crc = flate2::Crc::new();
+        crc.update(body);
+        if crc.sum().to_le_bytes() != trailer {
+            return Err(Fault::Invalid);
+        }
+        body
+    } else {
+        data
+    };
     let mut buf = Vec::new();
-    let raw = match data[5] {
+    let raw = match data[5] & 0x7f {
         0 => &data[6..],
         1 => {
             let mut z = ZlibDecoder::new(&data[6..]);
@@ -494,15 +513,23 @@ impl Store {
         c.validate()?;
         Ok(c)
     }
-    /// A page of original frames intersecting the requested sample-time window.
-    /// Filter individual samples by age for exact point membership. Cursor is local to Echo.
+    /// Sentinel history windows select batch stamps. Cursor is local to Echo.
     pub fn history(&mut self, id: i64, w: &Window, cancel: &Cancellation) -> Result<Page> {
+        self.read_page(id, w, cancel, false)
+    }
+    pub(crate) fn read_page(
+        &mut self,
+        id: i64,
+        w: &Window,
+        cancel: &Cancellation,
+        include_late: bool,
+    ) -> Result<Page> {
         let t = Instant::now();
-        let result = self.page(id, w, cancel);
+        let result = self.page(id, w, cancel, include_late);
         self.costs.queries.add(t.elapsed());
         result
     }
-    fn page(&self, id: i64, w: &Window, cancel: &Cancellation) -> Result<Page> {
+    fn page(&self, id: i64, w: &Window, cancel: &Cancellation, include_late: bool) -> Result<Page> {
         cancel.check()?;
         if !(1..=256).contains(&w.limit)
             || w.through_us < w.from_us
@@ -528,9 +555,28 @@ impl Store {
             batches: Vec::new(),
         };
         let mut bytes = 256;
-        let mut q=self.conn.prepare("SELECT cursor,payload FROM frames WHERE stream=? AND hi>=? AND lo<=? AND cursor>? ORDER BY hi,cursor LIMIT ?").map_err(db)?;
+        let mut q = self
+            .conn
+            .prepare(
+                "SELECT cursor,payload FROM frames WHERE stream=?1
+             AND hi>=max(?2,coalesce((SELECT hi FROM frames WHERE cursor=?4 AND stream=?1),0))
+             AND hi<=?3 AND lo<=?6 AND cursor>?4 ORDER BY hi,cursor LIMIT ?5",
+            )
+            .map_err(db)?;
+        let latest = if include_late {
+            MAX_SAFE_INTEGER
+        } else {
+            w.through_us
+        };
         let mut rows = q
-            .query(params![id, w.from_us, w.through_us, w.after, w.limit])
+            .query(params![
+                id,
+                w.from_us,
+                latest,
+                w.after,
+                w.limit,
+                w.through_us
+            ])
             .map_err(db)?;
         while let Some(r) = rows.next().map_err(db)? {
             cancel.check()?;

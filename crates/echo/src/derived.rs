@@ -193,7 +193,8 @@ impl Track {
     }
     /// Positive values indicate net depletion. A charging interval has the opposite sign.
     pub fn battery_discharge(&self, end: usize) -> Result<Derived, Fault> {
-        if !self.source.device.starts_with("Battery/") || self.source.descriptor.kind != Kind::Gauge
+        if self.source.device_kind != DeviceKind::Battery
+            || self.source.descriptor.kind != Kind::Gauge
         {
             return Err(Fault::Incompatible);
         }

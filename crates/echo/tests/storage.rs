@@ -279,3 +279,24 @@ fn live_storage_admission_precedes_any_file_creation() {
         Err(e) => panic!("unexpected admission error {e:?}"),
     }
 }
+
+#[test]
+fn batch_window_and_late_sample_membership_differ() {
+    let (c, mut b) = fixture("%", &[1., 2., 3.]);
+    b[1].samples[0].age_us = SECOND / 2;
+    let stop = Cancellation::default();
+    let mut db = store();
+    let id = db.append(&c, &b, Tier::Raw, &stop).unwrap();
+    let when = SECOND + SECOND / 2;
+    let w = Window {
+        from_us: when,
+        through_us: when,
+        ..window()
+    };
+    assert!(db.history(id, &w, &stop).unwrap().batches.is_empty());
+    let t = db
+        .track(id, "test.0", &w, Default::default(), &stop)
+        .unwrap();
+    assert_eq!(t.points()[0].at_us, when);
+    assert_eq!(t.points()[0].gauge(), Ok(2.));
+}

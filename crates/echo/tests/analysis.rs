@@ -312,7 +312,11 @@ fn deterministic_shape_and_matched_recordings() {
             intervention: if n % 2 == 0 { "base" } else { "candidate" }.into(),
         };
         s.begin(id, &env).unwrap();
-        let (c, b) = fixture("ms", &[10. + n as f64; 4]);
+        let (c, mut b) = fixture("ms", &[10. + n as f64; 4]);
+        if n == 1 {
+            b[1].stamp.mono_us += 10_000;
+            b[1].stamp.utc_us += 10_000;
+        }
         for batch in b {
             s.record(id, &c, &batch).unwrap();
         }

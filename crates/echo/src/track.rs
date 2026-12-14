@@ -18,6 +18,7 @@ pub struct Source {
     pub boot: String,
     pub run: String,
     pub device: String,
+    pub device_kind: DeviceKind,
     pub descriptor: Descriptor,
 }
 #[derive(Debug, Serialize, Clone)]
@@ -105,8 +106,7 @@ impl Store {
             .devices
             .iter()
             .find(|v| v.local_id == d.device)
-            .ok_or(Fault::Invalid)?
-            .canonical()?;
+            .ok_or(Fault::Invalid)?;
         let mut query = w.clone();
         query.from_us = (w.from_us + timing.latency_us).saturating_sub(timing.uncertainty_us);
         query.through_us =
@@ -117,7 +117,7 @@ impl Store {
         let mut scanned = 0;
         let mut bytes = 0;
         loop {
-            let page = self.history(stream, &query, cancel)?;
+            let page = self.read_page(stream, &query, cancel, true)?;
             if page.batches.is_empty() {
                 break;
             }
@@ -168,7 +168,8 @@ impl Store {
             generation: c.generation,
             boot: boot.ok_or(Fault::Unavailable)?,
             run: w.run.clone(),
-            device,
+            device: device.canonical()?,
+            device_kind: device.kind,
             descriptor: d.clone(),
         };
         Ok(Track {

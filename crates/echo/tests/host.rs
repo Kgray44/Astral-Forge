@@ -164,3 +164,60 @@ fn real_sanitized_recording_uses_t0_replay_and_echo_storage() {
         assert_eq!(p.sample, hub.evidence(i as u64 + 1).unwrap().1.samples[0]);
     }
 }
+
+#[test]
+fn provider_disappearance_is_not_a_zero_or_a_sample_outage() {
+    use astral_echo::diagnostic::availability;
+    let mut hub = Hub::new(8, MAX_FRAME).unwrap();
+    let mut c = Synthetic::new(1).unwrap().catalog;
+    let now = Stamp {
+        boot: "boot".into(),
+        run: "run".into(),
+        mono_us: SECOND,
+        utc_us: DAY,
+    };
+    hub.register(c.clone()).unwrap();
+    let inspect = |h: &Hub, at: &Stamp| availability(h, "synthetic", "test.0", at).unwrap();
+    assert_eq!(inspect(&hub, &now).quality, Some(Quality::Missing));
+    let batch = |generation| Batch {
+        provider: "synthetic".into(),
+        provider_version: c.provider_version.clone(),
+        generation,
+        sequence: 1,
+        stamp: now.clone(),
+        gap: true,
+        samples: vec![astral_sentinel::sdk::reading("test.0", Value::Gauge(20.))],
+    };
+    hub.ingest(batch(1)).unwrap();
+    let later = Stamp {
+        mono_us: 6 * SECOND,
+        utc_us: DAY + 5 * SECOND,
+        ..now.clone()
+    };
+    assert_eq!(inspect(&hub, &later).quality, Some(Quality::Stale));
+    for (state, fault) in [
+        (Capability::Gone, Fault::Disconnected),
+        (Capability::Denied, Fault::Denied),
+        (Capability::Failed, Fault::Failed),
+    ] {
+        hub.update_health(
+            "synthetic",
+            Health {
+                state,
+                last_fault: Some(fault),
+                diagnostics: Default::default(),
+            },
+        )
+        .unwrap();
+        let observed = inspect(&hub, &now);
+        assert_eq!(
+            (observed.state, observed.fault, observed.quality),
+            (state, Some(fault), None)
+        );
+    }
+    c.generation += 1;
+    hub.register(c.clone()).unwrap();
+    assert_eq!(inspect(&hub, &now).quality, Some(Quality::Missing));
+    hub.ingest(batch(2)).unwrap();
+    assert_eq!(inspect(&hub, &now).quality, Some(Quality::Good));
+}

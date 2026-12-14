@@ -368,3 +368,63 @@ pub fn diagnose(
     }
     Ok(findings)
 }
+
+/// Read the existing Sentinel snapshot without scheduling a provider call. A provider
+/// outage may produce no batch at all, so distinguish it from a missing series.
+#[derive(Debug, Serialize)]
+pub struct Availability {
+    pub provider: String,
+    pub metric: String,
+    pub stamp: Stamp,
+    pub state: Capability,
+    pub fault: Option<Fault>,
+    pub quality: Option<Quality>,
+    pub observation_age_us: Option<u64>,
+}
+pub fn availability(
+    host: &impl Telemetry,
+    provider: &str,
+    metric: &str,
+    now: &Stamp,
+) -> Result<Availability, Fault> {
+    now.validate()?;
+    let c = host.discover(provider)?;
+    let d = c
+        .metrics
+        .iter()
+        .find(|d| d.id == metric)
+        .ok_or(Fault::Unsupported)?;
+    let health = host.health(provider)?;
+    let state = if health.state != Capability::Available {
+        health.state
+    } else {
+        d.state
+    };
+    let mut result = Availability {
+        provider: provider.into(),
+        metric: metric.into(),
+        stamp: now.clone(),
+        state,
+        fault: health.last_fault,
+        quality: None,
+        observation_age_us: None,
+    };
+    if state == Capability::Available {
+        match host.live(provider, now) {
+            Ok(batch) => {
+                if batch.generation != c.generation {
+                    return Err(Fault::Conflict);
+                }
+                if let Some(s) = batch.samples.iter().find(|s| s.id == metric) {
+                    result.quality = Some(s.quality);
+                    result.observation_age_us = Some(s.age_us);
+                } else {
+                    result.quality = Some(Quality::Missing)
+                }
+            }
+            Err(Fault::Unavailable) => result.quality = Some(Quality::Missing),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(result)
+}

@@ -114,3 +114,17 @@ fn durable_migration_hot_journal_recovery_pressure_and_corruption() {
     ));
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn same_length_json_damage_truncation_and_old_codec() {
+    for codec in [Codec::Plain, Codec::Zlib] {
+        let raw = encoded(&"1".repeat(400)).unwrap();
+        let mut data = pack(raw, codec).unwrap();
+        assert!(decode::<String>(&data[..data.len() - 1]).is_err());
+        let mut old = data[..data.len() - 4].to_vec();
+        old[5] &= 0x7f;
+        assert_eq!(decode::<String>(&old).unwrap(), "1".repeat(400));
+        data[10] ^= 2;
+        assert!(decode::<String>(&data).is_err());
+    }
+}
