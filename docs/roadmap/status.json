@@ -2,12 +2,18 @@
   "schemaVersion": 1,
   "baselineVersion": "1.0",
   "asOf": "2026-12-14",
-  "implementationStarted": false,
+  "implementationStarted": true,
   "phases": [
     {
       "id": 0,
       "name": "First Light",
-      "status": "PLANNED"
+      "status": "LOCALLY_VERIFIED",
+      "scope": "Portable AC inventory, low-duty synthetic baselines and live First Light feasibility",
+      "evidence": "docs/evidence/first-light.md",
+      "decision": "docs/decisions/0001-first-light.md",
+      "ownerVisualReview": "PENDING",
+      "homeCalibration": "EXTERNAL_BLOCKED",
+      "reactBitsPro": "LOCALLY_VERIFIED"
     },
     {
       "id": 1,
@@ -54,7 +60,6 @@
     "Connected cooling tray calibration",
     "Home external OLED characterization",
     "Home router/network characterization",
-    "Verified OpenAI API entitlement and authorized live test",
-    "Licensed React Bits Pro access verification"
+    "Verified OpenAI API entitlement and authorized live test"
   ]
 }

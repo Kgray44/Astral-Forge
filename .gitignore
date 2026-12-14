@@ -20,3 +20,7 @@ target/
 *.db-*
 *.etl
 *.log
+.venv/
+__pycache__/
+.private/
+output/playwright/
