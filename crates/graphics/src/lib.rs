@@ -54,6 +54,33 @@ pub struct FrameInput(Weak<Mutex<PresentMon>>);
 struct Shared(Arc<Mutex<PresentMon>>);
 
 impl FrameInput {
+    /// Publish the console's real header only after Runtime::connect admitted
+    /// the pending adapter. Rediscover and subscribe before unblocking CSV rows.
+    pub fn bind_header(&self, header: &str) -> Result<(), Fault> {
+        let owner = self.0.upgrade().ok_or(Fault::Disconnected)?;
+        let mut p = owner.lock().map_err(|_| Fault::Failed)?;
+        if !p.active || !p.columns.is_empty() {
+            return Err(Fault::Conflict);
+        }
+        let anchor = p.catalog.devices[0].anchor.clone();
+        let mut bound = PresentMon::new(anchor, header, Verification::Observed)?;
+        bound.catalog.generation = p.catalog.generation + 1;
+        bound.active = true;
+        bound.health.state = Capability::Available;
+        bound.health.diagnostics = std::mem::take(&mut p.health.diagnostics);
+        bound.gap = p.gap;
+        *p = bound;
+        Ok(())
+    }
+
+    /// The supervisor must stop the owned trace on revocation, even while the
+    /// pipe is silent. Checking this handle never extends the runtime lease.
+    pub fn is_attached(&self) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|owner| owner.lock().is_ok_and(|p| p.active))
+    }
+
     pub fn ingest(&self, line: &str, mono_us: u64) -> Result<(), Fault> {
         let owner = self.0.upgrade().ok_or(Fault::Disconnected)?;
         let mut p = owner.lock().map_err(|_| Fault::Failed)?;
@@ -79,6 +106,28 @@ impl PresentMon {
         (Shared(owner), input)
     }
     pub fn new(anchor: Anchor, header: &str, evidence: Verification) -> Result<Self, Fault> {
+        Self::build(anchor, parse_header(header)?, evidence)
+    }
+
+    /// An observed session starts without a schema. This lets the host admit
+    /// ETW before launching any process, without claiming a capability in advance.
+    pub fn pending(anchor: Anchor) -> Result<Self, Fault> {
+        let mut p = Self::build(anchor, vec![], Verification::Observed)?;
+        for metric in &mut p.catalog.metrics {
+            metric.state = Capability::Unavailable;
+        }
+        for capability in p
+            .catalog
+            .dependencies
+            .values_mut()
+            .chain(p.catalog.privileges.values_mut())
+        {
+            *capability = Capability::Unavailable;
+        }
+        Ok(p)
+    }
+
+    fn build(anchor: Anchor, columns: Vec<String>, evidence: Verification) -> Result<Self, Fault> {
         let Anchor::Task {
             ref boot,
             id: pid,
@@ -100,7 +149,6 @@ impl PresentMon {
         {
             return Err(Fault::Invalid);
         }
-        let columns = parse_header(header)?;
         let device = format!("process.{boot}.{pid}.{creation_ticks}");
         let catalog = Catalog {
             provider: NAME.into(),
@@ -294,7 +342,11 @@ impl Provider for PresentMon {
                 self.catalog.generation += 1;
                 self.active = true;
                 self.health.last_fault = None;
-                self.health.state = Capability::Available;
+                self.health.state = if self.columns.is_empty() {
+                    Capability::Unavailable
+                } else {
+                    Capability::Available
+                };
                 self.last_stamp = None;
                 self.sequence = 0;
                 Ok(Reply::Ready)
@@ -305,6 +357,9 @@ impl Provider for PresentMon {
                 mode: Mode::Event,
                 ids,
             } => {
+                if self.columns.is_empty() {
+                    return Err(Fault::Unavailable);
+                }
                 if !self.subscription.is_empty() {
                     return Err(Fault::Conflict);
                 }

@@ -1,6 +1,7 @@
 """Opt-in Windows supervisor. No service, installer, listener or game hooks."""
 
 import argparse
+from contextlib import contextmanager
 import ctypes as ct
 from ctypes import wintypes as wt
 import hashlib
@@ -15,6 +16,8 @@ import threading
 import time
 import uuid
 
+from machine_lease import qualification_lease
+
 ROOT = Path(__file__).resolve().parents[1]
 site.addsitedir(str(ROOT / ".private/python"))
 import psutil  # noqa: E402 - First Light permits an ignored local dependency directory.
@@ -24,6 +27,20 @@ SHA = "809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a"
 WORKER = ROOT / "crates/graphics/target/debug/astral-graphics.exe"
 CAPTURES = ROOT / "captures/graphics"
 CAP = 64 * 1024 * 1024
+_owner = threading.local()
+
+
+@contextmanager
+def qualification_slot():
+    """T8 machine exclusion only. Owner start and safety checks remain separate."""
+    if sys.platform != "win32":
+        raise RuntimeError("Unsupported")
+    with qualification_lease():
+        try:
+            _owner.active = True
+            yield
+        finally:
+            _owner.active = False
 
 
 def digest(file, limit=CAP):
@@ -284,6 +301,9 @@ def run_trace(target, meta, folder, service=None):
             "console": peak[0] or None,
             "reader": peak[1] or None,
         }
+        meta["consoleExitCode"] = pm.returncode
+        meta["consoleDiagnostics"] = bool(err)
+        meta["processVisibilityWarning"] = b"requires elevated privilege" in err.lower()
         if pm.returncode or fault(err) in ("Denied", "Conflict", "PossibleEventLoss"):
             raise RuntimeError(fault(err))
         if len(err) >= 16384 or len(summary) >= 4 * 1024 * 1024:
@@ -299,7 +319,6 @@ def run_trace(target, meta, folder, service=None):
                 if not (folder / "events.jsonl").exists()
                 else "NoValidRecording"
             )
-        meta["consoleDiagnostics"] = bool(err)
         return json.loads(summary)
     finally:
         try:
@@ -362,7 +381,17 @@ def check_trace_conflicts():
         raise RuntimeError("Conflict")
 
 
-def capture(args, service=None, cleanup=None, before_start=None):
+def capture(args):
+    if not 1 <= args.seconds <= 60:
+        raise ValueError("Invalid duration")
+    with qualification_slot():
+        return capture_in_slot(args)
+
+
+def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=None):
+    """Internal entry point for callers already holding the outer T8 slot."""
+    if not getattr(_owner, "active", False):
+        raise RuntimeError("SlotRequired")
     if not 1 <= args.seconds <= 60:
         raise ValueError("Invalid duration")
     if sys.platform != "win32":
@@ -424,17 +453,58 @@ def capture(args, service=None, cleanup=None, before_start=None):
         write(folder / "start.json", meta)
         print("Private run", run, file=sys.stderr, flush=True)
         try:
-            live = run_trace(target, meta, folder, service)
-        finally:
-            if cleanup:
-                cleanup()
+            try:
+                live = run_trace(target, meta, folder, service)
+            finally:
+                try:
+                    if cleanup:
+                        report = cleanup()
+                        if report is not None:
+                            write(folder / "surface.json", report)
+                            meta["surfaceSha256"] = digest(
+                                folder / "surface.json", 16384
+                            )
+                finally:
+                    # A conflicting or lingering session leaves the run incomplete.
+                    check_trace_conflicts()
+                    meta["traceReleased"] = True
+        except (Exception, KeyboardInterrupt) as exc:
+            # Preserve only reason codes and scoped metadata, never console text.
+            reason = type(exc).__name__
+            if type(exc) in (RuntimeError, InterruptedError) and str(exc) in {
+                "Unavailable",
+                "Denied",
+                "Conflict",
+                "PossibleEventLoss",
+                "Failed",
+                "ReaderFailed",
+                "PipeLimit",
+                "ShortCapture",
+                "NoValidRecording",
+                "user return",
+                "interactive",
+                "Other build or benchmark",
+                "Cancelled",
+                "thermal hold",
+                "power hold",
+                "hardware event",
+                "sensor loss",
+            }:
+                reason = str(exc)
+            write(folder / "incomplete.json", dict(meta, reason=reason))
+            raise
         meta.update(
-            endedUtcUs=time.time_ns() // 1000,
-            sha256=digest(folder / "events.jsonl"),
-            complete=True,
+            endedUtcUs=time.time_ns() // 1000, sha256=digest(folder / "events.jsonl")
         )
-        if replay(folder, meta) != live:
-            raise ValueError("Replay mismatch")
+        try:
+            if replay(folder, dict(meta, complete=True)) != live:
+                raise ValueError("Replay mismatch")
+            if verify:
+                meta["production"] = verify(folder, meta)
+        except (Exception, KeyboardInterrupt):
+            write(folder / "incomplete.json", dict(meta, reason="VerificationFailed"))
+            raise
+        meta["complete"] = True
         write(folder / "complete.json", meta)
         return live
     finally:
@@ -456,6 +526,10 @@ def compare(runs):
         meta = json.loads(file.read_text(encoding="utf8"))
         if meta["run"] != run:
             raise ValueError("Mismatched run")
+        if "surfaceSha256" in meta and meta["surfaceSha256"] != digest(
+            folder / "surface.json", 16384
+        ):
+            raise ValueError("Corrupt surface report")
         match = {
             k: meta[k]
             for k in (

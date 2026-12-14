@@ -1,6 +1,7 @@
 """Supervisor failure paths, no ETW or workload in CI."""
 
 from io import BytesIO
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,78 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_lease_before_sensor_and_capture(self):
+        with self.assertRaisesRegex(RuntimeError, "SlotRequired"):
+            g.capture_in_slot(Mock(seconds=2))
+        with (
+            patch.object(g, "qualification_slot", side_effect=BlockingIOError),
+            patch.object(smoke, "_smoke_in_slot") as start,
+        ):
+            with self.assertRaises(BlockingIOError):
+                smoke.smoke(Mock())
+            start.assert_not_called()
+
+    def test_production_overlap_and_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            surface = folder / "surface.json"
+            g.write(
+                surface,
+                dict(
+                    pid=42,
+                    d3d9PresentOk=3,
+                    otherStatus=0,
+                    qpcIntervals=[["100", "101"], ["1100", "1101"], ["2100", "2101"]],
+                ),
+            )
+            meta = dict(
+                surfaceSha256=g.digest(surface),
+                pid=42,
+                qpcHz=1000,
+                conditions=dict(v2=True, seconds=2),
+            )
+
+            def row(t, pid="42", gap=False):
+                fields = dict(
+                    ProcessID=pid,
+                    PresentRuntime="D3D9",
+                    FrameType="Application",
+                    PresentMode="Composed: Flip",
+                    SwapChainAddress="0x1",
+                    CPUStartQPC=str(t),
+                )
+                return json.dumps(
+                    dict(
+                        body=dict(
+                            gap=gap,
+                            samples=[
+                                dict(id=k, quality="Good", value=dict(Enumeration=v))
+                                for k, v in fields.items()
+                            ],
+                        )
+                    )
+                )
+
+            def verify(*rows):
+                (folder / "events.jsonl").write_text("\n".join(["{}", *rows]))
+                return smoke.verify_production(folder, meta)
+
+            result = verify(row(110), row(1200), row(2050))
+            self.assertEqual(result["rowsInProductionWindow"], 3)
+            self.assertEqual(result["overlapUs"], 1940000)
+            for bad in [
+                row(1200, gap=True),
+                row(1200, "43"),
+                row(110),
+                row(9999),
+                row(220),
+            ]:
+                with self.assertRaises(ValueError):
+                    verify(row(110), bad)
+            surface.write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                verify(row(110), row(2000))
+
     def test_session_exclusion_and_incomplete_run(self):
         with patch.object(g.sp, "check_output") as sessions:
             for name in (b"AF-abcdef", b" AstralForge.Sentinel.T5"):
