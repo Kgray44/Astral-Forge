@@ -2,6 +2,10 @@
 
 Use this Windows CLI for an explicit, short investigation. Discovery only enumerates providers and the caller's group membership. The first capture is the actual access test. No automatic recording, elevation, ETL files, graphics hooks, trace uploads or change to Phase 1.
 
+## Temporary UAC diagnostic
+
+The [T10 procedure and evidence](../../docs/evidence/etw-uac-t5.md) cover the separate interactive `elevated PROFILE` action and the attended `verify PROFILE` and `verify-nine` probes. Use a cleared window and a normal interactive console. A cancelled approval ends the request. Never grant permanent rights to make a profile pass.
+
 ## Permission inventory
 
 See the [capability matrix and T10 admission sequence](../../docs/evidence/etw-access-t5.md) for all 11 profiles. On the reference token, only MemoryInfo and Memory have delivered live data. Use the following read-only checks from `crates/etw` in PowerShell. The optional audit uses PowerShell 7 and reports selected built-in role masks without identities. No recording is needed.

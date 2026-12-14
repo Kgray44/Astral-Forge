@@ -46,7 +46,7 @@ The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts
 
 [T4 graphics diagnostics](crates/graphics/README.md) measures frame pacing per process and swap chain, records bounded PresentMon sessions and profiles the First Light UI. The [verification record](docs/evidence/graphics-t4.md) separates recorded traces, browser callbacks and physical display tests.
 
-[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis. The [permission matrix](docs/evidence/etw-access-t5.md) covers all 11 profiles and single-session admission for T10.
+[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis. The [permission matrix](docs/evidence/etw-access-t5.md) covers all 11 profiles and single-session admission for T10. The [temporary administrator diagnostic](docs/evidence/etw-uac-t5.md) covers one approved trace per request.
 
 The [T3 graphics providers](crates/gpu/README.md) add opt-in GPU and NPU observation. The [capability matrix](docs/evidence/gpu-t3.md) lists actual laptop readings, unsupported fields, synthetic Intel coverage and measured polling costs. The [T10 sampling policy](docs/evidence/gpu-power-t3.md) describes the power guard, T2 sensor ownership and pending sleep trials.
 
