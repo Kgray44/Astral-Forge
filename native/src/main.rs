@@ -42,7 +42,11 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
         #[cfg(feature = "smoke")]
         let builder = builder
-            .initialization_script(include_str!("../../probe/smoke.js"))
+            .initialization_script(if std::env::args().any(|a| a == "--cost-ui") {
+                include_str!("../../probe/hosted_cost.js")
+            } else {
+                include_str!("../../probe/smoke.js")
+            })
             .on_document_title_changed(|window, title| {
                 if title.starts_with("AF test ") && title.len() < 64 {
                     let _ = window.set_title(&title);

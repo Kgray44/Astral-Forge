@@ -46,12 +46,12 @@ jobs:
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
       - run: cargo build --locked --manifest-path native/Cargo.toml --example hosted_collector
+      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - name: Compare public Windows modes on a disposable worker
         run: python probe/hosted_cost.py
         timeout-minutes: 4
         env:
           ASTRAL_RUNNER_KIND: ${{ runner.environment }}
-      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - name: Exercise WebView2 and tray with public assets
         run: python probe/native_ci.py
         timeout-minutes: 2
