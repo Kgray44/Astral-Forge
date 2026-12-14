@@ -193,8 +193,20 @@ export async function readRecording(file: Blob, signal: AbortSignal) {
           : "First Light";
     if (!format) format = type;
     check(format === type, "Mixed protocols");
-    if (type === "Sentinel v1") sentinel.consume(row);
-    else if (type === "Phase 1") {
+    if (type === "Sentinel v1") {
+      // A T4 events file is a raw Catalog followed by raw Batches.
+      // Completion and integrity belong to its separate capture manifest.
+      if (row.version === 1 && row.body?.samples) {
+        check(
+          book.complete === false && book.providers.size === 1,
+          "Expected a raw Sentinel catalog first",
+        );
+        sentinel.batch(row.body);
+      } else {
+        sentinel.consume(row);
+        if (row.body?.metrics) book.complete = false;
+      }
+    } else if (type === "Phase 1") {
       check(
         row.version === 1 &&
           typeof row.gap === "boolean" &&

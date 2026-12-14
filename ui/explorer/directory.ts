@@ -49,6 +49,7 @@ type Item = {
   search: string;
   state: string;
   source: Source;
+  deviceKey: string;
 };
 type Slot = { source: Source; catalog: Catalog; items: Item[] };
 type Result = { count: number; rows: Item[] | Row[] };
@@ -63,11 +64,7 @@ function facet(i: Item, field: Group): string {
     case "domain":
       return i.device.kind;
     case "device":
-      return JSON.stringify([
-        i.source.provider,
-        i.source.revision,
-        i.device.local_id,
-      ]);
+      return i.deviceKey;
     case "family":
       return i.d.taxonomy;
     case "provider":
@@ -170,12 +167,19 @@ export class DirectoryIndex {
       revision: ++this.revision,
       bytes: bytes.byteLength,
     };
+    const keys = new Map(
+      catalog.devices.map((device) => [
+        device.local_id,
+        JSON.stringify([provider, source.revision, device.local_id]),
+      ]),
+    );
     const items = entries.map(
       ({ raw: { descriptor: d, device }, state, kind }) => ({
         d,
         device,
         state,
         source,
+        deviceKey: keys.get(device.local_id)!,
         search: normalize(
           [
             provider,

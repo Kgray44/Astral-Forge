@@ -56,9 +56,9 @@ function Selected({
   useEffect(() => {
     if (!native || !choice || !stream || stream.s.state !== "Available") return;
     const { book, wire, s } = stream;
-    if (!visible) {
+    if (!visible || live.snapshot?.paused) {
       wire.interrupted.add(s.provider);
-      book.status = "Suspended";
+      book.status = live.snapshot?.paused ? "Paused" : "Suspended";
       return;
     }
     let cancelled = false,
@@ -111,7 +111,7 @@ function Selected({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [stream, choice, native, visible]);
+  }, [stream, choice, native, visible, live.snapshot?.paused]);
   const s = stream?.s ?? live.channels.get(nativeKey("busy"));
   const reading =
     s &&
@@ -351,7 +351,7 @@ function Browse({
       data-bytes={view?.bytes}
       data-page={page}
     >
-      <div className="row tools">
+      <div className="row directory-tools">
         <button aria-pressed={native} onClick={() => !native && reset(true)}>
           Registered
         </button>
