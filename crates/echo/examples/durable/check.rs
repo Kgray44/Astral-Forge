@@ -93,10 +93,23 @@ impl Expected {
         let mut frames = 0;
         let mut anchors = BTreeMap::new();
         let mut checked_summary = false;
+        let mut summary_crc = Crc::new();
+        let mut summary_count = 0;
+        let audit = std::env::var_os("ECHO_AUDIT_ROLLUPS").is_some();
         for stream in streams {
             let c = db.catalog(stream.id).unwrap();
             let expected = &self.streams[&(c.provider.clone(), c.generation)];
             assert_eq!(crc(&c), expected.catalog);
+            if audit {
+                for d in &c.metrics {
+                    for width in [TEN, MINUTE] {
+                        let rows = db.summaries(stream.id, &d.id, width, 0, END, 128).unwrap();
+                        summary_count += rows.len() as u64;
+                        let key = (&c.provider, c.generation, &d.id, width, rows);
+                        summary_crc.update(&serde_json::to_vec(&key).unwrap());
+                    }
+                }
+            }
             if matches!(c.devices[0].kind, DeviceKind::Process | DeviceKind::Thread) {
                 let entry = anchors
                     .entry(c.provider.clone())
@@ -150,7 +163,11 @@ impl Expected {
             (self.retained_samples, self.retained_frames)
         );
         assert!(checked_summary && anchors.len() == 2 && anchors.values().all(|s| s.len() == 3));
-        json!({"reread_samples":total,"reread_frames":frames,"epoch_checksums":self.streams.len(),"task_epochs":3,"core_summary_counts_checked":true})
+        if audit {
+            assert_eq!(db.layout().unwrap().summaries, summary_count);
+        }
+        json!({"reread_samples":total,"reread_frames":frames,"epoch_checksums":self.streams.len(),"task_epochs":3,"core_summary_counts_checked":true,
+            "summary_audit":audit.then(|| json!({"count":summary_count,"crc":summary_crc.sum()}))})
     }
 }
 

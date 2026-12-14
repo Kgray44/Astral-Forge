@@ -17,9 +17,13 @@ jobs:
       run:
         working-directory: crates/echo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Show formatting changes
+        run: |
+          cargo fmt
+          git diff --no-color -- .
       - name: Build bounded synthetic driver
         run: |
           rustc -Vv
@@ -48,6 +52,9 @@ jobs:
           trial control 2
           trial plain 2
           trial zlib 2
+          if [[ "$ACTIVE" == 10000 ]]; then
+            export ECHO_AUDIT_ROLLUPS=1
+          fi
           trial paced 0
           python3 examples/durable/verify.py "$out" "$ACTIVE"
           rm -- "$out"
