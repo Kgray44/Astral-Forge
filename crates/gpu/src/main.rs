@@ -1,0 +1,17 @@
+//! Run only as a leaf of a trusted supervisor with a hard deadline.
+use astral_gpu::{Graphics, SOURCES};
+use astral_sentinel::{v1::Fault, worker};
+
+fn main() -> Result<(), Fault> {
+    let mut args = std::env::args().skip(1);
+    let name = args.next().ok_or(Fault::Invalid)?;
+    let source = SOURCES
+        .into_iter()
+        .find(|s| s.name() == name)
+        .ok_or(Fault::Unsupported)?;
+    let boot = args.next().ok_or(Fault::Invalid)?;
+    if args.next().is_some() {
+        return Err(Fault::Invalid);
+    }
+    worker::serve(Graphics::new(source, boot))
+}

@@ -1,0 +1,27 @@
+name: Graphics telemetry
+on:
+  pull_request:
+    paths: ['crates/gpu/**', 'crates/sentinel/**', '.github/workflows/gpu.yml']
+  push:
+    branches: [main]
+    paths: ['crates/gpu/**', 'crates/sentinel/**', '.github/workflows/gpu.yml']
+permissions:
+  contents: read
+jobs:
+  adapters:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: crates/gpu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets
+      - run: cargo build --locked

@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "body": {
+    "catalog": {
+      "provider": "graphics.adl",
+      "provider_version": "0.1.0",
+      "generation": 1,
+      "modes": [
+        "Poll",
+        "OnDemand"
+      ],
+      "dependencies": {
+        "atiadlxx.dll": "Available"
+      },
+      "privileges": {},
+      "conflicts": [
+        "amd.adl"
+      ],
+      "devices": [
+        {
+          "local_id": "radeon",
+          "kind": "Gpu",
+          "anchor": {
+            "Boot": {
+              "boot": "fixture",
+              "key": "radeon"
+            }
+          },
+          "label": "AMD Radeon(TM) Graphics",
+          "state": "Available"
+        }
+      ],
+      "metrics": [
+        {
+          "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+          "original_id": "ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+          "device": "radeon",
+          "taxonomy": "gpu",
+          "semantics": "ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK on radeon. Graphics clock",
+          "name": "ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+          "description": "Graphics clock",
+          "kind": "Gauge",
+          "unit": "MHz",
+          "original_unit": "MHz",
+          "source": "adl",
+          "class": "DriverReport",
+          "state": "Available",
+          "cadence": {
+            "min_us": 1000000,
+            "default_us": 5000000,
+            "max_us": 300000000,
+            "stale_us": 15000000
+          },
+          "verification": "Observed"
+        },
+        {
+          "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX",
+          "original_id": "ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX",
+          "device": "radeon",
+          "taxonomy": "gpu",
+          "semantics": "ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX on radeon. Graphics activity",
+          "name": "ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX",
+          "description": "Graphics activity",
+          "kind": "Gauge",
+          "unit": "%",
+          "original_unit": "%",
+          "source": "adl",
+          "class": "DriverReport",
+          "state": "Available",
+          "cadence": {
+            "min_us": 1000000,
+            "default_us": 5000000,
+            "max_us": 300000000,
+            "stale_us": 15000000
+          },
+          "verification": "Observed"
+        },
+        {
+          "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_TEMPERATURE_EDGE",
+          "original_id": "ADL2_New_QueryPMLogData_Get.PMLOG_TEMPERATURE_EDGE",
+          "device": "radeon",
+          "taxonomy": "gpu",
+          "semantics": "ADL2_New_QueryPMLogData_Get.PMLOG_TEMPERATURE_EDGE on radeon. Die edge temperature",
+          "name": "ADL2_New_QueryPMLogData_Get.PMLOG_TEMPERATURE_EDGE",
+          "description": "Die edge temperature",
+          "kind": "Gauge",
+          "unit": "C",
+          "original_unit": "C",
+          "source": "adl",
+          "class": "DriverReport",
+          "state": "Unsupported",
+          "cadence": {
+            "min_us": 1000000,
+            "default_us": 5000000,
+            "max_us": 300000000,
+            "stale_us": 15000000
+          },
+          "verification": "Unverified"
+        }
+      ]
+    },
+    "batches": [
+      {
+        "provider": "graphics.adl",
+        "provider_version": "0.1.0",
+        "generation": 1,
+        "sequence": 1,
+        "stamp": {
+          "boot": "fixture",
+          "run": "recording",
+          "mono_us": 188538,
+          "utc_us": 1700000000000000
+        },
+        "gap": true,
+        "samples": [
+          {
+            "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+            "value": {
+              "Gauge": 600.0
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 0,
+            "interval_us": 0
+          },
+          {
+            "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX",
+            "value": {
+              "Gauge": 0.0
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 0,
+            "interval_us": 0
+          },
+          {
+            "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_TEMPERATURE_EDGE",
+            "value": null,
+            "quality": "Unsupported",
+            "uncertainty": null,
+            "age_us": 0,
+            "interval_us": 0
+          }
+        ]
+      },
+      {
+        "provider": "graphics.adl",
+        "provider_version": "0.1.0",
+        "generation": 1,
+        "sequence": 2,
+        "stamp": {
+          "boot": "fixture",
+          "run": "recording",
+          "mono_us": 1258923,
+          "utc_us": 1700000001070385
+        },
+        "gap": false,
+        "samples": [
+          {
+            "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+            "value": {
+              "Gauge": 600.0
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 0,
+            "interval_us": 0
+          },
+          {
+            "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX",
+            "value": {
+              "Gauge": 0.0
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 0,
+            "interval_us": 0
+          },
+          {
+            "id": "radeon/ADL2_New_QueryPMLogData_Get.PMLOG_TEMPERATURE_EDGE",
+            "value": null,
+            "quality": "Unsupported",
+            "uncertainty": null,
+            "age_us": 0,
+            "interval_us": 0
+          }
+        ]
+      }
+    ],
+    "id": "radeon-adl",
+    "closed": true
+  }
+}
