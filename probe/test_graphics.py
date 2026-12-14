@@ -118,6 +118,48 @@ class Supervisor(unittest.TestCase):
             with self.assertRaises(ValueError):
                 g.compare(["../unrelated"])
 
+    def test_early_successful_exit_is_incomplete(self):
+        pm, worker = Mock(returncode=0), Mock(returncode=0)
+        for child in (pm, worker):
+            child.stdout = BytesIO(b"{}")
+            child.stderr = BytesIO()
+            child.poll.return_value = 0
+        target = Mock(pid=42, ticks="1000")
+        target.alive.return_value = True
+        meta = dict(
+            boot="1",
+            run="2",
+            qpcHz=1000,
+            conditions=dict(seconds=2, refreshHz=None, v2=False),
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g.sp, "Popen", side_effect=[pm, worker]),
+            patch.object(g.sp, "CREATE_NEW_PROCESS_GROUP", 512, create=True),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "ShortCapture"):
+                g.run_trace(target, meta, Path(tmp))
+
+    def test_wrong_lifetime_or_run_cannot_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            events = folder / "events.jsonl"
+            events.write_bytes(
+                b'{"version":1,"body":{"devices":[{"anchor":{"Task":{"boot":"b","id":42,"creation_ticks":"1"}}}]}}\n{"version":1,"body":{"stamp":{"run":"r"}}}\n'
+            )
+            for birth, run in [("2", "r"), ("1", "other")]:
+                meta = dict(
+                    complete=True,
+                    sha256=g.digest(events),
+                    boot="b",
+                    pid=42,
+                    creationTicks=birth,
+                    run=run,
+                )
+                with self.assertRaisesRegex(ValueError, "Mismatched task or run"):
+                    g.replay(folder, meta)
+
     def test_limits(self):
         with self.assertRaises(ValueError):
             g.capture(Mock(seconds=0))

@@ -37,8 +37,8 @@ def check():
             if len(csv) > 65536 or len(csv.splitlines()) != 41:
                 raise ValueError("Unexpected case size")
             times = []
-            for i in range(3):
-                path = Path(temp) / f"{compat}-{i}.jsonl"
+            for _ in range(3):
+                path = Path(temp) / "events.jsonl"
                 # Upstream supplied a trace, not a resolvable local process.
                 # Boot and creation ticks here identify the test harness only.
                 start = time.perf_counter_ns()
@@ -61,12 +61,18 @@ def check():
                     )
                 )
                 times.append((time.perf_counter_ns() - start) / 1e6)
-                replay = json.loads(
-                    sp.check_output(
-                        [str(g.WORKER), "replay", "10000000", "-", str(path)],
-                        timeout=5,
-                        cwd=temp,
-                    )
+                replay = g.replay(
+                    path.parent,
+                    dict(
+                        complete=True,
+                        sha256=g.digest(path),
+                        run="gold",
+                        pid=1564,
+                        boot="fixture",
+                        creationTicks="1",
+                        qpcHz=10000000,
+                        conditions={"refreshHz": None},
+                    ),
                 )
                 if replay != summary or len(summary) != 2:
                     raise ValueError("Replay mismatch")

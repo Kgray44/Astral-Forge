@@ -213,7 +213,9 @@ def run_trace(target, meta, folder, service=None):
     readers = []
     session = "AF-" + meta["run"]
     cfg = meta["conditions"]
-    deadline = time.monotonic() + cfg["seconds"] + 8
+    started = time.monotonic()
+    deadline = started + cfg["seconds"] + 8
+    console_exit = None
     try:
         pm = sp.Popen(
             [str(CONSOLE), *flags(target.pid, session, cfg["seconds"], cfg["v2"])],
@@ -250,14 +252,21 @@ def run_trace(target, meta, folder, service=None):
             thread.start()
             readers.append(thread)
         peak = [0, 0]
-        while pm.poll() is None or worker.poll() is None:
-            if time.monotonic() >= deadline:
+        while True:
+            console_done = pm.poll() is not None
+            worker_done = worker.poll() is not None
+            now = time.monotonic()
+            if console_done and console_exit is None:
+                console_exit = now
+            if now >= deadline:
                 raise TimeoutError("Timeout")
             if (CAPTURES / "STOP").exists():
                 raise InterruptedError("Cancelled")
             if not target.alive():
                 raise ProcessLookupError("Gone")
-            if worker.poll() and pm.poll() is None:
+            if console_done and worker_done:
+                break
+            if worker_done and worker.returncode and not console_done:
                 raise RuntimeError("ReaderFailed")
             for i, child in enumerate([pm, worker]):
                 try:
@@ -269,12 +278,21 @@ def run_trace(target, meta, folder, service=None):
             time.sleep(0.025)
         for thread in readers:
             thread.join(1)
+            if thread.is_alive():
+                raise TimeoutError("PipeTimeout")
         meta["sampledPeakRssBytes"] = {
             "console": peak[0] or None,
             "reader": peak[1] or None,
         }
         if pm.returncode or fault(err) in ("Denied", "Conflict", "PossibleEventLoss"):
             raise RuntimeError(fault(err))
+        if len(err) >= 16384 or len(summary) >= 4 * 1024 * 1024:
+            raise RuntimeError("PipeLimit")
+        meta["consoleElapsedUs"] = round((console_exit - started) * 1_000_000)
+        # The console can stop on target exit. Never bless a short trace just
+        # because the reader flushed successfully. Allow for timer quantization.
+        if console_exit - started < cfg["seconds"] - 0.05:
+            raise RuntimeError("ShortCapture")
         if worker.returncode or not summary:
             raise RuntimeError(
                 "Unavailable"
@@ -296,6 +314,24 @@ def replay(folder, meta):
     events = folder / "events.jsonl"
     if not meta["complete"] or meta["sha256"] != digest(events):
         raise ValueError("Incomplete or corrupt recording")
+    # Bind the selected manifest to the exact T0 task lifetime and run, even
+    # when a valid stream has been copied alongside a different set of conditions.
+    with events.open("rb") as f:
+        catalog, first = (json.loads(f.readline(65536)) for _ in range(2))
+    anchor = {
+        "Task": {
+            "boot": meta["boot"],
+            "id": meta["pid"],
+            "creation_ticks": meta["creationTicks"],
+        }
+    }
+    devices = catalog["body"]["devices"]
+    if (
+        len(devices) != 1
+        or devices[0]["anchor"] != anchor
+        or first["body"]["stamp"]["run"] != meta["run"]
+    ):
+        raise ValueError("Mismatched task or run")
     raw = sp.check_output(
         [
             str(WORKER),
@@ -503,6 +539,9 @@ if __name__ == "__main__":
         OSError,
         psutil.Error,
         sp.SubprocessError,
+        KeyError,
+        TypeError,
+        RecursionError,
         ValueError,
         RuntimeError,
         KeyboardInterrupt,
