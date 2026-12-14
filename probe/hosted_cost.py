@@ -92,8 +92,8 @@ def run():
     try:
         _, policy = stage("policy")
         spatial = policy.split()[-1]
-        assert spatial in ("spatial", "static")
-        print("Hosted render policy", spatial, flush=True)
+        print("Hosted render policy", policy.split()[-2:], flush=True)
+        assert spatial == "spatial", "No animated comparison available"
         modes = (spatial, "flat", "minimized")
         arm = 0
         for shift in range(3):

@@ -65,6 +65,11 @@ def smoke():
                 if title != last:
                     print(" ".join(title.split()[:3]), flush=True)
                     last = title
+                if title.startswith("AF test failed display worker "):
+                    # Only expose a known public Sentinel fault, never a metric.
+                    fault = title.split()[-1]
+                    if fault in {"Invalid", "Dependency", "Exhausted", "Timeout", "Disconnected", "Failed", "Conflict", "Incompatible"}:
+                        print("Display worker", fault, flush=True)
                 assert "failed" not in title
                 expected = "AF test " + label
                 if counters and title.startswith(expected + " "):
@@ -137,6 +142,7 @@ def smoke():
         tray(p, "Pause Sentinel")
         stage("resume")
         tray(p, "Resume Sentinel")
+        stage("settings")
         _, previous = stage("done", counters=True)
         win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
         time.sleep(1)

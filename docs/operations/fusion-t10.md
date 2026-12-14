@@ -1,0 +1,80 @@
+# T10 in the Windows observatory
+
+**IN_PROGRESS** · [Evidence and limitations](../evidence/fusion-t10.md) · [T8 acceptance procedure](qualification-t10.md)
+
+Open **Signals → Observation** to see the current policy, dependencies, status, recovery delay and Echo counters. Standard starts with the existing Phase 1 collector. Changing a profile starts a fresh observation run for this process. Pause in the tray takes priority. Closing the window leaves the collector in the tray. Exit ends collection. No profile changes hardware, installs a dependency, starts a benchmark or grants trace permission.
+
+Use **Catalog** to inspect source and quality, **Directory → Registered** for the current provider catalogs, **Dashboard → History** for committed samples, and **Timeline** for discontinuities and reported adapter power transitions. A snapshot read is explicit. Select an eligible profile, apply it, and press **Read display**, **Read audio** or **Read events** once. These inspect local metadata. Avoid collecting private session data unnecessarily. Each group is limited to one attempt per 30 seconds. Inspect individual quality even on successful delivery. A refused or missing worker leaves Core available.
+
+## Dependency and ownership matrix
+
+The candidate integrates published changes in its own branch. Pins identify code inputs, independent of later review and acceptance. Main at integration was `c5b8ab5`. The program brief in [#4](https://github.com/Kgray44/Astral-Forge/pull/4) is design context. The independent [T8 matrix](../../qualification/acceptance.json) records a separate snapshot.
+
+| Input | Native path and budget | Boundary |
+|---|---|---|
+| Phase 1 #3 `1a8a90c` and T0 #2 `ec56e67` | [Host](../../native/src/fusion.rs) and [Runtime](../../crates/sentinel/src/runtime.rs) share a stamp, Governor, Hub and scheduler. The original collector reads Windows PDH CPU and disk, memory, traffic and aggregate battery once. | Desktop, tray, Explorer and Echo reuse committed readings. Phase 1 NVML is disabled. Unknown zone labels confer no thermal authority. |
+| T1 #12 `42d5695` | [Manifest](../../crates/windows-native/registration.json) and fixed workers under the caller token. Display 96 catalog / 32 active, audio 192 / 32, events 32 / 16. Explicit snapshots take available IDs in catalog order up to the group limit. | No automatic subscription. Core, disk, memory, network and power have a Phase 1 owner. Broad inventory, task, thread and GPU scans stay inactive. |
+| T2 #7 `818c70e4` | [Platform](../../crates/hardware/src/windows/battery.rs) uses the Windows battery class, per-device details, 30 s nominal and at most 64 available IDs. Aggregate Windows power remains separate. | HWiNFO SM2, direct storage health and Libre stay held. They require continued independent clearance, T2 low-level exclusion where applicable and conflict checks for `sensor.low-level` and `storage.health`. Never start a producer to fill a gap. |
+| T3 #8 `000bd27c` | [Controller](../../crates/gpu/src/host.rs) binds the existing PnP worker under passive policy, 5 s nominal, 64-descriptor ceiling. Preserve all power state IDs together. | D0 alone cannot establish work. DXGI, DXCore engines, full compute, clients, XRT and vendor calls remain inactive pending wake and ownership qualification. No second NVML reader. |
+| T4 #11 `8b89349f` | PresentMon 2.6.1 capability and [capture budget](../../crates/graphics/src/lib.rs). Trace files use the existing T9 importer. | An executable's presence proves neither version nor authorization. No automatic ETW start. |
+| T5 #10 and #14 `f8d3b26` | [Permission inspection](../../crates/etw/src/access.rs) for the Lifecycle profile in eligible modes. T4 and T5 both claim ETW and `AstralForge.Sentinel.T5`. | Read-only discovery. No elevated broker or live trace in this increment. |
+| T6 #5 `31f1cec` | Task cycles capability and [Windows source inventory](../../crates/profiling/src/windows.rs) in eligible modes. | A reported PMU source does not prove access. Profiling and benchmarks require exclusive admission with an independent watchdog, stop, AC, qualified sensors and quiet conditions. |
+| T7 #6 and #15 `c5b8ab5` | [Archive](../../native/src/archive.rs) owns the sole new writer, bounded raw retention, rollups and selected-series requests. | Local storage only. The historical Phase 1 store is read-only during normal operation. |
+| T8 #13 `0779f6ea` | [Machine gate](../../crates/sentinel/src/admission/machine.rs), [harness](../../probe/native_check.py), independent qualification and failure procedures. | Exclusion is separate from safety admission. No independent pass inferred. |
+| T9 #9 `0c5bf37` | [Explorer](../../ui/explorer/stream.ts) subscribes to committed batches, catalogs, health and loss counters in the existing WebView. | Offline replay and synthetic scale fixtures stay separate from production IPC. |
+
+## Policy v1
+
+The [policy implementation](../../native/src/observation.rs) rejects unknown versions and intervals outside 1–10 s. All collecting policies include passive PnP if installed. The series column is a registration ceiling. It does not predict delivered throughput. The flush target is seconds from the first buffered record, with earlier flushes on full groups or transitions. Every collecting profile shares the owner's Echo horizon and database cap. Profile changes never shorten prior history.
+
+| Profile | Core seconds | Additional allowed observation | Series | Flush | Separately gated diagnostics |
+|---|---:|---|---:|---:|---|
+| Dormant | Off | None | 0 | Off | None |
+| Passive | 2 | Saver cadence | 1,024 | 10 | None |
+| Standard | 1 | None | 2,048 | 5 | None |
+| Engineering | 1 | Battery details, display, events, audio | 6,144 | 3 | PresentMon, ETW, profiling |
+| Gaming | 1 | Display | 2,048 | 8 | PresentMon |
+| Benchmark | 1 | None | 1,024 | 2 | Benchmark |
+| Deep Trace | 1 | Events | 4,096 | 2 | ETW |
+| Microarchitecture | 1 | None | 2,048 | 3 | Profiling |
+| Forensic | 1 | Battery details, display, events | 6,144 | 1 | ETW |
+| Custom | 1–10 | Optional battery details and display | 3,072 | 5 | None |
+
+With adaptation enabled, less than 15% measured CPU usage allows slower optional polling. A missing CPU reading provides no idle evidence. A recent drop, 90% or higher physical memory use or unavailable storage admission raises the Core interval floor to 2 s. Echo's sampling policy can extend optional periods for cost, saver mode, missed periods and pressure within declared bounds. A reading can become stale before the next poll. Spectrum can eventually supply workload context. The user retains profile selection. The desktop issues no high-frequency, ETW, low-level, profiling or benchmark grant.
+
+## Build and reproduce
+
+Follow [Phase 1 prerequisites and private build rules](ignite-the-core.md). Use a trusted fresh output directory. On AERO, estimate remaining writes on C and D separately, including Cargo, package managers, temporary files, WebView, SQLite journals and any captures. Use Windows PowerShell ReserveGuard before each writer and at least every five minutes through a long write. Require more than 32,212,254,720 bytes on each drive after reservations. Unknown bounds stop the operation. The check cannot constrain other apps, previously running processes or cloud jobs.
+
+The [Windows workflow](../../.github/workflows/windows.yml) is the reproducible public build. The following commands assume that dependencies are already available and each step has sufficient admitted space. Run from the repository root with the same absolute Cargo target for the app and all workers. Keep restricted React Bits Pro components, audio, credentials and local captures out of Git.
+
+~~~powershell
+npm run check
+node build.mjs --native --plain
+cargo test --locked --manifest-path native/Cargo.toml
+cargo build --locked --manifest-path native/Cargo.toml
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PWD 'native\target' }
+foreach ($crate in 'windows-native','hardware','gpu') {
+    cargo build --locked --manifest-path "crates/$crate/Cargo.toml" --bins --target-dir $target
+    if ($LASTEXITCODE) { throw 'Worker build failed' }
+}
+$bin = Join-Path $target 'debug'
+foreach ($group in 'display','events','audio') {
+    New-Item -ItemType HardLink -Path (Join-Path $bin "astral-windows-$group.exe") -Target (Join-Path $bin 'astral-windows.exe') -ErrorAction Stop
+}
+python -B -m unittest discover -s probe -p 'test_native*.py'
+~~~
+
+Use the same verified worker set and exact filenames beside the executable. Stage updates as a set while stopped. Never substitute a path from a recording or a webview. The hosted-only smoke feature inserts testing hooks. Its ordinary WebView journey follows Windows motion preferences. For the separate timing comparison, a disposable document uses the Phase 1 controlled motion preference and prints whether the preference was emulated. That comparison requires actual spatial rendering in the app. It measures browser callbacks separately from process cost. Use a regular build for the real application. The hosted timing scripts require a disposable GitHub Windows runner.
+
+For historical validation, set `AF_PHASE1_REPLAY` to a trusted private Phase 1 native JSONL file. The ignored test accepts at most 32 records and 2 MiB in one short, chronological run. Run `cargo test --locked --manifest-path native/Cargo.toml --lib recorded_restart -- --ignored --nocapture --test-threads=1`. Keep the test output local. The test uses a new disposable Echo database under the temporary directory. It does not change the input or the installed database.
+
+For the public Sentinel recordings, use `cargo test --locked --manifest-path native/Cargo.toml --lib public_recordings -- --ignored --nocapture`. To exercise a private closed v1 tape, set `AF_TAPE_REPLAY` to a trusted local input (2 MiB and 16 batches maximum, one run). Replace `public_recordings` with `tape_restart`. The tests transfer bounded data over a private pipe to the actual T9 TypeScript projections. Keep raw files outside the checkout or under ignored captures. No worker or sensor is opened by these tests.
+
+## Recovery and authority
+
+- A direct desktop owns the T8 global mutex for its lifetime. The qualification controller takes it once before physical preflight. A controller-owned desktop must be a member of its Windows kill-on-close job and open the existing mutex without acquiring it again. Every desktop also requires `Global\AstralForge.Observation.v1` until its workers and writer have stopped. Other instances must exit and reopen after conflicts clear. These are cooperating Windows processes. Check for orphans, unrelated collectors and sensor conflicts independently.
+- Missing workers, denied reads, expired leases and changed capabilities appear in Observation. Failed scheduled workers release resources, mark the old view unavailable and back off for at least 30 seconds. A fresh catalog starts a new epoch. Resume after a long scheduling interruption discards counter baselines. Check for sensor and driver changes separately before physical trials.
+- The legacy file is `sentinel.sqlite` under the existing application data directory. T10 writes `sentinel.echo.sqlite` alongside it. The regular History view combines supported Phase 1 records with committed Core epochs. Move the slider to inspect older definitions. The chart uses the selected point’s device, source, name and unit. Dashboard history checks device and definition equality and splits epochs. Unsupported or damaged legacy data stays in place. Keep both files and their sidecars private. Exit before an offline backup or rollback. An older build reads only its original store. Returning to this build restores Echo visibility.
+- Defaults are seven raw days and 128 MiB for Echo. The separate legacy file keeps its existing size. Set `ASTRAL_DAYS` (1–365) and `ASTRAL_MIB` (16–4096) before launch. Echo checks its own allocation as well as T0's time-limited storage lease. Its reservation is three times the database cap plus 8 MiB. Missing volume readings, pressure, exhausted capacity or a full queue leave gaps. Inspect dropped and saved counts. A tray-confirmed history deletion covers **both** stores, their sidecars and any isolated quarantine files. It is irreversible. Captures and imported originals are outside this action.
+- Use [independent T8 qualification](qualification-t10.md) for any physical session. A named gate, an open application, an unidentified thermal zone or a build success cannot authorize collection or a benchmark.

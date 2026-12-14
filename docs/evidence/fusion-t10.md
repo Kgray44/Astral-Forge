@@ -1,0 +1,68 @@
+# Universal Telemetry Fusion · engineering evidence
+
+**IN_PROGRESS** · 14 December 2026 · [Draft #16](https://github.com/Kgray44/Astral-Forge/pull/16) · [Inputs, policies and reproduction](../operations/fusion-t10.md) · [Independent acceptance procedure](../operations/qualification-t10.md)
+
+The integrated target is the existing Windows desktop. Independent T8 physical acceptance, licensing review and owner visual acceptance remain open. This report distinguishes retained recordings, injected failures, measurements on disposable hosted Windows and the physical AERO.
+
+## Decisions and boundaries
+
+- The app acquires exclusion before starting the sampler and writer. One T0 Runtime admits the original Windows Core, optional workers and storage. Core enters through the existing v1 decoder and the same checked publication path used for host-owned data. Its original projection reaches the cinematic scene only after Hub commit. The production engine never reads a synthetic catalog. The separate directory scale test uses the smoke feature.
+- A device tree joins equal typed anchors. A display name, a reused PID, a sensor label and a local ID alone do not establish identity. Phase 1 retains conservative run-scoped identities. Provider, source, definition, generation, quality and observation clock remain attached to a reading. In particular, two private sensor runs reused IDs and generation with different descriptors. Dashboard history compares the boot, run, anchor, provider version and full metric definition and breaks at epochs. The older History view uses only the fields the old format retained. Its chart and statistics follow the selected device, source, name and unit. The scrubber retains every original point.
+- T0 owns sampling. T9 takes bounded subscriptions of up to 16 frames and reads projections. An explicit T1 action can request one group. Opening a chart cannot open a worker. The Directory and the live timeline do not create another writer.
+- Echo owns new writes. A 16-entry queue isolates the writer. The host drains pending records before retiring a run and revoking its storage permit. If permission is lost or storage is exhausted, it reports gaps. Series projections use raw UTC receipt windows up to 300 seconds, 512 frames, 16 MiB decoded and 64 epochs. Truncation is explicit. The History view can still read legacy plain and compressed chunks. Migration uses side-by-side storage without overwriting, bulk importing or purging the owner's database.
+
+## Compatibility and failure evidence
+
+On Windows x64 with Rust 1.99.1, Node 24.18.0 and Python 3.12.10, the native library at `61ec4d1` passed 27 regular tests serially. The three opt-in replay tests ran separately. The earlier focused Python native suite passed 14 checks. The four focused UI contract checks passed at `66bc5c8`. See [native tests](../../native/src/fusion/tests.rs), [writer and legacy tests](../../native/src/runtime/tests.rs) and [T9 replay assertions](../../probe/fusion_replay.mjs).
+
+| Closed input | Batches | Samples | Null readings | Storage |
+|---|---:|---:|---:|---|
+| Phase 1 A | 6 | 324 | 49 | Reopened, 65,536 bytes |
+| Phase 1 B | 2 | 108 | 33 | Reopened, 57,344 bytes |
+| Phase 1 C | 12 | 648 | 73 | Reopened, 69,632 bytes |
+| T2 SM2 A | 6 | 3,141 | 0 | Reopened |
+| T2 SM2 B | 6 | 3,141 | 0 | Reopened |
+| **Private total** | **32** | **7,362** | **155** | **Five separate scratch databases** |
+| Public T0 PSAPI | 5 | 5 | 0 | Memory |
+| Public T3 Radeon | 2 | 6 | 2 | Memory |
+| Public T5 memory information | 4 | 4 | 0 | Memory |
+
+The three original native recordings each crossed two catalog epochs. Their recorded clocks were replayed independently of live storage admission. The replay budget accommodates sub-second startup jitter. Each private file used a fresh 16 MiB, seven-day Echo store on admitted scratch space. The test reopened the store and compared selected series with the original batches. The two SM2 inputs used T0's tape decoder and replay Hub. The test pipe ran the real T9 subscription and history models with recorded data, checking sequence, quality, time, raw sample and missing values. No new physical reading, timing result or visual acceptance follows from that test. Originals and private logs stay local. The public inputs are named in `public_recordings`.
+
+| Failure | Verified scope |
+|---|---|
+| Panic, disconnect, timeout, denial | Injected provider faults kept the Core reservation. A fifth registration recovered with an explicit gap. Missing executable and failed machine exclusion have separate tests. |
+| Sensor and device changes | Nulls, replacement epochs, loss of sensor access and invalidation after a scheduling discontinuity have isolated tests. Actual driver reset, physical unplug, SM2 expiration and OS sleep/resume remain open on this desktop. |
+| Backpressure | A filled channel rejects one sample, counts the gap and accepts a later sample. Writer disconnect is distinct. Whole and partial groups account for all rejected records under storage denial. |
+| Restart | A schema 1 test file remained byte-identical. Phase 1 compatibility, interrupted transaction, corrupt chunk and restart cases run alongside the real recording checks. No installed store was modified. |
+
+## Hosted Windows comparison
+
+[Windows job at `61ec4d1`](https://github.com/Kgray44/Astral-Forge/actions/runs/49392764464/job/152021123692) · public assets, debug builds, Standard policy, smoke-only receipt titles, GitHub Windows runner, three scheduled six-second windows per mode. The collector and desktop ingested real Windows observations into bounded in-memory Echo. This excludes physical database I/O. The ordinary desktop still enforces disk admission. Baseline means no target process.
+
+The [driver](../../probe/hosted_cost.py) waited one second before each window, rotated the three open-window states and closed the window before the last group. Each window performed the same 18 small Python compilation and execution units. Normalized CPU sums process and descendant CPU time divided by wall time and logical processor count. RSS sums endpoint working sets and can count shared pages more than once. Windows with different process membership at the endpoints are excluded. Figures show the mean and sample standard deviation across valid windows. Compile time uses the median of the 18 units per window. The active rate excludes wait time.
+
+| State | Valid | CPU % | RSS MiB | Median compile ms | Units / active s |
+|---|---:|---:|---:|---:|---:|
+| baseline | 3 / 3 | 0.000 ± 0.000 | 0.00 ± 0.00 | 1.328 ± 0.015 | 755.9 ± 15.0 |
+| collector | 3 / 3 | 0.022 ± 0.038 | 20.22 ± 0.26 | 1.376 ± 0.006 | 730.8 ± 13.1 |
+| static | 3 / 3 | 0.629 ± 0.135 | 404.11 ± 12.27 | 1.304 ± 0.078 | 761.3 ± 48.0 |
+| flat | 3 / 3 | 0.586 ± 0.113 | 398.57 ± 5.98 | 1.382 ± 0.019 | 723.5 ± 9.2 |
+| minimized | 3 / 3 | 0.629 ± 0.321 | 409.69 ± 2.41 | 1.296 ± 0.087 | 755.2 ± 56.0 |
+| closed | 3 / 3 | 0.065 ± 0.065 | 46.67 ± 1.00 | 1.325 ± 0.039 | 748.1 ± 5.9 |
+
+All 20 checks passed at this revision. The render policy was static in the Spatial layout. The WebView recorded 64.0 callbacks per second and a 15.7 ms p95 interval for all six visible windows. These are callbacks in a static or flat view. They do not establish animation cost, presented frame rate or panel smoothness. The collector reported 27 saved and 0 dropped. The desktop reported 85 saved, 0 dropped and 0 faults before window close. The measurements are short and ordered. They cannot establish a throughput effect or long-run stability.
+
+Minimizing kept the WebView resident. Closing it to the tray reduced mean tree RSS from 409.69 MiB minimized to 46.67 MiB closed. The [separate native journey](../../probe/native_ci.py) measured three two-second windows per state. Background before first open used 0.065 ± 0.112% normalized CPU and 26.86 ± 1.19 MiB. Visible Explorer used 0.260 ± 0.113% and 422.20 ± 4.56 MiB. Minimized used 0.130 ± 0.113% and 443.29 ± 3.74 MiB. Do not pool those windows with the comparison above.
+
+The WebView checked the Windows available-memory gauge from `GlobalMemoryStatusEx` through the production Sentinel subscription and Echo series IPC. The generation, run, sequence, UTC, monotonic time, quality and value matched. It exercised the Dashboard history, provider state, startup, focus, visibility, stale transport, reconnect, minimize, tray pause, resume, close, second instance and continued sampling on reopen. This is a real Windows virtual-machine path with volatile Echo. A separate synthetic directory test loaded 100,000 descriptors in 1,615 ms and mounted 13 rows. Its eight delivered updates measure the selected test subscription only.
+
+The follow-up at `2a2a0eb` adds a separate controlled-motion comparison and checks profile transitions and an explicit display attempt. The original Windows journey continues to respect system preferences. Review the corresponding Windows job for outcomes. Keep evidence from different builds separate.
+
+## Exclusions and next gate
+
+The early Rust projection build at `bf9cf41` failed during initialization and was corrected at `beee11c`. The initial Explorer fixture reused a canonical task anchor. T9 corrected that input at `0c5bf37`. Reconciliation with T7 required the native lockfile update at `e173764`. The comparison at `e173764` lost its debugging connection. [The follow-up at `1e02c81`](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) timed out waiting for the first view. Both reported 0 saved and 14 dropped in collector mode with disk admission suspended. Neither contributes to the comparisons. The separate WebView and tray step at `1e02c81` succeeded.
+
+The pins in the matrix are deliberate. Later T2 semantics, T3 cost work, Phase 1 controlled motion tests, T8 review and T9 workflow updates require separate reconciliation. [T5's proposed temporary diagnostics](https://github.com/Kgray44/Astral-Forge/pull/17) are outside the measured build. No private media, trace contents, host identifiers or vendor packages are included.
+
+No T10 AERO session was admitted. Before any physical trial, repeat the independent checks for ownership, active collectors, storage on both drives, confirmed thermal sources and watchdog readiness. An unidentified temperature cannot clear a workload. T8 still needs a frozen packaged build, source-by-source accuracy and loss checks, durable Echo reopen through the real desktop, controlled fault and recovery trials, matched overhead by profile, energy, wake behavior, presented frames, stability, accessibility and display evidence. This candidate leaves low-level hardware readers and active diagnostics held. No profile authorizes hardware tuning or elevation.

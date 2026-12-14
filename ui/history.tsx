@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { segments, type Metric, type History, type Point } from "./contract";
+import {
+  historyLane,
+  segments,
+  type Metric,
+  type History,
+  type Point,
+} from "./contract";
 
 const time = (t: number) => new Date(t).toLocaleTimeString();
 export function Archive({
@@ -40,7 +46,8 @@ export function Archive({
   }, [start, end, id]);
   const points = data?.points ?? [];
   const current = points[index];
-  const values = points.flatMap((p) =>
+  const { lane, metric, excluded } = historyLane(points, index, metrics[id]);
+  const values = lane.flatMap((p) =>
     p.metric?.value == null ? [] : [p.metric.value],
   );
   const high = Math.max(1, ...values),
@@ -103,7 +110,7 @@ export function Archive({
         Historical · {new Date(end).toLocaleDateString()} · Local time
       </label>
       <h2>
-        {metrics[id]?.name} <small>{metrics[id]?.unit}</small>
+        {metric?.name} <small>{metric?.unit}</small>
       </h2>
       {error ? (
         <p role="alert">{error}</p>
@@ -123,7 +130,7 @@ export function Archive({
               className="trace"
               aria-label="Time series with breaks at gaps"
             >
-              {segments(points).map((group, i) => (
+              {segments(lane).map((group, i) => (
                 <g key={i}>
                   <polyline
                     points={group.map((p) => [x(p), y(p)].join(",")).join(" ")}
@@ -188,6 +195,13 @@ export function Archive({
             Arrows step through recorded samples. Breaks mark missing readings,
             device changes or collection gaps.
           </p>
+          {excluded > 0 && (
+            <p role="status">
+              Showing {metric?.device} · {metric?.source}. The chart excludes{" "}
+              {excluded} readings from other devices or definitions. Move the
+              slider to inspect them.
+            </p>
+          )}
           {(data.damaged > 0 || data.truncated) && (
             <p role="alert">
               Partial history · {data.damaged} damaged batches ·{" "}
