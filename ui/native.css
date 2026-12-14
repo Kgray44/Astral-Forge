@@ -1,0 +1,219 @@
+.native .corona {
+  transition: opacity 850ms ease;
+  opacity: calc(0.53 + var(--energy) * 0.47);
+}
+.native .star {
+  transition: scale 850ms ease;
+  scale: calc(0.72 + var(--energy) * 0.68);
+}
+.native .focus .corona {
+  background: radial-gradient(
+    color-mix(in srgb, var(--focus) 32%, #060a19),
+    #0c1327
+  );
+  border-color: var(--focus);
+}
+.native .focus .ring {
+  border-color: color-mix(in srgb, var(--focus) 60%, transparent);
+}
+.native .focus .sky {
+  transform: scale(1.11);
+  opacity: 0.6;
+}
+.native .sky {
+  transition:
+    transform 850ms var(--ease),
+    opacity 600ms;
+}
+.native .lens {
+  inset: 13%;
+  gap: 6px;
+}
+.lens .matrix {
+  display: grid;
+  width: 56%;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+}
+.lens .matrix i {
+  width: auto;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--focus);
+  transition: opacity 0.7s;
+}
+.lens-read .matrix {
+  grid-template-columns: repeat(4, 1fr);
+}
+.native .signal,
+.native aside .stat {
+  width: 100%;
+  text-align: left;
+}
+.native .signal {
+  padding: 12px 5px;
+}
+.native .signal small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+}
+.native .signal b {
+  overflow-wrap: anywhere;
+  max-width: 32%;
+}
+.native .signal span {
+  text-align: right;
+}
+.native .signal svg {
+  color: var(--ice);
+}
+.native .name p {
+  overflow-wrap: anywhere;
+}
+.native .name {
+  margin-bottom: 14px;
+}
+.native .stat {
+  padding-block: 8px;
+}
+.native footer {
+  position: relative;
+  gap: 17px;
+}
+.native details summary {
+  cursor: pointer;
+  color: var(--ice);
+}
+.native details p {
+  position: absolute;
+  right: 15px;
+  bottom: 100%;
+  z-index: 5;
+  background: #0b1524;
+  border: 1px solid var(--line);
+  padding: 18px;
+  border-radius: 10px;
+  line-height: 1.8;
+}
+.native .subsystems {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  max-height: 190px;
+  overflow: auto;
+}
+.native .subsystems.busy {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.native .subsystems button {
+  display: block;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.native .subsystems button label {
+  font-size: 11px;
+  letter-spacing: 0;
+  display: block;
+}
+.native .subsystems button b {
+  font: 16px var(--mono);
+}
+.subsystems .meter {
+  height: 3px;
+}
+.native .archive .graph {
+  height: clamp(120px, 24vh, 320px);
+}
+.native .archive h2 {
+  margin: 8px 0 20px;
+}
+.archive input[type="range"] {
+  width: 100%;
+  accent-color: var(--ice);
+  margin: 10px 0 25px;
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 32px;
+}
+.options > * {
+  font: 12px var(--mono);
+  max-width: 100%;
+  padding: 9px;
+  border-radius: 7px;
+  border: 1px solid #314566;
+  background: #0a1525;
+}
+.options button:hover {
+  background: #23344c;
+}
+.options select:first-child {
+  flex: 1;
+  min-width: 150px;
+}
+.native .space:not(.flat) {
+  inset: 10% 0 2%;
+}
+.native .space.focus:not(.flat) {
+  transform: translate(
+      calc((50% - var(--x)) * 0.045),
+      calc((50% - var(--y)) * 0.03)
+    )
+    scale(1.022);
+}
+.native .strip button:focus-visible,
+.native .signal:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 1200px) {
+  .native .subsystems.busy {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .native nav button {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .native footer {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .native {
+    grid-template-rows: auto 1fr auto auto;
+  }
+  .native header {
+    min-height: 62px;
+  }
+  .native footer {
+    padding-block: 10px;
+  }
+  .native .status span {
+    display: none;
+  }
+  .native .node {
+    min-width: 110px;
+  }
+}
+@media (max-width: 750px) {
+  .native .signals .stat span {
+    display: block;
+  }
+  .native .signal {
+    flex-wrap: wrap;
+  }
+  .native .signal b {
+    text-align: left;
+    min-width: 0;
+  }
+  .native .subsystems.busy {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .native .node {
+    min-width: 84px;
+  }
+  .native .space:not(.flat) {
+    inset: 85px 0 10px;
+  }
+}

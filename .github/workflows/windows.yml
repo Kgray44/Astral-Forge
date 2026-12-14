@@ -1,0 +1,28 @@
+name: Windows observatory
+on:
+  pull_request:
+  push:
+    branches: [main, codex/ignite-the-core]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-shell:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm run build -- --plain
+      - run: npm run native -- --plain
+      - run: cargo fmt --manifest-path native/Cargo.toml --check
+      - run: cargo test --locked --manifest-path native/Cargo.toml
+      - run: cargo build --locked --manifest-path native/Cargo.toml
+      - run: npm run check

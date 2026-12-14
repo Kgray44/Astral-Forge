@@ -1,0 +1,11 @@
+{
+  "productName": "Astral Forge",
+  "version": "0.1.0",
+  "identifier": "com.astralforge.observatory",
+  "build": {"frontendDist":"../dist/native"},
+  "app": {
+    "windows": [{"label":"main","create":false,"title":"Astral Forge","width":1440,"height":900,"minWidth":640,"minHeight":600,"center":true}],
+    "security": {"csp":"default-src 'none'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src data:; img-src data: blob:; worker-src blob:"}
+  },
+  "bundle":{"active":false,"icon":["icons/icon.ico"]}
+}

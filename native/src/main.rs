@@ -1,0 +1,111 @@
+#![windows_subsystem = "windows"]
+use astral_forge::{
+    runtime::{Engine, Snapshot},
+    store::{History, Request},
+};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Manager, RunEvent, WebviewWindowBuilder,
+};
+
+#[tauri::command]
+fn snapshot(engine: tauri::State<'_, Engine>) -> Snapshot {
+    engine.snapshot()
+}
+#[tauri::command]
+async fn history(app: AppHandle, id: String, start: u64, end: u64) -> Result<History, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Engine>().history(Request { id, start, end })
+    })
+    .await
+    .map_err(|_| "History offline")?
+}
+fn show(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("main") {
+        w.show()?;
+        w.unminimize()?;
+        w.set_focus()
+    } else {
+        WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+        Ok(())
+    }
+}
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = show(app);
+        }))
+        .invoke_handler(tauri::generate_handler![snapshot, history])
+        .setup(|app| {
+            let path = app.path().app_local_data_dir()?.join("sentinel.sqlite");
+            app.manage(Engine::start(path));
+            let item =
+                |id: &str, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);
+            let open = item("show", "Open observatory")?;
+            let toggle = item("toggle", "Pause Sentinel")?;
+            let status = item("status", "Inspect collector status")?;
+            let clear = item("clear", "Delete local history (pause first)")?;
+            clear.set_enabled(false)?;
+            let exit = item("exit", "Exit Astral Forge")?;
+            let menu = Menu::with_items(app, &[&open, &status, &toggle, &clear, &exit])?;
+            let confirm = AtomicBool::new(false);
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .tooltip("Astral Forge · Sentinel")
+                .menu(&menu)
+                .show_menu_on_left_click(true)
+                .on_menu_event(move |app, event| {
+                    let engine = app.state::<Engine>();
+                    let paused = engine.snapshot().paused;
+                    if event.id.as_ref() != "clear" {
+                        confirm.store(false, Ordering::Relaxed);
+                        let _ = clear.set_text("Delete local history (pause first)");
+                    }
+                    match event.id.as_ref() {
+                        "show" | "status" => {
+                            let _ = show(app);
+                        }
+                        "toggle" => {
+                            engine.pause(!paused);
+                            let _ = toggle.set_text(if paused {
+                                "Pause Sentinel"
+                            } else {
+                                "Resume Sentinel"
+                            });
+                            let _ = clear.set_enabled(!paused);
+                        }
+                        "clear" if paused => {
+                            let label = if !confirm.swap(true, Ordering::Relaxed) {
+                                "Confirm permanent deletion"
+                            } else {
+                                confirm.store(false, Ordering::Relaxed);
+                                if engine.erase_paused() {
+                                    "Deletion requested · inspect status"
+                                } else {
+                                    "Busy · retry deletion"
+                                }
+                            };
+                            let _ = clear.set_text(label);
+                        }
+                        "exit" => app.exit(0),
+                        _ => {}
+                    }
+                })
+                .build(app)?;
+            if !std::env::args().any(|s| s == "--background") {
+                show(app.handle())?;
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Astral Forge startup failed")
+        .run(|app, event| match event {
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } => api.prevent_exit(),
+            RunEvent::Exit => app.state::<Engine>().shutdown(),
+            _ => {}
+        });
+}
