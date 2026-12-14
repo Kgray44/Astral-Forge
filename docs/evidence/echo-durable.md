@@ -1,8 +1,20 @@
 # Echo T7 · Durable history under mixed load
 
-**2026-12-14 · Hosted synthetic qualification.** All three paced minutes met all 60 one-second deadlines with zero rejected or dropped samples and zero reader timeouts. At 10,000 active slots, Echo committed 188,936 observations, kept 112,186 raw or event observations and produced 49,100 summaries. The largest maintenance step in that run took 325 ms. Keep maintenance on the storage lane and bound reader work. The [T10 handoff](../design/echo-t7.md#t10-storage-handoff) preserves one history authority.
+**2026-12-14 · Hosted synthetic qualification.** Across two runs, all six paced minutes met all 60 one-second deadlines with zero rejected or dropped samples. Two reader calls timed out during the second 10,000-series minute. At 10,000 active slots, Echo committed 188,936 observations, kept 112,186 raw or event observations and produced 49,100 summaries. The longest paced maintenance step at this size took 325 ms in the first run and 457 ms in the repeat. Keep maintenance on the storage lane and bound reader work. The [T10 handoff](../design/echo-t7.md#t10-storage-handoff) preserves one history authority.
 
-## Throughput and contention
+## Repeatability and T10 limits
+
+The tables below describe [run A](https://github.com/Kgray44/Astral-Forge/actions/runs/49386327446). [Run B](https://github.com/Kgray44/Astral-Forge/actions/runs/49387339340) repeated the same Echo and Sentinel code after the ETW main update, at [05b6390](https://github.com/Kgray44/Astral-Forge/commit/05b6390bd8e5407b0291b7be29afee47bc2bba51) with PR merge tree `169f02d73c3f3a2e98b9c4d11467cdb5b8486966`. It used the same toolchain and four logical processors. The two smaller cases ran on Linux 7.0.0-1018-aws and the largest on 7.0.0-1020-azure. Compare the [repeat receipts](echo-durable-repeat.jsonl) with [run A](echo-durable.jsonl). All 30 matched cases agreed on traffic counts and sizes. All 21 file cases per run agreed on the before-expiry and final database layouts, retained counts and recovered history checks. The pressure responses matched.
+
+| Active | Repeat unpaced zlib samples/s, median (range) | Paced history p50 / p95 / p99 ms | Paced analytics p50 / p95 / p99 ms | Paced timeouts / attempts |
+|---:|---:|---:|---:|---:|
+| 1,000 | 18,660 (18,471–18,722) | 1.049 / 1.135 / 1.552 | 1.112 / 1.209 / 1.730 | 0 / 4,461 |
+| 5,000 | 29,149 (28,926–29,221) | 1.038 / 1.097 / 1.528 | 1.091 / 1.271 / 1.712 | 0 / 4,462 |
+| 10,000 | 21,478 (18,815–22,730) | 1.250 / 1.757 / 19.540 | 1.296 / 1.885 / 19.641 | 2 / 4,297 |
+
+At 10,000 in run B, one history and one analytics call hit the SQLite busy limit during paced traffic. Unpaced trials at that size additionally saw seven plain and six zlib timeouts. The longest paced tick took 921 ms, including maintenance. Reopen reached 93.18 ms in one unpaced zlib case. Keep the 250 ms busy limit, show stale or unavailable history on timeout, cancel superseded queries and retry only within a bounded view deadline. Keep capture independent of reads. These measurements support staged T10 integration with pressure reporting. They do not establish a latency guarantee or justify enabling every discovered lane.
+
+## Run A throughput and contention
 
 The first two columns of rates give medians (range) over three maximum-speed replays per codec. The last columns describe one paced zlib minute per size, including retention and two simultaneous query loops. Success means a completed SQLite FULL commit. Rates count individual observations, including explicit nulls.
 
@@ -74,6 +86,7 @@ Run **Echo durable history** with workflow dispatch on a hosted Ubuntu runner. E
 
 ```sh
 python3 crates/echo/examples/durable/verify.py docs/evidence/echo-durable.jsonl
+python3 crates/echo/examples/durable/verify.py docs/evidence/echo-durable-repeat.jsonl
 ```
 
 The [generator](../../crates/echo/examples/durable/workload.rs) borrows scale from [T1's sequential discovery](https://github.com/Kgray44/Astral-Forge/blob/32f471b54c32ebeff6faa56535ee6d37034bb107/docs/evidence/windows-native.md). Its 18,011 counters came from separate snapshots. Here 1,656 system, 1,245 GPU, 6,920 process and 8,190 thread descriptors coexist with two event descriptors. Synthetic names, anchors, values and timings contain no private recordings. Each catalog fits Sentinel v1 limits. This exercises storage via `Inbox::offer` and `Store::append`. It bypasses provider acquisition, live Hub dispatch, IPC, scheduler admission and UI.
