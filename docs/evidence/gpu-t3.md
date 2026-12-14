@@ -1,6 +1,6 @@
 # T3 · GPU and accelerator observation
 
-**LOCALLY_VERIFIED for the standalone Windows paths listed below.** T3.01–08, AF-001/010/011/012. Code `cc2fcea`, Sentinel v1 `0713d28`, main baseline `5b12fe8`. No Phase 1 reader, settings, storage or UI changes. [Build and worker instructions](../../crates/gpu/README.md).
+**LOCALLY_VERIFIED for the standalone Windows paths listed below.** T3.01–08, AF-001/010/011/012. Code `cc2fcea`, Sentinel v1 `0713d28`, verified against merged T0 main `ec56e67`. No Phase 1 reader, settings, storage or UI changes. [Build and worker instructions](../../crates/gpu/README.md).
 
 ## Capability matrix
 
@@ -36,4 +36,4 @@ The dGPU was already D0 and driving the display. All accepted windows started an
 
 - Private worktree files `.private/smoke-final.txt` (SHA-256 `fad48709a6559120e0ad1b6f51b7fcf944eec8a5846d1ef18221c4925e9a0a32`) and `.private/t3-cost.csv` (window values transcribed from the completed run, SHA-256 `73ab15c02e0dfb848226f7799777118b05853e3a4b14cf64a0ec954ebb55a594`). No raw client or XRT reports committed. [Radeon tape](../../crates/gpu/src/radeon.json) retains two actual PMLog observations, shifted UTC, replaced device, boot and run IDs, and the original interval. T0 replay verifies values, nulls, sequence and expiration.
 - Windows local format, strict Clippy, locked build and 13 tests passed. The native Intel test is Windows-only. CI requires no driver. Recovery, dropped identity, denial, reset, cancellation and topology generation tests are synthetic. No deliberate driver unload or hardware fault.
-- T0 and Phase 1 review, application wiring, T8 qualification and owner acceptance remain separate. No firmware, device settings, fan, clock or power changes. Stop a worker to roll back collection. ReserveGuard checked both drives for bounded local writes. Monitoring cannot constrain other processes, external applications or cloud jobs.
+- Phase 1 review, application wiring, T8 qualification and owner acceptance remain separate. No firmware, device settings, fan, clock or power changes. Stop a worker to roll back collection. ReserveGuard checked both drives for bounded local writes. Monitoring cannot constrain other processes, external applications or cloud jobs.

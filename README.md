@@ -30,6 +30,8 @@ Astral Forge distinguishes an application merely being open from active foregrou
 
 The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
 
+The [T3 graphics providers](crates/gpu/README.md) add opt-in GPU and NPU observation. The [capability matrix](docs/evidence/gpu-t3.md) lists actual laptop readings, unsupported fields, synthetic Intel coverage and measured polling costs.
+
 ## Design principles
 
 - Real measurements, never fabricated telemetry.
