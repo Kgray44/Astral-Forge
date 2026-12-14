@@ -1,6 +1,6 @@
 # Graphics performance and frame observability · T4.01–07
 
-2026-12-14 · T4 code d2db18d on Sentinel 0713d28 and main 5b12fe8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+2026-12-14 · T4 code 44839ad on merged Sentinel v1 and main 01d08dd. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
 
 | Scope | Evidence |
 |---|---|
@@ -8,7 +8,7 @@
 | PresentMon console integration | LOCALLY_VERIFIED with official 2.6.1 recorded ETL, both output modes. Live positive frame collection remains open |
 | Self-profile | LOCALLY_VERIFIED for the First Light browser callback and delivery path only |
 | Physical graphics qualification | EXTERNAL_BLOCKED by workload admission. No display, generated-frame or optical latency acceptance |
-| Integrated collector | IN_PROGRESS pending reviewed T0, T3 topology, coordinated T5 admission, T7 retention, T8 measurements and T9 consumption |
+| Integrated collector | IN_PROGRESS pending shared-host T3 topology, coordinated T5 admission, T7 retention, T8 measurements and T9 consumption |
 
 ## Deterministic checks
 
@@ -23,7 +23,9 @@ python -m unittest discover -s probe
 node --check probe/graphics_profile.js
 ```
 
-Ten ordinary Rust tests and eight Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+Twelve ordinary Rust tests and ten Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+
+The T0 Runtime test feeds the provider after host admission, recovers from a disconnect and checks that revocation closes the input. The attribution tests use T3-shaped synthetic data based on the graphics.clients and graphics.dxgi descriptors from T3 revision e2919b4. They exercise a delayed frame arriving outside its original sampling window, a recycled PID, a compositor, impossible deltas and ambiguous source numbers. They do not verify physical routing. Supervisor tests also reject a nominally successful short capture and mismatched task or run identity. The ETL exercise below uses this same manifest identity check.
 
 ## External recording replay
 
@@ -43,7 +45,7 @@ python probe/graphics_replay.py
 
 The separate Rust test passed 50 rows in each CSV across three process IDs and four chains. The 25-frame chain averaged 22.04649 presents/s. Its derived CPU-start-to-display mean agreed with v2's direct 60.018732 ms within 0.0001 ms at the fixture's 10 MHz time base. One seven-row chain included three v2 undisplayed frames. The adapter preserves different previous/current display interval semantics across modes.
 
-The signed, digest-verified console decoded the ETL without a real-time trace. The Python replay check piped 40 rows from two chains through the Rust worker in each mode. It used explicitly artificial test lifetime anchors, recorded provenance and disposable files. Three of three recordings in each mode reproduced the entire summary after reopening. Debug worker wall times in ms including process launch, analysis and durable write were 178.76, 58.32, 58.82 for default and 52.05, 52.64, 51.64 for v2. Stream sizes were 194,884 and 166,011 bytes respectively. The first invocation was slower. These are diagnostic costs, excluding ETL decoding and replay. There is no matched observer-on/off, resident-memory, game impact or steady-state CPU qualification.
+The signed, digest-verified console decoded the ETL without a real-time trace. The Python replay check piped 40 rows from two chains through the Rust worker in each mode. It used explicitly artificial test lifetime anchors, recorded provenance and disposable files. Three of three recordings in each mode reproduced the entire summary after reopening. Debug worker wall times in ms including process launch, analysis and durable write were 162.65, 41.72, 44.56 for default and 43.89, 39.54, 38.57 for v2. Stream sizes were 194,884 and 166,011 bytes respectively. The first invocation was slower. These are diagnostic costs, excluding ETL decoding and replay. There is no matched observer-on/off, resident-memory, game impact or steady-state CPU qualification.
 
 ## Real local observations
 
@@ -57,4 +59,4 @@ The concurrent First Light JS probe ran for 3.989 s at 1440×900 with one canvas
 
 On a quiet, admitted reference laptop use `python probe/graphics_smoke.py --start` and separately add `--v2`. This opts into a small D3D9 presentation window, independent supervisor, First Light sensor and event checks, user-return cancellation, existing build checks and a four-second trace. Stop with Ctrl+C or the graphics STOP file. The worker targets 30 Hz, at most 160 frames and six seconds. The planned test is synthetic graphics on physical hardware. No game or native UI qualification follows from it.
 
-During this work, unrelated builds and repeated First Light thermal holds prevented admission. The unidentified ACPI zone is solely a guard input. Do not relax the gate. Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule, not an OS quota. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.
+During this work, unrelated builds, user activity and repeated First Light thermal holds prevented admission. The unidentified ACPI zone is solely a guard input. Do not relax the gate. Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule, not an OS quota. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.
