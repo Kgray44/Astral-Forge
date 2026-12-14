@@ -138,6 +138,10 @@ fn replay(
         }
         stats.push(&batch)?;
         if let (Some(t), Some(id)) = (&mut tape, export) {
+            // Explorer's offline Book also caps the total observation count.
+            if seq * batch.samples.len() as u64 > 65_536 {
+                return Err(Fault::Exhausted);
+            }
             if batch.stamp.run != id {
                 return Err(Fault::Conflict);
             }

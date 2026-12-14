@@ -44,6 +44,39 @@ def qualification_slot():
             _owner.active = False
 
 
+def check_sensor_owners():
+    # These engines have no established overlap approval on the reference host.
+    busy = {
+        "hwinfo64.exe",
+        "hwinfo32.exe",
+        "hwmonitor.exe",
+        "hwmonitor64.exe",
+        "mythcool.exe",
+    }
+    if any(
+        (p.info["name"] or "").lower() in busy for p in psutil.process_iter(["name"])
+    ):
+        raise InterruptedError("External sensor owner")
+
+
+@contextmanager
+def first_light_sensor():
+    if not getattr(_owner, "active", False):
+        raise RuntimeError("SlotRequired")
+    check_sensor_owners()
+    import sensors
+
+    sensor = sensors.Sentinel()
+    try:
+        yield sensor
+    finally:
+        try:
+            sensors.pdh.CloseQuery(sensor.query)
+        finally:
+            if sensor.gpu is not None:
+                sensors.nv.nvmlShutdown()
+
+
 def digest(file, limit=CAP):
     if file.stat().st_size > limit:
         raise ValueError("Exhausted")
@@ -519,6 +552,7 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
                 "user return",
                 "interactive",
                 "Other build or benchmark",
+                "External sensor owner",
                 "Cancelled",
                 "thermal hold",
                 "power hold",

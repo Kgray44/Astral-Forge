@@ -1,6 +1,6 @@
 # Graphics performance and frame observability · T4.01–07
 
-2026-12-14 · T4 controller e012292 and provider 0de0388 on Sentinel v1 and main f9ca5c8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+2026-12-14 · T4 controller and worker aafae29 with provider 0de0388 on Sentinel v1 and main f8d3b26. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
 
 | Scope | Evidence |
 |---|---|
@@ -23,7 +23,7 @@ python -m unittest discover -s probe
 node --check probe/graphics_profile.js
 ```
 
-Twelve ordinary Rust tests and twelve Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, incomplete, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+Thirteen ordinary Rust tests and seventeen Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, incomplete, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
 
 The T0 Runtime test feeds the provider after host admission, recovers from a disconnect and checks that revocation closes the input. The attribution tests use T3-shaped synthetic data based on the graphics.clients and graphics.dxgi descriptors from T3 revision e2919b4. They exercise a delayed frame arriving outside its original sampling window, a recycled PID, a compositor, impossible deltas and ambiguous source numbers. They do not verify physical routing. Supervisor tests also reject a nominally successful short capture and mismatched task or run identity. The ETL exercise below uses this same manifest identity check.
 
@@ -85,7 +85,9 @@ T4 uses the identical Python lease implementation from T8 bb082cb. A local Windo
 
 The [T10 host path](../../crates/graphics/README.md#t10-native-runtime-handoff) was exercised through the real T0 Runtime with synthetic input. The additional Rust test covers pre-launch denial, pending discovery, schema binding, Event admission and quiet-window revocation during silence. Thirteen ordinary Rust tests passed on Windows and Ubuntu CI at 0de0388. Fifteen local Python tests passed at e012292, including loss of the expected session, incorrect API timing, a simulated empty trace and preservation of independent production data. No native desktop acceptance follows.
 
-For a functional trial, use two separately admitted invocations of `python probe/graphics_smoke.py --start --seconds 2 --v2 --wait 30` with identical settings. Never start two at once. Cross-check both completed identifiers with `python probe/graphics.py compare <first> <second>`. The two-second scope tests the path only. It cannot establish tail performance or observer overhead.
+T8 reported release of the T2 locks while HWiNFO was still present. The exclusive sensor window remained on hold. T4 did not start another trace or sensor engine during this hold. The controller now checks for known external monitoring processes before First Light initialization and during the functional workload. This check supplements T8 coordination. It cannot detect every engine or establish thermal identity.
+
+After T8 clears the host for a functional trial, use `python probe/graphics_smoke.py --start --seconds 2 --v2 --wait 30 --repeat 2`. One controller retains the qualification lease and First Light sensor across two runs with fresh preflight before each. Only the initial preflight may wait. An interrupted run ends the sequence immediately. Cross-check both completed identifiers with `python probe/graphics.py compare <first> <second>`. The two-second scope tests the path only. It cannot establish tail performance or observer overhead.
 
 Before starting, require the following for a successful functional recording.
 
@@ -93,5 +95,11 @@ Before starting, require the following for a successful functional recording.
 * A separate child brackets each D3D9 Present returning D3D_OK with QueryPerformanceCounter. Keep the pairs and PID in a private, digest-bound surface.json. Require ordered nonoverlapping calls, no other status, matching task, one chain, known mode, D3D9 Application frames, no gap and at least two positive display intervals.
 * Require at least two increasing source timestamps within the call window spanning at least half the requested trace. The comparison uses CPUStartQPC in v2 and TimeInQPC in default mode. These describe different events. This check verifies overlap only. It cannot pair each API return to scanout.
 * Reject an early exit, missing header, missing independent report or failed replay. Inspect incomplete.json and surface.json locally for diagnostics. Only a matching replay and production check issue complete.json.
+
+## Explorer compatibility
+
+The original T9 import at ce9b3d8 did not recognize the standalone stream. In a separate Node 24.18.0 check, the generic readRecording function from T9 d48d4a5 opened all five unmodified private streams with complete=false. Counts were 899, 870, 870, 1,508 and 3,306 observations. T8 independently verified all 7,453 fields. No original stream was promoted.
+
+For completed recordings, use `python probe/graphics.py export-tape <run-id>`. In the offline ETL check the T0 Tape encoder and decoder preserved every catalog and batch in the first repetition of each output mode. The same d48d4a5 importer read both tapes with complete=true, 1,400 default and 1,160 v2 observations. These are recorded fixtures only. To repeat the reader check, use model.ts, sentinel.ts and recordings.ts from that revision together. Pass each export as a Blob to readRecording with a fresh AbortSignal. Compare book.samples with the sum of source batch sample counts and check book.complete. The Rust conformance case also replays the five synthetic batches into an empty Hub.
 
 Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.

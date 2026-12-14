@@ -13,6 +13,38 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_one_lease_across_repetitions_and_sensor_conflict(self):
+        args = Mock(repeat=2, wait=30)
+        with (
+            patch.object(g, "qualification_slot", return_value=nullcontext()) as lease,
+            patch.object(
+                g, "first_light_sensor", return_value=nullcontext("sensor")
+            ) as sensor,
+            patch.object(g, "reserve"),
+            patch.object(
+                g.psutil,
+                "process_iter",
+                return_value=[Mock(info={"name": "HWiNFO64.exe"})],
+            ) as processes,
+            patch.object(smoke.time, "monotonic", return_value=100),
+            patch.object(smoke.time, "sleep"),
+            patch.object(smoke, "_trial") as trial,
+        ):
+            with self.assertRaisesRegex(InterruptedError, "External sensor"):
+                smoke.smoke(args)
+            sensor.assert_not_called()
+            lease.reset_mock()
+            processes.return_value = []
+            smoke.smoke(args)
+            lease.assert_called_once()
+            sensor.assert_called_once()
+            self.assertEqual([c.args[-1] for c in trial.call_args_list], [130, 100])
+            trial.reset_mock()
+            trial.side_effect = InterruptedError("user return")
+            with self.assertRaisesRegex(InterruptedError, "user return"):
+                smoke.smoke(args)
+            trial.assert_called_once()
+
     def test_export_needs_completion_and_never_replaces_existing_file(self):
         with (
             tempfile.TemporaryDirectory() as tmp,

@@ -145,6 +145,7 @@ def surface():
 
 
 def check_idle():
+    graphics.check_sensor_owners()
     busy = {
         "rustc.exe",
         "cargo.exe",
@@ -259,13 +260,18 @@ def smoke(args):
 
 
 def _smoke_in_slot(args):
-    import lab
-
     graphics.reserve(192 * 1024**2)
     check_idle()
-    sensor = lab.Sentinel()
-    time.sleep(1)
-    deadline = time.monotonic() + args.wait
+    with graphics.first_light_sensor() as sensor:
+        time.sleep(1)
+        for trial in range(args.repeat):
+            # Never retry a failed trial or wait out an interruption between runs.
+            deadline = time.monotonic() + (args.wait if trial == 0 else 0)
+            _trial(args, sensor, deadline)
+
+
+def _trial(args, sensor, deadline):
+    import lab
 
     def preflight():
         await_admission(lambda: lab.watch(sensor.sample(), False), deadline)
@@ -299,6 +305,7 @@ def _smoke_in_slot(args):
             return report
 
     def verify(folder, meta):
+        check_idle()
         if "surfaceSha256" not in meta:
             raise RuntimeError("Missing surface report")
         return verify_production(folder, meta)
@@ -338,6 +345,13 @@ if __name__ == "__main__":
     mode.add_argument("--start", action="store_true")
     mode.add_argument("--surface", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--v2", action="store_true")
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        choices=(1, 2),
+        default=1,
+        help="Functional recordings under one shared controller lease. Stop at the first interruption.",
+    )
     parser.add_argument(
         "--seconds",
         type=int,
