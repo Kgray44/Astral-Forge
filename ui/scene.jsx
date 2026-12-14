@@ -160,6 +160,13 @@ const fmt = (v, u) =>
     ? "—"
     : v.toFixed(["MHz", "MiB", ""].includes(u) ? 0 : u === "MiB/s" ? 2 : 1);
 const empty = {};
+/**
+ * @type {import("react").ComponentType<{
+ *   n: {key: string, color: string, unit: string},
+ *   samples: Array<{t: number, gap?: boolean, [key: string]: number | null | boolean | undefined}>,
+ *   big?: boolean, lens?: boolean
+ * }>}
+ */
 const Trace = memo(function Trace({ n, samples, big = false }) {
   const id = useId();
   const high = ["%", "°C"].includes(n.unit)
