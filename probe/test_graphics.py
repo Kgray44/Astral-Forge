@@ -1,7 +1,7 @@
 """Supervisor failure paths, no ETW or workload in CI."""
 
 from io import BytesIO
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,35 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_low_level_lease_covers_sensor_lifetime(self):
+        order = []
+
+        @contextmanager
+        def exclusive():
+            order.append("enter")
+            try:
+                yield
+            finally:
+                order.append("leave")
+
+        sensors = Mock()
+        sensors.Sentinel.side_effect = lambda: order.append("start") or Mock()
+        sensors.pdh.CloseQuery.side_effect = lambda _: order.append("pdh")
+        sensors.nv.nvmlShutdown.side_effect = lambda: order.append("nvml")
+        with (
+            patch.object(g, "_owner", Mock(active=True)),
+            patch.object(g, "check_sensor_owners"),
+            patch.dict(g.sys.modules, {"sensors": sensors}),
+            patch("machine_lease.low_level_lease", side_effect=BlockingIOError) as lock,
+        ):
+            with self.assertRaises(BlockingIOError), g.first_light_sensor():
+                self.fail("competing owner")
+            sensors.Sentinel.assert_not_called()
+            lock.side_effect = exclusive
+            with self.assertRaises(InterruptedError), g.first_light_sensor():
+                raise InterruptedError()
+            self.assertEqual(order, ["enter", "start", "pdh", "nvml", "leave"])
+
     @unittest.skipUnless(
         os.getenv("AF_TEST_BUDGET") == "1", "requires built Rust worker"
     )

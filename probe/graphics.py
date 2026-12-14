@@ -63,18 +63,21 @@ def check_sensor_owners():
 def first_light_sensor():
     if not getattr(_owner, "active", False):
         raise RuntimeError("SlotRequired")
-    check_sensor_owners()
-    import sensors
+    from machine_lease import low_level_lease
 
-    sensor = sensors.Sentinel()
-    try:
-        yield sensor
-    finally:
+    with low_level_lease():
+        check_sensor_owners()
+        import sensors
+
+        sensor = sensors.Sentinel()
         try:
-            sensors.pdh.CloseQuery(sensor.query)
+            yield sensor
         finally:
-            if sensor.gpu is not None:
-                sensors.nv.nvmlShutdown()
+            try:
+                sensors.pdh.CloseQuery(sensor.query)
+            finally:
+                if sensor.gpu is not None:
+                    sensors.nv.nvmlShutdown()
 
 
 def digest(file, limit=CAP):

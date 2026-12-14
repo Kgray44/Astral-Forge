@@ -337,19 +337,47 @@ def _smoke_in_slot(args):
 def _trial(args, sensor, deadline, refresh):
     import lab
 
+    pulses = 0
+    last_reason = object()
+
+    def read(running):
+        nonlocal last_reason
+        sample = sensor.sample()
+        reason = lab.watch(sample, running)
+        if reason != last_reason:
+            print(
+                json.dumps(
+                    dict(
+                        guard=reason or "eligible",
+                        ac=sample.get("ac"),
+                        unidentifiedZoneC=sample.get("zone"),
+                        gpuC=sample.get("temp"),
+                        ageSeconds=sample.get("age"),
+                    )
+                ),
+                file=sys.stderr,
+                flush=True,
+            )
+            last_reason = reason
+        return reason
+
     def preflight():
-        await_admission(lambda: lab.watch(sensor.sample(), False), deadline)
+        await_admission(lambda: read(False), deadline)
 
     def admit():
+        nonlocal pulses
         preflight()
         refresh()
+        pulses += 1
 
     def check(running):
+        nonlocal pulses
         check_idle()
-        reason = lab.watch(sensor.sample(), running)
+        reason = read(running)
         if reason:
             raise InterruptedError(reason)
         refresh()
+        pulses += 1
 
     preflight()
     # Child waits for admission after discovery. The supervisor owns its lifetime.
@@ -379,7 +407,7 @@ def _trial(args, sensor, deadline, refresh):
             raise InterruptedError("Cancelled")
         if "surfaceSha256" not in meta:
             raise RuntimeError("Missing surface report")
-        return verify_production(folder, meta)
+        return dict(verify_production(folder, meta), governorChecks=pulses)
 
     try:
         args.pid = child.pid

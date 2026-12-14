@@ -5,11 +5,19 @@ from contextlib import contextmanager
 import os
 
 NAME = r"Global\AstralForge.Qualification.v1"
+LOW_LEVEL_NAME = r"Global\AstralForge.LowLevel.v1"
 
 
 @contextmanager
 def qualification_lease():
     with _acquire(NAME):
+        yield
+
+
+@contextmanager
+def low_level_lease():
+    """Inside the outer lease, cover one sensor engine through its final shutdown."""
+    with _acquire(LOW_LEVEL_NAME):
         yield
 
 
