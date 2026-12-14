@@ -29,6 +29,8 @@ Use [Directory::register](../../native/src/directory.rs) from the existing nativ
 
 Only native code can register or remove providers. Repeated identical discovery reuses the registration. Increase generation on descriptor or device changes. Call `remove` on disconnect. A new registration gets a fresh revision even if a worker restarts at generation one. The visible directory checks the small manifest every three seconds, transfers changed catalogs as binary IPC responses and hands buffers to its worker. A selected read waits at least 250 ms or the provider's default cadence, whichever is longer, after each response. Repeated latest sequences never reset freshness. This is a presentation read budget. T10 owns scheduling, access policy, health, cancellation and sampling. Do not run an adapter or wait on hardware inside a UI request. The webview has no registration or control commands.
 
+The T10 integration branch at `beee11c` uses this registration API. A temporary combined Git tree with `26d976e` merged cleanly. Its Explorer TypeScript checks and all 22 combined Explorer tests passed, including generation restart, stale age, lost cursors, Echo history boundaries and shared anchors. This check did not start the production workers or qualify a combined native build.
+
 ## Reproduce
 
 Use the normal [Windows setup](../operations/ignite-the-core.md) and check local storage admission before writes. For the frontend run `npm run check`, `node build.mjs --native --plain` and `python -B probe/explorer_check.py` with the repository Playwright dependencies. The functional journey covers two files totaling 8,196 series, keyboard access on the final page, exact task creation ticks, unsupported rows, filter drilldown, replacement, rejected downgrade and discard. Unit tests cover all four sizes, the 131,072 boundary, 300 task generations, malformed frames and removal. Native tests use `cargo test --locked --manifest-path native/Cargo.toml` in the Windows workflow.
@@ -40,27 +42,27 @@ With authorized private captures, pass the twelve T1 group JSONL paths to `node 
 | [T1 inspection](https://github.com/Kgray44/Astral-Forge/pull/12) · Windows 11 AERO X16 | 12 original group files unchanged, 18,011 descriptors in 141 pages, largest file 7,533,762 bytes. The licensed file picker reached the final row and found 8,190 thread and 6,920 process series. Replay matched all 35,395 observations in 18 batches. These are sequential snapshots. |
 | Interrupted T4 recordings | Five files, 257 batches and 7,453 observations matched. Each retained incomplete status. No new capture or live trace was run. |
 
-Private functional evidence under `output/playwright/t9-1797280360378020100/` includes the synthetic directory and the existing First Light, Phase 1 and SDK tape journey. Node 24.18, Python 3.12, Playwright 1.59 and Chromium 147.0.7727.15, licensed production asset build. The separate check of the original 12 T1 files ran offline with capture disabled. No provider identities or readings were uploaded.
+Private functional evidence under `output/playwright/t9-1797280734415355400/` includes the synthetic directory and the existing First Light, Phase 1 and SDK tape journey. Node 24.18, Python 3.12, Playwright 1.59 and Chromium 147.0.7727.15, licensed production asset build. The separate check of the original 12 T1 files ran offline with capture disabled. No provider identities or readings were uploaded.
 
 ## Hosted WebView2 scale test
 
 The Windows observatory workflow builds the same desktop executable with the smoke feature. On an isolated Windows runner, `python probe/directory_ci.py` loads [the scripted journey](../../probe/directory_smoke.js). Production builds omit the synthetic provider, test commands and title reporting. No live stress workload, new driver, hardware scan or second collector is part of this test.
 
-[Run 49385729078](https://github.com/Kgray44/Astral-Forge/actions/runs/49385729078/job/151996133503) on `d48d4a5` passed the directory step. Its later, independent tray check rejected the single-instance message window. The updated Phase 1 test at `f46c4f1` distinguishes that helper and passed [Phase 1 CI](https://github.com/Kgray44/Astral-Forge/actions/runs/49386144635). These measurements preceded the canonical device index and unfiltered page fast path. The same job on the latest PR revision prints fresh JSON receipts.
+[Windows run 49387292510](https://github.com/Kgray44/Astral-Forge/actions/runs/49387292510/job/152001687710) passed on `5debd18` including First Ignition, tray startup and continuous collection across window destruction and reopening. The table uses the directory step from that run. The [sanitized numeric receipts](explorer-scale.json) also include the earlier directory step from [run 49385729078](https://github.com/Kgray44/Astral-Forge/actions/runs/49385729078/job/151996133503) on `d48d4a5`. Its separate tray test had failed on a Windows helper window before the Phase 1 fix. With direct unfiltered paging, the canonical device index and page-only group formatting, the measured 100,000-series topology path went from 140 to 62 ms across these two runs. Runner variation and the small sample prevent attributing the entire difference to one change.
 
 | Synthetic series | First page ms | Full load ms | Search ms | Filter ms | Page ms | Topology ms | p95 frame interval ms | Long tasks |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 20,000 | 273 | 601 | 32 | 31 | 32 | 78 | 18.2 | 0 |
-| 32,768 | 285 | 940 | 32 | 31 | 32 | 79 | 17.9 | 0 |
-| 65,536 | 258 | 1,821 | 31 | 31 | 32 | 109 | 17.8 | 0 |
-| 100,000 | 259 | 2,759 | 31 | 31 | 32 | 140 | 17.7 | 0 |
+| 20,000 | 271 | 549 | 32 | 31 | 32 | 63 | 18.1 | 0 |
+| 32,768 | 245 | 838 | 32 | 31 | 32 | 62 | 17.8 | 0 |
+| 65,536 | 244 | 1,650 | 32 | 31 | 32 | 62 | 18.0 | 0 |
+| 100,000 | 236 | 2,499 | 32 | 31 | 32 | 62 | 17.8 | 0 |
 
 | Series | Page heap MiB | Native RSS MiB | Child RSS sum MiB | Catalog MiB/s | Selected observations/s |
 |---:|---:|---:|---:|---:|---:|
-| 20,000 | 10.6 | 59.5 | 478.7 | 13.67 | 4.06 |
-| 32,768 | 14.1 | 69.5 | 473.8 | 14.34 | 4.00 |
-| 65,536 | 11.8 | 93.1 | 522.6 | 14.82 | 3.76 |
-| 100,000 | 11.8 | 118.2 | 591.7 | 14.95 | 3.92 |
+| 20,000 | 10.6 | 59.4 | 469.7 | 14.96 | 4.00 |
+| 32,768 | 12.8 | 69.0 | 457.7 | 16.09 | 4.23 |
+| 65,536 | 11.8 | 93.2 | 539.0 | 16.36 | 3.79 |
+| 100,000 | 11.4 | 118.1 | 563.8 | 16.50 | 4.16 |
 
 Each tier opens a fresh directory worker in the same running app. A debug native host prepares independent v1 catalogs of up to 8,192 descriptors with eight series per process or thread anchor. The load clock runs from opening Directory through observed DOM completion plus a frame, excluding fixture construction. Effective IPC throughput divides serialized bytes by full load time, including native serialization, transport, worker validation, indexing and display. Each tier mounted 13 rows initially.
 
