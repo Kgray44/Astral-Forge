@@ -29,10 +29,7 @@ fn read_only_self_thread_and_process_check_creation_before_use() {
         assert_eq!(actual.handle(Request::Initialize, &token), Ok(Reply::Ready));
         assert_eq!(actual.handle(Request::Shutdown, &token), Ok(Reply::Stopped));
     }
-}
 
-#[test]
-fn exclusive_lease_is_released_after_conflict() {
     let active = reserve().unwrap();
     assert_eq!(reserve().unwrap_err(), Fault::Conflict);
     drop(active);

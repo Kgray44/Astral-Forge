@@ -155,13 +155,28 @@ pub fn boot() -> Result<String, Fault> {
     }
 }
 
+struct Pinned {
+    handle: Handle,
+    _lease: OwnedHandle,
+}
+
+impl Counter for Pinned {
+    fn read(&self) -> Result<u64, Fault> {
+        self.handle.read()
+    }
+}
+
 pub fn provider(target: Target, epoch: String) -> Result<Cycles, Fault> {
     Cycles::new(target, epoch, |target| {
+        let lease = reserve()?;
         let handle = Handle::open(target.scope, target.id)?;
         if handle.creation()? != target.creation_ticks {
             return Err(Fault::Disconnected);
         }
-        Ok(Box::new(handle))
+        Ok(Box::new(Pinned {
+            handle,
+            _lease: lease,
+        }))
     })
 }
 
@@ -194,7 +209,6 @@ fn reserve() -> Result<OwnedHandle, Fault> {
 pub fn observe_task(target: Target, plan: Plan, cancel: &Cancellation) -> Result<Capture, Fault> {
     cancel.check()?;
     plan.rows()?;
-    let _lease = reserve()?;
     observe(provider(target, boot()?)?, plan, cancel)
 }
 

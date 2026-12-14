@@ -13,6 +13,7 @@ fn sanitized_process_observation_preserves_clock_and_values() {
     assert_eq!(c.metrics[0].original_id, "QueryProcessCycleTime");
     assert_eq!(c.metrics[0].verification, Verification::Recorded);
     let mut observations = vec![];
+    let mut batches = Vec::new();
     for seq in 1..=5 {
         let Some(Reply::Batch(b)) = replies.next() else {
             panic!()
@@ -26,7 +27,17 @@ fn sanitized_process_observation_preserves_clock_and_values() {
             panic!()
         };
         observations.push((b.stamp.mono_us, n.parse::<u64>().unwrap()));
+        batches.push(b);
     }
+    let capture = astral_profiling::Capture {
+        catalog: c,
+        batches,
+        outcome: Ok(()),
+    };
+    let tape = capture.tape().unwrap();
+    let mut hub = astral_sentinel::hub::Hub::new(8, 1024 * 1024).unwrap();
+    assert_eq!(tape.replay(&mut hub, &Cancellation::default()), Ok(5));
+    assert_eq!(hub.evidence(5).unwrap().1, &capture.batches[4]);
     assert_eq!(observations[4].0 - observations[0].0, 401454);
     assert_eq!(observations[4].1 - observations[0].1, 2771842);
     assert!(observations

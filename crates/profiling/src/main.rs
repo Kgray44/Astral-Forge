@@ -41,6 +41,7 @@ fn frame(response: Response) -> Result<(), Fault> {
 }
 
 fn emit(capture: Capture) -> Result<(), Fault> {
+    capture.validate()?;
     frame(Ok(Reply::Catalog(capture.catalog)))?;
     for b in capture.batches {
         frame(Ok(Reply::Batch(b)))?;
@@ -122,6 +123,9 @@ fn live(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
             )
             .map_err(|_| Fault::Disconnected)
         }
+        ["observe", "self", ms, period] => {
+            live(&["observe", "self", "process", "-", ms, period], cancel)
+        }
         ["observe", kind, id, ticks, ms, period] => {
             let plan = Plan {
                 duration_us: u64::from(number::<u32>(ms)?) * 1000,
@@ -177,7 +181,7 @@ fn run(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
             emit(nsight(source, number(zero)?, number(sm)?, cancel)?)
         }
         ["--help"] | [] => {
-            eprintln!("astral-profiling\n  sources\n  identify process|thread ID\n  observe process|thread ID CREATION_TICKS LIMIT_MS PERIOD_MS\n  observe self process - LIMIT_MS PERIOD_MS\n  pcm VERSION CAPTURE_ID GenuineIntel CPUID_HEX UTC_OFFSET_MIN CSV\n  nsys VERSION CAPTURE_ID ZERO_UTC_US SM CSV");
+            eprintln!("astral-profiling\n  sources\n  identify process|thread ID\n  observe process|thread ID CREATION_TICKS LIMIT_MS PERIOD_MS\n  observe self LIMIT_MS PERIOD_MS\n  pcm VERSION CAPTURE_ID GenuineIntel CPUID_HEX UTC_OFFSET_MIN CSV\n  nsys VERSION CAPTURE_ID ZERO_UTC_US SM CSV");
             Ok(())
         }
         #[cfg(windows)]
@@ -198,7 +202,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let limit = match args.as_slice() {
-        ["observe", _, _, _, ms, _] => {
+        ["observe", _, _, _, ms, _] | ["observe", "self", ms, _] => {
             Duration::from_millis(ms.parse::<u64>().unwrap_or(0).min(60_000) + 1000)
         }
         _ => Duration::from_secs(3),

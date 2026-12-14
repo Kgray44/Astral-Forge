@@ -218,3 +218,156 @@ fn cancellation_while_waiting_is_bounded_and_drops_the_handle() {
     assert_eq!(result.batches.len(), 1);
     assert!(DROPS.load(Ordering::Relaxed) > before);
 }
+struct TestClock(Cell<u64>);
+impl Clock for TestClock {
+    fn now(&self) -> Result<Stamp, Fault> {
+        let mono_us = self.0.get();
+        self.0.set(mono_us + 50_000);
+        Ok(Stamp {
+            boot: "b".into(),
+            run: "test".into(),
+            mono_us,
+            utc_us: 1_700_000_000_000_000 + mono_us,
+        })
+    }
+}
+fn ready() -> Conditions {
+    Conditions {
+        approved: [Activity::Profiling].into(),
+        ac: true,
+        quiet: true,
+        watchdog: true,
+        visible_stop: true,
+        fresh_safe_sensors: true,
+        ..Conditions::default()
+    }
+}
+fn host(clock: &TestClock) -> Runtime {
+    use astral_sentinel::{hub::Hub, schedule::Scheduler};
+    Runtime::new(
+        Hub::new(16, 1024 * 1024).unwrap(),
+        Scheduler::new(1).unwrap(),
+        clock.now().unwrap(),
+    )
+    .unwrap()
+}
+const SHORT: Plan = Plan {
+    duration_us: 400_000,
+    period_us: 100_000,
+};
+fn stable() -> Cycles {
+    Cycles::new(target(), "b".into(), |_| Ok(Box::new(Stable))).unwrap()
+}
+
+#[test]
+fn governor_requires_approval_and_revokes_unsafe_windows_then_allows_recovery() {
+    let token = Cancellation::default();
+    let clock = TestClock(Cell::new(0));
+    let mut runtime = host(&clock);
+    assert_eq!(
+        profile(
+            &mut runtime,
+            stable(),
+            SHORT,
+            &clock,
+            Conditions::default,
+            &token
+        )
+        .unwrap_err(),
+        Fault::Denied
+    );
+    for loss in ["sensor", "ac", "watchdog", "quiet", "stop"] {
+        runtime.advance(clock.now().unwrap(), &ready()).unwrap();
+        let mut calls = 0;
+        let c = profile(
+            &mut runtime,
+            stable(),
+            SHORT,
+            &clock,
+            || {
+                calls += 1;
+                let mut state = ready();
+                if calls > 2 {
+                    match loss {
+                        "sensor" => state.fresh_safe_sensors = false,
+                        "ac" => state.ac = false,
+                        "watchdog" => state.watchdog = false,
+                        "quiet" => state.quiet = false,
+                        _ => state.visible_stop = false,
+                    }
+                }
+                state
+            },
+            &token,
+        )
+        .unwrap();
+        assert_eq!(c.outcome, Err(Fault::Denied));
+        assert_eq!(c.batches.len(), 1);
+        assert_eq!(c.tape().unwrap_err(), Fault::Denied);
+    }
+    runtime.advance(clock.now().unwrap(), &ready()).unwrap();
+    let c = profile(
+        &mut runtime,
+        stable(),
+        Plan {
+            duration_us: 450_000,
+            period_us: 150_000,
+        },
+        &clock,
+        ready,
+        &token,
+    )
+    .unwrap();
+    assert_eq!(c.outcome, Ok(()));
+    assert_eq!(c.batches.len(), 3);
+    assert!(c.tape().is_ok());
+    assert!(runtime.shutdown().is_empty());
+}
+
+#[test]
+fn conflict_does_not_stop_the_existing_owner() {
+    let token = Cancellation::default();
+    let clock = TestClock(Cell::new(0));
+    let mut runtime = host(&clock);
+    let existing = stable();
+    let key = existing.catalog.provider.clone();
+    let budget = Budget::observation(&existing.catalog, 100_000, 1, 1_000_000);
+    runtime
+        .connect(&key, existing, budget, &Conditions::default(), &token)
+        .unwrap();
+    assert_eq!(
+        profile(&mut runtime, stable(), SHORT, &clock, ready, &token).unwrap_err(),
+        Fault::Conflict
+    );
+    assert_eq!(
+        runtime.hub().health(&key).unwrap().state,
+        Capability::Available
+    );
+    assert_eq!(runtime.disconnect(&key), Ok(Reply::Stopped));
+}
+
+#[test]
+fn clock_timeout_does_not_finish_an_incomplete_run() {
+    let token = Cancellation::default();
+    let clock = TestClock(Cell::new(0));
+    let mut runtime = host(&clock);
+    let mut calls = 0;
+    let c = profile(
+        &mut runtime,
+        stable(),
+        SHORT,
+        &clock,
+        || {
+            calls += 1;
+            if calls == 2 {
+                clock.0.set(10_000_000);
+            }
+            ready()
+        },
+        &token,
+    )
+    .unwrap();
+    assert_eq!(c.outcome, Err(Fault::Timeout));
+    assert!(c.batches.is_empty());
+    assert!(runtime.shutdown().is_empty());
+}

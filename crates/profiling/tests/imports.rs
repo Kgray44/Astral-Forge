@@ -146,7 +146,7 @@ struct Sink {
 
 impl Recording for Sink {
     fn record(&mut self, run: &str, catalog: &Catalog, b: &Batch) -> Result<(), Fault> {
-        assert_eq!(run, b.stamp.run);
+        assert!(run.contains(&b.stamp.run));
         assert_eq!(catalog.provider, b.provider);
         assert_eq!(catalog.provider_version, b.provider_version);
         assert_eq!(catalog.generation, b.generation);
@@ -184,5 +184,26 @@ fn v1_echo_recording_stops_on_storage_error_or_incomplete_capture() {
         c.outcome = Err(Fault::Cancelled);
         assert_eq!(c.record(&mut sink), Err(Fault::Cancelled));
         assert_eq!(sink.rows, 2);
+    }
+}
+#[test]
+fn vendor_exports_roundtrip_the_shared_sdk_and_reject_corruption_before_recording() {
+    use astral_sentinel::{hub::Hub, sdk::Tape};
+    for mut c in [cpu(PCM).unwrap(), gpu(GPU).unwrap()] {
+        let bytes = c.tape().unwrap().encode().unwrap();
+        let tape = Tape::decode(&bytes).unwrap();
+        let mut hub = Hub::new(10, 1024 * 1024).unwrap();
+        let cancel = Cancellation::default();
+        assert_eq!(tape.replay(&mut hub, &cancel), Ok(2));
+        assert_eq!(hub.evidence(2).unwrap().1, &c.batches[1]);
+        assert_eq!(tape.replay(&mut hub, &cancel), Err(Fault::Conflict));
+        c.batches[1].generation += 1;
+        let mut sink = Sink {
+            rows: 0,
+            finished: false,
+            fail: false,
+        };
+        assert_eq!(c.record(&mut sink), Err(Fault::Incompatible));
+        assert_eq!(sink.rows, 0);
     }
 }

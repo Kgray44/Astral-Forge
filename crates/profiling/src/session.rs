@@ -3,14 +3,16 @@
 use super::*;
 #[cfg(test)]
 mod tests;
-#[cfg(any(windows, test))]
-use std::{
-    collections::BTreeMap,
-    time::{Duration, Instant},
+use astral_sentinel::{
+    admission::{Activity, Budget, Conditions},
+    runtime::Runtime,
+    schedule::Clock,
 };
+#[cfg(any(windows, test))]
+use std::collections::BTreeMap;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 pub const MIN_PERIOD_US: u64 = 100_000;
@@ -30,7 +32,7 @@ impl Plan {
         {
             return Err(Fault::Invalid);
         }
-        let n = self.duration_us.div_ceil(self.period_us) as usize;
+        let n = (self.duration_us / self.period_us) as usize;
         if n > MAX_ROWS {
             return Err(Fault::Exhausted);
         }
@@ -161,7 +163,7 @@ impl Cycles {
         {
             return Err(Fault::Invalid);
         }
-        let mut gap = false;
+        let mut gap = self.previous.is_none();
         if let Some((prev, _)) = &self.previous {
             if prev.run != stamp.run {
                 return Err(Fault::Incompatible);
@@ -173,8 +175,7 @@ impl Cycles {
             if dt < MIN_PERIOD_US {
                 return Err(Fault::Exhausted);
             }
-            gap = dt > self.catalog.metrics[0].cadence.stale_us
-                || (prev.utc_us + dt).abs_diff(stamp.utc_us) > 500_000;
+            gap = dt >= self.catalog.metrics[0].cadence.stale_us || stamp.discontinuity(prev);
         }
         let n = self.counter.as_ref().ok_or(Fault::Unavailable)?.read()?;
         let mut s = sample(&self.catalog.metrics[0].id, Value::Count(n.to_string()), 0);
@@ -248,77 +249,145 @@ impl Provider for Cycles {
     }
 }
 
-pub fn utc_now() -> Result<u64, Fault> {
+/// Explicit, exclusive host profiling. Use the shared clock and a current safety snapshot
+/// from the supervisor. Only trusted native code can supply these, never imported data.
+/// The host advances its runtime to the current time before calling. T0 refuses any overlap.
+pub fn profile(
+    runtime: &mut Runtime,
+    provider: Cycles,
+    plan: Plan,
+    clock: &impl Clock,
+    conditions: impl FnMut() -> Conditions,
+    cancel: &Cancellation,
+) -> Result<Capture, Fault> {
+    let mut budget = Budget::observation(&provider.catalog, plan.period_us, 1, plan.duration_us);
+    budget.activities.insert(Activity::Profiling);
+    collect(runtime, provider, plan, clock, conditions, cancel, budget)
+}
+
+/// Standalone passive command. No PMU, stress, trace, high frequency or vendor instrumentation.
+#[cfg(any(windows, test))]
+pub(crate) fn observe(
+    provider: Cycles,
+    plan: Plan,
+    cancel: &Cancellation,
+) -> Result<Capture, Fault> {
+    use astral_sentinel::{
+        hub::Hub,
+        schedule::{Scheduler, SystemClock},
+    };
+    use std::time::{SystemTime, UNIX_EPOCH};
+    plan.rows()?;
     let us = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| Fault::Invalid)?
         .as_micros();
-    if us == 0 || us > u128::from(MAX_SAFE_INTEGER) {
-        return Err(Fault::Invalid);
-    }
-    Ok(us as u64)
+    let run = format!("t6-{us}-{}", std::process::id());
+    let clock = SystemClock::new(provider.boot.clone(), run);
+    let mut runtime = Runtime::new(
+        Hub::new(MAX_ROWS, 1024 * 1024)?,
+        Scheduler::new(1)?,
+        clock.now()?,
+    )?;
+    let budget = Budget::observation(&provider.catalog, plan.period_us, 1, plan.duration_us);
+    collect(
+        &mut runtime,
+        provider,
+        plan,
+        &clock,
+        Conditions::default,
+        cancel,
+        budget,
+    )
 }
 
-#[cfg(any(windows, test))]
-pub(crate) fn observe(
-    mut provider: Cycles,
+fn collect(
+    runtime: &mut Runtime,
+    provider: Cycles,
     plan: Plan,
+    clock: &impl Clock,
+    mut conditions: impl FnMut() -> Conditions,
     cancel: &Cancellation,
+    budget: Budget,
 ) -> Result<Capture, Fault> {
     let rows = plan.rows()?;
-    let start = Instant::now();
-    let elapsed = || start.elapsed().as_micros() as u64;
-    let run = format!("t6-{}-{}", utc_now()?, std::process::id());
-    provider.handle(Request::Initialize, cancel)?;
-    let Reply::Catalog(catalog) = provider.handle(Request::Discover, cancel)? else {
+    cancel.check()?;
+    let key = provider.catalog.provider.clone();
+    let started = Instant::now();
+    let start = clock.now()?;
+    if start.boot != provider.boot {
         return Err(Fault::Incompatible);
-    };
-    let mut batches = Vec::with_capacity(rows);
-    let mut due = 0;
-    let outcome = (|| {
-        for _ in 0..rows {
-            loop {
+    }
+    runtime.connect(&key, provider, budget, &conditions(), cancel)?;
+    // Only disconnect after a successful connect. A conflicting lease belongs to someone else.
+    let result = catch_unwind(AssertUnwindSafe(|| -> Result<Capture, Fault> {
+        let catalog = runtime.hub().discover(&key)?.clone();
+        let metric = catalog.metrics.first().ok_or(Fault::Unavailable)?;
+        if metric.state != Capability::Available || !metric.cadence.supports(plan.period_us) {
+            return Err(Fault::Unsupported);
+        }
+        let mut batches: Vec<Batch> = Vec::with_capacity(rows);
+        let mut due = 0;
+        let mut recheck = 0;
+        let outcome = (|| {
+            for _ in 0..rows {
+                let stamp = loop {
+                    cancel.check()?;
+                    let now = clock.now()?;
+                    let elapsed = now.elapsed(&start)?;
+                    if elapsed >= plan.duration_us
+                        || started.elapsed() >= Duration::from_micros(plan.duration_us)
+                    {
+                        return Err(Fault::Timeout);
+                    }
+                    if elapsed >= recheck || elapsed >= due {
+                        if runtime
+                            .advance(now.clone(), &conditions())?
+                            .iter()
+                            .any(|p| p == &key)
+                        {
+                            return Err(Fault::Denied);
+                        }
+                        recheck = elapsed + MIN_PERIOD_US;
+                    }
+                    if elapsed >= due {
+                        due = elapsed + plan.period_us;
+                        break now;
+                    }
+                    std::thread::sleep(Duration::from_micros((due - elapsed).min(10_000)));
+                };
+                let request = Request::Sample {
+                    ids: vec![metric.id.clone()],
+                    stamp,
+                };
+                let Reply::Batch(mut b) = runtime.manage(&key, request, cancel)? else {
+                    return Err(Fault::Incompatible);
+                };
                 cancel.check()?;
-                let now = elapsed();
-                if now >= plan.duration_us {
+                let end = clock.now()?;
+                if end.elapsed(&start)? >= plan.duration_us
+                    || end.elapsed(&b.stamp)? >= plan.period_us
+                    || started.elapsed() >= Duration::from_micros(plan.duration_us)
+                {
                     return Err(Fault::Timeout);
                 }
-                if now >= due {
-                    break;
+                if let Some(prev) = batches.last() {
+                    b.gap |= b.stamp.elapsed(&prev.stamp)? >= 2 * plan.period_us;
                 }
-                std::thread::sleep(Duration::from_micros((due - now).min(10_000)));
+                batches.push(b);
             }
-            let stamp = Stamp {
-                boot: provider.boot.clone(),
-                run: run.clone(),
-                mono_us: elapsed(),
-                utc_us: utc_now()?,
-            };
-            due = stamp.mono_us + plan.period_us;
-            let request = Request::Sample {
-                ids: vec![catalog.metrics[0].id.clone()],
-                stamp,
-            };
-            let Reply::Batch(mut b) = provider.handle(request, cancel)? else {
-                return Err(Fault::Incompatible);
-            };
-            cancel.check()?;
-            let now = elapsed();
-            if now >= plan.duration_us || now - b.stamp.mono_us >= plan.period_us {
-                return Err(Fault::Timeout);
-            }
-            if let Some(prev) = batches.last() {
-                let prev: &Batch = prev;
-                b.gap |= b.stamp.mono_us - prev.stamp.mono_us >= 2 * plan.period_us;
-            }
-            batches.push(b);
-        }
-        Ok(())
-    })();
-    provider.handle(Request::Shutdown, cancel)?;
-    Ok(Capture {
-        catalog,
-        batches,
-        outcome,
-    })
+            Ok(())
+        })();
+        Ok(Capture {
+            catalog,
+            batches,
+            outcome,
+        })
+    }))
+    .unwrap_or(Err(Fault::Failed));
+    match runtime.disconnect(&key) {
+        Ok(Reply::Stopped) | Err(Fault::Unavailable) => result,
+        Ok(_) => Err(Fault::Invalid),
+        Err(f) => Err(f),
+    }
 }
