@@ -43,7 +43,7 @@ fn effective(access: u32) -> Result<OwnedHandle, Permission> {
     }
 }
 
-fn privilege(token: HANDLE) -> Option<Privilege> {
+pub(super) fn privilege(token: HANDLE) -> Option<Privilege> {
     let mut id = LUID::default();
     let mut returned = 0;
     // A bounded aligned buffer for TOKEN_PRIVILEGES with its variable tail.

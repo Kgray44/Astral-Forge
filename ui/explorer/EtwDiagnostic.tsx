@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { ShieldCheck, Square } from "lucide-react";
+
+const profiles = {
+  Lifecycle: "Process and thread starts and stops",
+  Disk: "Disk reads and writes",
+  File: "File activity without paths",
+  Network: "TCP and UDP activity without addresses",
+  Scheduling: "Thread switches and ready events",
+  Interrupts: "Interrupt and deferred procedure calls",
+  Faults: "Page faults and virtual allocations",
+  FrameContext: "Scheduling, disk and interrupts without PresentMon",
+  DiskRequests: "Disk request initiation and completion",
+};
+type Profile = keyof typeof profiles;
+type Result = {
+  outcome: string;
+  failure: {
+    stage: string;
+    fault: string;
+    windows_code: number | null;
+    worker_exit: number | null;
+  } | null;
+  report: null | {
+    profile: Profile;
+    active_us: number | null;
+    counts: Record<string, number>;
+    diagnostics: Record<string, number>;
+    loss: Record<string, number | boolean> | null;
+    privilege_before: string | null;
+    temporary_enable: boolean;
+    restored: boolean;
+    session_clear: boolean;
+    limit_reached: boolean;
+  };
+};
+const messages: Record<string, string> = {
+  Observed: "Requested events observed",
+  MissingEvents: "Capture ended without all requested event families",
+  Incomplete: "Capture incomplete. Review limits and loss below.",
+  Denied: "Access denied. No Windows settings were changed.",
+  Conflict: "Another session has priority",
+  Cancelled: "Diagnostic cancelled",
+  Timeout: "Diagnostic timed out",
+  CleanupUnconfirmed: "Cleanup unconfirmed. Check session ownership before retrying.",
+  Exhausted: "Resource budget unavailable",
+  Disconnected: "Worker disconnected. Check session cleanup.",
+  Failed: "Diagnostic failed. Review session ownership before retrying.",
+};
+
+export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
+  const [profile, select] = useState<Profile>("Lifecycle");
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState("");
+  const [result, setResult] = useState<Result>();
+  const active = useRef(false);
+  async function stop() {
+    if (!active.current) return;
+    setStatus("Stopping… Dismiss any open consent prompt.");
+    try {
+      await invoke("etw_stop");
+    } catch {
+      setStatus("Stop request unconfirmed. The worker has a fixed deadline.");
+    }
+  }
+  useEffect(() => () => {
+    if (active.current) void invoke("etw_stop").catch(() => {});
+  }, []);
+
+  async function run() {
+    if (active.current || disabled) return;
+    active.current = true;
+    setRunning(true);
+    setResult(undefined);
+    setStatus("Waiting for approval or a two-second capture…");
+    try {
+      const data = await invoke<Result>("etw_once", { profile });
+      setResult(data);
+      const key = data.outcome === "NoReport" ? data.failure?.fault ?? "Failed" : data.outcome;
+      setStatus(messages[key] ?? "Diagnostic unavailable. Check the stage below.");
+    } catch (e) {
+      setStatus(messages[String(e)] ?? "Diagnostic unavailable. Check collector health.");
+    } finally {
+      active.current = false;
+      setRunning(false);
+    }
+  }
+  const report = result?.report;
+  return (
+    <section className="etw-review" aria-label="Windows event tracing">
+      <h3><ShieldCheck size={18} /> Temporary administrator diagnostic</h3>
+      <p>One two-second ETW capture in a separate Windows process. Review the
+        request before approving UAC. Only counts and status codes return here.</p>
+      <div className="row">
+        <select aria-label="ETW profile" disabled={running || disabled}
+          value={profile} onChange={(e) => {
+            select(e.target.value as Profile);
+            setResult(undefined);
+            setStatus("");
+          }}>
+          {Object.keys(profiles).map((p) => <option key={p}>{p}</option>)}
+        </select>
+        {running ? (
+          <button className="etw-stop" onClick={stop}><Square size={12} /> Stop diagnostic</button>
+        ) : (
+          <button disabled={disabled || result?.outcome === "CleanupUnconfirmed"}
+            onClick={run}>Review and run…</button>
+        )}
+      </div>
+      <p>{profiles[profile]}</p>
+      <strong role="status">{status}</strong>
+      {result?.failure && (
+        <p>Stopped at {result.failure.stage} · {result.failure.fault}
+          {result.failure.windows_code != null && ` · Windows code ${result.failure.windows_code}`}
+          {result.failure.worker_exit != null && ` · Worker exit ${result.failure.worker_exit}`}
+        </p>
+      )}
+      {report && (
+        <div>
+          <p>{report.profile} · {report.active_us == null ? "No active interval" :
+            Math.round(report.active_us / 1000) + " ms active"} · {Object.values(report.counts)
+            .reduce((a, n) => a + n, 0).toLocaleString()} retained events</p>
+          <p>{report.session_clear ? "Session check clear" : "Session check unresolved"} · {
+            !report.restored ? "Privilege restoration unconfirmed" :
+            report.temporary_enable ? "Profiling privilege restored" : "No privilege adjustment"}</p>
+          <details>
+            <summary>Event counts and Windows results</summary>
+            <dl>
+              {Object.entries({ ...report.counts, ...report.diagnostics, ...report.loss,
+                "Limit reached": report.limit_reached,
+                "Profiling privilege at start": report.privilege_before ?? "Unknown" })
+                .map(([name, value]) => <div key={name}>
+                  <dt>{name}</dt><dd>{String(value)}</dd>
+                </div>)}
+            </dl>
+          </details>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -2,7 +2,9 @@
 
 2026-12-14 · [T5 operator guide](../../crates/etw/README.md) · [Original laptop trials](etw-t5.md) · [Implementation review](https://github.com/Kgray44/Astral-Forge/pull/14)
 
-## Decision for T10
+## Original decision for the unelevated T10 path
+
+This matrix records the original token. See [temporary diagnostics](etw-uac-t5.md) for the subsequent owner-authorized, separate UAC action.
 
 Offer **MemoryInfo** and **Memory** on demand under the existing laptop token. Leave the nine denied profiles unavailable for that token. Keep discovery, offline replay and operation-specific explanations available. Do not retry automatically, change policy or start a privileged process. Reassess after an independently authorized change of security context. Inventory, a role flag or a readable descriptor alone cannot qualify a profile.
 

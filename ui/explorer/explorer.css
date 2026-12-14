@@ -587,3 +587,35 @@ main.exploring {
 .explorer .observation .provider-state small {
   overflow-wrap: anywhere;
 }
+
+.explorer .etw-review {
+  border-block: 1px solid #2a3d58;
+  margin: 18px 0;
+  padding: 14px 0;
+}
+.explorer .etw-review h3,
+.explorer .etw-review button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.explorer .etw-review h3 {
+  margin: 0;
+  color: var(--ice);
+  font-size: 16px;
+}
+.explorer .etw-review .etw-stop {
+  border-color: #d99480;
+  color: #ffc5b3;
+}
+.explorer .etw-review summary {
+  cursor: pointer;
+  color: var(--ice);
+}
+.explorer .etw-review dl > div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #22364d;
+  padding: 4px 0;
+  font: 12px "IBM Plex Mono", monospace;
+}

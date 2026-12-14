@@ -151,6 +151,30 @@ window.addEventListener("DOMContentLoaded", async () => {
             r.textContent.includes("Active"),
         ),
     );
+    // This feature build refuses elevation in native IPC before UAC or ETW.
+    // Exercise the real selector, review action, and visible denial.
+    const profile = '[aria-label="Observation profile"]';
+    const setProfile = async (value) => {
+      const picker = el(profile);
+      picker.value = value;
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait("select-profile", () => !el(".observation .row button").disabled);
+      click(".observation .row button");
+    };
+    if (el(".etw-review")) throw Error("trace offered by default");
+    await setProfile("DeepTrace");
+    await wait("etw-choice", () => el(".etw-review button:not(:disabled)"));
+    const trace = el('[aria-label="ETW profile"]');
+    if (trace.options.length !== 9) throw Error("profile count");
+    trace.value = "Scheduling";
+    trace.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait("etw-scheduling", () => el(".etw-review").textContent.includes("Thread switches"));
+    click(".etw-review button");
+    await wait("etw-denial", () =>
+      el(".etw-review [role=status]").textContent.includes("Access denied"),
+    );
+    await setProfile("Standard");
+    await wait("etw-closed", () => !el(".etw-review") && el(".status .on"));
     tab("Catalog");
     step("explorer-cost");
     await new Promise((r) => setTimeout(r, 8500));
