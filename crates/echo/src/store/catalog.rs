@@ -7,22 +7,34 @@ use std::collections::VecDeque;
 pub(super) struct Epoch {
     pub catalog: Catalog,
     pub index: Index,
-    pub stale: BTreeMap<String, u64>,
+    pub fields: BTreeMap<String, Field>,
     bytes: usize,
+}
+
+pub(super) struct Field {
+    pub ordinal: usize,
+    pub stale_us: u64,
 }
 
 impl Epoch {
     pub fn new(catalog: Catalog, bytes: usize) -> Result<Self> {
         let index = catalog.validate()?;
-        let stale = catalog
+        let fields = catalog
             .metrics
             .iter()
-            .map(|m| (m.id.clone(), m.cadence.stale_us))
+            .enumerate()
+            .map(|(ordinal, m)| {
+                let field = Field {
+                    ordinal,
+                    stale_us: m.cadence.stale_us,
+                };
+                (m.id.clone(), field)
+            })
             .collect();
         Ok(Self {
             catalog,
             index,
-            stale,
+            fields,
             bytes,
         })
     }

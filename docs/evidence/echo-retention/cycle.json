@@ -1,0 +1,100 @@
+{
+  "active": 10000,
+  "committed": 755744,
+  "expired": 258808,
+  "mode": "cycle",
+  "peak_rss": 77676544,
+  "per_minute": [
+    {
+      "cache_size": -2048,
+      "catalog_bytes": 809235,
+      "database_bytes": 6832128,
+      "frame_bytes": 2352735,
+      "frames": 5275,
+      "journal_mode": "wal",
+      "reusable_bytes": 20480,
+      "streams": 10,
+      "summaries": 49100,
+      "summary_bytes": 2093655,
+      "summary_records": 1554,
+      "synchronous": 2
+    },
+    {
+      "cache_size": -2048,
+      "catalog_bytes": 1317397,
+      "database_bytes": 9826304,
+      "frame_bytes": 2368484,
+      "frames": 5275,
+      "journal_mode": "wal",
+      "reusable_bytes": 1073152,
+      "streams": 14,
+      "summaries": 69100,
+      "summary_bytes": 3180539,
+      "summary_records": 2188,
+      "synchronous": 2
+    },
+    {
+      "cache_size": -2048,
+      "catalog_bytes": 1317401,
+      "database_bytes": 9879552,
+      "frame_bytes": 2374415,
+      "frames": 5275,
+      "journal_mode": "wal",
+      "reusable_bytes": 1101824,
+      "streams": 14,
+      "summaries": 69100,
+      "summary_bytes": 3179639,
+      "summary_records": 2188,
+      "synchronous": 2
+    },
+    {
+      "cache_size": -2048,
+      "catalog_bytes": 1316707,
+      "database_bytes": 9879552,
+      "frame_bytes": 2378362,
+      "frames": 5275,
+      "journal_mode": "wal",
+      "reusable_bytes": 1097728,
+      "streams": 14,
+      "summaries": 69100,
+      "summary_bytes": 3190713,
+      "summary_records": 2188,
+      "synchronous": 2
+    }
+  ],
+  "reads": [
+    {
+      "kind": "history",
+      "latency_us": {
+        "max": 7342,
+        "n": 733,
+        "p50": 1350,
+        "p95": 2090,
+        "p99": 2155
+      },
+      "overlapping_reader": 35,
+      "started_during_ingest": 240,
+      "started_during_retention": 478,
+      "timeouts": 0
+    },
+    {
+      "kind": "series_p95",
+      "latency_us": {
+        "max": 7274,
+        "n": 587,
+        "p50": 1483,
+        "p95": 2274,
+        "p99": 2448
+      },
+      "overlapping_reader": 28,
+      "started_during_ingest": 194,
+      "started_during_retention": 381,
+      "timeouts": 0
+    }
+  ],
+  "removed_streams": 14,
+  "reopened": true,
+  "rep": 0,
+  "virtual_seconds": 240,
+  "write_bytes": 566222848
+}
