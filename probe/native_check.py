@@ -9,6 +9,7 @@ import os
 import socket
 import statistics
 import subprocess
+import tempfile
 import time
 import threading
 import shutil
@@ -821,8 +822,8 @@ def main():
 def admitted_run(args):
     reserve_receipt()
     out.mkdir(exist_ok=True)
-    prefix = out / ("native-" + str(time.time_ns()))
-    prefix.mkdir()
+    # Windows can return the same clock tick for consecutive attempts.
+    prefix = Path(tempfile.mkdtemp(prefix="native-", dir=out))
     print(prefix, flush=True)
     try:
         ready()

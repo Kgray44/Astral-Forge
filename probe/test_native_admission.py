@@ -77,6 +77,7 @@ class Admission(unittest.TestCase):
             patch.object(native, "check_sensor_owner"),
             patch.object(native, "Sentinel") as sensor,
             patch.object(native, "exercise", side_effect=InterruptedError("hold")),
+            patch.object(native.time, "time_ns", return_value=12345),
             patch("sys.argv", ["native_check.py", "compare", "."]),
         ):
             with native.low_level_lease(), self.assertRaises(BlockingIOError):
@@ -86,7 +87,11 @@ class Admission(unittest.TestCase):
             with self.assertRaisesRegex(InterruptedError, "hold"):
                 native.main()
             sensor.return_value.close.assert_called_once()
-            self.assertEqual(len(list(Path(tmp).glob("native-*/interrupted.txt"))), 2)
+            receipts = list(Path(tmp).glob("native-*/interrupted.txt"))
+            self.assertEqual(len(receipts), 2)
+            self.assertEqual(len({p.parent for p in receipts}), 2)
+            self.assertIn("compare hold", {p.read_text() for p in receipts})
+            self.assertFalse(list(Path(tmp).glob("native-*/complete.txt")))
             self.enter()
             with native.low_level_lease():
                 pass
