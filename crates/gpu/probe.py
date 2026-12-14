@@ -86,7 +86,7 @@ def smoke(source):
     with Worker(source) as w:
         w.discover()
         batch = w.sample()
-        labels = {d["local_id"]: d["label"] for d in w.catalog["devices"] if d["kind"] != "Process"}
+        labels = {d["local_id"]: d["label"] for d in w.catalog["devices"] if d["kind"] not in ("Process", "Display")}
         print(source, len(w.ids), "series", flush=True)
         for key, label in labels.items():
             print(label)
@@ -107,6 +107,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("sources", nargs="*")
     args = parser.parse_args()
+    failed = False
     for name in args.sources or ["pnp"]:
         if name not in SOURCES:
             parser.error("unknown provider")
@@ -114,3 +115,6 @@ if __name__ == "__main__":
             smoke(name)
         except RuntimeError as e:
             print(name, e)
+            failed |= str(e) not in ("Unavailable", "Unsupported", "Denied")
+    if failed:
+        raise SystemExit(1)

@@ -217,6 +217,9 @@ impl Frame {
                 });
             id.push_str(&format!("/{device}"));
         }
+        if self.devices.len() > MAX_SERIES {
+            return Err(Fault::Exhausted);
+        }
         if !valid(&id) {
             return Err(Fault::Invalid);
         }
@@ -256,7 +259,11 @@ impl Frame {
             }
             v
         };
-        let class = if source == Source::Power
+        let class = if original.ends_with(".unresolved")
+            || original == "QueryDisplayConfig.activeTargets"
+        {
+            Class::Derived
+        } else if source == Source::Power
             || original.starts_with("Query")
             || original.starts_with("DXCore.")
         {
@@ -436,6 +443,14 @@ impl Graphics {
         }
         self.refresh |= frame.rows.len() != c.metrics.len()
             || frame.rows.keys().ne(c.metrics.iter().map(|m| &m.id));
+        // A reused LUID or PCI location must not silently inherit a prior descriptor.
+        let changed: BTreeSet<_> = c
+            .devices
+            .iter()
+            .filter(|d| frame.devices.get(&d.local_id) != Some(*d))
+            .map(|d| d.local_id.as_str())
+            .collect();
+        self.refresh |= !changed.is_empty();
         let mut samples = Vec::with_capacity(ids.len());
         for d in selected {
             let mut v = if let Some((next, s)) = frame.rows.get(&d.id) {
@@ -462,6 +477,12 @@ impl Graphics {
                     uncertainty: None,
                 }
             };
+            if d.id
+                .split_once('/')
+                .is_some_and(|(key, _)| changed.contains(key))
+            {
+                v.quality = Quality::Gone;
+            }
             if elapsed > u128::from(d.cadence.stale_us) && v.quality == Quality::Good {
                 v.quality = Quality::Stale
             }
@@ -545,6 +566,7 @@ impl Provider for Graphics {
 }
 #[cfg(test)]
 mod tests;
+pub mod xrt;
 /// Return task-local IDs and the adapters whose per-process engine clocks
 /// advanced in the same window. This cannot establish a DMA transfer or its direction.
 /// Input must be a pair of adjacent batches from this provider, with their catalog.
