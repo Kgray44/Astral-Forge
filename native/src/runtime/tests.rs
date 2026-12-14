@@ -178,3 +178,26 @@ fn failed_exclusion_prevents_sampler_and_writer_start() {
     assert!(s.latest.is_none() && s.saved == 0);
     assert!(engine.subscribe(Subscription::default()).is_err());
 }
+
+#[test]
+fn no_prompt_for_ineligible_or_stopped_host() {
+    let engine = Engine::spawn(
+        PathBuf::new(),
+        Directory::default(),
+        Selection::default(),
+        || Err::<(), _>(Fault::Conflict),
+    );
+    assert!(matches!(
+        engine.trace(astral_etw::Profile::Scheduling),
+        Err(Fault::Denied)
+    ));
+    let cancel = Cancellation::default();
+    engine.state.lock().unwrap().trace = Some(cancel.clone());
+    engine.pause(true);
+    assert!(cancel.check().is_err());
+    engine.shutdown();
+    assert!(matches!(
+        engine.trace(astral_etw::Profile::File),
+        Err(Fault::Cancelled)
+    ));
+}

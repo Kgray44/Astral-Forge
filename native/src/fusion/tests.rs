@@ -255,3 +255,78 @@ fn one_shot_manifest_and_permissions() {
     ));
     assert!(f.host.host_valid(f.core.unwrap(), &c));
 }
+
+#[test]
+fn trace_holds_presentmon_exclusion_through_cancellation_and_release() {
+    use astral_etw::Profile::Scheduling;
+    let (mut f, c) = fixture();
+    let owner = Arc::new(());
+    let stop = Cancellation::default();
+    assert_eq!(
+        f.admit_trace(Scheduling, Arc::downgrade(&owner), stop.clone()),
+        Err(Fault::Denied)
+    );
+    f.policy = Selection {
+        profile: Profile::DeepTrace,
+        ..Default::default()
+    }
+    .policy()
+    .unwrap();
+    assert_eq!(
+        f.admit_trace(Scheduling, std::sync::Weak::new(), stop.clone()),
+        Err(Fault::Denied)
+    );
+    f.reserve_trace(Scheduling, Arc::downgrade(&owner), stop.clone(), c)
+        .unwrap();
+    let mut approved = Conditions {
+        free: Some([RESERVE + (256 << 20); 2]),
+        approved: [Activity::Storage].into(),
+        ..Default::default()
+    };
+    astral_etw::diagnostic::authorize(&mut approved);
+    let frames = astral_graphics::capture_budget(2, 0).unwrap();
+    assert_eq!(
+        f.host.reserve_host(frames.clone(), &approved),
+        Err(Fault::Conflict)
+    );
+    f.stamp.mono_us += 8 * SECOND;
+    f.stamp.utc_us += 8 * SECOND;
+    f.leases(&approved).unwrap();
+    assert_eq!(stop.check(), Err(Fault::Cancelled));
+    assert_eq!(
+        f.host.reserve_host(frames.clone(), &approved),
+        Err(Fault::Conflict)
+    );
+    drop(owner);
+    f.leases(&approved).unwrap();
+    assert!(f.trace.is_none());
+    assert!(f.host.reserve_host(frames, &approved).is_ok());
+}
+
+#[test]
+fn trace_revokes_on_unknown_reserve_or_lost_host() {
+    for pressure in [true, false] {
+        let (mut f, c) = fixture();
+        let owner = Arc::new(());
+        let stop = Cancellation::default();
+        f.reserve_trace(
+            astral_etw::Profile::File,
+            Arc::downgrade(&owner),
+            stop.clone(),
+            c,
+        )
+        .unwrap();
+        if pressure {
+            let mut low = Conditions {
+                free: Some([RESERVE, RESERVE + 1]),
+                ..Default::default()
+            };
+            astral_etw::diagnostic::authorize(&mut low);
+            f.leases(&low).unwrap();
+            assert!(f.trace.is_some());
+            assert_eq!(stop.check(), Err(Fault::Cancelled));
+        }
+        drop(f);
+        assert_eq!(stop.check(), Err(Fault::Cancelled));
+    }
+}

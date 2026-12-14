@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EtwDiagnostic } from "./EtwDiagnostic";
 import { invoke } from "@tauri-apps/api/core";
 import type { Selection } from "../contract.ts";
 import { type Session, useBeat } from "./session.ts";
@@ -141,6 +142,9 @@ export function Observation({ session }: { session: Session }) {
           </>
         )}
         <p role="status">{error}</p>
+        {policy.diagnostics.includes("ETW") && (
+          <EtwDiagnostic disabled={busy || snap.paused || !!choice} />
+        )}
         <label>Active policy</label>
         <p>
           {policy.core_seconds

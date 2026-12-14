@@ -28,6 +28,14 @@ use std::{
 
 const REVISION: &str = concat!("ignite-f46c4f1+fusion-", env!("CARGO_PKG_VERSION"));
 const TTL: u64 = 300 * SECOND;
+
+fn reserve_ok(c: &Conditions) -> bool {
+    c.free.is_some_and(|values| {
+        values
+            .iter()
+            .all(|n| *n > astral_sentinel::admission::RESERVE)
+    })
+}
 #[derive(Clone, Serialize)]
 pub struct ProviderState {
     pub provider: String,
@@ -156,7 +164,22 @@ impl Drop for Projection {
         }
     }
 }
+/// Only an authenticated, interactive request can reserve this lease. The
+/// controller holds the strong reference until it has reaped its worker.
+struct TraceLease {
+    id: u64,
+    owner: std::sync::Weak<()>,
+    cancel: Cancellation,
+}
+
+impl Drop for TraceLease {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
 pub struct Fusion {
+    trace: Option<TraceLease>,
     projection: Projection,
     host: Runtime,
     graphics: astral_gpu::host::Controller,
@@ -280,6 +303,7 @@ impl Fusion {
             .and_then(|p| p.parent().map(|v| v.to_owned()))
             .ok_or(Fault::Dependency)?;
         Ok(Self {
+            trace: None,
             projection: Projection {
                 directory,
                 current: BTreeMap::new(),
@@ -311,9 +335,63 @@ impl Fusion {
             last_attempt: 0,
         })
     }
+    fn current_conditions(&self) -> Conditions {
+        let mut c = conditions();
+        if self.trace.is_some() {
+            astral_etw::diagnostic::authorize(&mut c);
+        }
+        c
+    }
+
+    pub(crate) fn admit_trace(
+        &mut self,
+        profile: astral_etw::Profile,
+        owner: std::sync::Weak<()>,
+        cancel: Cancellation,
+    ) -> Result<(), Fault> {
+        self.cancel.check()?;
+        cancel.check()?;
+        if !self.policy.diagnostics.contains(&"ETW") || owner.upgrade().is_none() {
+            return Err(Fault::Denied);
+        }
+        self.stamp = self.clock.stamp(metrics::now(), metrics::ticks());
+        self.reserve_trace(profile, owner, cancel, self.current_conditions())
+    }
+
+    fn reserve_trace(
+        &mut self,
+        profile: astral_etw::Profile,
+        owner: std::sync::Weak<()>,
+        cancel: Cancellation,
+        mut c: Conditions,
+    ) -> Result<(), Fault> {
+        self.leases(&c)?;
+        if self.trace.is_some() {
+            return Err(Fault::Conflict);
+        }
+        if !reserve_ok(&c) {
+            return Err(Fault::Exhausted);
+        }
+        astral_etw::diagnostic::authorize(&mut c);
+        let id = self
+            .host
+            .reserve_host(astral_etw::diagnostic::config(profile)?.budget()?, &c)?;
+        self.trace = Some(TraceLease { id, owner, cancel });
+        Ok(())
+    }
+
     fn leases(&mut self, c: &Conditions) -> Result<(), Fault> {
         let t = self.stamp.mono_us;
         let revoked = self.host.advance(self.stamp.clone(), c)?;
+        if let Some(trace) = &self.trace {
+            if trace.owner.upgrade().is_none() {
+                self.host.release_host(trace.id);
+                self.trace = None;
+            } else if !reserve_ok(c) || !self.host.host_valid(trace.id, c) {
+                // Retain exclusion through cleanup even on revocation.
+                trace.cancel.cancel();
+            }
+        }
         for id in &revoked {
             self.projection.forget(id);
         }
@@ -436,7 +514,7 @@ impl Fusion {
             return Err(Fault::Exhausted);
         }
         self.stamp = self.clock.stamp(metrics::now(), now);
-        let c = conditions();
+        let c = self.current_conditions();
         self.leases(&c)?;
         let plan = windows_plan(s)?;
         let id = s.id();
@@ -468,7 +546,7 @@ impl Fusion {
             }
             let count = ids.len();
             self.stamp = self.clock.stamp(metrics::now(), metrics::ticks());
-            self.leases(&conditions())?;
+            self.leases(&self.current_conditions())?;
             let cursor = self.host.sample_once(id, ids, &self.cancel)?;
             let Reply::Health(h) = self.host.manage(id, Request::Health, &self.cancel)? else {
                 return Err(Fault::Invalid);
@@ -563,8 +641,13 @@ impl Fusion {
         let t = mono * 1000;
         let resumed = t.saturating_sub(self.stamp.mono_us) > 15 * SECOND;
         self.stamp = self.clock.stamp(utc, mono);
-        let c = conditions();
+        let c = self.current_conditions();
         self.leases(&c)?;
+        if pressure || resumed {
+            if let Some(trace) = &self.trace {
+                trace.cancel.cancel();
+            }
+        }
         if self.policy.core_seconds == 0 {
             return Ok(());
         }

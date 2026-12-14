@@ -35,6 +35,13 @@ enum Event {
     Stop,
 }
 enum Control {
+    Trace {
+        profile: astral_etw::Profile,
+        epoch: u64,
+        owner: std::sync::Weak<()>,
+        cancel: Cancellation,
+        reply: SyncSender<Result<(), Fault>>,
+    },
     Sample(Source, u64, SyncSender<Result<usize, Fault>>),
     Read(Subscription, SyncSender<Result<Envelope<Update>, Fault>>),
     Wake,
@@ -58,6 +65,10 @@ pub struct Snapshot {
     pub echo_batches: u64,
     #[serde(skip)]
     epoch: u64,
+    #[serde(skip)]
+    trace: Option<Cancellation>,
+    #[serde(skip)]
+    trace_blocked: bool,
 }
 type State = Arc<Mutex<Snapshot>>;
 struct Workers {
@@ -235,6 +246,32 @@ fn sampler(
             due = Instant::now() + Duration::from_secs(1);
         }
         match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            Ok(Control::Trace {
+                profile,
+                epoch: requested,
+                owner,
+                cancel: stop,
+                reply,
+            }) => {
+                let result = (|| {
+                    {
+                        let s = state.lock().map_err(|_| Fault::Failed)?;
+                        if s.paused
+                            || s.epoch != requested
+                            || epoch != requested
+                            || s.trace.is_none()
+                            || s.trace_blocked
+                        {
+                            return Err(Fault::Denied);
+                        }
+                    }
+                    fusion
+                        .as_mut()
+                        .ok_or(Fault::Unavailable)?
+                        .admit_trace(profile, owner, stop)
+                })();
+                let _ = reply.try_send(result);
+            }
             Ok(Control::Sample(source, requested, tx)) => {
                 let result = (|| {
                     {
@@ -368,6 +405,9 @@ impl Engine {
         let policy = selection.policy()?;
         let mut s = self.state.lock().unwrap();
         if s.observation != selection {
+            if let Some(t) = &s.trace {
+                t.cancel();
+            }
             s.epoch += 1;
             s.latest = None;
             s.observation = selection;
@@ -379,6 +419,9 @@ impl Engine {
     pub fn pause(&self, paused: bool) {
         let mut s = self.state.lock().unwrap();
         if paused != s.paused {
+            if let Some(t) = &s.trace {
+                t.cancel();
+            }
             s.paused = paused;
             s.epoch += 1;
             if paused {
@@ -433,7 +476,76 @@ impl Engine {
         rx.recv_timeout(Duration::from_secs(2))
             .map_err(|_| Fault::Timeout)?
     }
+    pub fn stop_trace(&self) {
+        if let Ok(state) = self.state.lock() {
+            if let Some(t) = &state.trace {
+                t.cancel();
+            }
+        }
+    }
+
+    pub fn trace(
+        &self,
+        profile: astral_etw::Profile,
+    ) -> Result<astral_etw::diagnostic::Report, Fault> {
+        use astral_etw::diagnostic;
+        self.cancel.check()?;
+        diagnostic::config(profile)?;
+        let cancel = Cancellation::default();
+        let epoch = {
+            let mut state = self.state.lock().map_err(|_| Fault::Failed)?;
+            if state.paused
+                || state.trace_blocked
+                || state.latest.is_none()
+                || !state.observation.policy()?.diagnostics.contains(&"ETW")
+            {
+                return Err(Fault::Denied);
+            }
+            if state.trace.is_some() {
+                return Err(Fault::Conflict);
+            }
+            state.trace = Some(cancel.clone());
+            state.epoch
+        };
+        // Native confirmation and UAC run off the sampler and webview threads.
+        // A single strong owner spans authorization, capture, and worker exit.
+        let mut admitted = false;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            diagnostic::request(profile, &cancel, |_| {
+                self.cancel.check()?;
+                let owner = Arc::new(());
+                let (reply, rx) = mpsc::sync_channel(1);
+                self.control
+                    .try_send(Control::Trace {
+                        profile,
+                        epoch,
+                        owner: Arc::downgrade(&owner),
+                        cancel: cancel.clone(),
+                        reply,
+                    })
+                    .map_err(|_| Fault::Exhausted)?;
+                rx.recv_timeout(Duration::from_secs(2))
+                    .map_err(|_| Fault::Timeout)??;
+                admitted = true;
+                Ok(owner)
+            })
+        }))
+        .unwrap_or(Err(Fault::Failed));
+        cancel.cancel();
+        let mut state = self.state.lock().map_err(|_| Fault::Failed)?;
+        state.trace = None;
+        if admitted
+            && !result
+                .as_ref()
+                .is_ok_and(|r| r.outcome() != "CleanupUnconfirmed")
+        {
+            state.trace_blocked = true;
+        }
+        result
+    }
+
     pub fn shutdown(&self) {
+        self.stop_trace();
         if let Some(w) = self.workers.lock().unwrap().take() {
             self.cancel.cancel();
             let _ = self.control.send(Control::Stop);

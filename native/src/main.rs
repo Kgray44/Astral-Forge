@@ -100,6 +100,33 @@ fn smoke_result(values: std::collections::BTreeMap<String, u64>) -> Result<(), F
 }
 
 #[tauri::command]
+async fn etw_once(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    profile: astral_etw::Profile,
+) -> Result<serde_json::Value, Fault> {
+    if window.label() != "main"
+        || !window.is_visible().unwrap_or(false)
+        || window.is_minimized().unwrap_or(true)
+        || !window.is_focused().unwrap_or(false)
+        || cfg!(feature = "smoke")
+    {
+        return Err(Fault::Denied);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = app.state::<Engine>().trace(profile)?;
+        Ok(serde_json::json!({"outcome":report.outcome(),"report":report}))
+    })
+    .await
+    .map_err(|_| Fault::Failed)?
+}
+
+#[tauri::command]
+fn etw_stop(engine: tauri::State<'_, Engine>) {
+    engine.stop_trace();
+}
+
+#[tauri::command]
 fn observation(engine: tauri::State<'_, Engine>, selection: Selection) -> Result<(), Fault> {
     engine.select(selection)
 }
@@ -164,6 +191,14 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         window.on_window_event(move |event| {
             if matches!(
                 event,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+            ) || (matches!(event, tauri::WindowEvent::Resized(_))
+                && view.is_minimized().unwrap_or(true))
+            {
+                view.state::<Engine>().stop_trace();
+            }
+            if matches!(
+                event,
                 tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
             ) {
                 let hidden = matches!(event, tauri::WindowEvent::Focused(false))
@@ -193,6 +228,12 @@ fn reopen(app: &AppHandle, diagnostics: bool) {
     });
 }
 fn main() {
+    // No Tauri, plugins, database or background collector in either child.
+    if let Some(result) =
+        astral_etw::diagnostic::worker_entry(&std::env::args().skip(1).collect::<Vec<_>>())
+    {
+        std::process::exit(if result.is_ok() { 0 } else { 1 });
+    }
     let builder = tauri::Builder::default().manage(Directory::default());
     #[cfg(feature = "smoke")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -200,6 +241,8 @@ fn main() {
         history,
         telemetry,
         sample_once,
+        etw_once,
+        etw_stop,
         echo_series,
         observation,
         explorer_manifest,
@@ -214,6 +257,8 @@ fn main() {
         history,
         telemetry,
         sample_once,
+        etw_once,
+        etw_stop,
         echo_series,
         observation,
         explorer_manifest,
