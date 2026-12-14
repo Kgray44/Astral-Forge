@@ -4,7 +4,7 @@ import os
 import statistics
 from pathlib import Path
 import time
-from native_check import finish, tray, environment, psutil
+from native_check import finish, tray, environment, psutil, enrolled_process, qualification_lease
 import win32gui
 import win32process
 import win32con
@@ -19,7 +19,7 @@ def smoke():
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(
         Path(os.environ["RUNNER_TEMP"]) / "af-webview"
     )
-    p = psutil.Popen([exe, "--background"], env=env, stderr=subprocess.PIPE)
+    p = enrolled_process([exe, "--background"], env)
 
     def sample_tree(mode):
         # Repeated short observations on this hosted job only. Discard a
@@ -152,4 +152,5 @@ def smoke():
 
 
 if __name__ == "__main__":
-    smoke()
+    with qualification_lease():
+        smoke()

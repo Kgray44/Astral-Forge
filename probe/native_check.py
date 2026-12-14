@@ -142,7 +142,7 @@ def environment():
     return {k: v for k, v in os.environ.items() if k.upper() != "REACTBITS_LICENSE_KEY"}
 
 
-def ready():
+def reserve_receipt():
     subprocess.run(
         [
             "powershell.exe",
@@ -159,6 +159,9 @@ def ready():
         ],
         check=True,
     )
+
+
+def ready():
     if stop.exists():
         raise InterruptedError("manual stop")
     if any(
@@ -166,7 +169,6 @@ def ready():
         for p in psutil.process_iter(["name"])
     ):
         raise RuntimeError("Exit existing Astral Forge first")
-    out.mkdir(exist_ok=True)
 
 
 def compare(folder, prefix, monitor):
@@ -314,14 +316,26 @@ def connect(play, port):
     raise RuntimeError("No observatory WebView")
 
 
-def walkthrough_job():
-    """Cap this test's process tree only. Never use for performance evidence."""
+CONTROLLER_JOB = r"Global\AstralForge.NativeController.v1"
+
+
+def controller_job(walkthrough):
+    """The outer owner enrolls the suspended child. Never inherit the job handle."""
     import ctypes
+    import win32api
     import win32job
 
-    import uuid
-
-    job = win32job.CreateJobObject(None, "ForgeWalkthrough-" + uuid.uuid4().hex)
+    win32api.SetLastError(0)
+    job = win32job.CreateJobObject(None, CONTROLLER_JOB)
+    if win32api.GetLastError() == 183:
+        job.Close()
+        raise BlockingIOError("Native controller job already exists")
+    kind = win32job.JobObjectExtendedLimitInformation
+    limits = win32job.QueryInformationJobObject(job, kind)
+    limits["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    win32job.SetInformationJobObject(job, kind, limits)
+    if not walkthrough:
+        return job
     # JobObjectCpuRateControlInformation, ENABLE | HARD_CAP, 12% of the host.
     rate = (ctypes.c_uint32 * 2)(1 | 4, 1200)
     if not ctypes.windll.kernel32.SetInformationJobObject(
@@ -340,36 +354,63 @@ def launch(folder, prefix, walkthrough=False):
         f"--remote-debugging-port={port} --disk-cache-size=8388608"
     )
     env["WEBVIEW2_USER_DATA_FOLDER"] = str((prefix / "webview").resolve())
-    flags = 0
-    if walkthrough:
-        import win32job
-        import win32api
+    return enrolled_process([folder / "astral-forge.exe"], env, walkthrough), port
 
-        job = walkthrough_job()
-        flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS | win32process.CREATE_SUSPENDED
-    p = psutil.Popen(
-        [folder / "astral-forge.exe"],
-        env=env,
-        stderr=subprocess.PIPE,
-        creationflags=flags,
-    )
+
+def enrolled_process(args, env, walkthrough=False):
+    import win32job
+    import win32api
+
+    job = controller_job(walkthrough)
+    flags = win32process.CREATE_SUSPENDED
     if walkthrough:
+        flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
+    try:
+        p = psutil.Popen(args, env=env, stderr=subprocess.PIPE, creationflags=flags)
         try:
             handle = win32api.OpenProcess(
                 win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, p.pid
             )
-            win32job.AssignProcessToJobObject(job, handle)
-            handle.Close()
-            p.walkthrough_job = job
+            try:
+                win32job.AssignProcessToJobObject(job, handle)
+            finally:
+                handle.Close()
+            p.controller_job = job
             p.resume()
+            return p
         except BaseException:
-            p.kill()
-            p.wait()
+            if p.poll() is None:
+                p.kill()
+            p.wait(timeout=6)
             raise
-    return p, port
+    except BaseException:
+        job.Close()
+        raise
 
 
 def finish(p):
+    import win32job
+
+    try:
+        close_desktop(p)
+    finally:
+        job = getattr(p, "controller_job", None)
+        if job is not None:
+            try:
+                for _ in range(60):
+                    info = win32job.QueryInformationJobObject(
+                        job, win32job.JobObjectBasicAccountingInformation
+                    )
+                    if not info["ActiveProcesses"]:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise InterruptedError("Native worker cleanup unconfirmed")
+            finally:
+                job.Close()
+
+
+def close_desktop(p):
     if p.poll() is not None:
         print("Shell exited", p.returncode, flush=True)
         if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -614,8 +655,8 @@ def cost(folder, prefix, monitor):
     with sync_playwright() as play:
         monitor.verify()
         p, port = launch(folder, prefix)
-        monitor.own(p)
         try:
+            monitor.own(p)
             page = connect(play, port)
             if page.locator(".ignition").count():
                 button(page, "Skip First Ignition").click()
@@ -641,13 +682,16 @@ def main():
     parser.add_argument("mode", choices=["compare", "journey", "cost"])
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
-    ready()
+    reserve_receipt()
+    out.mkdir(exist_ok=True)
     prefix = out / ("native-" + str(time.time_ns()))
     prefix.mkdir()
     print(prefix, flush=True)
     try:
         with qualification_lease():
+            ready()
             exercise(args, prefix, Monitor())
+            (prefix / "complete.txt").write_text(args.mode)
     except Exception as e:
         reason = (
             str(e)
@@ -656,7 +700,6 @@ def main():
         )
         (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
         raise
-    (prefix / "complete.txt").write_text(args.mode)
 
 
 def exercise(args, prefix, monitor):
@@ -670,8 +713,8 @@ def exercise(args, prefix, monitor):
             with sync_playwright() as play:
                 monitor.verify()
                 p, port = launch(args.folder, prefix, walkthrough=True)
-                monitor.own(p)
                 try:
+                    monitor.own(p)
                     page = connect(play, port)
                     check(page, prefix, p, args.folder, port)
                 finally:

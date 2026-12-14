@@ -45,7 +45,8 @@ class Admission(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(native, "out", Path(tmp)),
-            patch.object(native, "ready"),
+            patch.object(native, "reserve_receipt"),
+            patch.object(native, "ready") as preflight,
             patch.object(native, "Sentinel") as sensor,
             patch.object(machine_lease, "_acquire", side_effect=PermissionError),
             patch("sys.argv", ["native_check.py", "compare", "."]),
@@ -53,6 +54,7 @@ class Admission(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 native.main()
             sensor.assert_not_called()
+            preflight.assert_not_called()
             [receipt] = list(Path(tmp).glob("native-*/*.txt"))
             self.assertEqual(receipt.name, "interrupted.txt")
             self.assertEqual(receipt.read_text(), "compare PermissionError")
@@ -90,3 +92,28 @@ class Admission(unittest.TestCase):
             with self.assertRaisesRegex(InterruptedError, "Sensor session"):
                 native.Monitor().begin()
             sensor.return_value.sample.assert_not_called()
+
+    def test_enrollment_and_cleanup_use_a_private_job(self):
+        import sys
+        import win32job
+
+        with patch.object(native, "CONTROLLER_JOB", self.slot + ".Job"):
+            p = native.enrolled_process(
+                [sys.executable, "-B", "-c", "import time; time.sleep(4)"],
+                native.environment(),
+            )
+            try:
+                stats = win32job.QueryInformationJobObject(
+                    p.controller_job, win32job.JobObjectBasicAccountingInformation
+                )
+                self.assertEqual(stats["ActiveProcesses"], 1)
+                with self.assertRaises(BlockingIOError):
+                    native.controller_job(False)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                p.wait(timeout=5)
+                with patch.object(native, "close_desktop"):
+                    native.finish(p)
+                p.stderr.close()
+            native.controller_job(True).Close()
