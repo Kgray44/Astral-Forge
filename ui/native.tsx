@@ -70,7 +70,7 @@ const notes: Record<string, string> = {
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
   igpu: "No verified engine mapping. The generic GPU power channel remains unassigned.",
 };
-function useFeed(session:Session) {
+function useFeed(session: Session) {
   const [s, set] = useState<Snapshot>();
   const [elapsed, tick] = useState(0);
   const [frames, record] = useState<Frame[]>([]);
@@ -148,7 +148,7 @@ function useFeed(session:Session) {
     }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
-        const panel = document.querySelector("footer details");
+        const panel = document.querySelector<HTMLDetailsElement>("footer details");
         if (panel) {
           panel.open = true;
           panel.scrollIntoView({ block: "nearest" });
@@ -234,8 +234,9 @@ function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
   );
 }
 function App() {
-  const [session]=useState(()=>new Session());
-  const { s, state, visible, reduce, frames, error, elapsed } = useFeed(session);
+  const [session] = useState(() => new Session());
+  const { s, state, visible, reduce, frames, error, elapsed } =
+    useFeed(session);
   const [page, go] = useState(0),
     [n, choose] = useState(nodes[1]),
     [flat, toggle] = useState(false),
@@ -278,10 +279,10 @@ function App() {
       !id.startsWith("lp.") &&
       !["ceiling", "reasons", "die"].includes(id),
   );
-  const inspect=useCallback((key: string)=>{
+  const inspect = useCallback((key: string) => {
     select(key);
     go(3);
-  },[]);
+  }, []);
   useEffect(() => {
     if (!animate || page >= 2 || compact) return;
     let id = 0,
@@ -298,7 +299,11 @@ function App() {
   const style = { "--c": n.color } as CSSProperties;
   return (
     <div
-      className={"app native " + (page===2?"explorer-page ":"") + (animate ? "" : "still")}
+      className={
+        "app native " +
+        (page === 2 ? "explorer-page " : "") +
+        (animate ? "" : "still")
+      }
       data-render={animate && page < 2 ? "spatial" : "suspended"}
       data-visible={visible}
     >
@@ -335,12 +340,12 @@ function App() {
           <span>{b ? new Date(b.utc).toLocaleTimeString() : "—"}</span>
         </div>
       </header>
-      <main className={page===2?"exploring":undefined}>
+      <main className={page === 2 ? "exploring" : undefined}>
         <article style={style}>
           <div className="tools">
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
-              <h1>{page===2?"Telemetry Explorer":pages[page]}</h1>
+              <h1>{page === 2 ? "Telemetry Explorer" : pages[page]}</h1>
             </div>
             {page < 2 && (
               <div className="switch">
@@ -371,7 +376,7 @@ function App() {
           {page === 3 ? (
             <Archive metrics={metrics} id={id} select={select} />
           ) : page === 2 ? (
-            <Explorer {...{session,visible,animate,inspect}} />
+            <Explorer {...{ session, visible, animate, inspect }} />
           ) : (
             <Topology
               native
@@ -382,112 +387,117 @@ function App() {
             </Topology>
           )}
         </article>
-        {page!==2&&<aside style={style}>
-          <div className="kicker">
-            <ScanLine />
-            {atlas ? "Hardware Atlas" : "Live inspector"}
-            <span>0{nodes.indexOf(n) + 1} / 08</span>
-          </div>
-          <section key={n.key}>
-            <div className="name">
-              <i>
-                <n.Icon />
-              </i>
-              <div>
-                <h2>{animate ? <Title text={n.title} /> : n.title}</h2>
-                <p>{model}</p>
-              </div>
+        {page !== 2 && (
+          <aside style={style}>
+            <div className="kicker">
+              <ScanLine />
+              {atlas ? "Hardware Atlas" : "Live inspector"}
+              <span>0{nodes.indexOf(n) + 1} / 08</span>
             </div>
-            {atlas && n.key === "read" && drives.length > 0 && (
-              <div className="drives">
-                {["", ...drives].map((k) => (
-                  <button
-                    key={k}
-                    aria-pressed={focus === (k || "read")}
-                    onClick={() => focusDrive(k)}
-                  >
-                    {k ? "Disk " + k.split(".")[1] : "All disks"}
-                  </button>
-                ))}
+            <section key={n.key}>
+              <div className="name">
+                <i>
+                  <n.Icon />
+                </i>
+                <div>
+                  <h2>{animate ? <Title text={n.title} /> : n.title}</h2>
+                  <p>{model}</p>
+                </div>
               </div>
-            )}
-            <label>{m?.name ?? "Awaiting signal"}</label>
-            <div className="number">
-              {fmt(value, n.unit)}
-              <small>
-                {value != null ? n.unit : live ? m?.quality : state}
-              </small>
-            </div>
-            <div className="graph">
-              <Trace n={{ ...n, key: focus }} samples={frames} />
-            </div>
-            <div className="ticks">
-              <span>−30 s</span>
-              <span>
-                {b
-                  ? ((s!.age + elapsed) / 1000).toFixed(1) + " s at last check"
-                  : "Waiting"}
-              </span>
-            </div>
-            {extras.map(([id, v]) => (
-              <button key={id} className="stat" onClick={() => inspect(id)}>
-                <span>{v.name}</span>
-                <b>
-                  {fmt(rows[id]?.value, v.unit)} {v.unit}
-                </b>
-              </button>
-            ))}
-            {n.key === "gpu" &&
-            rows.vtotal?.value &&
-            rows.vram?.value != null ? (
-              <div className="meter">
-                <div
-                  style={{
-                    width: (100 * rows.vram.value) / rows.vtotal.value + "%",
-                  }}
-                />
+              {atlas && n.key === "read" && drives.length > 0 && (
+                <div className="drives">
+                  {["", ...drives].map((k) => (
+                    <button
+                      key={k}
+                      aria-pressed={focus === (k || "read")}
+                      onClick={() => focusDrive(k)}
+                    >
+                      {k ? "Disk " + k.split(".")[1] : "All disks"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <label>{m?.name ?? "Awaiting signal"}</label>
+              <div className="number">
+                {fmt(value, n.unit)}
+                <small>
+                  {value != null ? n.unit : live ? m?.quality : state}
+                </small>
               </div>
-            ) : null}
-            {notes[n.key] && <p className="note">{notes[n.key]}</p>}
-          </section>
-          <div className="source">
-            <Activity />
-            {m?.source} · {live ? m?.quality : state}
-          </div>
-          <button className="action" onClick={() => go(atlas ? 0 : 1)}>
-            {atlas ? "Return to core" : "Explore in Atlas"}
-            <ArrowUpRight />
-          </button>
-        </aside>}
-      </main>
-      {page!==2&&<div className="strip">
-        {atlas ? (
-          <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
-        ) : (
-          [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
-            <button
-              style={{ "--c": node.color } as CSSProperties}
-              key={node.key}
-              onClick={() => {
-                choose(node);
-                go(1);
-              }}
-            >
-              <div>
-                <label>
-                  <node.Icon />
-                  {node.label}
-                </label>
-                <b>
-                  {fmt(rows[node.key]?.value, node.unit)}{" "}
-                  <small>{node.unit}</small>
-                </b>
+              <div className="graph">
+                <Trace n={{ ...n, key: focus }} samples={frames} />
               </div>
-              <Trace n={node} samples={frames} />
+              <div className="ticks">
+                <span>−30 s</span>
+                <span>
+                  {b
+                    ? ((s!.age + elapsed) / 1000).toFixed(1) +
+                      " s at last check"
+                    : "Waiting"}
+                </span>
+              </div>
+              {extras.map(([id, v]) => (
+                <button key={id} className="stat" onClick={() => inspect(id)}>
+                  <span>{v.name}</span>
+                  <b>
+                    {fmt(rows[id]?.value, v.unit)} {v.unit}
+                  </b>
+                </button>
+              ))}
+              {n.key === "gpu" &&
+              rows.vtotal?.value &&
+              rows.vram?.value != null ? (
+                <div className="meter">
+                  <div
+                    style={{
+                      width: (100 * rows.vram.value) / rows.vtotal.value + "%",
+                    }}
+                  />
+                </div>
+              ) : null}
+              {notes[n.key] && <p className="note">{notes[n.key]}</p>}
+            </section>
+            <div className="source">
+              <Activity />
+              {m?.source} · {live ? m?.quality : state}
+            </div>
+            <button className="action" onClick={() => go(atlas ? 0 : 1)}>
+              {atlas ? "Return to core" : "Explore in Atlas"}
+              <ArrowUpRight />
             </button>
-          ))
+          </aside>
         )}
-      </div>}
+      </main>
+      {page !== 2 && (
+        <div className="strip">
+          {atlas ? (
+            <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
+          ) : (
+            [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
+              <button
+                style={{ "--c": node.color } as CSSProperties}
+                key={node.key}
+                onClick={() => {
+                  choose(node);
+                  go(1);
+                }}
+              >
+                <div>
+                  <label>
+                    <node.Icon />
+                    {node.label}
+                  </label>
+                  <b>
+                    {fmt(rows[node.key]?.value, node.unit)}{" "}
+                    <small>{node.unit}</small>
+                  </b>
+                </div>
+                <Trace n={node} samples={frames} />
+              </button>
+            ))
+          )}
+        </div>
+      )}
       <footer>
         <span>
           <PlugZap />

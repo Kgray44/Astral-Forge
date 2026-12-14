@@ -1,128 +1,296 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Book,current,discontinuous,keyOf,nativeKey,summary,windowRows} from "./explorer/model.ts";
-import {Sentinel} from "./explorer/sentinel.ts";
-import {readRecording,compareTrials,fileLimit} from "./explorer/recordings.ts";
-import {Session,loadDashboards} from "./explorer/session.ts";
+import {
+  Book,
+  current,
+  discontinuous,
+  keyOf,
+  nativeKey,
+  summary,
+  windowRows,
+} from "./explorer/model.ts";
+import { Sentinel } from "./explorer/sentinel.ts";
+import {
+  readRecording,
+  compareTrials,
+  fileLimit,
+} from "./explorer/recordings.ts";
+import { Session, loadDashboards } from "./explorer/session.ts";
 
-const identity={provider:"fixture",provider_version:"1",generation:1};
-function catalog(n=1){
-  return {...identity,modes:["Poll"],dependencies:{},privileges:{},conflicts:[],
-    devices:[{kind:"CpuPackage",local_id:"d",anchor:{Persistent:"cpu"},state:"Available",label:"Synthetic CPU"}],
-    metrics:Array.from({length:n},(_,i)=>({
-      id:"id"+i,original_id:"sensor"+i,name:"Power "+i,description:"Package power",unit:"W",original_unit:"mW",
-      device:"d",taxonomy:"cpu.power",source:"fixture",class:"Synthetic",state:"Available",kind:"Gauge",semantics:"mW / 1000",
-      cadence:{min_us:1,default_us:1e6,max_us:1e7,stale_us:3e6},verification:"Synthetic"
-    }))};
+const identity = { provider: "fixture", provider_version: "1", generation: 1 };
+function catalog(n = 1) {
+  return {
+    ...identity,
+    modes: ["Poll"],
+    dependencies: {},
+    privileges: {},
+    conflicts: [],
+    devices: [
+      {
+        kind: "CpuPackage",
+        local_id: "d",
+        anchor: { Persistent: "cpu" },
+        state: "Available",
+        label: "Synthetic CPU",
+      },
+    ],
+    metrics: Array.from({ length: n }, (_, i) => ({
+      id: "id" + i,
+      original_id: "sensor" + i,
+      name: "Power " + i,
+      description: "Package power",
+      unit: "W",
+      original_unit: "mW",
+      device: "d",
+      taxonomy: "cpu.power",
+      source: "fixture",
+      class: "Synthetic",
+      state: "Available",
+      kind: "Gauge",
+      semantics: "mW / 1000",
+      cadence: { min_us: 1, default_us: 1e6, max_us: 1e7, stale_us: 3e6 },
+      verification: "Synthetic",
+    })),
+  };
 }
-const sample=(id,value,quality="Good")=>({id,value,age_us:100,interval_us:2000,quality,uncertainty:null});
-const batch=(sequence=1,samples=[sample("id0",{Gauge:0})])=>({...identity,stamp:{boot:"b",run:"r",mono_us:sequence*1e6,utc_us:sequence*1e6},gap:false,sequence,samples});
-const envelope=Ok=>({version:1,body:{Ok}});
-const parse=(rows,controller=new AbortController())=>readRecording(new Blob([rows.map(x=>JSON.stringify(x)).join("\n")]),controller.signal);
-const tape=(batches)=>({version:1,body:{catalog:catalog(),closed:true,id:"bench",batches}});
-const key=keyOf("fixture","id0");
-test("SDK tape is closed, single-run, ordered, cancellable and bounded",async()=>{
-  const {book}=await parse([tape([batch(),batch(2)])]);
-  assert.equal(book.channels.get(key).latest.us,1999900);
-  assert.equal(book.channels.get(key).raw.descriptor.original_unit,"mW");
-  for(const bad of [tape([]),tape([batch(2),batch()]),tape([batch(),{...batch(2),stamp:{...batch(2).stamp,boot:"c"}}]),{...tape([batch()]),version:2}]){
+const sample = (id, value, quality = "Good") => ({
+  id,
+  value,
+  age_us: 100,
+  interval_us: 2000,
+  quality,
+  uncertainty: null,
+});
+const batch = (sequence = 1, samples = [sample("id0", { Gauge: 0 })]) => ({
+  ...identity,
+  stamp: {
+    boot: "b",
+    run: "r",
+    mono_us: sequence * 1e6,
+    utc_us: sequence * 1e6,
+  },
+  gap: false,
+  sequence,
+  samples,
+});
+const envelope = (Ok) => ({ version: 1, body: { Ok } });
+const parse = (rows, controller = new AbortController()) =>
+  readRecording(
+    new Blob([rows.map((x) => JSON.stringify(x)).join("\n")]),
+    controller.signal,
+  );
+const tape = (batches) => ({
+  version: 1,
+  body: { catalog: catalog(), closed: true, id: "bench", batches },
+});
+const key = keyOf("fixture", "id0");
+test("SDK tape is closed, single-run, ordered, cancellable and bounded", async () => {
+  const { book } = await parse([tape([batch(), batch(2)])]);
+  assert.equal(book.channels.get(key).latest.us, 1999900);
+  assert.equal(book.channels.get(key).raw.descriptor.original_unit, "mW");
+  for (const bad of [
+    tape([]),
+    tape([batch(2), batch()]),
+    tape([batch(), { ...batch(2), stamp: { ...batch(2).stamp, boot: "c" } }]),
+    { ...tape([batch()]), version: 2 },
+  ]) {
     await assert.rejects(parse([bad]));
   }
-  const c=new AbortController();c.abort();
-  await assert.rejects(parse([tape([batch()])],c),{name:"AbortError"});
-  await assert.rejects(readRecording({size:fileLimit+1},c.signal),/8 MiB/);
+  const c = new AbortController();
+  c.abort();
+  await assert.rejects(parse([tape([batch()])], c), { name: "AbortError" });
+  await assert.rejects(
+    readRecording({ size: fileLimit + 1 }, c.signal),
+    /8 MiB/,
+  );
 });
-test("counter widths, wrapped counts, event fields, Boolean false, disjoint histogram and unavailable nulls",()=>{
-  const c=catalog(7),wire=new Sentinel(new Book());
-  [{Cumulative:{bits:64,wraps:true}},"Delta","Histogram","Boolean","Event","Enumeration","Gauge"].forEach((kind,i)=>c.metrics[i].kind=kind);
-  c.metrics[6].state="Denied";
+test("counter widths, wrapped counts, event fields, Boolean false, disjoint histogram and unavailable nulls", () => {
+  const c = catalog(7),
+    wire = new Sentinel(new Book());
+  [
+    { Cumulative: { bits: 64, wraps: true } },
+    "Delta",
+    "Histogram",
+    "Boolean",
+    "Event",
+    "Enumeration",
+    "Gauge",
+  ].forEach((kind, i) => (c.metrics[i].kind = kind));
+  c.metrics[6].state = "Denied";
   wire.catalog(c);
-  const data=batch(1,[sample("id0",{Count:"18446744073709551615"},"Wrapped"),sample("id1",{Count:"2"}),sample("id2",{Histogram:{bounds:[1,3],counts:["0","1","2"]}}),sample("id3",{Boolean:false}),sample("id4",{Event:{code:"test"}}),sample("id5",{Enumeration:"idle"}),sample("id6",null,"Denied")]);
+  const data = batch(1, [
+    sample("id0", { Count: "18446744073709551615" }, "Wrapped"),
+    sample("id1", { Count: "2" }),
+    sample("id2", { Histogram: { bounds: [1, 3], counts: ["0", "1", "2"] } }),
+    sample("id3", { Boolean: false }),
+    sample("id4", { Event: { code: "test" } }),
+    sample("id5", { Enumeration: "idle" }),
+    sample("id6", null, "Denied"),
+  ]);
   wire.batch(data);
-  const values=[...wire.book.channels.values()].map(s=>s.latest);
-  assert.equal(values[0].number,null);
-  assert.equal(values[0].exact,"18446744073709551615");
-  assert.equal(values[3].number,0);
-  assert.equal(values[6].quality,"Denied");
-  assert.equal(wire.book.events[0].detail,'{"code":"test"}');
-  for(const invalid of [sample("id0",{Count:"18446744073709551616"}),sample("id0",{Count:"01"}),sample("id2",{Histogram:{bounds:[3,1],counts:["1","2","3"]}}),sample("id6",{Gauge:1}),sample("id3",{Boolean:false},"Denied")]){
-    assert.throws(()=>wire.batch(batch(2,[invalid])));
+  const values = [...wire.book.channels.values()].map((s) => s.latest);
+  assert.equal(values[0].number, null);
+  assert.equal(values[0].exact, "18446744073709551615");
+  assert.equal(values[3].number, 0);
+  assert.equal(values[6].quality, "Denied");
+  assert.equal(wire.book.events[0].detail, '{"code":"test"}');
+  for (const invalid of [
+    sample("id0", { Count: "18446744073709551616" }),
+    sample("id0", { Count: "01" }),
+    sample("id2", { Histogram: { bounds: [3, 1], counts: ["1", "2", "3"] } }),
+    sample("id6", { Gauge: 1 }),
+    sample("id3", { Boolean: false }, "Denied"),
+  ]) {
+    assert.throws(() => wire.batch(batch(2, [invalid])));
   }
 });
-test("invalid frames are atomic, provider faults are isolated, recovery retires old generation",()=>{
-  const wire=new Sentinel(new Book());
-  wire.reply(envelope({Catalog:catalog()}));
-  for(const bad of [{...batch(),generation:2},batch(1,[sample("id0",{Gauge:5}),sample("id0",{Gauge:3})]),batch(1,[sample("id0",{Gauge:NaN})]),batch(1,[{...sample("id0",{Gauge:1}),age_us:1000001}]),batch(1,[sample("id0",{Gauge:1},"Invalid")])])assert.throws(()=>wire.batch(bad));
-  assert.equal(wire.book.samples,0);
-  wire.reply({version:1,body:{Err:"Denied"}});
-  assert.equal(wire.book.providers.get("fixture").health.last_fault,"Denied");
-  wire.reply(envelope({Health:{state:"Available",last_fault:null,diagnostics:{recoveries:1}}}));
+test("invalid frames are atomic, provider faults are isolated, recovery retires old generation", () => {
+  const wire = new Sentinel(new Book());
+  wire.reply(envelope({ Catalog: catalog() }));
+  for (const bad of [
+    { ...batch(), generation: 2 },
+    batch(1, [sample("id0", { Gauge: 5 }), sample("id0", { Gauge: 3 })]),
+    batch(1, [sample("id0", { Gauge: NaN })]),
+    batch(1, [{ ...sample("id0", { Gauge: 1 }), age_us: 1000001 }]),
+    batch(1, [sample("id0", { Gauge: 1 }, "Invalid")]),
+  ])
+    assert.throws(() => wire.batch(bad));
+  assert.equal(wire.book.samples, 0);
+  wire.reply({ version: 1, body: { Err: "Denied" } });
+  assert.equal(wire.book.providers.get("fixture").health.last_fault, "Denied");
+  wire.reply(
+    envelope({
+      Health: {
+        state: "Available",
+        last_fault: null,
+        diagnostics: { recoveries: 1 },
+      },
+    }),
+  );
   wire.batch(batch());
-  wire.catalog({...catalog(),provider:"other"});
-  wire.catalog({...catalog(0),generation:2});
-  assert.equal(wire.book.channels.get(key).state,"Gone");
-  wire.catalog({...catalog(),generation:3});
-  assert.equal(wire.book.channels.get(key).state,"Available");
-  assert.equal(wire.book.channels.get(keyOf("other","id0")).state,"Available");
-  assert.throws(()=>wire.batch(batch(2)));
-  assert.equal(wire.book.channels.get(key).points.length,0);
+  wire.catalog({ ...catalog(), provider: "other" });
+  wire.catalog({ ...catalog(0), generation: 2 });
+  assert.equal(wire.book.channels.get(key).state, "Gone");
+  wire.catalog({ ...catalog(), generation: 3 });
+  assert.equal(wire.book.channels.get(key).state, "Available");
+  assert.equal(
+    wire.book.channels.get(keyOf("other", "id0")).state,
+    "Available",
+  );
+  assert.throws(() => wire.batch(batch(2)));
+  assert.equal(wire.book.channels.get(key).points.length, 0);
 });
-test("large catalog has bounded visible projection and no implicit series history",()=>{
-  const b=new Book(true),s=new Sentinel(b);
-  s.catalog(catalog(8192));assert.equal(b.channels.size,8192);
-  assert.throws(()=>s.catalog({...catalog(8193),generation:2}));
-  for(let i=0;i<8192;i+=117){
-    const [start,end]=windowRows(8192,i*64,480);
-    assert(end-start<=17&&start<=i&&end>i);
+test("large catalog has bounded visible projection and no implicit series history", () => {
+  const b = new Book(true),
+    s = new Sentinel(b);
+  s.catalog(catalog(8192));
+  assert.equal(b.channels.size, 8192);
+  assert.throws(() => s.catalog({ ...catalog(8193), generation: 2 }));
+  for (let i = 0; i < 8192; i += 117) {
+    const [start, end] = windowRows(8192, i * 64, 480);
+    assert(end - start <= 17 && start <= i && end > i);
   }
   b.watch([key]);
-  for(let i=1;i<=640;i++)s.batch(batch(i,[sample("id0",{Gauge:i}),sample("id1",{Gauge:0})]));
-  assert.equal(b.channels.get(key).points.length,601);
-  assert.equal(b.channels.get(keyOf("fixture","id1")).points.length,0);
-  b.watch([]);assert.equal(b.channels.get(key).points.length,0);
+  for (let i = 1; i <= 640; i++)
+    s.batch(
+      batch(i, [sample("id0", { Gauge: i }), sample("id1", { Gauge: 0 })]),
+    );
+  assert.equal(b.channels.get(key).points.length, 601);
+  assert.equal(b.channels.get(keyOf("fixture", "id1")).points.length, 0);
+  b.watch([]);
+  assert.equal(b.channels.get(key).points.length, 0);
 });
-const metric={name:"Load",unit:"%",device:"cpu",quality:"Measured",value:0,source:"PDH"};
-function snapshot(seq,m=metric){
-  return {latest:{version:1,utc:seq*1000,mono:seq*1000,interval:1000,boot:1,run:1,seq,cpu:"CPU",gpu:"",metrics:m?{busy:m}:{},gap:false},age:100,paused:false};
+const metric = {
+  name: "Load",
+  unit: "%",
+  device: "cpu",
+  quality: "Measured",
+  value: 0,
+  source: "PDH",
+};
+function snapshot(seq, m = metric) {
+  return {
+    latest: {
+      version: 1,
+      utc: seq * 1000,
+      mono: seq * 1000,
+      interval: 1000,
+      boot: 1,
+      run: 1,
+      seq,
+      cpu: "CPU",
+      gpu: "",
+      metrics: m ? { busy: m } : {},
+      gap: false,
+    },
+    age: 100,
+    paused: false,
+  };
 }
-test("native freshness, duplicates, pause, unsupported, failed feed and re-discovery",()=>{
-  const sess=new Session(),b=sess.live,k=nativeKey("busy");
-  b.watch([k]);b.ingest(snapshot(1),0);b.ingest(snapshot(1),100);
-  const s=b.channels.get(k);
-  assert.equal(s.points.length,1);
-  assert.equal(current(s,true,2999,"Live").value,"0");
-  assert.equal(current(s,true,3000,"Live").quality,"Stale");
-  assert.equal(current(s,true,100,"Paused").value,"—");
-  b.ingest(snapshot(2,null));assert.equal(s.state,"Gone");
-  b.ingest(snapshot(3,{...metric,quality:"Unsupported",value:null}));assert.equal(b.channels.get(k).state,"Unsupported");
-  sess.fail("unavailable");assert.equal(b.status,"Failed");
-  sess.ingest(snapshot(4,{...metric,value:110}));assert.equal(b.channels.get(k).latest.quality,"Invalid");
-  sess.ingest(snapshot(5));assert.equal(b.status,"Live");
-  assert.equal(b.channels.get(k).latest.number,0);
-  assert.throws(()=>b.ingest(snapshot(4)));
+test("native freshness, duplicates, pause, unsupported, failed feed and re-discovery", () => {
+  const sess = new Session(),
+    b = sess.live,
+    k = nativeKey("busy");
+  b.watch([k]);
+  b.ingest(snapshot(1), 0);
+  b.ingest(snapshot(1), 100);
+  const s = b.channels.get(k);
+  assert.equal(s.points.length, 1);
+  assert.equal(current(s, true, 2999, "Live").value, "0");
+  assert.equal(current(s, true, 3000, "Live").quality, "Stale");
+  assert.equal(current(s, true, 100, "Paused").value, "—");
+  b.ingest(snapshot(2, null));
+  assert.equal(s.state, "Gone");
+  b.ingest(snapshot(3, { ...metric, quality: "Unsupported", value: null }));
+  assert.equal(b.channels.get(k).state, "Unsupported");
+  sess.fail("unavailable");
+  assert.equal(b.status, "Failed");
+  sess.ingest(snapshot(4, { ...metric, value: 110 }));
+  assert.equal(b.channels.get(k).latest.quality, "Invalid");
+  sess.ingest(snapshot(5));
+  assert.equal(b.status, "Live");
+  assert.equal(b.channels.get(k).latest.number, 0);
+  assert.throws(() => b.ingest(snapshot(4)));
 });
-test("historical gaps, resets, estimates and protocol confusion",async()=>{
-  const rows=[snapshot(1),snapshot(3,{...metric,value:3,quality:"Estimated"}),snapshot(4,{...metric,value:null,quality:"Reset"})].map(s=>s.latest);
-  const {book}=await parse(rows);
-  const points=book.channels.get(nativeKey("busy")).points;
-  assert.equal(points[1].gap,true);assert.equal(points[1].quality,"Estimated");
-  assert.equal(discontinuous(points[0],points[1],3100000),true);
-  assert.deepEqual(summary(points),{low:0,high:3,count:2,mean:1.5});
-  await assert.rejects(parse([...rows,envelope({Batch:batch()})]));
-  await assert.rejects(parse([{version:1,body:rows[0]}]));
+test("historical gaps, resets, estimates and protocol confusion", async () => {
+  const rows = [
+    snapshot(1),
+    snapshot(3, { ...metric, value: 3, quality: "Estimated" }),
+    snapshot(4, { ...metric, value: null, quality: "Reset" }),
+  ].map((s) => s.latest);
+  const { book } = await parse(rows);
+  const points = book.channels.get(nativeKey("busy")).points;
+  assert.equal(points[1].gap, true);
+  assert.equal(points[1].quality, "Estimated");
+  assert.equal(discontinuous(points[0], points[1], 3100000), true);
+  assert.deepEqual(summary(points), { low: 0, high: 3, count: 2, mean: 1.5 });
+  await assert.rejects(parse([...rows, envelope({ Batch: batch() })]));
+  await assert.rejects(parse([{ version: 1, body: rows[0] }]));
 });
-test("benchmark case pairing with incomplete recordings and absent data",async()=>{
-  const rows=[{case:"idle",rep:0,start:1},{sample:{t:2,zone:75,read:null}},{case:"idle",rep:0,end:3,result:{seconds:2,renderer:"private"}}];
-  const {book}=await parse(rows);
-  assert.equal(book.complete,false);
-  assert.equal(book.channels.get(keyOf("First Light","read")).latest.number,null);
-  const t=book.trials[0];
-  assert.deepEqual(t.result,{seconds:2});
-  assert.equal(compareTrials(t,{...t,name:"other"}).length,0);
-  assert.equal(compareTrials(t,{...t,result:{seconds:4}})[0].delta,2);
+test("benchmark case pairing with incomplete recordings and absent data", async () => {
+  const rows = [
+    { case: "idle", rep: 0, start: 1 },
+    { sample: { t: 2, zone: 75, read: null } },
+    {
+      case: "idle",
+      rep: 0,
+      end: 3,
+      result: { seconds: 2, renderer: "private" },
+    },
+  ];
+  const { book } = await parse(rows);
+  assert.equal(book.complete, false);
+  assert.equal(
+    book.channels.get(keyOf("First Light", "read")).latest.number,
+    null,
+  );
+  const t = book.trials[0];
+  assert.deepEqual(t.result, { seconds: 2 });
+  assert.equal(compareTrials(t, { ...t, name: "other" }).length, 0);
+  assert.equal(compareTrials(t, { ...t, result: { seconds: 4 } })[0].delta, 2);
 });
-test("corrupt local preferences fail closed",()=>{
-  globalThis.localStorage={getItem:()=>'{bad'};
-  assert.deepEqual(loadDashboards(),[]);
+test("corrupt local preferences fail closed", () => {
+  globalThis.localStorage = { getItem: () => "{bad" };
+  assert.deepEqual(loadDashboards(), []);
   delete globalThis.localStorage;
 });
