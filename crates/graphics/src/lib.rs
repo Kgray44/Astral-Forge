@@ -4,6 +4,7 @@ mod schema;
 use astral_sentinel::v1::*;
 use schema::*;
 use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, Weak};
 
 pub const NAME: &str = "graphics.presentmon";
 pub const VERSION_ID: &str = concat!(env!("CARGO_PKG_VERSION"), "+pm2.6.1");
@@ -47,7 +48,35 @@ pub struct PresentMon {
     health: Health,
 }
 
+/// Only the provider owns the session. A pipe reader cannot extend a revoked lease.
+pub struct FrameInput(Weak<Mutex<PresentMon>>);
+struct Shared(Arc<Mutex<PresentMon>>);
+
+impl FrameInput {
+    pub fn ingest(&self, line: &str, mono_us: u64) -> Result<(), Fault> {
+        let owner = self.0.upgrade().ok_or(Fault::Disconnected)?;
+        let mut p = owner.lock().map_err(|_| Fault::Failed)?;
+        p.ingest(line, mono_us)
+    }
+    pub fn disconnect(&self, fault: Fault) -> Result<(), Fault> {
+        let owner = self.0.upgrade().ok_or(Fault::Disconnected)?;
+        owner.lock().map_err(|_| Fault::Failed)?.disconnect(fault);
+        Ok(())
+    }
+}
+impl Provider for Shared {
+    fn handle(&mut self, r: Request, cancel: &Cancellation) -> Response {
+        self.0.lock().map_err(|_| Fault::Failed)?.handle(r, cancel)
+    }
+}
 impl PresentMon {
+    /// Split before Runtime::connect. Only bounded in-memory operations hold the
+    /// lock. Never hold it while reading the console, writing files or calling IPC.
+    pub fn split(self) -> (impl Provider, FrameInput) {
+        let owner = Arc::new(Mutex::new(self));
+        let input = FrameInput(Arc::downgrade(&owner));
+        (Shared(owner), input)
+    }
     pub fn new(anchor: Anchor, header: &str, evidence: Verification) -> Result<Self, Fault> {
         let Anchor::Task {
             ref boot,
@@ -211,13 +240,13 @@ impl PresentMon {
             return Err(Fault::Exhausted);
         }
         let (_, mut samples) = self.queue.pop_front().ok_or(Fault::Failed)?;
-        if age > STALE_US {
+        if age >= STALE_US {
             self.gap = true;
             self.count("stale");
         }
         for s in &mut samples {
             s.age_us = age;
-            if age > STALE_US {
+            if age >= STALE_US {
                 s.quality = Quality::Stale;
                 s.value = None
             }

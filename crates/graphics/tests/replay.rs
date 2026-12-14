@@ -25,6 +25,77 @@ fn anchor() -> Anchor {
         creation_ticks: "12345".into(),
     }
 }
+#[test]
+fn host_owns_lifetime_and_expires_at_boundary() {
+    use astral_sentinel::{
+        admission::{Conditions, RESERVE},
+        hub::Hub,
+        runtime::Runtime,
+        schedule::Scheduler,
+    };
+    let mut runtime = Runtime::new(
+        Hub::new(32, 8 << 20).unwrap(),
+        Scheduler::new(32).unwrap(),
+        stamp(0),
+    )
+    .unwrap();
+    let budget = capture_budget(4, 0).unwrap();
+    let env = Conditions {
+        approved: budget.activities.clone(),
+        free: Some([RESERVE + 512 * 1024 * 1024; 2]),
+        ..Conditions::default()
+    };
+    let mut csv = CSV.lines();
+    let (provider, input) = PresentMon::new(anchor(), csv.next().unwrap(), Verification::Synthetic)
+        .unwrap()
+        .split();
+    let cancel = Cancellation::default();
+    runtime
+        .connect(NAME, provider, budget, &env, &cancel)
+        .unwrap();
+    let sub = Request::Subscribe {
+        mode: Mode::Event,
+        ids: vec!["MsBetweenPresents".into()],
+    };
+    runtime.manage(NAME, sub.clone(), &cancel).unwrap();
+    let row = csv.next().unwrap();
+    input.ingest(row, 0).unwrap();
+    runtime.advance(stamp(STALE_US), &env).unwrap();
+    let Reply::Batch(batch) = runtime
+        .manage(
+            NAME,
+            Request::Next {
+                stamp: stamp(STALE_US),
+            },
+            &cancel,
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(batch.samples[0].quality, Quality::Stale);
+    assert!(batch.samples[0].value.is_none());
+    input.disconnect(Fault::Disconnected).unwrap();
+    runtime.manage(NAME, Request::Recover, &cancel).unwrap();
+    runtime.manage(NAME, sub, &cancel).unwrap();
+    input.ingest(row, STALE_US + 1).unwrap();
+    runtime.advance(stamp(STALE_US + 1000), &env).unwrap();
+    let Reply::Batch(b) = runtime
+        .manage(
+            NAME,
+            Request::Next {
+                stamp: stamp(STALE_US + 1000),
+            },
+            &cancel,
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(b.samples[0].value, Some(Value::Gauge(10.)));
+    assert_eq!(runtime.advance(stamp(12_000_000), &env).unwrap(), [NAME]);
+    assert_eq!(input.ingest(row, 12_000_000), Err(Fault::Disconnected));
+}
 fn stamp(t: u64) -> Stamp {
     Stamp {
         boot: "epoch".into(),
