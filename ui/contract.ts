@@ -87,6 +87,27 @@ export function moving(
 ) {
   return visible && !reduce && !paused && !flat;
 }
+// A legacy key can be reused for a different counter or device. Keep
+// every sample reachable with the scrubber but draw only one definition.
+export function historyLane(points: Point[], index: number, fallback?: Metric) {
+  const metric = points[index]?.metric ?? fallback;
+  let excluded = 0;
+  const lane = points.map((p) => {
+    const m = p.metric;
+    if (!m) return p;
+    if (
+      metric &&
+      m.device === metric.device &&
+      m.unit === metric.unit &&
+      m.source === metric.source &&
+      m.name === metric.name
+    )
+      return p;
+    excluded++;
+    return { ...p, gap: true, metric: null };
+  });
+  return { lane, metric, excluded };
+}
 export function segments(points: Point[]) {
   const groups: Point[][] = [];
   let prev: Point | undefined;
@@ -101,6 +122,9 @@ export function segments(points: Point[]) {
       p.run !== prev.run ||
       p.seq !== prev.seq + 1 ||
       p.metric.device !== prev.metric?.device ||
+      p.metric.unit !== prev.metric?.unit ||
+      p.metric.source !== prev.metric?.source ||
+      p.metric.name !== prev.metric?.name ||
       p.utc - prev.utc > 2100 ||
       p.utc <= prev.utc
     )
