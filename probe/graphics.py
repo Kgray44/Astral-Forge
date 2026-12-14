@@ -1,7 +1,7 @@
 """Opt-in Windows supervisor. No service, installer, listener or game hooks."""
 
 import argparse
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 import ctypes as ct
 from ctypes import wintypes as wt
 import hashlib
@@ -33,16 +33,71 @@ _owner = threading.local()
 
 
 @contextmanager
-def qualification_slot():
+def qualification_slot(expected=1, final_check=None):
     """T8 machine exclusion only. Owner start and safety checks remain separate."""
     if sys.platform != "win32":
         raise RuntimeError("Unsupported")
-    with qualification_lease():
-        try:
-            _owner.active = True
-            yield
-        finally:
-            _owner.active = False
+    pending = {}
+    stage = "capture-or-cleanup"
+    try:
+        with qualification_lease():
+            try:
+                _owner.active = True
+                _owner.pending = pending
+                yield
+                stage = "final-check"
+                if final_check:
+                    final_check()
+                if pending:
+                    check_trace_conflicts()
+                    if len(pending) != expected or not all(
+                        meta["complete"] for meta in pending.values()
+                    ):
+                        raise RuntimeError("Incomplete sequence")
+                stage = "lease-release"
+            finally:
+                _owner.active = False
+                _owner.pending = None
+        # Do not publish success if any cleanup, including mutex release, failed.
+        if pending:
+            stage = "publication"
+            runs = list(pending)
+            hashes = {}
+            for run, meta in pending.items():
+                path = CAPTURES / run / "complete.json"
+                write(path, dict(meta, sequenceRuns=runs))
+                hashes[run] = digest(path, 65536)
+            # Readers require the entire sequence. An interrupted write of a
+            # later member cannot make an earlier member eligible on its own.
+            write(CAPTURES / runs[0] / "sequence.json", hashes)
+    except (Exception, KeyboardInterrupt) as exc:
+        if (
+            stage == "capture-or-cleanup"
+            and len(pending) == expected
+            and all(meta["complete"] for meta in pending.values())
+        ):
+            stage = "cleanup"
+        for run in pending:
+            try:
+                write(
+                    CAPTURES / run / "excluded.json",
+                    dict(
+                        runs=list(pending),
+                        stage=stage,
+                        reason=type(exc).__name__,
+                        overlap=str(exc)
+                        in (
+                            "External sensor owner",
+                            "Other build or benchmark",
+                            "Conflict",
+                        ),
+                    ),
+                )
+            except OSError:
+                # Preserve the original failure. Missing sequence proof also
+                # rejects the recording if the volume no longer accepts writes.
+                pass
+        raise
 
 
 def check_sensor_owners():
@@ -64,10 +119,19 @@ def first_light_sensor():
         check_sensor_owners()
         import sensors
 
-        # The shared owner also closes NVML when initialization succeeded
-        # but device lookup failed, leaving sensor.gpu unset.
-        with closing(sensors.Sentinel()) as sensor:
+        sensor = sensors.Sentinel()
+        try:
             yield sensor
+        finally:
+            if hasattr(sensor, "close"):
+                sensor.close()
+            else:  # First Light prior to T10's Sentinel.close()
+                try:
+                    sensors.pdh.CloseQuery(sensor.query)
+                finally:
+                    if sensor.gpu is not None:
+                        sensors.nv.nvmlShutdown()
+        check_sensor_owners()
 
 
 def digest(file, limit=CAP):
@@ -512,6 +576,7 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
             ),
         )
         write(folder / "start.json", meta)
+        _owner.pending[run] = meta
         print("Private run", run, file=sys.stderr, flush=True)
         try:
             try:
@@ -571,7 +636,6 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
             write(folder / "incomplete.json", dict(meta, reason="VerificationFailed"))
             raise
         meta["complete"] = True
-        write(folder / "complete.json", meta)
         return live
     finally:
         target.close()
@@ -587,6 +651,33 @@ def completed(run):
     meta = json.loads(file.read_text(encoding="utf8"))
     if meta["run"] != run or meta["complete"] is not True:
         raise ValueError("Mismatched or incomplete run")
+    if (folder / "excluded.json").exists():
+        raise ValueError("Excluded recording")
+    if "sequenceRuns" in meta:
+        runs = meta["sequenceRuns"]
+        if (
+            not isinstance(runs, list)
+            or not 1 <= len(runs) <= 2
+            or run not in runs
+            or any(
+                not isinstance(r, str) or len(r) != 32 or uuid.UUID(hex=r).hex != r
+                for r in runs
+            )
+            or len(set(runs)) != len(runs)
+        ):
+            raise ValueError("Invalid sequence")
+        marker = CAPTURES / runs[0] / "sequence.json"
+        if marker.stat().st_size > 1024:
+            raise ValueError("Invalid sequence")
+        hashes = json.loads(marker.read_bytes())
+        for member in runs:
+            base = CAPTURES / member
+            if (
+                (base / "excluded.json").exists()
+                or not isinstance(hashes, dict)
+                or hashes.get(member) != digest(base / "complete.json", 65536)
+            ):
+                raise ValueError("Excluded or broken sequence")
     if "surfaceSha256" in meta and meta["surfaceSha256"] != digest(
         folder / "surface.json", 16384
     ):

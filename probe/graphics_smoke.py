@@ -259,9 +259,19 @@ def verify_production(folder, meta):
     )
 
 
+def final_check():
+    check_idle()
+    if (graphics.CAPTURES / "STOP").exists() or (
+        graphics.ROOT / "captures" / "STOP"
+    ).exists():
+        raise InterruptedError("Cancelled")
+
+
 def smoke(args):
-    with graphics.qualification_slot():
-        _smoke_in_slot(args)
+    with graphics.qualification_slot(expected=args.repeat, final_check=final_check):
+        results = _smoke_in_slot(args)
+    for result in results:
+        print(json.dumps(result))
 
 
 @contextmanager
@@ -326,12 +336,14 @@ def functional_budget(args):
 def _smoke_in_slot(args):
     graphics.reserve(192 * 1024**2)
     check_idle()
+    results = []
     with functional_budget(args) as refresh, graphics.first_light_sensor() as sensor:
         time.sleep(1)
         for trial in range(args.repeat):
             # Never retry a failed trial or wait out an interruption between runs.
             deadline = time.monotonic() + (args.wait if trial == 0 else 0)
-            _trial(args, sensor, deadline, refresh)
+            results.append(_trial(args, sensor, deadline, refresh))
+    return results
 
 
 def _trial(args, sensor, deadline, refresh):
@@ -430,10 +442,9 @@ def _trial(args, sensor, deadline, refresh):
             if now - started > 6 or child.poll() is not None:
                 raise InterruptedError("Surface deadline or exit")
 
-        result = graphics.capture_in_slot(
+        return graphics.capture_in_slot(
             args, service, cleanup, before_start=admit, verify=verify
         )
-        print(json.dumps(result))
     finally:
         cleanup()
 
