@@ -263,7 +263,7 @@ impl Fusion {
         Ok(Self {
             projection: Projection {
                 directory,
-                ..Default::default()
+                current: BTreeMap::new(),
             },
             host,
             clock,
