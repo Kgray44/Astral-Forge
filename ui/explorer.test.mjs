@@ -464,7 +464,7 @@ test("directory task churn evicts old selections, group keys and stale manifests
   assert.deepEqual(index.pick(target).catalog.devices, c.devices);
   const f = index.view({ ...initial, group: "device" }).rows[0].filter;
   const second = { ...structuredClone(c), provider: "second" };
-  second.devices[0].anchor.Task.creation_ticks = "9007199254740993";
+  second.devices[0].anchor.Task.boot = "next";
   index.load(packet(second));
   assert.equal(index.view({ ...initial, group: "device" }).length, 2);
   assert.equal(index.view({ ...initial, filters: [f] }).count, 3);
@@ -523,24 +523,6 @@ test("file projection is atomic across malformed and stale generations, frames a
   assert.equal(index.view(initial).sources[0].generation, 3);
 });
 
-test("raw T4 events preserve partial status, gaps and explicit provider loss", async () => {
-  const raw = (body) => ({ version: 1, body });
-  const c = catalog();
-  const events = [
-    raw(c),
-    raw(batch()),
-    raw(batch(3, [sample("id0", null, "Gone")])),
-  ];
-  const { book } = await parse(events);
-  assert.equal(book.complete, false);
-  const s = book.channels.get(key);
-  assert.equal(s.latest.gap, true);
-  assert.equal(s.latest.quality, "Gone");
-  assert.equal(s.latest.number, null);
-  await assert.rejects(parse(events.slice(1)));
-  await assert.rejects(parse([...events, raw({ ...batch(4), generation: 2 })]));
-});
-
 test("legacy T1 reply capture stays isolated from the live Response protocol", async () => {
   const raw = (body) => ({ version: 1, body });
   const rows = [
@@ -580,4 +562,22 @@ test("topology unifies identical anchors across providers without merging descri
   const both = index.view({ ...initial, filters: [devices.rows[0].filter] });
   assert.equal(both.count, 2);
   assert.notDeepEqual(both.rows[0].target, both.rows[1].target);
+});
+
+test("raw T4 events preserve partial status, gaps and explicit provider loss", async () => {
+  const raw = (body) => ({ version: 1, body });
+  const c = catalog();
+  const events = [
+    raw(c),
+    raw(batch()),
+    raw(batch(3, [sample("id0", null, "Gone")])),
+  ];
+  const { book } = await parse(events);
+  assert.equal(book.complete, false);
+  const s = book.channels.get(key);
+  assert.equal(s.latest.gap, true);
+  assert.equal(s.latest.quality, "Gone");
+  assert.equal(s.latest.number, null);
+  await assert.rejects(parse(events.slice(1)));
+  await assert.rejects(parse([...events, raw({ ...batch(4), generation: 2 })]));
 });
