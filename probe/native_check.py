@@ -12,6 +12,7 @@ import time
 import threading
 import shutil
 from lab import Sentinel, psutil, watch, guard, stop
+from machine_lease import qualification_lease
 from observe import sync_playwright
 import win32con
 import win32gui
@@ -20,6 +21,7 @@ import win32ts
 
 out = Path("captures")
 clock = time.monotonic
+SENSOR_TOOLS = {"hwinfo.exe", "hwinfo32.exe", "hwinfo64.exe", "hardware-watch.exe"}
 COMPETITORS = {
     "cargo.exe",
     "rustc.exe",
@@ -32,15 +34,26 @@ COMPETITORS = {
     "sentinel-reference.exe",
     "presentmon.exe",
     "ffmpeg.exe",
+    *SENSOR_TOOLS,
 }
 
 
-def competing():
+def competing(names=COMPETITORS):
     # Inspect image names in memory only. No PID, paths or command lines in evidence.
     return any(
-        name and name.casefold() in COMPETITORS
+        name and name.casefold() in names
         for _, _, name, _ in win32ts.WTSEnumerateProcesses(None, 1, 0)
     )
+
+
+def check_sensor_owner():
+    if competing(SENSOR_TOOLS):
+        raise InterruptedError("Sensor session in use")
+
+
+def open_reference():
+    check_sensor_owner()
+    return Sentinel()
 
 
 class Monitor:
@@ -50,7 +63,7 @@ class Monitor:
         self.done = threading.Event()
         self.failure = None
         self.p = None
-        self.sensor = Sentinel()
+        self.sensor = open_reference()
         self.thread = threading.Thread(target=self.loop, daemon=True)
 
     def begin(self):
@@ -58,6 +71,7 @@ class Monitor:
         quiet = 0
         for _ in range(120):
             time.sleep(1)
+            check_sensor_owner()
             d = self.sensor.sample()
             reason = watch(d, False) or ("overlapping work" if competing() else None)
             quiet = 0 if reason else quiet + 1
@@ -83,6 +97,8 @@ class Monitor:
                     shutil.disk_usage(v + ":/").free <= 31 * 1024**3 for v in "CD"
                 ):
                     raise InterruptedError("Time or storage budget")
+                if competing():
+                    raise InterruptedError("overlapping work")
                 d = self.sensor.sample()
                 try:
                     watch(d, True)
@@ -104,8 +120,6 @@ class Monitor:
                         flush=True,
                     )
                     raise
-                if competing():
-                    raise InterruptedError("overlapping work")
         except Exception as e:
             self.failure = e
             print("Hold", e, flush=True)
@@ -118,7 +132,8 @@ class Monitor:
 
     def end(self):
         self.done.set()
-        self.thread.join(3)
+        # Keep the lease through the last possible in-flight sensor read.
+        self.thread.join()
         self.verify()
 
 
@@ -154,7 +169,7 @@ def ready():
 
 
 def compare(folder, prefix, monitor):
-    sensor = Sentinel()
+    sensor = open_reference()
     with (
         (prefix / "native.jsonl").open("x") as data,
         (prefix / "reference.jsonl").open("x") as reference,
@@ -173,6 +188,7 @@ def compare(folder, prefix, monitor):
             for _ in range(18):
                 time.sleep(1)
                 monitor.verify()
+                check_sensor_owner()
                 d = sensor.sample()
                 print(json.dumps(d), file=reference, flush=True)
                 if (
@@ -551,7 +567,7 @@ def usage(p):
 
 
 def cost(folder, prefix, monitor):
-    sensor = Sentinel()
+    sensor = open_reference()
     source = "\n".join(f"def f{i}(x): return x * {i} + 11" for i in range(128))
 
     def measure(mode, p=None, page=None):
@@ -567,6 +583,7 @@ def cost(folder, prefix, monitor):
         durations = []
         for i in range(10):
             monitor.verify()
+            check_sensor_owner()
             samples.append(sensor.sample())
             for _ in range(3):
                 scope = {}
@@ -650,11 +667,15 @@ def run():
     prefix = out / ("native-" + str(time.time_ns()))
     prefix.mkdir()
     print(prefix, flush=True)
-    monitor = Monitor()
     try:
-        exercise(args, prefix, monitor)
+        with qualification_lease():
+            exercise(args, prefix, Monitor())
     except Exception as e:
-        reason = str(e) if isinstance(e, InterruptedError) else type(e).__name__
+        reason = (
+            str(e)
+            if isinstance(e, (InterruptedError, BlockingIOError))
+            else type(e).__name__
+        )
         (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
         raise
     (prefix / "complete.txt").write_text(args.mode)
