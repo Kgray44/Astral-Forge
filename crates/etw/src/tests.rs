@@ -547,3 +547,78 @@ fn seeded_decoder_boundaries_are_panic_free() {
         }
     }
 }
+
+#[test]
+fn sentinel_runtime_drains_events_and_revokes_expired_capture() {
+    use astral_sentinel::{
+        admission::{Activity, Conditions},
+        hub::Hub,
+        runtime::Runtime,
+        schedule::Scheduler,
+    };
+    // Only the transport is exercised here. No native record() call.
+    struct Fixture(Diagnostics);
+    impl Provider for Fixture {
+        fn handle(&mut self, req: Request, cancel: &Cancellation) -> Response {
+            let init = matches!(req, Request::Initialize | Request::Recover);
+            let reply = self.0.handle(req, cancel)?;
+            if init {
+                self.0.discovery = Discovery::default();
+                self.0.health.state = Capability::Available;
+            }
+            if let Reply::Catalog(mut catalog) = reply {
+                catalog.metrics[0].verification = Verification::Synthetic;
+                catalog.metrics[0].class = Class::Synthetic;
+                return Ok(Reply::Catalog(catalog));
+            }
+            Ok(reply)
+        }
+    }
+    let config = Config::default();
+    let mut adapter = Diagnostics::new(config, stamp).unwrap();
+    adapter.backend = fake;
+    let mut host = Runtime::new(
+        Hub::new(16, 1 << 20).unwrap(),
+        Scheduler::new(8).unwrap(),
+        stamp(),
+    )
+    .unwrap();
+    let token = Cancellation::default();
+    let cond = Conditions {
+        approved: [Activity::Etw, Activity::HighFrequency].into(),
+        ..Conditions::default()
+    };
+    host.connect(
+        NAME,
+        Fixture(adapter),
+        config.budget().unwrap(),
+        &cond,
+        &token,
+    )
+    .unwrap();
+    host.manage(NAME, subscribe(), &token).unwrap();
+    let mut now = stamp();
+    now.mono_us += 200;
+    now.utc_us += 200;
+    host.advance(now.clone(), &cond).unwrap();
+    host.manage(NAME, Request::Next { stamp: now.clone() }, &token)
+        .unwrap();
+    let page = host
+        .hub()
+        .correlate(&Window {
+            run: now.run.clone(),
+            from_us: 1_000_005,
+            through_us: 1_000_005,
+            provider: Some(NAME.into()),
+            after: 0,
+            limit: 1,
+        })
+        .unwrap();
+    assert_eq!(page.batches.len(), 1);
+    assert_eq!(page.batches[0].samples[0].age_us, 195);
+    now.mono_us += config.budget().unwrap().duration_us;
+    assert_eq!(host.advance(now, &cond).unwrap(), vec![NAME]);
+    let health = host.hub().health(NAME).unwrap();
+    assert_eq!(health.state, Capability::Unavailable);
+    assert_eq!(health.last_fault, Some(Fault::Disconnected));
+}
