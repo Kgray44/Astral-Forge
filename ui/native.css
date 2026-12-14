@@ -217,3 +217,20 @@
     inset: 85px 0 10px;
   }
 }
+.drives {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.drives button {
+  font: 12px var(--mono);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.drives button[aria-pressed="true"] {
+  color: var(--ice);
+  border-color: var(--ice);
+  background: #132131;
+}

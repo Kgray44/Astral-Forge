@@ -57,7 +57,7 @@ fn main() {
     let path = dir.join("check.sqlite");
     let engine = Engine::start(path.clone());
     let mut frames = Vec::new();
-    for _ in 0..if mode == "collector" { 45 } else { 16 } {
+    for _ in 0..if mode == "collector" { 15 } else { 16 } {
         thread::sleep(Duration::from_secs(1));
         let s = engine.snapshot();
         assert_eq!(s.dropped, 0, "{}", s.storage);

@@ -81,9 +81,10 @@ function useFeed() {
     let pending = false,
       received = performance.now(),
       active = true,
+      minimized = false,
       prev: Batch | undefined;
     const poll = async () => {
-      if (document.hidden || !active) return;
+      if (document.hidden || minimized || !active) return;
       tick(performance.now() - received);
       if (pending) return;
       pending = true;
@@ -125,11 +126,32 @@ function useFeed() {
       }
     };
     const visibility = () => {
-      show(!document.hidden);
+      show(!document.hidden && !minimized);
       void poll();
     };
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     media.onchange = () => motion(media.matches);
+    function suspend() {
+      minimized = true;
+      visibility();
+    }
+    function restore() {
+      minimized = false;
+      visibility();
+    }
+    function diagnostics() {
+      if (location.hash === "#diagnostics") {
+        const panel = document.querySelector("details");
+        if (panel) {
+          panel.open = true;
+          panel.scrollIntoView({ block: "nearest" });
+        }
+      }
+    }
+    diagnostics();
+    window.addEventListener("hashchange", diagnostics);
+    window.addEventListener("forge-suspend", suspend);
+    window.addEventListener("forge-restore", restore);
     document.addEventListener("visibilitychange", visibility);
     const timer = setInterval(poll, 1000);
     void poll();
@@ -137,6 +159,9 @@ function useFeed() {
       active = false;
       clearInterval(timer);
       media.onchange = null;
+      window.removeEventListener("hashchange", diagnostics);
+      window.removeEventListener("forge-suspend", suspend);
+      window.removeEventListener("forge-restore", restore);
       document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
@@ -223,18 +248,30 @@ function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
     n.key === "busy"
       ? id.startsWith("lp.")
       : n.key === "read"
-        ? id.startsWith("disk.") && v.unit === "MiB/s"
+        ? id.startsWith("disk.") &&
+          v.unit === "MiB/s" &&
+          (m?.device === "storage" || v.device === m?.device)
         : v.device === m?.device && v.unit === "%",
   );
   return (
     <div className={"lens lens-" + n.key} key={n.key}>
       <n.Icon />
-      <label>{n.label}</label>
+      <label>
+        {m?.device.startsWith("disk.")
+          ? m.device.split(".").slice(0, 2).join(" ")
+          : n.label}
+      </label>
       <strong>
         {fmt(m?.value, n.unit)}{" "}
         <small>{m?.value == null ? "N/A" : n.unit}</small>
       </strong>
-      {entries.length > 1 ? (
+      {n.key === "gpu" &&
+      metrics.vtotal?.value &&
+      metrics.vram?.value != null ? (
+        <small>
+          VRAM {Math.round((100 * metrics.vram.value) / metrics.vtotal.value)}%
+        </small>
+      ) : entries.length > 1 ? (
         <div className="matrix">
           {entries.slice(0, 32).map(([id, v]) => (
             <i
@@ -264,19 +301,28 @@ function App() {
     [still, pause] = useState(false),
     [compact, lower] = useState(false);
   const [id, select] = useState("busy");
+  const [drive, focusDrive] = useState("");
   const live = state === "Live",
     atlas = page === 1,
     animate = moving(visible, reduce, still, flat);
   const b = s?.latest,
     metrics = b?.metrics ?? {},
     rows = live ? metrics : {};
-  const m = metrics[n.key],
+  const drives = Object.keys(metrics).filter(
+    (k) => k.startsWith("disk.") && k.endsWith(".read"),
+  );
+  const focus =
+    atlas && n.key === "read" && drives.includes(drive) ? drive : n.key;
+  const m = metrics[focus],
     value = live ? m?.value : null;
   const model = (
     {
       busy: b?.cpu,
       gpu: b?.gpu,
-      read: "Physical disks",
+      read:
+        focus === "read"
+          ? "Physical disks"
+          : m?.device.split(".").slice(0, 2).join(" ") + " · " + m?.name,
       rx: "All non-loopback interfaces",
       zone: m?.device,
       memory: "Physical memory",
@@ -286,7 +332,7 @@ function App() {
   )[n.key];
   const extras = Object.entries(metrics).filter(
     ([id, v]) =>
-      id !== n.key &&
+      id !== focus &&
       v.device === m?.device &&
       !id.startsWith("lp.") &&
       !["ceiling", "reasons", "die"].includes(id),
@@ -390,7 +436,7 @@ function App() {
               {...{ n, choose, live, flat, animate, compact, atlas }}
               samples={frames}
             >
-              {atlas && <Lens n={n} m={rows[n.key]} metrics={rows} />}
+              {atlas && <Lens n={n} m={rows[focus]} metrics={rows} />}
             </Topology>
           )}
         </article>
@@ -410,6 +456,19 @@ function App() {
                 <p>{model}</p>
               </div>
             </div>
+            {atlas && n.key === "read" && drives.length > 0 && (
+              <div className="drives">
+                {["", ...drives].map((k) => (
+                  <button
+                    key={k}
+                    aria-pressed={focus === (k || "read")}
+                    onClick={() => focusDrive(k)}
+                  >
+                    {k ? "Disk " + k.split(".")[1] : "All disks"}
+                  </button>
+                ))}
+              </div>
+            )}
             <label>{m?.name ?? "Awaiting signal"}</label>
             <div className="number">
               {fmt(value, n.unit)}
@@ -418,7 +477,7 @@ function App() {
               </small>
             </div>
             <div className="graph">
-              <Trace n={n} samples={frames} />
+              <Trace n={{ ...n, key: focus }} samples={frames} />
             </div>
             <div className="ticks">
               <span>−30 s</span>
@@ -559,7 +618,7 @@ function Atlas({
       {items.map(([k, m]) => (
         <button key={k} onClick={() => inspect(k)}>
           <label>
-            {n.key === "read" ? m.device + " · " : ""}
+            {n.key === "read" ? "Disk " + k.split(".")[1] + " · " : ""}
             {m.name}
           </label>
           <b>

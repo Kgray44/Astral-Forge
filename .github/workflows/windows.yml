@@ -20,9 +20,19 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npm run build -- --plain
-      - run: npm run native -- --plain
+      - run: node build.mjs --plain
+      - run: node build.mjs --native --plain
       - run: cargo fmt --manifest-path native/Cargo.toml --check
       - run: cargo test --locked --manifest-path native/Cargo.toml
       - run: cargo build --locked --manifest-path native/Cargo.toml
       - run: npm run check
+      - name: Retain public fallback for Windows smoke testing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/ignite-the-core'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-windows-smoke
+          path: |
+            native/target/debug/astral-forge.exe
+            native/target/debug/sentinel-check.exe
+          if-no-files-found: error
+          retention-days: 1

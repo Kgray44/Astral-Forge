@@ -3,7 +3,36 @@ use std::{
     collections::BTreeMap,
     ptr::{null, null_mut},
 };
+use windows_sys::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
 use windows_sys::Win32::System::{Performance::*, SystemInformation::*};
+
+// A Windows disk ordinal can be reused. Include a pseudonym for the mounted
+// volume set in device identity; never retain the volume GUIDs themselves.
+fn disk_identity(instance: &str, run: u64) -> (String, String) {
+    let mut letters = Vec::new();
+    let mut hash = 14695981039346656037u64;
+    for letter in instance.split_whitespace().skip(1) {
+        if letter.len() != 2
+            || !letter.ends_with(':')
+            || !letter.as_bytes()[0].is_ascii_alphabetic()
+        {
+            continue;
+        }
+        let root: Vec<_> = format!("{letter}\\").encode_utf16().chain([0]).collect();
+        let mut buf = [0u16; 64];
+        if unsafe { GetVolumeNameForVolumeMountPointW(root.as_ptr(), buf.as_mut_ptr(), 64) } != 0 {
+            for c in buf {
+                hash = (hash ^ c as u64).wrapping_mul(1099511628211)
+            }
+            letters.push(letter);
+        }
+    }
+    if letters.is_empty() {
+        (format!("run{run}"), String::new())
+    } else {
+        (format!("{hash:016x}"), letters.join(" "))
+    }
+}
 
 fn error(code: u32) -> Quality {
     match code {
@@ -237,6 +266,8 @@ impl Pdh {
                 get(i, zone).map(|v| if i == 3 { v / 10. - 273.15 } else { v }),
             );
         }
+        let mut identities = BTreeMap::new();
+        let run = b.run;
         for (i, key, name) in [
             (6, "read", "Read"),
             (7, "write", "Write"),
@@ -257,7 +288,21 @@ impl Pdh {
                 } else {
                     format!("{id}.{key}")
                 };
-                b.put(&metric, name, id, unit, src, value);
+                if id == "storage" {
+                    b.put(&metric, name, id, unit, src, value);
+                } else {
+                    let (tag, volumes) = identities
+                        .entry(instance.to_string())
+                        .or_insert_with(|| disk_identity(instance, run));
+                    b.put(
+                        &metric,
+                        &format!("{name} {volumes}"),
+                        &format!("{id}.{tag}"),
+                        unit,
+                        src,
+                        value,
+                    );
+                }
             };
             disk("storage", "_Total");
             if let Ok(devices) = &rows[i] {

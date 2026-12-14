@@ -28,7 +28,23 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         w.unminimize()?;
         w.set_focus()
     } else {
-        WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+        let window =
+            WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?.build()?;
+        let view = window.clone();
+        window.on_window_event(move |event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
+            ) {
+                let hidden =
+                    view.is_minimized().unwrap_or(true) || !view.is_visible().unwrap_or(false);
+                let _ = view.eval(if hidden {
+                    "window.dispatchEvent(new Event('forge-suspend'))"
+                } else {
+                    "window.dispatchEvent(new Event('forge-restore'))"
+                });
+            }
+        });
         Ok(())
     }
 }
@@ -64,8 +80,15 @@ fn main() {
                         let _ = clear.set_text("Delete local history (pause first)");
                     }
                     match event.id.as_ref() {
-                        "show" | "status" => {
+                        "show" => {
                             let _ = show(app);
+                        }
+                        "status" => {
+                            if show(app).is_ok(){
+                                if let Some(w)=app.get_webview_window("main"){
+                                    let _=w.eval("location.hash='diagnostics';window.dispatchEvent(new Event('hashchange'))");
+                                }
+                            }
                         }
                         "toggle" => {
                             engine.pause(!paused);
