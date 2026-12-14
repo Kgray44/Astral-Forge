@@ -97,16 +97,31 @@ def smoke():
         sample_tree("background")
         assert p.poll() is None
         windows = []
-        win32gui.EnumWindows(
-            lambda hwnd, found: (
-                found.append(hwnd)
-                if win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid
-                and win32gui.IsWindowVisible(hwnd)
-                else None
-            ),
-            windows,
-        )
-        assert not windows, "background launch opened a visible window"
+
+        def visible(hwnd, found):
+            if win32process.GetWindowThreadProcessId(hwnd)[1] != p.pid:
+                return
+            if not win32gui.IsWindowVisible(hwnd):
+                return
+            kind = win32gui.GetClassName(hwnd)
+            # Tao 0.38 and single-instance 2.5.5 set WS_VISIBLE on their
+            # layered event targets even when no observatory exists.
+            if kind in {
+                "Tao Thread Event Target",
+                "com.astralforge.observatory-sic",
+            } and (
+                win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+                & win32con.WS_EX_LAYERED
+            ):
+                return
+            found.append(kind)
+
+        win32gui.EnumWindows(visible, windows)
+        assert not windows, f"background launch opened a visible window {windows}"
+        assert not any(
+            child.name().lower() == "msedgewebview2.exe"
+            for child in p.children(recursive=True)
+        ), "WebView2 started before opening the observatory"
         opened_at = time.monotonic()
         tray(p, "Open observatory")
         hide_show(opened_at)

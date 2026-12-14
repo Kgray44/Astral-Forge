@@ -51,7 +51,7 @@ class Admission(unittest.TestCase):
             patch("sys.argv", ["native_check.py", "compare", "."]),
         ):
             with self.assertRaises(PermissionError):
-                native.run()
+                native.main()
             sensor.assert_not_called()
             [receipt] = list(Path(tmp).glob("native-*/*.txt"))
             self.assertEqual(receipt.name, "interrupted.txt")
