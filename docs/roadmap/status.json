@@ -149,7 +149,7 @@
   "sentinelGraphics": {
     "package": "T4",
     "status": "LOCALLY_VERIFIED",
-    "scope": "Sentinel frame provider, live D3D9 events, PresentMon recording replay, per-chain statistics, synthetic attribution and First Light frontend timing",
+    "scope": "Sentinel frame provider, two live D3D9 recordings with independent call timing, PresentMon replay and comparison, Explorer tape imports, per-chain statistics, synthetic attribution and First Light frontend timing",
     "evidence": "docs/evidence/graphics-t4.md",
     "integration": "Shared collector adoption, physical routing validation and independent T8 qualification pending"
   },
