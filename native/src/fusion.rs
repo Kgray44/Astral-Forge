@@ -44,9 +44,19 @@ pub struct Update {
     pub cursor: u64,
     pub lost: u64,
     pub frames: Vec<Frame>,
+    pub changes: Vec<Transition>,
+    pub lost_changes: u64,
     pub providers: Vec<ProviderState>,
     pub skipped: u64,
     pub dropped: u64,
+}
+#[derive(Clone, Serialize)]
+pub struct Transition {
+    pub cursor: u64,
+    pub device: String,
+    pub utc_us: u64,
+    pub from: String,
+    pub to: String,
 }
 #[derive(Serialize)]
 pub struct Frame {
@@ -149,6 +159,9 @@ impl Drop for Projection {
 pub struct Fusion {
     projection: Projection,
     host: Runtime,
+    graphics: astral_gpu::host::Controller,
+    changes: std::collections::VecDeque<Transition>,
+    lost_changes: u64,
     clock: Clock,
     stamp: Stamp,
     core: Option<u64>,
@@ -223,7 +236,7 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
         row(
             "windows.process / thread / inventory / gpu",
             "Windows",
-            "On demand · no broad scans",
+            "Inactive · broad scan excluded",
         ),
     ];
     if policy.diagnostics.contains(&"ETW") {
@@ -272,6 +285,12 @@ impl Fusion {
                 current: BTreeMap::new(),
             },
             host,
+            graphics: astral_gpu::host::Controller::new(
+                astral_gpu::host::Profile::Passive,
+                &stamp.boot,
+            )?,
+            changes: Default::default(),
+            lost_changes: 0,
             clock,
             stamp,
             core: None,
@@ -328,6 +347,9 @@ impl Fusion {
         Ok(())
     }
     fn retire(&mut self, s: Source, f: Fault) {
+        if s == Source::Pnp {
+            let _ = self.graphics.invalidate();
+        }
         self.projection.forget(s.id());
         let _ = self.host.disconnect(s.id());
         self.active.remove(&s);
@@ -359,7 +381,8 @@ impl Fusion {
                 &["pnp", &self.stamp.boot],
                 Duration::from_millis(900),
             )?;
-            self.host.connect(id, worker, budget, c, &self.cancel)?;
+            let guarded = self.graphics.bind_worker(astral_gpu::Source::Power, worker);
+            self.host.connect(id, guarded, budget, c, &self.cancel)?;
         }
         let cat = self.host.hub().discover(id)?.clone();
         let used: usize = self
@@ -372,6 +395,9 @@ impl Fusion {
             .map(|c| c.metrics.len())
             .sum();
         if used + cat.metrics.len() > self.policy.series {
+            return Err(Fault::Exhausted);
+        }
+        if s == Source::Pnp && cat.metrics.len() > 64 {
             return Err(Fault::Exhausted);
         }
         let mut configured = 0;
@@ -509,9 +535,6 @@ impl Fusion {
             d.cadence.default_us = self.policy.core_seconds * SECOND;
             d.cadence.max_us = 10 * SECOND;
             d.cadence.stale_us = 3_100_000.max(d.cadence.default_us * 2);
-            if d.state != Capability::Available {
-                d.verification = Verification::Unverified;
-            }
         }
         if previous.is_some_and(|old| old != &cat) {
             cat.generation += 1;
@@ -546,6 +569,7 @@ impl Fusion {
             return Ok(());
         }
         if resumed {
+            self.graphics.invalidate()?;
             self.sensor = None;
             for src in self.active.keys().copied().collect::<Vec<_>>() {
                 self.retire(src, Fault::Disconnected);
@@ -624,6 +648,23 @@ impl Fusion {
                 Err(f) => self.retire(s, f),
                 Ok(n) => {
                     deliver(None, self.record(n)?);
+                    if s == Source::Pnp {
+                        let (edges, lost) = self.graphics.changes()?;
+                        self.lost_changes += u64::from(lost);
+                        for e in edges {
+                            if self.changes.len() == 64 {
+                                self.changes.pop_front();
+                                self.lost_changes += 1;
+                            }
+                            self.changes.push_back(Transition {
+                                cursor: n,
+                                utc_us: e.stamp.utc_us,
+                                device: e.device,
+                                from: format!("{:?}", e.from),
+                                to: format!("{:?}", e.to),
+                            });
+                        }
+                    }
                     match self.host.manage(&p, Request::Health, &self.cancel) {
                         Ok(Reply::Health(h))
                             if h.state == Capability::Available
@@ -720,6 +761,13 @@ impl Fusion {
             cursor,
             lost: page.lost,
             frames,
+            changes: self
+                .changes
+                .iter()
+                .filter(|e| e.cursor > q.after && e.cursor <= cursor)
+                .cloned()
+                .collect(),
+            lost_changes: self.lost_changes,
             providers: self.providers(),
             skipped: self.host.scheduler().skipped,
             dropped: self.host.scheduler().dropped,

@@ -9,6 +9,7 @@ from native_check import (
     button,
     connect,
     environment,
+    enrolled_process,
     finish,
     launch,
     observe_cost,
@@ -50,9 +51,7 @@ def run():
 
     for _ in range(3):
         measure("baseline")
-    sampler = psutil.Popen(
-        [folder / "examples/hosted_collector.exe"], env=environment()
-    )
+    sampler = enrolled_process([folder / "hosted_collector.exe"], environment())
     try:
         for _ in range(3):
             measure("collector", sampler)
@@ -61,6 +60,7 @@ def run():
         if sampler.poll() is None:
             sampler.kill()
             sampler.wait()
+        sampler.controller_job.Close()
 
     with sync_playwright() as play:
         p, port = launch(folder, prefix)

@@ -28,6 +28,14 @@ export type Update = {
     dropped: number;
     providers: Lifecycle[];
     frames: { catalog: Catalog | null; batch: Batch }[];
+    changes?: {
+      cursor: number;
+      utc_us: number;
+      device: string;
+      from: string;
+      to: string;
+    }[];
+    lost_changes?: number;
   };
 };
 export type EpochPage = {
@@ -43,6 +51,7 @@ export class Stream {
   providers: Lifecycle[] = [];
   skipped = 0;
   dropped = 0;
+  lostChanges = 0;
   constructor(book: Book) {
     this.wire = new Sentinel(book);
   }
@@ -65,6 +74,7 @@ export class Stream {
     for (const p of b.providers.keys())
       if (p !== "Astral Forge UI") b.providers.delete(p);
     this.providers = [];
+    this.lostChanges = 0;
     this.run = "";
     this.wire = new Sentinel(b);
     b.catalog++;
@@ -114,6 +124,36 @@ export class Stream {
           batch.stamp.mono_us +
           Math.ceil(transitMs * 1000);
       }
+    }
+    if (u.changes) {
+      check(
+        Array.isArray(u.changes) &&
+          u.changes.length <= 64 &&
+          validInt(u.lost_changes),
+      );
+      for (const e of u.changes) {
+        check(
+          validInt(e.cursor) &&
+            e.cursor > w.cursor &&
+            e.cursor <= u.cursor &&
+            validInt(e.utc_us) &&
+            typeof e.device === "string" &&
+            ["D0", "D1", "D2", "D3"].includes(e.from) &&
+            ["D0", "D1", "D2", "D3"].includes(e.to),
+        );
+        b.note({
+          us: e.utc_us,
+          title: "Adapter power state",
+          detail: e.device + " · " + e.from + " → " + e.to,
+        });
+      }
+      if (u.lost_changes > this.lostChanges)
+        b.note({
+          us: b.last,
+          title: "Power transition log",
+          detail: u.lost_changes + " older changes unavailable",
+        });
+      this.lostChanges = u.lost_changes;
     }
     for (const p of u.providers) {
       const info = b.providers.get(p.provider);

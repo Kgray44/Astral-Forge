@@ -15,10 +15,13 @@ fn main() {
     engine.shutdown();
     let report = engine.snapshot();
     assert_eq!(report.faults, 0);
-    assert!(report.latest.is_some_and(|b| b.seq >= 20));
+    // Missing D: or storage pressure activates the two-second Core floor.
+    let delayed = report.storage == "Echo suspended · reserve, lease or capacity";
+    let minimum = if delayed { 12 } else { 20 };
+    assert!(report.latest.is_some_and(|b| b.seq >= minimum));
     // Report reserve suspension explicitly. Never relax it on a smaller runner.
     if report.dropped > 0 {
-        assert_eq!(report.storage, "Reserve · writes suspended");
+        assert!(delayed && report.saved == 0);
     }
     println!(
         "Hosted engine saved={} dropped={}",
