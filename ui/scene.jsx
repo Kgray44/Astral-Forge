@@ -449,7 +449,11 @@ function Topology({
             <m.Icon size={19} />
           </i>
           <span>
-            {m.label}
+            {native && m.key === "npuW"
+              ? "NPU meter"
+              : native && m.key === "zone"
+                ? "Thermal zone"
+                : m.label}
             <b>
               {fmt(d[m.key], m.unit)}{" "}
               <small>

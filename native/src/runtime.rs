@@ -31,6 +31,8 @@ pub struct Snapshot {
     pub saved: u64,
     pub storage: String,
     pub faults: u64,
+    // Elapsed time inside acquisition only. Excludes waiting and the storage worker.
+    pub acquisition_us: Option<u64>,
     pub age: u64,
     pub days: u64,
     pub mib: u64,
@@ -139,7 +141,9 @@ impl Engine {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         sensor.get_or_insert_with(Collector::new).sample()
                     }));
+                    let elapsed = start.elapsed().as_micros() as u64;
                     let mut s = sample_state.lock().unwrap();
+                    s.acquisition_us = Some(elapsed);
                     match result {
                         Ok(b) if !s.paused => {
                             s.latest = Some(b.clone());

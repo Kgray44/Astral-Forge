@@ -197,6 +197,10 @@ function useFeed() {
   };
 }
 type Metrics = Record<string, Metric>;
+const channelOrder = new Intl.Collator("en", { numeric: true });
+function byChannel(metrics: Metrics) {
+  return Object.entries(metrics).sort(([a], [b]) => channelOrder.compare(a, b));
+}
 function Signals({
   metrics,
   live,
@@ -265,7 +269,7 @@ function Signals({
   );
 }
 function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
-  const entries = Object.entries(metrics).filter(([id, v]) =>
+  const entries = byChannel(metrics).filter(([id, v]) =>
     n.key === "busy"
       ? id.startsWith("lp.")
       : n.key === "read"
@@ -412,10 +416,8 @@ function App() {
     >
       <header>
         <div className="brand">
-          <picture>
-            <source media="(max-width:1150px)" srcSet={emblem} />
-            <img alt="Astral Forge" src={logo} />
-          </picture>
+          <img className="symbol" alt="Astral Forge" src={emblem} />
+          <img className="wordmark" alt="Astral Forge" src={logo} />
         </div>
         <nav aria-label="Observatory">
           {pages.map((name, i) => {
@@ -478,23 +480,25 @@ function App() {
           ) : page === 2 ? (
             <Signals {...{ metrics, animate, live, inspect }} />
           ) : (
-            <Topology
-              native
-              environment={
-                <Arrival
-                  frame={film.plate}
-                  active={animate}
-                  compact={compact}
-                  focus={n.key}
-                  atlas={atlas}
-                />
-              }
-              capabilities={capabilities}
-              {...{ n, choose, live, flat, animate, compact, atlas }}
-              samples={frames}
-            >
-              {atlas && <Lens n={n} m={rows[focus]} metrics={rows} />}
-            </Topology>
+            <div className="camera">
+              <Topology
+                native
+                environment={
+                  <Arrival
+                    frame={film.plate}
+                    active={animate}
+                    compact={compact}
+                    focus={n.key}
+                    atlas={atlas}
+                  />
+                }
+                capabilities={capabilities}
+                {...{ n, choose, live, flat, animate, compact, atlas }}
+                samples={frames}
+              >
+                {atlas && <Lens n={n} m={rows[focus]} metrics={rows} />}
+              </Topology>
+            </div>
           )}
         </article>
         <aside style={style}>
@@ -643,6 +647,15 @@ function App() {
               Schema {b?.version} · run {b?.run} · sample {b?.seq} · interval{" "}
               {b?.interval} ms
               <br />
+              Last acquisition ·{" "}
+              {s?.acquisition_us == null
+                ? "—"
+                : (s.acquisition_us / 1000).toFixed(3) + " ms elapsed"}{" "}
+              ·{" "}
+              {b?.interval
+                ? (1000 / b.interval).toFixed(2) + " Hz"
+                : "Warming up"}
+              <br />
               UTC {b && new Date(b.utc).toISOString()} · uptime {b?.mono} ms
               <br />
               Estimated boot {b && new Date(b.boot).toISOString()}
@@ -676,7 +689,7 @@ function Atlas({
         .filter((d) => d.startsWith("disk.")),
     ),
   ];
-  const items = Object.entries(metrics).filter(([k, m]) =>
+  const items = byChannel(metrics).filter(([k, m]) =>
     n.key === "busy"
       ? k.startsWith("lp.")
       : n.key === "read"

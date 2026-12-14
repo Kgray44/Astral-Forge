@@ -317,37 +317,58 @@ export const Arrival = memo(function Arrival({
 }) {
   const holder = useRef(),
     [burst, setBurst] = useState(false);
-  const used = useRef(null);
+  const delay = useRef(0);
   useLayoutEffect(() => {
     if (!frame || !active) return;
     const el = holder.current;
     el.append(frame);
-    let camera;
-    if (used.current !== frame) {
-      used.current = frame;
+    let camera, veil;
+    const remove = () => veil?.remove();
+    if (!frame.dataset.arrived) {
+      frame.dataset.arrived = "true";
+      // Cross the article clipping boundary once, without another WebGL context.
       const r = el.getBoundingClientRect();
-      const x = innerWidth / 2 - r.left - r.width / 2,
-        y = innerHeight / 2 - r.top - r.height / 2;
-      camera = el.animate(
+      const x = r.left + r.width / 2 - innerWidth / 2,
+        y = r.top + r.height / 2 - innerHeight / 2;
+      const scale = Math.max(r.width / innerWidth, r.height / innerHeight);
+      veil = document.createElement("div");
+      veil.className = "approachVeil";
+      veil.setAttribute("aria-hidden", "true");
+      const plane = document.createElement("canvas");
+      plane.width = frame.width;
+      plane.height = frame.height;
+      plane.getContext("2d").drawImage(frame, 0, 0);
+      veil.append(plane);
+      document.body.append(veil);
+      const duration = 1420;
+      delay.current = performance.now() + duration;
+      const land = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+      plane.animate(
         [
-          {
-            transform:
-              "translate(" +
-              x +
-              "px," +
-              y +
-              "px) scale(" +
-              innerHeight / r.height +
-              ")",
-            opacity: 1,
-          },
-          { transform: "none", opacity: 0.85 },
+          { transform: "none" },
+          { transform: land, offset: 0.84 },
+          { transform: land },
         ],
-        { duration: 960, easing: "cubic-bezier(.23,.75,.22,1)" },
+        { duration, easing: "cubic-bezier(.32,.03,.15,1)", fill: "forwards" },
       );
+      camera = veil.animate(
+        [
+          { opacity: 1 },
+          { opacity: 1, offset: 0.18 },
+          { opacity: 0.91, offset: 0.48 },
+          { opacity: 0 },
+        ],
+        { duration, fill: "forwards" },
+      );
+      camera.onfinish = remove;
+      for (const name of ["keydown", "pointerdown", "resize"])
+        window.addEventListener(name, remove, { once: true });
     }
     return () => {
       camera?.cancel();
+      remove();
+      for (const name of ["keydown", "pointerdown", "resize"])
+        window.removeEventListener(name, remove);
       frame.remove();
     };
   }, [frame, active]);
@@ -356,9 +377,13 @@ export const Arrival = memo(function Arrival({
       setBurst(false);
       return;
     }
-    setBurst(true);
-    const end = setTimeout(() => setBurst(false), atlas ? 2100 : 3600);
-    return () => clearTimeout(end);
+    const wait = Math.max(0, delay.current - performance.now());
+    const start = setTimeout(() => setBurst(true), wait);
+    const end = setTimeout(() => setBurst(false), wait + 2100);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(end);
+    };
   }, [active, compact, focus, atlas]);
   return (
     <>

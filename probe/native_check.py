@@ -436,7 +436,7 @@ def check(page, prefix, p, folder, port):
             raise InterruptedError("stop")
         page.wait_for_timeout(950)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        page.screenshot(path=prefix / (label + ".png"), full_page=True)
+        page.screenshot(path=prefix / (label + ".png"), full_page=label != "dpi")
         print(
             label,
             page.locator(".status strong").inner_text(),
@@ -448,6 +448,7 @@ def check(page, prefix, p, folder, port):
     if page.locator(".ignition").count():
         page.screenshot(path=prefix / "opening.png")
     page.wait_for_selector(".status .on", timeout=24000)
+    page.wait_for_selector(".approachVeil", state="detached")
     print(
         "Handoff",
         page.locator(".native").evaluate("e=>[e.dataset.release,e.dataset.textures]"),
@@ -467,7 +468,7 @@ def check(page, prefix, p, folder, port):
     page.get_by_label("Search metrics").fill("NVML")
     assert page.locator(".signal").count() >= 5
     capture("signals")
-    page.locator(".signal").first.click()
+    page.locator(".signal").filter(has_text="GPU utilization").first.click()
     page.get_by_label("Time range").select_option("30000")
     page.get_by_label("Inspect recorded sample").press("ArrowLeft")
     capture("history")

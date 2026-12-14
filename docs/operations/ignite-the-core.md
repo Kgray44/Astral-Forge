@@ -53,6 +53,8 @@ python probe/native_check.py cost $folder
 
 Each invocation writes a separate private directory. Only `complete.txt` indicates the selected check finished. An interrupted run may contain partial native and reference streams. Never use it to claim a completed trial. The monitor rejects overlapping builds and common competing observers by image name. It cannot detect every unrelated workload.
 
+For offline design review, `python probe/native_display.py captures/<run>/native.jsonl --film` opens only a headless browser with labeled simulated IPC. It reads up to 32 native snapshots and freezes on the last. It records a private WebM and screenshots, including the viewport checks. Run under the local storage and thermal monitor. For offline Rust storage replay use `& (Join-Path $folder 'sentinel-check.exe') replay captures/<run>/native.jsonl` on 5–32 ordered frames from the last 24 hours covering less than five minutes. The Rust replay needs a guarded scratch directory and does not sample hardware.
+
 To verify an existing recording against the merged T0 contract, pass the file and the actual revision that generated it. This offline check accepts at most 32 batches and 8 MiB, opens no sensor and emits counts and timing only. It does not migrate a database.
 
 ```powershell
