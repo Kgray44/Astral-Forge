@@ -85,11 +85,13 @@ struct Pending {
     batch: Batch,
     tier: Tier,
     bytes: usize,
+    catalog_bytes: usize,
 }
 pub struct Inbox {
     pending: VecDeque<Pending>,
     budget: usize,
     depth: usize,
+    commit_frames: usize,
     closed: bool,
     stats: Costs,
 }
@@ -102,12 +104,22 @@ impl Inbox {
             pending: VecDeque::new(),
             budget: bytes,
             depth,
+            commit_frames: 1,
             closed: false,
             stats: Costs::default(),
         })
     }
     pub fn metrics(&self) -> &Costs {
         &self.stats
+    }
+    /// Group only adjacent frames with the same stream, epoch and evidence tier.
+    /// This never waits to fill a transaction. The host owns the flush deadline.
+    pub fn grouped(mut self, frames: usize) -> Result<Self, Fault> {
+        if !(1..=64).contains(&frames) {
+            return Err(Fault::Invalid);
+        }
+        self.commit_frames = frames;
+        Ok(self)
     }
     /// Accept a committed T0 dispatch cursor. Never poll the provider again.
     pub fn capture(
@@ -117,7 +129,14 @@ impl Inbox {
         tier: Tier,
     ) -> Result<(), Fault> {
         let (catalog, batch) = hub.evidence(cursor).ok_or(Fault::Unavailable)?;
-        self.offer(Arc::new(catalog.clone()), batch.clone(), tier)
+        let shared = self
+            .pending
+            .iter()
+            .rev()
+            .find(|p| p.catalog.as_ref() == catalog)
+            .map(|p| p.catalog.clone())
+            .unwrap_or_else(|| Arc::new(catalog.clone()));
+        self.offer(shared, batch.clone(), tier)
     }
     pub fn offer(&mut self, catalog: Arc<Catalog>, batch: Batch, tier: Tier) -> Result<(), Fault> {
         let start = Instant::now();
@@ -129,8 +148,19 @@ impl Inbox {
             if self.pending.len() >= self.depth {
                 return Err(Fault::Exhausted);
             }
-            let bytes = encoded(catalog.as_ref())?.len() + encoded(&batch)?.len();
-            if self.stats.queue_bytes + bytes > self.budget {
+            let bytes = encoded(&batch)?.len();
+            // A shared immutable catalog is charged once, until its last reference leaves.
+            let (catalog_bytes, extra) = if let Some(p) = self
+                .pending
+                .iter()
+                .find(|p| Arc::ptr_eq(&p.catalog, &catalog))
+            {
+                (p.catalog_bytes, 0)
+            } else {
+                let len = encoded(catalog.as_ref())?.len();
+                (len, len)
+            };
+            if self.stats.queue_bytes + bytes + extra > self.budget {
                 return Err(Fault::Exhausted);
             }
             self.pending.push_back(Pending {
@@ -138,8 +168,9 @@ impl Inbox {
                 batch,
                 tier,
                 bytes,
+                catalog_bytes,
             });
-            self.stats.queue_bytes += bytes;
+            self.stats.queue_bytes += bytes + extra;
             self.stats.peak_queue_bytes = self.stats.peak_queue_bytes.max(self.stats.queue_bytes);
             self.stats.queue_depth = self.pending.len();
             Ok(())
@@ -157,10 +188,34 @@ impl Inbox {
             let Some(p) = self.pending.pop_front() else {
                 break;
             };
+            let mut bytes = p.bytes;
+            let mut frames = vec![p.batch];
+            while frames.len() < self.commit_frames {
+                let Some(next) = self.pending.front() else {
+                    break;
+                };
+                if !Arc::ptr_eq(&next.catalog, &p.catalog)
+                    || p.tier != next.tier
+                    || frames[0].stamp.boot != next.batch.stamp.boot
+                    || frames[0].stamp.run != next.batch.stamp.run
+                    || bytes + next.bytes > MAX_FRAME
+                {
+                    break;
+                }
+                bytes += next.bytes;
+                frames.push(self.pending.pop_front().ok_or(Fault::Invalid)?.batch);
+            }
             self.stats.queue_depth = self.pending.len();
-            self.stats.queue_bytes -= p.bytes;
-            let count = p.batch.samples.len() as u64;
-            if let Err(e) = store.append(&p.catalog, &[p.batch], p.tier, cancel) {
+            self.stats.queue_bytes -= bytes;
+            if !self
+                .pending
+                .iter()
+                .any(|q| Arc::ptr_eq(&q.catalog, &p.catalog))
+            {
+                self.stats.queue_bytes -= p.catalog_bytes;
+            }
+            let count = frames.iter().map(|b| b.samples.len() as u64).sum();
+            if let Err(e) = store.append(&p.catalog, &frames, p.tier, cancel) {
                 self.stats.dropped = self.stats.dropped.saturating_add(count);
                 return Err(e);
             }

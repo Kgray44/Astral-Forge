@@ -259,8 +259,21 @@ fn live_storage_admission_precedes_any_file_creation() {
     match opened {
         Ok(mut s) => {
             let (c, b) = fixture("%", &[1., 2.]);
+            let mut reader = s.reader().unwrap();
+            assert!(reader.streams(0, 1).unwrap().is_empty());
             s.append(&c, &b, Tier::Raw, &Cancellation::default())
                 .unwrap();
+            let stop = Cancellation::default();
+            assert_eq!(reader.catalog(1).unwrap(), c);
+            assert_eq!(reader.history(1, &window(), &stop).unwrap().batches, b);
+            let t = reader
+                .track(1, "test.0", &window(), Default::default(), &stop)
+                .unwrap();
+            assert_eq!(t.points().len(), 2);
+            let layout = s.layout().unwrap();
+            assert_eq!(layout.database_bytes, path.metadata().unwrap().len());
+            assert_eq!((layout.frames, layout.streams), (2, 1));
+            drop(reader);
             drop(s);
             let mut s = Store::open(&path, policy, |_| Ok(())).unwrap();
             assert_eq!(
@@ -299,4 +312,104 @@ fn batch_window_and_late_sample_membership_differ() {
         .unwrap();
     assert_eq!(t.points()[0].at_us, when);
     assert_eq!(t.points()[0].gauge(), Ok(2.));
+}
+
+#[test]
+fn projected_free_bytes_must_exceed_each_owner_floor() {
+    use astral_sentinel::admission::RESERVE;
+    let mut b: StorageBudget =
+        serde_json::from_str(r#"{"policy":{"mib":4,"raw_us":2000000},"commit_frames":4}"#).unwrap();
+    assert_eq!(b.policy.ten_us, 30 * DAY);
+    b.c_free_bytes = RESERVE + 321;
+    b.d_free_bytes = RESERVE + 456;
+    b.volume_free_bytes = RESERVE + 123;
+    let ok = [b.c_free_bytes, b.d_free_bytes, b.volume_free_bytes].map(|n| n + (20 << 20) + 1);
+    assert_eq!(b.check_windows(ok), Ok(()));
+    for i in 0..3 {
+        let mut at = ok;
+        at[i] -= 1;
+        assert_eq!(b.check_windows(at), Err(Fault::Exhausted));
+        at[i] = 0;
+        assert_eq!(b.check_windows(at), Err(Fault::Exhausted));
+    }
+    b.volume_free_bytes = 1;
+    assert_eq!(
+        b.check_windows([ok[0], ok[1], RESERVE + (20 << 20)]),
+        Err(Fault::Exhausted)
+    );
+    for invalid in [
+        r#"{"policy":{"mib":3}}"#,
+        r#"{"policy":{"raw_us":0}}"#,
+        r#"{"policy":{"minute_us":1}}"#,
+        r#"{"policy":{"event_us":1}}"#,
+        r#"{"policy":{"benchmark_us":0}}"#,
+        r#"{"policy":{"critical_us":0}}"#,
+        r#"{"queue_bytes":0}"#,
+        r#"{"queue_items":257}"#,
+        r#"{"commit_frames":65}"#,
+        r#"{"commit_frames":0}"#,
+        r#"{"volume_free_bytes":0}"#,
+        r#"{"c_free_bytes":1}"#,
+        r#"{"d_free_bytes":1}"#,
+    ] {
+        let bad: StorageBudget = serde_json::from_str(invalid).unwrap();
+        assert_eq!(bad.validate(), Err(Fault::Invalid), "{invalid}");
+    }
+    assert!(serde_json::from_str::<StorageBudget>(r#"{"policy":{"raw_ms":1}}"#).is_err());
+}
+
+#[test]
+fn grouped_queue_accounts_for_shared_catalog_and_splits_evidence() {
+    let (c, b) = fixture("%", &[1., 2., 3., 4., 5., 6.]);
+    let mut q = StorageBudget::default().inbox().unwrap();
+    let mut s = store();
+    assert!(matches!(s.reader(), Err(Fault::Unsupported)));
+    let stop = Cancellation::default();
+    let cat = Arc::new(c);
+    let mut bytes = serde_json::to_vec(cat.as_ref()).unwrap().len();
+    for batch in &b[..3] {
+        q.offer(cat.clone(), batch.clone(), Tier::Raw).unwrap();
+        bytes += serde_json::to_vec(batch).unwrap().len();
+        assert_eq!(q.metrics().queue_bytes, bytes);
+    }
+    q.offer(cat.clone(), b[3].clone(), Tier::Critical).unwrap();
+    let mut other = b[4].clone();
+    other.stamp.run = "new.run".into();
+    q.offer(cat.clone(), other, Tier::Critical).unwrap();
+    let mut next = cat.as_ref().clone();
+    next.generation += 1;
+    let mut fresh = b[5].clone();
+    fresh.generation = next.generation;
+    fresh.stamp.run = "new.run".into();
+    q.offer(Arc::new(next), fresh, Tier::Critical).unwrap();
+    q.close(&mut s, &stop).unwrap();
+    let costs = s.costs().unwrap();
+    assert_eq!(
+        (costs.writes.calls, costs.committed, q.metrics().queue_bytes),
+        (4, 6, 0)
+    );
+    assert_eq!(s.streams(0, 8).unwrap().len(), 3);
+    assert_eq!(s.history(1, &window(), &stop).unwrap().batches, b[..4]);
+}
+
+#[test]
+fn failed_group_rolls_back_and_preserves_queued_tail_charge() {
+    let (c, b) = fixture("%", &[1., 2., 3.]);
+    let cat = Arc::new(c);
+    let mut q = Inbox::new(4, MAX_FRAME).unwrap().grouped(2).unwrap();
+    let mut s = store();
+    let stop = Cancellation::default();
+    for i in [0, 0, 2] {
+        q.offer(cat.clone(), b[i].clone(), Tier::Raw).unwrap();
+    }
+    assert_eq!(q.flush(&mut s, &stop), Err(Fault::Conflict));
+    assert!(s.streams(0, 8).unwrap().is_empty());
+    assert_eq!((q.metrics().dropped, q.metrics().queue_depth), (2, 1));
+    assert_eq!(
+        q.metrics().queue_bytes,
+        serde_json::to_vec(cat.as_ref()).unwrap().len() + serde_json::to_vec(&b[2]).unwrap().len()
+    );
+    q.flush(&mut s, &stop).unwrap();
+    assert_eq!(q.metrics().queue_bytes, 0);
+    assert!(s.history(1, &window(), &stop).unwrap().batches[0].gap);
 }

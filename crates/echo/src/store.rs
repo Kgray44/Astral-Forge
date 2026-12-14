@@ -15,26 +15,32 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod budget;
+mod catalog;
+mod reader;
 #[cfg(test)]
 mod recovery;
 mod retention;
+pub use budget::StorageBudget;
+pub use reader::{HistoryReader, Layout};
 pub use retention::{Progress, MINUTE, TEN};
 pub const SECOND: u64 = 1_000_000;
 pub const DAY: u64 = 86_400 * SECOND;
 const MIB: u64 = 1 << 20;
 const APP: i32 = 1162037327;
 type Result<T> = std::result::Result<T, Fault>;
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     Raw,
     Critical,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, serde::Deserialize)]
 pub enum Codec {
     Plain,
     Zlib,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Policy {
     pub mib: u64,
     pub raw_us: u64,
@@ -60,7 +66,7 @@ impl Default for Policy {
     }
 }
 impl Policy {
-    fn check(&self) -> Result<()> {
+    pub fn check(&self) -> Result<()> {
         if !(4..=4096).contains(&self.mib)
             || self.raw_us == 0
             || self.raw_us > self.ten_us
@@ -190,33 +196,7 @@ pub struct Store {
     policy: Policy,
     admit: Box<dyn Fn(u64) -> Result<()> + Send>,
     costs: Costs,
-}
-
-#[cfg(windows)]
-fn room(path: &Path, extra: u64) -> Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-    let parent = path.parent().ok_or(Fault::Invalid)?;
-    for root in [Path::new("C:\\"), Path::new("D:\\"), parent] {
-        let wide: Vec<u16> = root.as_os_str().encode_wide().chain([0]).collect();
-        let mut free = 0;
-        // SAFETY: NUL-terminated directory and one writable output. Optional outputs are null.
-        if unsafe {
-            GetDiskFreeSpaceExW(
-                wide.as_ptr(),
-                &mut free,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
-        } == 0
-        {
-            return Err(Fault::Unavailable);
-        }
-        if free.saturating_sub(extra) <= astral_sentinel::admission::RESERVE {
-            return Err(Fault::Exhausted);
-        }
-    }
-    Ok(())
+    epochs: catalog::Epochs,
 }
 
 impl Store {
@@ -233,23 +213,11 @@ impl Store {
         policy: Policy,
         lease: impl Fn(u64) -> Result<()> + Send + 'static,
     ) -> Result<Self> {
-        policy.check()?;
-        if !path.is_absolute() {
-            return Err(Fault::Invalid);
+        StorageBudget {
+            policy,
+            ..Default::default()
         }
-        #[cfg(windows)]
-        let location = path.to_owned();
-        let admit = move |extra| {
-            lease(extra)?;
-            #[cfg(windows)]
-            room(&location, extra)?;
-            Ok(())
-        };
-        admit(policy.reservation())?;
-        if path.metadata().is_ok_and(|m| m.len() > policy.mib * MIB) {
-            return Err(Fault::Exhausted);
-        }
-        Self::init(Connection::open(path).map_err(db)?, policy, Box::new(admit))
+        .open(path, lease)
     }
     fn init(
         mut conn: Connection,
@@ -315,6 +283,7 @@ impl Store {
             policy,
             admit,
             costs: Costs::default(),
+            epochs: Default::default(),
         })
     }
 
@@ -393,9 +362,7 @@ impl Store {
     ) -> Result<i64> {
         cancel.check()?;
         (self.admit)(self.policy.reservation())?;
-        let idx = c.validate()?;
-        let catalog = encoded(c)?;
-        let descriptors: BTreeMap<_, _> = c.metrics.iter().map(|d| (d.id.as_str(), d)).collect();
+
         let first = &batches[0].stamp;
         let t = Instant::now();
         let tx = self.conn.transaction().map_err(db)?;
@@ -416,22 +383,41 @@ impl Store {
                 return Err(Fault::Conflict);
             }
         }
-        let existing=tx.query_row("SELECT id,catalog,last_seq,last_mono,last_utc FROM streams WHERE boot=? AND run=? AND provider=? AND generation=? AND recording=?",
-           params![first.boot,first.run,c.provider,c.generation,recording],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,Vec<u8>>(1)?,r.get::<_,u64>(2)?,r.get::<_,u64>(3)?,r.get::<_,u64>(4)?))).optional().map_err(db)?;
-        let (id, mut seq, mut mono, mut utc) = if let Some((id, data, seq, mono, utc)) = existing {
-            if decode::<Catalog>(&data)? != *c {
+        let existing = tx
+            .query_row(
+                "SELECT id,last_seq,last_mono,last_utc FROM streams
+             WHERE boot=? AND run=? AND provider=? AND generation=? AND recording=?",
+                params![first.boot, first.run, c.provider, c.generation, recording],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, u64>(1)?,
+                        r.get::<_, u64>(2)?,
+                        r.get::<_, u64>(3)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db)?;
+        // Never cache an uncommitted stream ID. A rollback can reuse that ID.
+        let pending;
+        let (id, mut seq, mut mono, mut utc, epoch) = if let Some((id, seq, mono, utc)) = existing {
+            let epoch = self.epochs.get(&tx, id)?;
+            if &epoch.catalog != c {
                 return Err(Fault::Conflict);
             }
-            (id, seq, mono, utc)
+            (id, seq, mono, utc, epoch)
         } else {
+            let raw = encoded(c)?;
+            pending = catalog::Epoch::new(c.clone(), raw.len())?;
             tx.execute("INSERT INTO streams(boot,run,provider,generation,recording,catalog) VALUES(?,?,?,?,?,?)",
-                params![first.boot,first.run,c.provider,c.generation,recording,pack(catalog,self.policy.codec)?]).map_err(db)?;
-            (tx.last_insert_rowid(), 0, 0, 0)
+                params![first.boot,first.run,c.provider,c.generation,recording,pack(raw,self.policy.codec)?]).map_err(db)?;
+            (tx.last_insert_rowid(), 0, 0, 0, &pending)
         };
         let mut bytes = 0;
         for batch in batches {
             cancel.check()?;
-            idx.check(c, batch)?;
+            epoch.index.check(c, batch)?;
             if batch.stamp.boot != first.boot
                 || batch.stamp.run != first.run
                 || batch.sequence <= seq
@@ -449,7 +435,7 @@ impl Store {
             let mut lo = mono;
             for s in &mut b.samples {
                 lo = lo.min(mono - s.age_us);
-                if s.value.is_some() && s.age_us >= descriptors[s.id.as_str()].cadence.stale_us {
+                if s.value.is_some() && s.age_us >= epoch.stale[s.id.as_str()] {
                     s.expire(Quality::Stale)
                 }
             }
@@ -529,7 +515,13 @@ impl Store {
         self.costs.queries.add(t.elapsed());
         result
     }
-    fn page(&self, id: i64, w: &Window, cancel: &Cancellation, include_late: bool) -> Result<Page> {
+    fn page(
+        &mut self,
+        id: i64,
+        w: &Window,
+        cancel: &Cancellation,
+        include_late: bool,
+    ) -> Result<Page> {
         cancel.check()?;
         if !(1..=256).contains(&w.limit)
             || w.through_us < w.from_us
@@ -538,14 +530,17 @@ impl Store {
         {
             return Err(Fault::Invalid);
         }
-        let c = self.catalog(id)?;
-        let idx = c.validate()?;
+
         let (boot, run): (String, String) = self
             .conn
             .query_row("SELECT boot,run FROM streams WHERE id=?", [id], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
-            .map_err(db)?;
+            .optional()
+            .map_err(db)?
+            .ok_or(Fault::Unavailable)?;
+        let epoch = self.epochs.get(&self.conn, id)?;
+        let c = &epoch.catalog;
         if run != w.run || w.provider.as_ref().is_some_and(|p| p != &c.provider) {
             return Err(Fault::Incompatible);
         }
@@ -589,7 +584,7 @@ impl Store {
                 break;
             }
             let b: Batch = decode(&data)?;
-            idx.check(&c, &b)?;
+            epoch.index.check(c, &b)?;
             if b.stamp.run != run || b.stamp.boot != boot {
                 return Err(Fault::Invalid);
             }

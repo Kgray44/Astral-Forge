@@ -116,13 +116,8 @@ impl Store {
             }
             budget -= bytes;
             let mut batch: Batch = decode(&data)?;
-            let catalog: Vec<u8> = tx
-                .query_row("SELECT catalog FROM streams WHERE id=?", [stream], |r| {
-                    r.get(0)
-                })
-                .map_err(db)?;
-            let c: Catalog = decode(&catalog)?;
-            c.validate()?.check(&c, &batch)?;
+            let epoch = self.epochs.get(&tx, stream)?;
+            epoch.index.check(&epoch.catalog, &batch)?;
             samples += batch.samples.len();
             if samples > MAX_SERIES {
                 break;
