@@ -7,7 +7,7 @@ import unittest
 
 import audit
 import first_light
-from review import FIELDS, paired, validate
+from review import FIELDS, MODES, paired, validate
 
 
 def pairs():
@@ -65,6 +65,37 @@ class Lab(unittest.TestCase):
         r["state"] = "approved"
         with self.assertRaisesRegex(ValueError, "states"):
             validate(data)
+
+    def test_hosted_pipeline_receipts(self):
+        for platform in ("windows", "linux"):
+            path = (
+                audit.ROOT / "docs" / "evidence" / f"qualification-t8-{platform}.json"
+            )
+            data = json.loads(path.read_text(encoding="utf8"))
+            self.assertIs(data["synthetic"], True)
+            self.assertEqual(data["platform"], platform)
+            rows = data["rows"]
+            self.assertEqual(len(rows), 20)
+            self.assertEqual(
+                {(r["rep"], r["mode"]) for r in rows},
+                {(rep, m) for rep in range(4) for m in MODES},
+            )
+            for r in rows:
+                a, b = r["base"], r["candidate"]
+                echo = b["echo"]
+                self.assertEqual(a["samples"], b["samples"])
+                self.assertEqual(echo["history"]["verified_batches"], a["batches"])
+                self.assertEqual(echo["reopened"], platform == "linux")
+                self.assertEqual(echo["queue_end"], 0)
+                self.assertLessEqual(echo["queue_peak"], 16)
+                self.assertLessEqual(echo["queue_peak_bytes"], 2 << 20)
+                self.assertEqual(echo["dropped"], 0)
+                for arm in (a, b):
+                    self.assertEqual(arm["skipped"], 0)
+                    self.assertEqual(arm["dropped"], 0)
+            self.assertEqual(
+                sum(r["candidate"]["samples"] for r in rows if r["rep"]), 28884
+            )
 
     def test_paired_deltas(self):
         r = paired(pairs())

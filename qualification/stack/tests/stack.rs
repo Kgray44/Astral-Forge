@@ -198,3 +198,139 @@ fn adapter_lifecycles_without_hardware_discovery() {
         check(astral_gpu::Graphics::new(source, "fixture".into()));
     }
 }
+
+#[test]
+fn shared_trace_admission_in_both_orders() {
+    use astral_sentinel::admission::RESERVE;
+    let conditions = Conditions {
+        approved: [Activity::Etw, Activity::HighFrequency, Activity::Storage].into(),
+        free: Some([RESERVE + (128 << 20); 2]),
+        ..Default::default()
+    };
+    for drive in 0..2 {
+        let frames = astral_graphics::capture_budget(2, drive).unwrap();
+        let mut near = Conditions {
+            free: conditions.free,
+            approved: conditions.approved.clone(),
+            ..Default::default()
+        };
+        near.free.as_mut().unwrap()[drive] = RESERVE + frames.write_bytes[drive];
+        let mut g = Governor::default();
+        assert_eq!(g.admit(0, frames.clone(), &near), Err(Fault::Exhausted));
+        for profile in astral_etw::PROFILES {
+            let mut g = Governor::default();
+            let events = astral_etw::Config {
+                profile,
+                ..Default::default()
+            }
+            .budget()
+            .unwrap();
+            let f = g.admit(0, frames.clone(), &conditions).unwrap();
+            assert_eq!(
+                g.admit(0, events.clone(), &conditions),
+                Err(Fault::Conflict)
+            );
+            assert_eq!(g.revoked(1, &near), vec![f]);
+            assert!(g.release(f));
+            let e = g.admit(1, events, &conditions).unwrap();
+            assert_eq!(
+                g.admit(1, frames.clone(), &conditions),
+                Err(Fault::Conflict)
+            );
+            assert!(g.release(e));
+        }
+    }
+}
+
+#[test]
+fn presentmon_qpc_and_etw_coincidence_are_separate_from_arrival_time() {
+    use astral_etw::correlate;
+    let cancel = Cancellation::default();
+    let task = Anchor::Task {
+        boot: "fixture".into(),
+        id: 42,
+        creation_ticks: "200".into(),
+    };
+    let mut source = PresentMon::new(
+        task,
+        "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,GPUBusy",
+        Verification::Synthetic,
+    )
+    .unwrap();
+    source.handle(Request::Initialize, &cancel).unwrap();
+    let Reply::Catalog(cat) = source.handle(Request::Discover, &cancel).unwrap() else {
+        panic!()
+    };
+    source
+        .handle(
+            Request::Subscribe {
+                ids: vec!["CPUStartQPC".into(), "GPUBusy".into()],
+                mode: Mode::Event,
+            },
+            &cancel,
+        )
+        .unwrap();
+    source
+        .ingest("fixture.exe,42,0x01,10000000,16.0,2.5", 1_050_000)
+        .unwrap();
+    let Reply::Batch(frame) = source
+        .handle(
+            Request::Next {
+                stamp: astral_qualification::stamp(1_060_000),
+            },
+            &cancel,
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    source.handle(Request::Shutdown, &cancel).unwrap();
+    cat.validate().unwrap().check(&cat, &frame).unwrap();
+
+    // A coincident numerical QPC from another session cannot join the frame.
+    let recording = include_bytes!("../../../crates/etw/fixtures/memory-info.json");
+    let replay = astral_qualification::replay(recording).unwrap();
+    let event = replay.evidence(1).unwrap().1;
+    assert!(matches!(
+        correlate(&cat, &frame, event, 1000),
+        Err(Fault::Incompatible)
+    ));
+
+    // Synthetic events only. Keep the recorded fixture unchanged.
+    let synthetic = |ticks: &str, owner: &str| Batch {
+        provider: astral_etw::NAME.into(),
+        provider_version: event.provider_version.clone(),
+        generation: 1,
+        sequence: 1,
+        gap: false,
+        stamp: astral_qualification::stamp(1_000_010),
+        samples: vec![astral_sentinel::sdk::reading(
+            astral_etw::EVENT,
+            Value::Event(
+                [
+                    ("kind".into(), "fixture".into()),
+                    ("qpc_hz".into(), "10000000".into()),
+                    ("qpc".into(), ticks.into()),
+                    ("pid".into(), "42".into()),
+                    ("process_creation_ticks".into(), owner.into()),
+                ]
+                .into(),
+            ),
+        )],
+    };
+    let row = synthetic("10000100", "200");
+    let matched = correlate(&cat, &frame, &row, 10).unwrap().unwrap();
+    assert_eq!(
+        (matched.delta_us, matched.same_process, matched.gpu_busy_ms),
+        (10, Some(true), Some(2.5))
+    );
+    assert!(correlate(&cat, &frame, &row, 9).unwrap().is_none());
+    let reused = correlate(&cat, &frame, &synthetic("9999900", "201"), 10)
+        .unwrap()
+        .unwrap();
+    assert_eq!((reused.delta_us, reused.same_process), (-10, Some(false)));
+    assert!(matches!(
+        correlate(&cat, &frame, &synthetic("bad", "200"), 10),
+        Err(Fault::Invalid)
+    ));
+}

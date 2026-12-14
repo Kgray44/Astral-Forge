@@ -8,7 +8,7 @@ on:
       - 'native/Cargo.lock'
       - 'package-lock.json'
       - 'requirements.txt'
-      - 'docs/evidence/qualification-t8.md'
+      - 'docs/evidence/qualification-t8*'
       - '.github/workflows/qualification-t8.yml'
   push:
     branches: [main]
@@ -19,6 +19,7 @@ on:
       - 'native/Cargo.lock'
       - 'package-lock.json'
       - 'requirements.txt'
+      - 'docs/evidence/qualification-t8-*.json'
       - '.github/workflows/qualification-t8.yml'
 permissions:
   contents: read

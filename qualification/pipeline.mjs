@@ -41,7 +41,7 @@ const scratch = join(root, "echo-qualification");
 if (files)
   assert.equal(
     readdirSync(scratch).length,
-    lines.length,
+    lines.length + runs * 2,
     "unexpected journal or missing file",
   );
 for (const line of lines) {
@@ -99,6 +99,30 @@ for (const line of lines) {
     );
     assert.equal(file.size, candidate.echo.db_bytes_5s.at(-1));
     record.allocated_bytes = file.blocks * 512;
+  }
+  if (mode === "diagnostic") {
+    const arms = [...candidate.write_comparison].sort(
+      (a, b) => a.max_group - b.max_group,
+    );
+    assert.deepEqual(
+      arms.map((a) => a.max_group),
+      [1, 8],
+    );
+    assert.equal(arms[0].writes, 204);
+    assert(arms[1].writes < arms[0].writes);
+    for (const arm of arms) {
+      assert.equal(arm.history.verified_batches, 204);
+      if (files) {
+        const name =
+          rep +
+          "-" +
+          modes.indexOf(mode) +
+          ".group-" +
+          arm.max_group +
+          ".sqlite";
+        assert.equal(statSync(join(scratch, name)).size, arm.db_bytes);
+      }
+    }
   }
   if (hosted) console.log("T8_PIPELINE", JSON.stringify(record));
   else

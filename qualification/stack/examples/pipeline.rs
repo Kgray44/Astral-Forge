@@ -106,8 +106,61 @@ fn history(db: &mut Store, batches: &[Batch], cancel: &Cancellation) -> Result<J
     Ok(json!({"verified_batches":seen,"query_p95_us":p95(&mut times),"queries":times.len()}))
 }
 
+// Isolate commit size using the same ordered batches and Store::append in both arms.
+// Never group across a stream boundary. This compares offline writes, not a live policy.
+fn write_comparison(
+    hub: &astral_sentinel::hub::Hub,
+    batches: &[Batch],
+    path: Option<&Path>,
+    reverse: bool,
+    deadline: Instant,
+) -> Result<Json, Fault> {
+    let mut rows = vec![];
+    let cancel = Cancellation::default();
+    for size in if reverse { [8, 1] } else { [1, 8] } {
+        let target = path.map(|p| p.with_extension(format!("group-{size}.sqlite")));
+        let mut db = open(target.as_deref())?;
+        let before = meter()?;
+        let start = Instant::now();
+        let mut commits = 0;
+        for group in batches.chunk_by(|a, b| {
+            a.provider == b.provider
+                && a.generation == b.generation
+                && a.stamp.run == b.stamp.run
+                && a.stamp.boot == b.stamp.boot
+                && !b.gap
+        }) {
+            let catalog = hub.discover(&group[0].provider)?;
+            for chunk in group.chunks(size) {
+                if Instant::now() >= deadline {
+                    return Err(Fault::Timeout);
+                }
+                db.append(catalog, chunk, Tier::Raw, &cancel)?;
+                commits += 1;
+            }
+        }
+        let elapsed = start.elapsed().as_micros() as u64;
+        let after = meter()?;
+        let costs = db.costs()?;
+        assert_eq!(costs.writes.calls, commits);
+        assert_eq!(costs.committed, 6404);
+        assert_eq!(costs.dropped + costs.rejected, 0);
+        if target.is_some() {
+            drop(db);
+            db = open(target.as_deref())?;
+        }
+        let checked = history(&mut db, batches, &cancel)?;
+        rows.push(
+            json!({"max_group":size,"writes":commits,"before":before,"after":after,
+        "db_bytes":costs.database_bytes, "elapsed_us":elapsed, "history":checked}),
+        );
+    }
+    Ok(Json::Array(rows))
+}
+
 fn trial(
     mode: usize,
+    rep: usize,
     storage: bool,
     path: Option<&Path>,
     deadline: Instant,
@@ -210,6 +263,10 @@ fn trial(
             "dropped":stats.dropped,"writes":costs.writes.calls,"flush_p95_us":p95(&mut flush),
             "db_bytes_5s":growth, "reopened":path.is_some()});
     }
+    if storage && MODES[mode].0 == "diagnostic" {
+        result["write_comparison"] =
+            write_comparison(rt.hub(), &delivered, path, !rep.is_multiple_of(2), deadline)?;
+    }
     Ok((wire, result))
 }
 
@@ -241,8 +298,8 @@ fn main() -> Result<(), Fault> {
                 .map(|root| root.join(format!("{rep}-{mode}.sqlite")));
             let path = folder.as_deref();
             let first = (index + rep) % 2 == 0;
-            let a = trial(mode, first, path, deadline)?;
-            let b = trial(mode, !first, path, deadline)?;
+            let a = trial(mode, rep, first, path, deadline)?;
+            let b = trial(mode, rep, !first, path, deadline)?;
             if a.0 != b.0 {
                 return Err(Fault::Failed);
             }
