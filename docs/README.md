@@ -16,6 +16,8 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Contract decision](decisions/T0-01-sentinel-contract.md) | Series identity, arbitration and history |
 | [Worker decision](decisions/T0-02-sentinel-isolation.md) | Failure isolation and resource ownership |
 | [Sentinel evidence](evidence/sentinel-v1.md) | Windows observations, synthetic tests, overhead and limits |
+| [Echo T7](design/echo-t7.md) | Local replay, retention, analysis and host integration |
+| [Echo evidence](evidence/echo-t7.md) | Storage comparison, recovery, reproducibility and limits |
 | [Synthetic laboratory](design/crucible.md) | Workloads and experimental method |
 | [Thermal intelligence](design/helios.md) | Cooling and environmental modeling |
 | [Adaptive optimization](design/nexus.md) | Overdrive, profiles and AutoTune |
