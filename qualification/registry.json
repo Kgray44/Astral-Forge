@@ -442,7 +442,7 @@
       ],
       "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
       "state": "recorded-data verification passed",
-      "method": "Six real polls by T2. T8 double replay, source identity, Explorer and Fusion parity, injected stale masking.",
+      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -1297,7 +1297,7 @@
       ],
       "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
       "state": "implemented",
-      "method": "Five recordings with synthetic transport, loss, reset, stale and power-state change checks. No live desktop claim.",
+      "method": "Six recordings with synthetic transport, loss, reset, stale and power-state change checks. Hosted production core only, desktop comparison interrupted.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",

@@ -5,7 +5,8 @@ import { open } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const digest = "a9f7aebd9ae783cc9dd1db394b38872164f8dca3008a16c2ef0e97a082705073";
+const first = "a9f7aebd9ae783cc9dd1db394b38872164f8dca3008a16c2ef0e97a082705073";
+const second = "7ab167870e0eb1d306209d2c64210c3381221bb46e42c346c3f09e5fde1861a1";
 const group = "f0000501.0";
 const targets = [
   ["01000000", "CPU (Tctl/Tdie)", "cpu.temperature.tctl_tdie.report"],
@@ -14,12 +15,12 @@ const targets = [
   ["01000008", "CPU CCD1 (Tdie)", "cpu.temperature.ccd_tdie.report"],
 ];
 
-async function check(stage, path) {
+async function check(stage, path, digest) {
   const file = await open(path, "r");
   let raw;
   try {
     const info = await file.stat();
-    assert(info.isFile() && info.size === 1143268);
+    assert(info.isFile() && info.size === (digest === first ? 1143268 : 1147460));
     raw = Buffer.alloc(info.size);
     assert.equal((await file.read(raw)).bytesRead, raw.length);
   } finally {
@@ -61,7 +62,8 @@ async function check(stage, path) {
     const expected = new Set(i ? ids : metrics.keys());
     const age = samples[0].age_us;
     const poll = stamp.utc_us - age;
-    if (prior != null) assert.equal(poll - prior, 2000000);
+    if (prior != null)
+      assert.equal(poll - prior, digest === second && i === 3 ? 4000000 : 2000000);
     prior = poll;
     ages.push(age);
     stream.consume({ version, body: {
@@ -91,6 +93,7 @@ async function check(stage, path) {
     const id = group + ":0100008" + i + ".current";
     const m = metrics.get(id);
     assert.equal(m.name, "Core" + i);
+    assert.equal(m.taxonomy, digest === first ? "vendor.temperature" : "cpu.temperature.core.report");
     assert.equal(m.unit, "\u00b0C");
     assert.equal(new Set(levels.get(id)).size, 6);
   }
@@ -120,9 +123,60 @@ async function check(stage, path) {
   }
   console.log("SM2 recorded replay", { samples: book.samples, polls: ages.length,
     ageMinUs: Math.min(...ages), ageMaxUs: Math.max(...ages), result });
+  return { stream, metrics, catalog, batches };
 }
 
-check(...process.argv.slice(2)).catch((err) => {
+async function compare(stage, initial, repeat) {
+  const a = await check(stage, initial, first);
+  if (!repeat) return;
+  const b = await check(stage, repeat, second);
+  assert.notEqual(a.stream.run, b.stream.run);
+  assert.equal(a.catalog.generation, b.catalog.generation);
+  assert.equal(a.catalog.provider_version, b.catalog.provider_version);
+  let changed = 0;
+  for (const [id, before] of a.metrics) {
+    const after = b.metrics.get(id);
+    assert(after);
+    if (before.taxonomy !== after.taxonomy) {
+      assert.notEqual(before.semantics, after.semantics);
+      changed++;
+    } else assert.equal(before.semantics, after.semantics);
+  }
+  assert.equal(changed, 176);
+  const moduleAt = (name) =>
+    import(pathToFileURL(resolve(stage, "fusion/ui/explorer", name + ".ts")).href);
+  const { keyOf } = await moduleAt("model");
+  const { historical } = await moduleAt("stream");
+  const page = { truncated: false, epochs: [{ catalog: a.catalog, batches: a.batches }] };
+  const lane = (id) => b.stream.wire.book.channels.get(
+    keyOf(b.catalog.provider, group + ":" + id + ".current"),
+  );
+  const core = historical(page, lane("01000080"));
+  assert.equal(core.points.length, 0);
+  assert.equal(core.message, "Different device or definition excluded");
+  const control = historical(page, lane("01000000"));
+  // The two captures have distinct boot-scoped anchors even for the
+  // unchanged Tctl/Tdie definition. Never stitch across this boundary.
+  assert.notDeepEqual(
+    a.catalog.devices.find((d) => d.local_id === group).anchor,
+    b.catalog.devices.find((d) => d.local_id === group).anchor,
+  );
+  assert.equal(control.points.length, 0);
+  assert.equal(control.message, "Different device or definition excluded");
+
+  // Isolate the definition check on one anchor. Change the requested
+  // metadata in memory only. Neither recorded epoch is modified.
+  const id = group + ":01000080.current";
+  const old = a.stream.wire.book.channels.get(keyOf(a.catalog.provider, id));
+  assert.equal(historical(page, old).points.length, 6);
+  const projected = { ...old, raw: { ...old.raw, descriptor: b.metrics.get(id) } };
+  const excluded = historical(page, projected);
+  assert.equal(excluded.points.length, 0);
+  assert.equal(excluded.message, "Different device or definition excluded");
+  console.log("Separate anchors and changed Core0 definition excluded. 176 changed definitions.");
+}
+
+compare(...process.argv.slice(2)).catch((err) => {
   console.error("SM2 replay refused.", err.stack?.match(/sm2\.mjs:\d+/)?.[0]);
   process.exitCode = 1;
 });
