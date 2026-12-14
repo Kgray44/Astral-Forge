@@ -4,7 +4,7 @@ import subprocess
 import sys
 import unittest
 from io import StringIO
-from probe import Worker
+from probe import BRIDGE, Governor, Worker
 from unittest.mock import patch
 
 from cost import FIRST_LIGHT, POWER, active_only, first_light, main, eligible, result, states, window
@@ -60,10 +60,10 @@ class Qualification(unittest.TestCase):
     def test_sleeping_window_only_discovers_once(self):
         frame = dict(samples=[dict(id=k, quality="Good", value=dict(Enumeration=v))
                               for k, v in IDLE.items()], stamp=dict(utc_us=0))
-        with (patch("cost.Worker") as worker, patch("cost.admission"),
+        with (patch("cost.Worker") as worker, patch("cost.admission", return_value=(True, True, True, [2**36]*2)), patch("cost.Governor"),
               patch("cost.timed", return_value=frame) as timed,
-              patch("cost.time.monotonic", side_effect=range(100)),
-              patch("builtins.print")):
+              patch("cost.time.monotonic", side_effect=range(100)), patch("cost.time.sleep"),
+              patch("cost.record")):
             from unittest.mock import MagicMock
             ref, candidate = MagicMock(), MagicMock()
             ref.__enter__.return_value = ref
@@ -94,11 +94,11 @@ class Qualification(unittest.TestCase):
     def test_expired_power_prevents_candidate(self):
         data = dict(samples=[dict(id=k, quality="Good", value=dict(Enumeration=v))
                              for k, v in ON.items()], stamp=dict(utc_us=0))
-        with (patch("cost.Worker") as worker, patch("cost.admission"),
+        with (patch("cost.Worker") as worker, patch("cost.admission", return_value=(True, True, True, [2**36]*2)), patch("cost.Governor"),
               patch("cost.timed", return_value=data),
-              patch("cost.time.monotonic", side_effect=range(100)),
-              patch("cost.time.perf_counter_ns", side_effect=[0, 1, 2_000_000_000]),
-              patch("builtins.print")):
+              patch("cost.time.monotonic", side_effect=range(100)), patch("cost.time.sleep"),
+              patch("cost.time.perf_counter_ns", side_effect=[0, 2_000_000_000]),
+              patch("cost.record")):
             ref = worker.return_value.__enter__.return_value
             ref.catalog = dict(metrics=[dict(id=k, device=k, original_id=POWER) for k in ON],
                                devices=[dict(local_id=k) for k in ON])
@@ -186,10 +186,10 @@ class Qualification(unittest.TestCase):
                     if preflight_error:
                         raise RuntimeError("thermal hold")
 
-                with (patch("cost.Worker", side_effect=[ref, candidate]), patch("cost.admission"),
+                with (patch("cost.Worker", side_effect=[ref, candidate]), patch("cost.admission", return_value=(True, True, True, [2**36]*2)), patch("cost.Governor"),
                       patch("cost.timed", side_effect=timed),
-                      patch("cost.time.monotonic", side_effect=range(100)),
-                      patch("builtins.print")):
+                      patch("cost.time.monotonic", side_effect=range(100)), patch("cost.time.sleep"),
+                      patch("cost.record")):
                     if display == IDLE or preflight_error:
                         with self.assertRaises(RuntimeError):
                             window("nvml", None, safety)
@@ -198,3 +198,23 @@ class Qualification(unittest.TestCase):
                         window("nvml", None, safety)
                         self.assertEqual(events, ["preflight", "discover", "sample", "sample",
                                                   "sample", "closed", "postflight"])
+
+    def test_live_governor_bridge_with_synthetic_conditions_only(self):
+        env = (True, True, True, True, True, [2**36, 2**36])
+        self.assertTrue(BRIDGE.is_file(), "build gpu-admission first")
+        with Governor() as governor:
+            for op in ("pnp", "check", "nvml", "check", "release", "engines", "release", "done"):
+                governor.authorize(op, env)
+        self.assertFalse(governor.thread.is_alive())
+        with Governor() as governor, self.assertRaisesRegex(RuntimeError, "Denied"):
+            governor.authorize("pnp", (True, True, True, True, False, env[-1]))
+        with Governor() as governor:
+            governor.authorize("pnp", env)
+            governor.authorize("nvml", env)
+            with self.assertRaisesRegex(RuntimeError, "Denied"):
+                governor.authorize("check", (True, True, True, False, True, env[-1]))
+        self.assertIsNotNone(governor.child.poll())
+        with Governor() as governor:
+            governor.authorize("pnp", env)
+            with self.assertRaisesRegex(RuntimeError, "Denied"):
+                governor.authorize("check", (True, True, True, True, True, [2**36, 30 * 2**30]))

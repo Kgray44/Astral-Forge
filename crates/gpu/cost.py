@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from probe import EXE, ROOT, SOURCES, Worker
+from probe import BRIDGE, EXE, ROOT, SOURCES, Governor, Worker
 
 STAGES = ("nvml-load", "nvml-init", "nvml-count", "nvml-handle")
 
@@ -34,7 +34,7 @@ def record(event, **fields):
 
 
 def identity(first_light_root=None, t8_root=None):
-    paths = [EXE, ROOT / "Cargo.lock", ROOT / "cost.py", ROOT / "probe.py"]
+    paths = [EXE, BRIDGE, ROOT / "Cargo.lock", ROOT / "cost.py", ROOT / "probe.py"]
     if first_light_root:
         paths.extend(first_light_root / "probe" / f for f in ["lab.py", "sensors.py"])
     if t8_root:
@@ -134,14 +134,18 @@ def admission(owned, deadline):
     last = (ctypes.c_uint32 * 2)(8, 0)
     if not battery or not battery.power_plugged or not ctypes.windll.user32.GetLastInputInfo(last):
         raise RuntimeError("idle AC operation required")
-    if (ctypes.windll.kernel32.GetTickCount() - last[1]) % 2**32 < 5000:
+    quiet = (ctypes.windll.kernel32.GetTickCount() - last[1]) % 2**32 >= 5000
+    if not quiet:
         raise RuntimeError("user active")
-    if any(psutil.disk_usage(d).free <= 30 * 2**30 + extra
-           for d, extra in (("C:\\", 64 * 2**20), ("D:\\", 0))):
+    free = [psutil.disk_usage(d).free for d in ("C:\\", "D:\\")]
+    if free[0] <= 30 * 2**30 + 64 * 2**20 or free[1] <= 30 * 2**30:
         raise RuntimeError("insufficient reserve")
-    for p in psutil.process_iter(["name"]):
-        if p.pid not in owned and (p.info["name"] or "").lower().startswith(BUSY):
-            raise RuntimeError("possible competing activity")
+    clear = not any(p.pid not in owned and (p.info["name"] or "").lower().startswith(BUSY)
+                    for p in psutil.process_iter(["name"]))
+    if not clear:
+        raise RuntimeError("possible competing activity")
+    reject_shared_producer()
+    return bool(battery.power_plugged), quiet, clear, free
 
 
 def states(catalog, batch):
@@ -225,15 +229,26 @@ def timed(worker, operation):
     return answer
 
 
-def window(source, target, safety=None, stop=None):
-    last_power = None
-    owned = set()
+def window(source, target, safety=None, stop=None, *, storage=False, low_level=False):
     deadline = time.monotonic() + 40
+    if stop is not None and stop.exists():
+        raise InterruptedError("manual stop")
+    admission(set(), deadline)
+    with Governor() as governor:
+        return governed(governor, deadline, source, target, safety, stop, storage, low_level)
 
-    def check():
+
+def governed(governor, deadline, source, target, safety, stop, storage, low_level):
+    last_power = None
+    owned = {governor.child.pid}
+
+    def check(op="check"):
         if stop is not None and stop.exists():
             raise InterruptedError("manual stop")
-        admission(owned, deadline)
+        ac, quiet, clear, free = admission(owned, deadline)
+        governor.authorize(op, (ac, quiet, clear, low_level, storage, free))
+        if op != "check":
+            record("t0", operation=op, free=free)
 
     def fresh():
         check()
@@ -246,7 +261,7 @@ def window(source, target, safety=None, stop=None):
             check()
             time.sleep(min(.2, max(0, until - time.monotonic())))
 
-    check()
+    check("pnp")
     with Worker("pnp") as ref:
         owned.add(ref.child.pid)
         check()
@@ -256,6 +271,11 @@ def window(source, target, safety=None, stop=None):
         def observe():
             check()
             nonlocal last_power
+            if last_power is not None:
+                remaining = (last_power + 1_000_000_000 - time.perf_counter_ns()) / 1e9
+                if remaining > 0:
+                    time.sleep(remaining)
+                    check()
             last_power = time.perf_counter_ns()
             batch = timed(ref, "sample")
             data = states(ref.catalog, batch)
@@ -275,7 +295,9 @@ def window(source, target, safety=None, stop=None):
             fresh()
             if not active_only(source, target, before) or any(v != before for v in history):
                 raise RuntimeError("First Light requires continuous D0 display observations")
+            check("nvml")
             safety(when, last_power)
+            check("release")
             if observe() != before:
                 raise RuntimeError("power changed across First Light check")
 
@@ -284,17 +306,20 @@ def window(source, target, safety=None, stop=None):
         if source == "pnp":
             observe()
         elif source in STAGES:
+            check("nvml")
             fresh()
             start = time.perf_counter_ns()
             run = subprocess.run([EXE, "--qualification-nvml", source], timeout=3,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, check=False)
+            check("release")
             record("boundary", source=source, rc=run.returncode, start_ns=start,
                    process_us=(time.perf_counter_ns()-start)//1000)
             observe()
             if run.returncode != 0:
                 raise RuntimeError("incomplete NVML boundary")
         else:
+            check(source)
             with Worker(source) as candidate:
                 owned.add(candidate.child.pid)
                 fresh()
@@ -313,6 +338,7 @@ def window(source, target, safety=None, stop=None):
                         if observe() != before:
                             raise RuntimeError("transition during sampling")
             owned.remove(candidate.child.pid)
+            check("release")
         if safety:
             watch("postflight")
         for _ in range(4):
@@ -320,8 +346,8 @@ def window(source, target, safety=None, stop=None):
             if observe() != before and safety:
                 raise RuntimeError("power changed during cooldown")
         outcome = result(before, history[3:])
-    owned.clear()
-    check()
+    owned.remove(ref.child.pid)
+    check("done")
     return outcome
 
 
@@ -349,7 +375,9 @@ def main():
                 def safety(when, last_power):
                     first_light(args.first_light_root, args.t8_root, when, last_power)
             stop = args.first_light_root / "captures" / "STOP" if args.first_light_root else None
-            outcome = window(args.source, args.sleeping_target, safety, stop)
+            outcome = window(args.source, args.sleeping_target, safety, stop,
+                             storage=args.admitted, low_level=args.admitted and (safety is not None or args.source in
+                             ("nvml", "nvapi", "adl", "igcl", *STAGES)))
             if build != identity(args.first_light_root, args.t8_root):
                 raise RuntimeError("build changed during trial")
     except (Exception, KeyboardInterrupt) as error:
