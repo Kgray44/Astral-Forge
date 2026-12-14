@@ -18,7 +18,13 @@ def git(*args):
 def prepare():
     pins = json.loads((HERE / "stack/revisions.json").read_text())
     extra = {
-        "phase1": ["native/Cargo.lock", "package-lock.json"],
+        "phase1": [
+            "native/Cargo.lock",
+            "package-lock.json",
+            "ui/port.mjs",
+            "ui/port.test.mjs",
+            "experience/first-ignition/integration.mjs",
+        ],
         "explorer": [
             f"ui/explorer/{part}.ts" for part in ("model", "sentinel", "recordings")
         ],
@@ -68,11 +74,22 @@ def prepare():
         dst.parent.mkdir(exist_ok=True, parents=True)
         with dst.open("xb") as stream:
             stream.write(git("cat-file", "blob", sha))
-    for rel in ["Cargo.toml", "Cargo.lock", "tests/stack.rs", "examples/native.rs"]:
-        dst = root / "qualification/stack" / rel
+    for rel in [
+        "Cargo.toml",
+        "src/lib.rs",
+        "src/bin/lab.rs",
+        "src/accuracy.rs",
+        "src/windows.rs",
+        "stack/Cargo.toml",
+        "stack/Cargo.lock",
+        "stack/tests/stack.rs",
+        "stack/examples/native.rs",
+        "stack/examples/pipeline.rs",
+    ]:
+        dst = root / "qualification" / rel
         dst.parent.mkdir(exist_ok=True, parents=True)
         with dst.open("xb") as stream:
-            stream.write((HERE / "stack" / rel).read_bytes())
+            stream.write((HERE / rel).read_bytes())
     (root / "ui/package.json").write_text('{"type":"module"}', encoding="utf8")
     return root
 

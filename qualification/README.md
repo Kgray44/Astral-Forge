@@ -28,7 +28,7 @@ $lab = '.\qualification\target\debug\lab.exe'
 & $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
 ```
 
-Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The Windows-only combined check extracts the eight crate trees, the Phase 1 native and npm lockfiles and Explorer’s three recording modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
+Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The combined check extracts the eight crate trees, the Phase 1 readiness bridge, native and npm lockfiles and Explorer’s three recording modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
 
 ```powershell
 Confirm-LabSpace
@@ -38,8 +38,13 @@ python -B qualification/audit.py $stage
 if ($LASTEXITCODE) { throw 'Review dependencies' }
 node qualification/explorer.mjs $stage
 if ($LASTEXITCODE) { throw 'Recording mismatch' }
+node --test "$stage/ui/port.test.mjs"
 $manifest = Join-Path $stage 'qualification\stack\Cargo.toml'
 cargo test --manifest-path $manifest --locked -- --nocapture --test-threads=1
+Confirm-LabSpace
+cargo build --manifest-path $manifest --locked --example pipeline
+if ($LASTEXITCODE) { throw 'Build failed' }
+node qualification/pipeline.mjs $stage "$env:CARGO_TARGET_DIR/debug/examples/pipeline.exe" --check
 Confirm-LabSpace
 cargo test --manifest-path "$stage\crates\echo\Cargo.toml" --locked --lib --test storage -- --test-threads=1
 # Optional private evidence on the machine that owns the recordings
@@ -50,6 +55,14 @@ cargo run --locked --manifest-path $manifest --example native -- $phase1Jsonl
 ```
 
 Set `$captures` to the First Light captures folder and `$phase1Jsonl` to a private native recording. The First Light script checks two pinned SHA-256 digests, order, completeness, valid timing and double replay. The Node check reads the three sanitized Sentinel tapes using the actual Explorer file reader. With both private arguments it also verifies the exact First Light and native hashes and compares recorded observations. Run private checks only against reviewed code. The native Rust example accepts at most 64 native batches and 1 MiB, checks each catalog epoch, compares every stored sample and stamp, and verifies restored Echo pages. No production database is opened. Interrupted source runs remain incomplete even if their retained batches replay correctly.
+
+### Integrated synthetic profiles
+
+The local `--check` path checks correctness once per profile in memory. It discards the timing results. The hosted workflow runs a warmup and three paired comparisons. Each pair covers 20 virtual seconds in both arms, with matching source data, scheduler, bounded active subscription and serialization. Only the candidate also captures committed cursors in the 16-entry, 2 MiB Echo inbox and flushes to a 4 MiB store every eight ticks or five virtual seconds, whichever comes first. The trial alternates arm order and reverses the profile order between repetitions. A 90-second Rust deadline and a 100-second parent timeout bound the child.
+
+Windows uses in-memory SQLite. On hosted Linux the script checks 512 MiB of scratch headroom and creates 20 fresh stores in a new staged subdirectory. It verifies file sizes, journal cleanup and all observations after close and reopen. The maximum persistent database allocation is 80 MiB plus a single active transaction reserve of 20 MiB. No owner database or user-selected output is accepted. Reproduction uses a new stage for each workflow run.
+
+Inspect `T8_PIPELINE` records in the hosted log. Exclude repetition zero. Pair by mode and repetition. Dispatch, flush and 16-batch page query p95 use nearest rank within a trial. Wall time includes dispatch, subscription, serialization, checks and resource sampling, with queueing, flushing and growth reads added in the candidate. Database open, shutdown, readback and Node replay sit outside that interval. Subtract the before values from after for process CPU ticks and transfer or storage counters. RSS samples are snapshots. Handle or descriptor counts after cleanup measure the whole harness. Linux storage writes use /proc/self/io write_bytes. Windows transfer counts include non-disk IO. Node time covers Blob construction and reading into Explorer’s model. There is no screen refresh or presentation measurement. Synthetic times do not predict collector CPU percentage, power, physical latency or long-term retention.
 
 ### Provider checks on the staged sources
 

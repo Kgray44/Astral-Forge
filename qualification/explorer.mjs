@@ -93,9 +93,23 @@ async function checkPrivate() {
     .map((line) => JSON.parse(line));
   assert.equal(rows.length, 6);
   assert.equal(book.channels.size, 54);
+  const { bridge } = await import(
+    pathToFileURL(join(stage, "ui", "port.mjs")).href
+  );
+  const port = bridge(String(rows[0].boot));
   let missing = 0;
   for (const [i, row] of rows.entries()) {
     assert.equal(Object.keys(row.metrics).length, 54);
+    assert(port.update({ latest: row }, "Live", false, i));
+    const view = port.source.read();
+    assert.equal(view.network.status, i === 0 ? "pending" : "available");
+    for (const k of ["npu", "igpu", "cooling"])
+      assert.equal(view[k].status, "unsupported");
+    assert.equal(view.memory.status, "available");
+    assert.equal(
+      view.cpu.activity,
+      i === 0 ? undefined : row.metrics.busy.value / 100,
+    );
     for (const [id, metric] of Object.entries(row.metrics)) {
       const s = book.channels.get(nativeKey(id));
       assert.equal(s.points.length, rows.length);
@@ -109,6 +123,15 @@ async function checkPrivate() {
       assert.equal(point.number, metric.value);
       missing += Number(point.number === null);
     }
+  }
+  for (const [i, state] of ["Paused", "Stale", "Live"].entries()) {
+    assert(
+      port.update({ latest: rows.at(-1) }, state, i === 2, rows.length + i),
+    );
+    const view = port.source.read();
+    assert.equal(view.telemetry.status, ["paused", "stale", "disconnected"][i]);
+    for (const k of ["cpu", "memory", "gpu"])
+      assert.equal(view[k].activity, undefined);
   }
   assert.equal(missing, 49);
   assert.equal(rows.filter((row) => row.gap).length, 1);

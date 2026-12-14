@@ -130,14 +130,14 @@ pub fn observe() -> Result<Json, Fault> {
 }
 
 #[derive(Default)]
-struct Resources {
-    cpu_ticks: u64,
-    handles: u32,
-    rss: usize,
-    written: u64,
+pub struct Resources {
+    pub cpu_ticks: u64,
+    pub handles: u32,
+    pub rss: usize,
+    pub written: u64,
 }
 
-fn snapshot() -> Result<Resources, Fault> {
+pub fn snapshot() -> Result<Resources, Fault> {
     use windows_sys::Win32::System::{ProcessStatus::*, Threading::*};
     let mut io = IO_COUNTERS::default();
     let mut handles = 0;

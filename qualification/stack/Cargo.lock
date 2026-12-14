@@ -69,6 +69,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-qualification"
+version = "0.1.0"
+dependencies = [
+ "astral-sentinel",
+ "serde_json",
+ "windows-sys",
+]
+
+[[package]]
 name = "astral-sentinel"
 version = "1.0.0"
 dependencies = [
@@ -87,8 +96,10 @@ dependencies = [
  "astral-graphics",
  "astral-hardware",
  "astral-profiling",
+ "astral-qualification",
  "astral-sentinel",
  "astral-windows",
+ "serde_json",
 ]
 
 [[package]]
