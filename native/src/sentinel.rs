@@ -6,6 +6,16 @@ use windows_sys::Win32::{
 };
 
 type Traffic = BTreeMap<u64, (u64, u64)>;
+
+fn include_traffic(row: &MIB_IF_ROW2) -> bool {
+    // netioapi.h declares FilterInterface as the second bit of the status byte.
+    // NDIS filters can each repeat the adapter's octets. Virtual adapters are
+    // still interfaces, so requiring HardwareInterface would be too restrictive.
+    const FILTER_INTERFACE: u8 = 1 << 1;
+    row.Type != MIB_IF_TYPE_LOOPBACK
+        && row.InterfaceAndOperStatusFlags._bitfield & FILTER_INTERFACE == 0
+}
+
 fn traffic() -> Option<Traffic> {
     let mut table = null_mut();
     unsafe {
@@ -16,7 +26,7 @@ fn traffic() -> Option<Traffic> {
         let rows =
             std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
         for r in rows {
-            if r.Type != MIB_IF_TYPE_LOOPBACK {
+            if include_traffic(r) {
                 totals.insert(r.InterfaceLuid.Value, (r.InOctets, r.OutOctets));
             }
         }
@@ -177,7 +187,14 @@ impl Collector {
             ("rx", "Receive", rates.map(|p| p.0)),
             ("tx", "Transmit", rates.map(|p| p.1)),
         ] {
-            b.put(key, name, "network", "MiB/s", "GetIfTable2", v);
+            b.put(
+                key,
+                name,
+                "network",
+                "MiB/s",
+                "GetIfTable2 (excluding loopback and filters)",
+                v,
+            );
             b.derived(key)
         }
         if ticks().saturating_sub(b.mono) > 2000 {
@@ -191,6 +208,21 @@ impl Collector {
         b
     }
 }
+#[test]
+fn exclude_ndis_copies_but_keep_virtual_interfaces() {
+    let mut row = MIB_IF_ROW2 {
+        Type: 6,
+        ..Default::default()
+    };
+    for (flags, expected) in [(0, true), (1, true), (5, true), (2, false), (7, false)] {
+        row.InterfaceAndOperStatusFlags._bitfield = flags;
+        assert_eq!(include_traffic(&row), expected);
+    }
+    row.InterfaceAndOperStatusFlags._bitfield = 0;
+    row.Type = MIB_IF_TYPE_LOOPBACK;
+    assert!(!include_traffic(&row));
+}
+
 #[test]
 fn interface_reset() {
     let old = Traffic::from([(1, (10, 20))]);
