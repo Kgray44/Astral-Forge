@@ -35,6 +35,8 @@ try {
     $computer.IsBatteryEnabled = $true
     try {
         $computer.Open()
+        # Allow delta-based sensors to establish a baseline after initialization.
+        Start-Sleep -Milliseconds 1000
         if (Test-EngineConflict) { exit 3 }
         foreach ($node in $computer.Hardware) { Read-HardwareNode $node '' 0 }
     } finally { $computer.Close() }

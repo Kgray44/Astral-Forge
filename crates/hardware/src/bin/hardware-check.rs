@@ -6,13 +6,17 @@ use astral_sentinel::{
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn stamp() -> Result<Stamp, Fault> {
+    static SESSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Fault::Invalid)?;
+    // No durable boot identity in this one-shot process. Never join two launches.
+    let token =
+        SESSION.get_or_init(|| format!("check-{}-{}", std::process::id(), elapsed.as_nanos()));
     Ok(Stamp {
-        boot: "diagnostic-session".into(),
-        run: std::process::id().to_string(),
-        utc_us: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| Fault::Invalid)?
-            .as_micros() as u64,
+        boot: token.clone(),
+        run: token.clone(),
+        utc_us: elapsed.as_micros() as u64,
         mono_us: uptime(),
     })
 }
