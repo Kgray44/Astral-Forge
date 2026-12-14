@@ -136,6 +136,9 @@ impl Store {
         if !admitted(path) {
             return Err("Storage reserve · history suspended".into());
         }
+        Self::recover(path, limits)
+    }
+    fn recover(path: &Path, limits: Limits) -> Result<Self> {
         std::fs::create_dir_all(path.parent().ok_or("Missing folder")?)
             .map_err(|_| "Folder unavailable")?;
         let mut isolated = false;
@@ -377,12 +380,12 @@ mod tests {
         assert!(!p.exists());
         let limits = Limits::configured();
         let t = now();
-        Store::connect(&p, limits)
+        Store::recover(&p, limits)
             .unwrap()
             .append(&[batch(t)], true)
             .unwrap();
         assert_eq!(
-            Store::connect(&p, limits)
+            Store::recover(&p, limits)
                 .unwrap()
                 .history(&req(t))
                 .unwrap()
@@ -391,8 +394,51 @@ mod tests {
             1
         );
         std::fs::write(&p, b"damaged sqlite header").unwrap();
-        assert!(Store::connect(&p, limits).unwrap().isolated);
+        assert!(Store::recover(&p, limits).unwrap().isolated);
         erase(&p).unwrap();
         assert!(!p.exists() && !p.with_extension("quarantine").exists())
+    }
+    #[test]
+    fn crash_during_transaction() {
+        // Child terminates before COMMIT without running SQLite destructors.
+        let p = std::env::temp_dir().join(format!("af-crash-{}.sqlite", std::process::id()));
+        if std::env::args().any(|v| v == "--exact") && std::env::var_os("AF_TEST_CHILD").is_some() {
+            let parent = std::env::var("AF_TEST_CHILD")
+                .unwrap()
+                .parse::<u32>()
+                .unwrap();
+            let path = std::env::temp_dir().join(format!("af-crash-{parent}.sqlite"));
+            let c = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .unwrap();
+            c.execute_batch("PRAGMA cache_size=2; BEGIN IMMEDIATE; DELETE FROM chunks; INSERT INTO chunks (lo,hi,payload) VALUES(1,1,zeroblob(131072));").unwrap();
+            std::process::exit(23);
+        }
+        assert!(!p.exists());
+        let limits = Limits::configured();
+        let t = now();
+        Store::recover(&p, limits)
+            .unwrap()
+            .append(&[batch(t)], true)
+            .unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "store::tests::crash_during_transaction"])
+            .env("AF_TEST_CHILD", std::process::id().to_string())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(23));
+        assert_eq!(
+            Store::recover(&p, limits)
+                .unwrap()
+                .history(&req(t))
+                .unwrap()
+                .points
+                .len(),
+            1
+        );
+        erase(&p).unwrap();
+    }
+    #[test]
+    fn pressure_blocks_open_before_creation() {
+        assert!(Store::connect(Path::new(""), Limits::configured()).is_err());
     }
 }
