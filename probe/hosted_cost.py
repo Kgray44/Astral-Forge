@@ -4,18 +4,13 @@ import json
 import os
 from pathlib import Path
 import time
+import win32process
 
 from native_check import (
-    button,
-    connect,
     environment,
     enrolled_process,
     finish,
-    launch,
     observe_cost,
-    psutil,
-    sync_playwright,
-    window,
     win32con,
     win32gui,
 )
@@ -33,7 +28,7 @@ def run():
     prefix.mkdir()
     start = time.monotonic()
 
-    def measure(mode, process=None, page=None, hwnd=None):
+    def measure(mode, process=None, hwnd=None, title=None):
         def verify():
             if time.monotonic() - start > 210:
                 raise InterruptedError("Hosted time limit")
@@ -41,12 +36,14 @@ def run():
                 raise InterruptedError("Observer stopped")
             if mode == "minimized" and not win32gui.IsIconic(hwnd):
                 raise InterruptedError("Window restored")
+            if title is not None and win32gui.GetWindowText(hwnd) != title:
+                raise InterruptedError("Mode changed during comparison")
             if mode == "closed" and win32gui.IsWindow(hwnd):
                 raise InterruptedError("Window still open")
 
         time.sleep(1)
         verify()
-        row = observe_cost(mode, 6, verify, process, page)
+        row = observe_cost(mode, 6, verify, process)
         print("Hosted window", json.dumps(row, allow_nan=False), flush=True)
 
     for _ in range(3):
@@ -62,43 +59,58 @@ def run():
             sampler.wait()
         sampler.controller_job.Close()
 
-    with sync_playwright() as play:
-        p, port = launch(folder, prefix)
-        try:
-            page = connect(play, port)
-            page.evaluate(
-                """() => document.querySelector('[aria-label="Skip First Ignition"]')?.click()"""
-            )
-            page.wait_for_selector(".status .on", timeout=25000)
-            main = window(p, "main")
-            page.wait_for_timeout(4000)
-            # Each presentation takes first, middle and last position once.
-            views = ("spatial", "flat", "minimized")
-            for shift in range(3):
-                for mode in views[shift:] + views[:shift]:
-                    if win32gui.IsIconic(main):
-                        win32gui.ShowWindow(main, win32con.SW_RESTORE)
-                    page.wait_for_selector('.native[data-visible="true"] .status .on')
-                    button(page, "Flat" if mode == "flat" else "Spatial").click()
-                    if mode == "minimized":
-                        win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
-                        measure(mode, p, hwnd=main)
-                    else:
-                        measure(mode, p, page)
-            if win32gui.IsIconic(main):
-                win32gui.ShowWindow(main, win32con.SW_RESTORE)
-            counts = page.evaluate("""async () => {
-                const {saved,dropped,faults} = await window.__TAURI_INTERNALS__.invoke("snapshot");
-                return {saved,dropped,faults}
-            }""")
-            print("Hosted desktop counters", counts, flush=True)
-            assert counts["faults"] == 0
-            win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
-            time.sleep(3)
-            for _ in range(3):
-                measure("closed", p, hwnd=main)
-        finally:
-            finish(p)
+    env = environment()
+    env["AF_COST_OUTPUT"] = "1"
+    env["WEBVIEW2_USER_DATA_FOLDER"] = str(prefix / "webview")
+    p = enrolled_process([folder / "astral-forge.exe"], env)
+
+    def stage(label, exact=False):
+        wanted = "AF test " + label
+        deadline = time.perf_counter() + 30
+        while time.perf_counter() < deadline:
+            assert p.poll() is None
+            hits = []
+
+            def visit(hwnd, _):
+                if win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid:
+                    t = win32gui.GetWindowText(hwnd)
+                    if t.startswith("AF test "):
+                        hits.append((hwnd, t))
+
+            win32gui.EnumWindows(visit, None)
+            for hwnd, title in hits:
+                if title.startswith("AF test failed"):
+                    raise RuntimeError(title)
+                if title == wanted or (not exact and title.startswith(wanted + " ")):
+                    return hwnd, title
+            time.sleep(0.05)
+        raise RuntimeError("Unconfirmed cost window " + label)
+
+    try:
+        modes = ("spatial", "flat", "minimized")
+        arm = 0
+        for shift in range(3):
+            for mode in modes[shift:] + modes[:shift]:
+                arm += 1
+                main, title = stage(f"{arm} {mode}", exact=True)
+                if mode == "minimized":
+                    win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
+                measure(mode, p, main, title)
+                if mode == "minimized":
+                    win32gui.ShowWindow(main, win32con.SW_RESTORE)
+                else:
+                    _, receipt = stage("timing " + str(arm))
+                    print("Hosted callback Hz and p95 ms", mode, receipt.split()[-2:], flush=True)
+        main, receipt = stage("counts")
+        saved, dropped, faults = map(int, receipt.split()[-3:])
+        print("Hosted desktop saved dropped faults", saved, dropped, faults, flush=True)
+        assert faults == 0 and saved + dropped > 0
+        win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
+        time.sleep(3)
+        for _ in range(3):
+            measure("closed", p, main)
+    finally:
+        finish(p)
 
 
 if __name__ == "__main__":
