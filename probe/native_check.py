@@ -1,5 +1,6 @@
 """Opt-in Windows integration checks on the reference laptop. Run from project root."""
 
+from contextlib import contextmanager
 from pathlib import Path
 import argparse
 import base64
@@ -12,7 +13,7 @@ import time
 import threading
 import shutil
 from lab import Sentinel, psutil, watch, guard, stop
-from machine_lease import qualification_lease
+from machine_lease import low_level_lease, qualification_lease
 from native_pairs import summarize
 from observe import sync_playwright
 import win32con
@@ -64,8 +65,31 @@ class Monitor:
         self.done = threading.Event()
         self.failure = None
         self.p = None
-        self.sensor = open_reference()
+        self.latest = None
+        self.delivered = None
+        self.cache_lock = threading.Lock()
         self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.sensor = open_reference()
+
+    def publish(self, started, sample):
+        with self.cache_lock:
+            self.latest = started, sample.copy()
+
+    def reference(self):
+        # Only the watchdog polls First Light. Never duplicate a reference
+        # row for a pair, refresh its timestamp or accept a stalled watchdog.
+        self.verify()
+        check_sensor_owner()
+        with self.cache_lock:
+            if self.latest is None:
+                raise InterruptedError("Missing reference sample")
+            started, sample = self.latest
+            if clock() - started > 1.5 or (
+                self.delivered is not None and sample["t"] <= self.delivered
+            ):
+                raise InterruptedError("Stale reference sample")
+            self.delivered = sample["t"]
+            return sample.copy()
 
     def begin(self):
         reason = None
@@ -73,10 +97,12 @@ class Monitor:
         for _ in range(120):
             time.sleep(1)
             check_sensor_owner()
+            started = clock()
             d = self.sensor.sample()
             reason = watch(d, False) or ("overlapping work" if competing() else None)
             quiet = 0 if reason else quiet + 1
             if quiet >= 4:
+                self.publish(started, d)
                 self.thread.start()
                 return
         raise InterruptedError(
@@ -100,9 +126,11 @@ class Monitor:
                     raise InterruptedError("Time or storage budget")
                 if competing():
                     raise InterruptedError("overlapping work")
+                started = clock()
                 d = self.sensor.sample()
                 try:
                     watch(d, True)
+                    self.publish(started, d)
                 except InterruptedError:
                     print(
                         "Last check",
@@ -142,7 +170,7 @@ def environment():
     return {k: v for k, v in os.environ.items() if k.upper() != "REACTBITS_LICENSE_KEY"}
 
 
-def ready():
+def reserve_receipt():
     subprocess.run(
         [
             "powershell.exe",
@@ -159,6 +187,9 @@ def ready():
         ],
         check=True,
     )
+
+
+def ready():
     if stop.exists():
         raise InterruptedError("manual stop")
     if any(
@@ -166,31 +197,26 @@ def ready():
         for p in psutil.process_iter(["name"])
     ):
         raise RuntimeError("Exit existing Astral Forge first")
-    out.mkdir(exist_ok=True)
 
 
 def compare(folder, prefix, monitor):
-    sensor = open_reference()
     with (
         (prefix / "native.jsonl").open("x") as data,
         (prefix / "reference.jsonl").open("x") as reference,
         (prefix / "storage.jsonl").open("x") as receipt,
     ):
         monitor.verify()
-        p = subprocess.Popen(
+        rows = []
+        with enrolled_collector(
             [folder / "sentinel-check.exe", "compare"],
-            env=environment(),
+            monitor,
             stdout=data,
             stderr=receipt,
-        )
-        monitor.own(p)
-        rows = []
-        try:
+        ) as p:
             for _ in range(18):
                 time.sleep(1)
                 monitor.verify()
-                check_sensor_owner()
-                d = sensor.sample()
+                d = monitor.reference()
                 print(json.dumps(d), file=reference, flush=True)
                 if (
                     stop.exists()
@@ -205,10 +231,6 @@ def compare(folder, prefix, monitor):
                 if p.poll() is not None:
                     break
             assert p.wait(timeout=3) == 0
-        finally:
-            if p.poll() is None:
-                p.kill()
-                p.wait()
     batches = [
         json.loads(v)
         for v in (prefix / "native.jsonl").read_text(encoding="utf8").splitlines()
@@ -314,14 +336,26 @@ def connect(play, port):
     raise RuntimeError("No observatory WebView")
 
 
-def walkthrough_job():
-    """Cap this test's process tree only. Never use for performance evidence."""
+CONTROLLER_JOB = r"Global\AstralForge.NativeController.v1"
+
+
+def controller_job(walkthrough):
+    """The outer owner enrolls the suspended child. Never inherit the job handle."""
     import ctypes
+    import win32api
     import win32job
 
-    import uuid
-
-    job = win32job.CreateJobObject(None, "ForgeWalkthrough-" + uuid.uuid4().hex)
+    win32api.SetLastError(0)
+    job = win32job.CreateJobObject(None, CONTROLLER_JOB)
+    if win32api.GetLastError() == 183:
+        job.Close()
+        raise BlockingIOError("Native controller job already exists")
+    kind = win32job.JobObjectExtendedLimitInformation
+    limits = win32job.QueryInformationJobObject(job, kind)
+    limits["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    win32job.SetInformationJobObject(job, kind, limits)
+    if not walkthrough:
+        return job
     # JobObjectCpuRateControlInformation, ENABLE | HARD_CAP, 12% of the host.
     rate = (ctypes.c_uint32 * 2)(1 | 4, 1200)
     if not ctypes.windll.kernel32.SetInformationJobObject(
@@ -340,36 +374,91 @@ def launch(folder, prefix, walkthrough=False):
         f"--remote-debugging-port={port} --disk-cache-size=8388608"
     )
     env["WEBVIEW2_USER_DATA_FOLDER"] = str((prefix / "webview").resolve())
-    flags = 0
-    if walkthrough:
-        import win32job
-        import win32api
+    return enrolled_process([folder / "astral-forge.exe"], env, walkthrough), port
 
-        job = walkthrough_job()
-        flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS | win32process.CREATE_SUSPENDED
-    p = psutil.Popen(
-        [folder / "astral-forge.exe"],
-        env=env,
-        stderr=subprocess.PIPE,
-        creationflags=flags,
-    )
+
+def enrolled_process(
+    args, env, walkthrough=False, *, stdout=None, stderr=subprocess.PIPE
+):
+    import win32job
+    import win32api
+
+    job = controller_job(walkthrough)
+    flags = win32process.CREATE_SUSPENDED
     if walkthrough:
+        flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
+    try:
+        p = psutil.Popen(
+            args, env=env, stdout=stdout, stderr=stderr, creationflags=flags
+        )
         try:
             handle = win32api.OpenProcess(
                 win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, p.pid
             )
-            win32job.AssignProcessToJobObject(job, handle)
-            handle.Close()
-            p.walkthrough_job = job
+            try:
+                win32job.AssignProcessToJobObject(job, handle)
+            finally:
+                handle.Close()
+            p.controller_job = job
             p.resume()
+            return p
         except BaseException:
-            p.kill()
-            p.wait()
+            if p.poll() is None:
+                p.kill()
+            p.wait(timeout=6)
             raise
-    return p, port
+    except BaseException:
+        job.Close()
+        raise
+
+
+def close_job(p):
+    import win32job
+
+    job = getattr(p, "controller_job", None)
+    if job is not None:
+        try:
+            for _ in range(60):
+                info = win32job.QueryInformationJobObject(
+                    job, win32job.JobObjectBasicAccountingInformation
+                )
+                if not info["ActiveProcesses"]:
+                    break
+                time.sleep(0.1)
+            else:
+                raise InterruptedError("Native worker cleanup unconfirmed")
+        finally:
+            job.Close()
+
+
+@contextmanager
+def enrolled_collector(args, monitor, **streams):
+    monitor.verify()
+    p = enrolled_process(args, environment(), **streams)
+    try:
+        monitor.own(p)
+        yield p
+    finally:
+        try:
+            if p.poll() is None:
+                p.kill()
+            p.wait(timeout=6)
+        finally:
+            try:
+                close_job(p)
+            finally:
+                if p.stderr is not None:
+                    p.stderr.close()
 
 
 def finish(p):
+    try:
+        close_desktop(p)
+    finally:
+        close_job(p)
+
+
+def close_desktop(p):
     if p.poll() is not None:
         print("Shell exited", p.returncode, flush=True)
         if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -630,16 +719,10 @@ def observe_cost(mode, seconds, verify, p=None, page=None, sample=None):
 
 
 def cost(folder, prefix, monitor):
-    sensor = open_reference()
-
-    def reference():
-        check_sensor_owner()
-        return sensor.sample()
-
     def measure(mode, p=None, page=None):
         time.sleep(2)
         monitor.verify()
-        row = observe_cost(mode, 10, monitor.verify, p, page, reference)
+        row = observe_cost(mode, 10, monitor.verify, p, page, monitor.reference)
         print(row, flush=True)
         with (prefix / "cost.jsonl").open("a") as f:
             print(json.dumps(row), file=f)
@@ -648,22 +731,18 @@ def cost(folder, prefix, monitor):
 
     measure("baseline")
     monitor.verify()
-    collector = psutil.Popen(
-        [folder / "sentinel-check.exe", "collector"], env=environment()
-    )
-    monitor.own(collector)
-    try:
+    with enrolled_collector(
+        [folder / "sentinel-check.exe", "collector"],
+        monitor,
+        stderr=subprocess.DEVNULL,
+    ) as collector:
         measure("collector", collector)
         assert collector.wait(timeout=38) == 0
-    finally:
-        if collector.poll() is None:
-            collector.kill()
-            collector.wait()
     with sync_playwright() as play:
         monitor.verify()
         p, port = launch(folder, prefix)
-        monitor.own(p)
         try:
+            monitor.own(p)
             page = connect(play, port)
             if page.locator(".ignition").count():
                 button(page, "Skip First Ignition").click()
@@ -691,13 +770,31 @@ def main():
     parser.add_argument("mode", choices=["compare", "journey", "cost"])
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
-    ready()
+    # No path creation, preflight, sensor initialization or second owner if
+    # the machine slot is held. Denied outer attempts leave a console receipt.
+    try:
+        with qualification_lease():
+            admitted_run(args)
+    except Exception as exc:
+        print("Interrupted", args.mode, type(exc).__name__, flush=True)
+        raise
+
+
+def admitted_run(args):
+    reserve_receipt()
+    out.mkdir(exist_ok=True)
     prefix = out / ("native-" + str(time.time_ns()))
     prefix.mkdir()
     print(prefix, flush=True)
     try:
-        with qualification_lease():
-            exercise(args, prefix, Monitor())
+        ready()
+        with low_level_lease():
+            monitor = Monitor()
+            try:
+                exercise(args, prefix, monitor)
+            finally:
+                monitor.sensor.close()
+        (prefix / "complete.txt").write_text(args.mode)
     except Exception as e:
         reason = (
             str(e)
@@ -706,7 +803,6 @@ def main():
         )
         (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
         raise
-    (prefix / "complete.txt").write_text(args.mode)
 
 
 def exercise(args, prefix, monitor):
@@ -720,8 +816,8 @@ def exercise(args, prefix, monitor):
             with sync_playwright() as play:
                 monitor.verify()
                 p, port = launch(args.folder, prefix, walkthrough=True)
-                monitor.own(p)
                 try:
+                    monitor.own(p)
                     page = connect(play, port)
                     check(page, prefix, p, args.folder, port)
                 finally:
@@ -731,5 +827,4 @@ def exercise(args, prefix, monitor):
 
 
 if __name__ == "__main__":
-    # main owns the only lease so even a denied attempt gets a private receipt.
     main()

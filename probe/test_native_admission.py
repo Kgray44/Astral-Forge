@@ -16,6 +16,9 @@ class Admission(unittest.TestCase):
     def setUp(self):
         self.slot = "Local\\AstralForge.test." + uuid.uuid4().hex
         self.enterContext(patch.object(machine_lease, "NAME", self.slot))
+        self.enterContext(
+            patch.object(machine_lease, "LOW_LEVEL_NAME", self.slot + ".Sensors")
+        )
 
     def enter(self):
         with native.qualification_lease():
@@ -41,11 +44,12 @@ class Admission(unittest.TestCase):
             handle.Close()
         self.enter()
 
-    def test_denied_slot_records_interruption_without_opening_sensors(self):
+    def test_denied_slot_stops_before_reserve_paths_and_sensors(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(native, "out", Path(tmp)),
-            patch.object(native, "ready"),
+            patch.object(native, "reserve_receipt") as reserve,
+            patch.object(native, "ready") as preflight,
             patch.object(native, "Sentinel") as sensor,
             patch.object(machine_lease, "_acquire", side_effect=PermissionError),
             patch("sys.argv", ["native_check.py", "compare", "."]),
@@ -53,9 +57,60 @@ class Admission(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 native.main()
             sensor.assert_not_called()
-            [receipt] = list(Path(tmp).glob("native-*/*.txt"))
-            self.assertEqual(receipt.name, "interrupted.txt")
-            self.assertEqual(receipt.read_text(), "compare PermissionError")
+            preflight.assert_not_called()
+            reserve.assert_not_called()
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_nested_denial_and_shutdown_under_both_leases(self):
+        def assert_held():
+            with self.assertRaises(BlockingIOError):
+                self.enter()
+            with self.assertRaises(BlockingIOError):
+                with native.low_level_lease():
+                    self.fail("Missing low level exclusion")
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "out", Path(tmp)),
+            patch.object(native, "reserve_receipt"),
+            patch.object(native, "ready"),
+            patch.object(native, "check_sensor_owner"),
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "exercise", side_effect=InterruptedError("hold")),
+            patch("sys.argv", ["native_check.py", "compare", "."]),
+        ):
+            with native.low_level_lease(), self.assertRaises(BlockingIOError):
+                native.main()
+            sensor.assert_not_called()
+            sensor.return_value.close.side_effect = assert_held
+            with self.assertRaisesRegex(InterruptedError, "hold"):
+                native.main()
+            sensor.return_value.close.assert_called_once()
+            self.assertEqual(len(list(Path(tmp).glob("native-*/interrupted.txt"))), 2)
+            self.enter()
+            with native.low_level_lease():
+                pass
+
+    def test_partial_initialization_and_repeat_close_release_only_owned_resources(self):
+        import sensors
+
+        with (
+            patch.object(sensors, "nv") as nv,
+            patch.object(sensors, "pdh") as pdh,
+            patch.object(native.Sentinel, "add"),
+            patch.object(native.Sentinel, "totals", side_effect=OSError),
+        ):
+            pdh.EnumObjectItems.return_value = ([], [])
+            with self.assertRaises(OSError):
+                native.Sentinel()
+            pdh.CloseQuery.assert_called_once_with(pdh.OpenQuery.return_value)
+            nv.nvmlShutdown.assert_called_once()
+            with patch.object(native.Sentinel, "totals", return_value=None):
+                s = native.Sentinel()
+                s.close()
+                s.close()
+            self.assertEqual(nv.nvmlShutdown.call_count, 2)
+            self.assertEqual(pdh.CloseQuery.call_count, 2)
 
     def test_competing_observer_blocks_before_open(self):
         with patch.object(native, "Sentinel") as sensor:
@@ -90,3 +145,79 @@ class Admission(unittest.TestCase):
             with self.assertRaisesRegex(InterruptedError, "Sensor session"):
                 native.Monitor().begin()
             sensor.return_value.sample.assert_not_called()
+
+    def test_enrollment_and_cleanup_use_a_private_job(self):
+        import sys
+        import win32job
+
+        with patch.object(native, "CONTROLLER_JOB", self.slot + ".Job"):
+            p = native.enrolled_process(
+                [sys.executable, "-B", "-c", "import time; time.sleep(4)"],
+                native.environment(),
+            )
+            try:
+                stats = win32job.QueryInformationJobObject(
+                    p.controller_job, win32job.JobObjectBasicAccountingInformation
+                )
+                self.assertEqual(stats["ActiveProcesses"], 1)
+                with self.assertRaises(BlockingIOError):
+                    native.controller_job(False)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                p.wait(timeout=5)
+                with patch.object(native, "close_desktop"):
+                    native.finish(p)
+                p.stderr.close()
+            native.controller_job(True).Close()
+
+    def test_reference_reuses_only_checked_fresh_rows(self):
+        with (
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "check_sensor_owner") as check,
+            patch.object(native, "clock", return_value=11),
+        ):
+            monitor = native.Monitor()
+            with self.assertRaisesRegex(InterruptedError, "Missing"):
+                monitor.reference()
+            row = {"t": 2, "test": 42}
+            monitor.publish(10, row)
+            row["test"] = 3
+            self.assertEqual(monitor.reference()["test"], 42)
+            with self.assertRaisesRegex(InterruptedError, "Stale"):
+                monitor.reference()
+            monitor.publish(8, {"t": 3})
+            with self.assertRaisesRegex(InterruptedError, "Stale"):
+                monitor.reference()
+            monitor.publish(11, {"t": 4})
+            check.side_effect = InterruptedError("conflict")
+            with self.assertRaisesRegex(InterruptedError, "conflict"):
+                monitor.reference()
+            sensor.assert_called_once()
+            sensor.return_value.sample.assert_not_called()
+
+    def test_collector_output_enrolled_and_reaped_on_failure(self):
+        import sys
+        from unittest.mock import Mock
+
+        monitor = Mock()
+        with (
+            patch.object(native, "CONTROLLER_JOB", self.slot + ".Collector"),
+            tempfile.TemporaryFile("w+b") as out,
+            tempfile.TemporaryFile("w+b") as err,
+        ):
+            cmd = [sys.executable, "-B", "-c", "print(42)"]
+            with native.enrolled_collector(cmd, monitor, stdout=out, stderr=err) as p:
+                self.assertEqual(p.wait(timeout=5), 0)
+                with self.assertRaises(BlockingIOError):
+                    native.controller_job(False)
+            self.assertFalse(err.closed)
+            out.seek(0)
+            self.assertEqual(out.read().strip(), b"42")
+            monitor.own.side_effect = InterruptedError("stop")
+            cmd = [sys.executable, "-B", "-c", "import time; time.sleep(4)"]
+            with self.assertRaisesRegex(InterruptedError, "stop"):
+                with native.enrolled_collector(cmd, monitor):
+                    self.fail("No collection after watchdog interruption")
+            self.assertIsNotNone(monitor.own.call_args.args[0].poll())
+            native.controller_job(False).Close()

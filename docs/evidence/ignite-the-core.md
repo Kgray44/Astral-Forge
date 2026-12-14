@@ -78,6 +78,19 @@ Elapsed throughput stayed near the imposed three checks per second. Active throu
 
 The unexpectedly high flat result prompted an inspection of activity indicators. The still rule omitted pseudo-elements, leaving an 820 ms transform transition on each changing bar. Disabled the transitions for still and reduced presentations, added a native computed-style assertion and memoized trace rendering when inputs are unchanged. Treat this run as the pre-change reference. Comparing different hosted workers cannot isolate causality.
 
+[Windows at 170cb94](https://github.com/Kgray44/Astral-Forge/actions/runs/49395046387) passed the Flat style assertion, the lifecycle pass and all 18 comparison windows. Same protocol, emulation, callback rates and storage limitations. Mean CPU, RSS and active throughput follow. The baseline changed substantially between workers. Flat and minimized costs still warrant reference-machine investigation.
+
+| Mode | Mean CPU % (range) | Mean RSS MiB | Mean active checks/s (range) |
+|---|---:|---:|---:|
+| No app | 0 | 0 | 677 (673–682) |
+| Engine | 0.043 (0–0.065) | 13.9 | 669 (664–678) |
+| Spatial | 0.239 (0.065–0.455) | 453.8 | 603 (583–622) |
+| Flat | 0.651 (0.260–0.911) | 446.8 | 609 (586–630) |
+| Minimized | 0.499 (0.130–0.781) | 446.2 | 614 (590–643) |
+| Closed to tray | 0.043 (0–0.065) | 40.3 | 649 (644–651) |
+
+After T8 released the offline build hold, rebuilt the licensed Windows debug executable from `170cb94` under the outer lease with one Cargo worker, offline dependencies, a 5% job CPU cap and separate per-drive estimates. SHA-256 `fdc24d881fe12eddeeba9d0178e63128b20ea79e36e4a29da1cf93063de0a1ba`. Verified the private build selection, both score files and Approach against the production originals. Preserved the preceding executable and build receipt privately on D. No desktop startup, sensor or performance trial during this rebuild.
+
 ## Integration with parallel telemetry work
 
 Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `c5b8ab5` incorporates T0, T5, T6 and T7, including the [T5 permission matrix](etw-access-t5.md) and [Echo durability results](echo-durable.md). No trace is started by the desktop. The other branches have independent evidence and integration gates.
@@ -95,6 +108,8 @@ Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec
 | T10 fusion | The separate integration worktree combines published revisions. Pin the tested desktop and provider commits there. Retain the distinction between recorded data and live provider coverage |
 
 ## Safety and remaining proof
+
+Adopted T8's second lease at `c44e442` and the corresponding T10 controller changes through `dd1488b`, retaining the Phase 1 NVML and History journey. Outer contention now stops before reserve checks and leaves only a console result. An admitted trial holds the sensor lease until the single First Light reader closes. Twenty-one local Python tests passed including isolated mutex denial, partial initialization cleanup, reference freshness and owned process cleanup. The tests use private object names and mocked sensors. Physical verification of this path remains open.
 
 [Hosted Windows at f46c4f1](https://github.com/Kgray44/Astral-Forge/actions/runs/49386144635) passed the strengthened lifecycle test. After seven seconds of background startup there was no user-facing window or WebView2 child. The test excludes the two layered event windows belonging to Tao and the single-instance plugin. Opened through the native tray, exercised the public UI including snapshot failure, minimize and pause, then destroyed the window. After checking destruction and waiting six more seconds, a second launch reopened the same process. Run identity matched, monotonic time advanced and the sequence increased by at least three samples beyond the allowance for opening the window. This establishes continued sampling on that worker. It does not measure AERO collector cost, durable closed-window writes, hardware frame presentation or audio suspension.
 

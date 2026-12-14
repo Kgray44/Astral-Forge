@@ -23,8 +23,29 @@ def optional(read):
 class Sentinel:
     def __init__(self):
         self.gpu = None
+        self.nvml_started = False
+        self.query = None
+        try:
+            self._open()
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        query, self.query = self.query, None
+        self.gpu = None
+        try:
+            if query is not None:
+                pdh.CloseQuery(query)
+        finally:
+            if self.nvml_started:
+                self.nvml_started = False
+                nv.nvmlShutdown()
+
+    def _open(self):
         try:
             nv.nvmlInit()
+            self.nvml_started = True
             self.gpu = nv.nvmlDeviceGetHandleByIndex(0)
         except nv.NVMLError:
             pass
