@@ -221,6 +221,148 @@ function decode(s: Series, p: Sample, stamp: Stamp) {
   }
 }
 
+export function catalogEntries(c: Catalog, previous = 0) {
+  const {
+    provider,
+    provider_version: version,
+    generation,
+    devices,
+    metrics,
+    privileges,
+    dependencies,
+    conflicts,
+    modes,
+  } = c;
+  check(
+    text(provider) &&
+      text(version) &&
+      validInt(generation) &&
+      generation > previous,
+    "Incompatible catalog generation",
+  );
+  check(
+    Array.isArray(modes) &&
+      modes.length > 0 &&
+      modes.length <= 4 &&
+      new Set(modes).size === modes.length &&
+      modes.every((x) => ["Event", "Poll", "Stream", "OnDemand"].includes(x)),
+  );
+  check(
+    validMap(privileges, state) &&
+      validMap(dependencies, state) &&
+      Array.isArray(conflicts) &&
+      conflicts.every(text),
+  );
+  check(
+    Array.isArray(devices) &&
+      Array.isArray(metrics) &&
+      devices.length <= MAX_SERIES &&
+      metrics.length <= MAX_SERIES,
+  );
+  const anchors = new Set<string>(),
+    lookup = new Map<string, Device>(),
+    ids = new Set<string>();
+  for (const d of devices) {
+    const token = JSON.stringify(anchor(d));
+    check(!anchors.has(token) && !lookup.has(d.local_id));
+    lookup.set(d.local_id, d);
+    anchors.add(token);
+  }
+  const entries = metrics.map((m) => {
+    const device = lookup.get(m.device),
+      { min_us, default_us, max_us, stale_us } = m.cadence;
+    check(
+      device &&
+        !ids.has(m.id) &&
+        [
+          m.id,
+          m.name,
+          m.original_id,
+          m.source,
+          m.description,
+          m.taxonomy,
+          m.semantics,
+          m.unit,
+          m.original_unit,
+        ].every(text),
+    );
+    ids.add(m.id);
+    check(
+      [min_us, default_us, max_us, stale_us].every(validInt) &&
+        stale_us > 0 &&
+        min_us > 0 &&
+        min_us <= default_us &&
+        default_us <= max_us,
+    );
+    check(
+      state(m.state) &&
+        [
+          "Unverified",
+          "Synthetic",
+          "Recorded",
+          "Observed",
+          "HardwareVerified",
+        ].includes(m.verification) &&
+        [
+          "Physical",
+          "OperatingSystem",
+          "DriverReport",
+          "FirmwareEstimate",
+          "Derived",
+          "Modeled",
+          "Synthetic",
+          "Unspecified",
+        ].includes(m.class),
+    );
+    if (typeof m.kind === "string")
+      check(
+        [
+          "Gauge",
+          "Delta",
+          "Histogram",
+          "Boolean",
+          "Enumeration",
+          "Event",
+        ].includes(m.kind),
+      );
+    else {
+      const { bits, wraps } = m.kind.Cumulative;
+      check(
+        Object.keys(m.kind).length === 1 &&
+          validInt(bits) &&
+          bits >= 1 &&
+          bits <= 64 &&
+          typeof wraps === "boolean",
+      );
+    }
+    return {
+      key: keyOf(provider, m.id),
+      id: m.id,
+      provider,
+      source: m.source,
+      name: m.name,
+      unit: m.unit,
+      device: device.local_id,
+      label: device.label,
+      domain: device.kind,
+      family: m.taxonomy,
+      kind: typeof m.kind === "string" ? m.kind : "Cumulative",
+      state: device.state === "Available" ? m.state : device.state,
+      origin: m.class,
+      verification: m.verification,
+      stale: stale_us,
+      raw: {
+        provider,
+        provider_version: version,
+        generation,
+        device,
+        descriptor: m,
+      },
+    };
+  });
+  return entries;
+}
+
 export class Sentinel {
   book: Book;
   last = new Map<string, Batch>();
@@ -235,141 +377,14 @@ export class Sentinel {
       provider,
       provider_version: version,
       generation,
-      devices,
-      metrics,
-      privileges,
-      dependencies,
-      conflicts,
       modes,
+      dependencies,
+      privileges,
+      conflicts,
     } = c;
     const old = this.book.providers.get(provider);
-    check(
-      text(provider) &&
-        text(version) &&
-        validInt(generation) &&
-        generation > (old?.generation ?? 0),
-      "Incompatible catalog generation",
-    );
-    check(
-      Array.isArray(modes) &&
-        modes.length > 0 &&
-        modes.length <= 4 &&
-        new Set(modes).size === modes.length &&
-        modes.every((x) => ["Event", "Poll", "Stream", "OnDemand"].includes(x)),
-    );
-    check(
-      validMap(privileges, state) &&
-        validMap(dependencies, state) &&
-        Array.isArray(conflicts) &&
-        conflicts.every(text),
-    );
-    check(
-      Array.isArray(devices) &&
-        Array.isArray(metrics) &&
-        devices.length <= MAX_SERIES &&
-        metrics.length <= MAX_SERIES,
-    );
-    const anchors = new Set<string>(),
-      lookup = new Map<string, Device>(),
-      ids = new Set<string>();
-    for (const d of devices) {
-      const token = JSON.stringify(anchor(d));
-      check(!anchors.has(token) && !lookup.has(d.local_id));
-      lookup.set(d.local_id, d);
-      anchors.add(token);
-    }
-    const entries = metrics.map((m) => {
-      const device = lookup.get(m.device),
-        { min_us, default_us, max_us, stale_us } = m.cadence;
-      check(
-        device &&
-          !ids.has(m.id) &&
-          [
-            m.id,
-            m.name,
-            m.original_id,
-            m.source,
-            m.description,
-            m.taxonomy,
-            m.semantics,
-            m.unit,
-            m.original_unit,
-          ].every(text),
-      );
-      ids.add(m.id);
-      check(
-        [min_us, default_us, max_us, stale_us].every(validInt) &&
-          stale_us > 0 &&
-          min_us > 0 &&
-          min_us <= default_us &&
-          default_us <= max_us,
-      );
-      check(
-        state(m.state) &&
-          [
-            "Unverified",
-            "Synthetic",
-            "Recorded",
-            "Observed",
-            "HardwareVerified",
-          ].includes(m.verification) &&
-          [
-            "Physical",
-            "OperatingSystem",
-            "DriverReport",
-            "FirmwareEstimate",
-            "Derived",
-            "Modeled",
-            "Synthetic",
-            "Unspecified",
-          ].includes(m.class),
-      );
-      if (typeof m.kind === "string")
-        check(
-          [
-            "Gauge",
-            "Delta",
-            "Histogram",
-            "Boolean",
-            "Enumeration",
-            "Event",
-          ].includes(m.kind),
-        );
-      else {
-        const { bits, wraps } = m.kind.Cumulative;
-        check(
-          Object.keys(m.kind).length === 1 &&
-            validInt(bits) &&
-            bits >= 1 &&
-            bits <= 64 &&
-            typeof wraps === "boolean",
-        );
-      }
-      return {
-        key: keyOf(provider, m.id),
-        id: m.id,
-        provider,
-        source: m.source,
-        name: m.name,
-        unit: m.unit,
-        device: device.local_id,
-        label: device.label,
-        domain: device.kind,
-        family: m.taxonomy,
-        kind: typeof m.kind === "string" ? m.kind : "Cumulative",
-        state: device.state === "Available" ? m.state : device.state,
-        origin: m.class,
-        verification: m.verification,
-        stale: stale_us,
-        raw: {
-          provider,
-          provider_version: version,
-          generation,
-          device,
-          descriptor: m,
-        },
-      };
-    });
+    const entries = catalogEntries(c, old?.generation);
+    const ids = new Set(entries.map((e) => e.id));
     check(
       this.book.channels.size +
         entries.filter((e) => !this.book.channels.has(e.key)).length <=
@@ -388,7 +403,7 @@ export class Sentinel {
     if (old) {
       for (const s of this.book.channels.values())
         if (s.provider === provider && !ids.has(s.id))
-          this.book.gone(s, this.book.last);
+          this.book.gone(s, this.book.last, true);
       this.book.note({
         us: this.book.last,
         title: "Catalog changed",
@@ -532,7 +547,7 @@ export class Sentinel {
     const reply = body.Ok;
     if (reply === "Stopped" && this.book.providers.size === 1) {
       for (const s of this.book.channels.values())
-        this.book.gone(s, this.book.last);
+        this.book.gone(s, this.book.last, true);
     }
     if (
       typeof reply === "string" &&

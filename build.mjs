@@ -23,6 +23,17 @@ const licensed =
     existsSync("restricted-assets/" + name + ".tsx"),
   ) &&
   !process.argv.includes("--plain");
+const directory = native
+  ? (
+      await build({
+        entryPoints: ["ui/explorer/directory.worker.ts"],
+        bundle: true,
+        minify: true,
+        write: false,
+        format: "iife",
+      })
+    ).outputFiles[0].text
+  : "";
 await build({
   entryPoints: [native ? "ui/native.tsx" : "ui/main.jsx"],
   bundle: true,
@@ -53,6 +64,7 @@ await build({
   define: {
     "process.env.NODE_ENV": '"production"',
     __SCORE__: JSON.stringify(score),
+    __DIRECTORY_WORKER__: JSON.stringify(directory),
     __PLATE__: JSON.stringify(plate),
   },
 });

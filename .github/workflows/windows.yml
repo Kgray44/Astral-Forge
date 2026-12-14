@@ -52,3 +52,6 @@ jobs:
       - name: Exercise WebView2 and tray with public assets
         run: python probe/native_ci.py
         timeout-minutes: 2
+      - name: Measure the synthetic provider directory in WebView2
+        run: python probe/directory_ci.py
+        timeout-minutes: 4

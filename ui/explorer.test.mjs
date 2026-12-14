@@ -170,7 +170,7 @@ test("invalid frames are atomic, provider faults are isolated, recovery retires 
   wire.batch(batch());
   wire.catalog({ ...catalog(), provider: "other" });
   wire.catalog({ ...catalog(0), generation: 2 });
-  assert.equal(wire.book.channels.get(key).state, "Gone");
+  assert.equal(wire.book.channels.get(key).state, "Retired");
   wire.catalog({ ...catalog(), generation: 3 });
   assert.equal(wire.book.channels.get(key).state, "Available");
   assert.equal(

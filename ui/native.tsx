@@ -111,10 +111,11 @@ function useFeed(session: Session) {
         minimized = !!next.minimized;
         show(!minimized && !document.hidden);
         if (minimized || document.hidden) return;
-        // Bound age conservatively. A delayed reply must never revive an old sample.
+        // Native age excludes the time waiting on IPC.
         received = requested;
-        tick(performance.now() - requested);
-        session.ingest(next);
+        const transit = performance.now() - requested;
+        tick(transit);
+        session.ingest({...next,age:next.age+Math.ceil(transit)});
         set(next);
         fail("");
         const b = next.latest;
@@ -209,6 +210,7 @@ const channelOrder = new Intl.Collator("en", { numeric: true });
 function byChannel(metrics: Metrics) {
   return Object.entries(metrics).sort(([a], [b]) => channelOrder.compare(a, b));
 }
+
 function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
   const entries = byChannel(metrics).filter(([id, v]) =>
     n.key === "busy"
@@ -454,8 +456,7 @@ function App() {
             </div>
           )}
         </article>
-        {page !== 2 && (
-        <aside style={style}>
+        {page!==2&&(<aside style={style}>
           <div className="kicker">
             <ScanLine />
             {atlas ? "Hardware Atlas" : "Live inspector"}
@@ -544,11 +545,9 @@ function App() {
             )}
             <ArrowUpRight />
           </button>
-        </aside>
-        )}
+        </aside>)}
       </main>
-      {page !== 2 && (
-      <div className="strip">
+      {page!==2&&(<div className="strip">
         {atlas ? (
           <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
         ) : (
@@ -575,8 +574,7 @@ function App() {
             </button>
           ))
         )}
-      </div>
-      )}
+      </div>)}
       <footer>
         <span>
           <PlugZap />
