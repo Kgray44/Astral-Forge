@@ -8,6 +8,26 @@ import hosted_cost
 
 
 class Cost(unittest.TestCase):
+    def test_short_work_uses_high_resolution_timer(self):
+        with (
+            patch.object(
+                native.time,
+                "perf_counter",
+                side_effect=[0, 0, 0.001, 0.1, 0.102, 0.2, 0.203, 0.3, 1],
+            ),
+            patch.object(native.time, "sleep"),
+            patch.object(native.psutil, "cpu_count", return_value=4),
+        ):
+            row = native.observe_cost("baseline", 1, lambda: None)
+        self.assertAlmostEqual(row["compile_ms"], 2)
+        self.assertAlmostEqual(row["units_per_active_second"], 500)
+        self.assertEqual(row["units_per_second"], 3)
+
+    def test_unresolved_timer_cannot_qualify(self):
+        with patch.object(native.time, "perf_counter", return_value=0):
+            with self.assertRaisesRegex(InterruptedError, "timer resolution"):
+                native.observe_cost("baseline", 1, lambda: None)
+
     def test_cpu_normalized_to_logical_processors(self):
         self.assertEqual(native.tree_cpu({}, {}, 6, 4), 0)
         before = {(1, 90): 1, (2, 90): 4}
