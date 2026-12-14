@@ -2,13 +2,87 @@
 
 2026-12-14 · AF-001, AF-007, AF-010, AF-011, AF-012 · Windows x64 · [Run and integrate](../../crates/hardware/README.md)
 
-## Activation follow-up · 2026-12-14 UTC
+## Live SM2 qualification · 2026-12-14 UTC
 
-**Current disposition** — SM2 `Unavailable`. No identified CPU temperature for admission. The earlier provider matrix below records a separate session with the cooling-pad monitor running.
+**Locally verified for observation.** Opening Sensors Status on the installed HWiNFO64 8.48-5990 exposed the map and mutex by 20:48:34. Earlier, System Summary alone with the same saved sharing preference exposed neither. The standard-user Sentinel v1 reader obtained **19 groups, 349 current readings and 1,396 series**. [All 349 original labels, units, keys, types and mappings](hardware-t2-catalog.md) are listed separately. The private T0 tapes preserve unredacted group names and raw values. No vendor software ships with T2.
+
+T8 and Phase 1 were coordinated before observation. T2 held both global mutexes. MythCool and HwMonitor64 remained absent. No second hardware engine, storage health query, stress workload or control change was needed. Phase 1 PDH and NVML observations used the existing OS and driver paths. Passive observation continued through a thermal hold. No trial started under that hold. All admission safeguards remain in force.
+
+### Coverage and exclusions
+
+Counts below are good current values in each full batch and the four statistic fields per reading. **Good means the adapter returned finite values with a fresh global poll.** It does not validate a physical location, the age of each register, accuracy or hardware suitability. Of 349 current IDs, 235 changed among the 12 observed batches. A stable value alone proves neither staleness nor validity. Never add these counts to the earlier Windows battery and NVMe series as if all were independent.
+
+| Domain | Groups | Good current | Series | Observed or missing |
+|---|---:|---:|---:|---|
+| Ryzen CPU including Enhanced and residency | 3 | 153 | 612 | Thermal, clocks, electrical, bandwidth and limit reports below |
+| System memory and timings | 2 | 18 | 72 | Physical and virtual memory, page file, clock and timings |
+| DDR5 | 2 | 20 | 80 | SPD hubs 51.75–52.25 and 56.50–57.25 °C, rails and PMIC flags. No DRAM junction attribution |
+| Radeon 860M | 1 | 13 | 52 | GPU temperature 58.42–60.74 °C, clocks, utilization and memory |
+| RTX 5070 Laptop | 1 | 72 | 288 | GPU temperature 59.50–61.94 °C, memory junction 68 °C, thermal limit 87 °C. No discrete hotspot row. Preserve both NVVDD output power IDs despite identical text |
+| AMD NPU | 1 | 6 | 24 | Voltage, power, clock, D3D usage, computing and memory. Very low voltage and clock values need independent scale validation |
+| SMART and drive activity | 4 | 30 | 120 | Two main temperatures 36 and 35 °C, additional 54 and 37–38 °C on one device. No mapping to the earlier PhysicalDrive indices by order |
+| Battery | 1 | 5 | 20 | Voltage, remaining Wh, charge level, charge rate report and wear. No temperature. First tape's 59.408 Wh agrees with 59,408 mWh from the earlier battery-class capture. Separate times and potentially shared upstream data |
+| Network | 2 | 8 | 32 | Totals and rates only. Adapter labels remain private |
+| PresentMon and WHEA | 2 | 24 | 96 | 23 presentation rows and one error total. No game attribution or replacement of event checks |
+| **Total** | **19** | **349** | **1,396** | No separate board, EC, fan RPM or cooling-pad group. No additional hardware probing |
+
+### CPU thermal identity and limits
+
+The Enhanced group is `f0000501.0`. Use the reading key below with the `.current` suffix. Ranges are extrema of sampled current reports across both recordings. HWiNFO's historical columns use a different window.
+
+| Key | Original reading | Observed °C | Disposition |
+|---|---|---:|---|
+| `01000000` | CPU (Tctl/Tdie) | 76.375–86.375 | Primary identified combined CPU report. No separately exported die or die-average value. No offset or maximum calculation applied |
+| `01000005` | CPU SOC | 61.197–64.128 | SoC report, distinct from VRM |
+| `01000080`–`01000087` | Core0 through Core7 | 62.156–83.398 | Eight individually varying core temperatures |
+| `01000004` | CPU Core | 100.000 fixed | Unresolved. Keep visible with warning. Never equate it with any indexed core, infer a threshold or discard a potential high indication |
+| `01000008` | CPU CCD1 (Tdie) | 22.000 fixed | Suspect. No corroborating CCD source. Exclude from admission |
+| `010000e0` | L3 Cache | 63.246–68.542 | Cache only |
+| `010000fa`, `010000fc` | VDD and SOC VRM (SVI3 TFN) | 67.925–70.851 and 61.006–62.001 | Regulator telemetry only |
+
+Per-thread effective clock reports on Zen5 and Zen5c spanned 76.23–3,854.91 MHz across 16 threads. The reported average ranged from 749.20 to 2,634.15 MHz. Package power was 24.876–48.089 W, eight core power rows 0.273–6.656 W each across samples, core rail 16.416–39.509 W and SoC rail 1.591–2.101 W. No independent package meter or wall power qualification. Do not sum overlapping domains.
+
+TDC was 14.839–33.014 A and EDC 52.00–96.75 A. Their limit percentages spanned 21.20–47.16% and 37.14–69.11%. PPT FAST and SLOW were 31.09–60.06% and 42.35–55.21% of their respective limits. No explicit CPU PPT watts. STAPM reported 24.625–46.029 W. Thermal Limit was 73.90–86.26%. HTC, PROCHOT CPU and PROCHOT EXT all read zero in these 12 current samples. This does not rule out events between polls.
+
+### Comparison with Phase 1
+
+Exploratory alignment only. Within each recording, subtract age from the batch UTC stamp. Exclude both initial gaps and the single four-second advance. Pair each remaining tick once to the nearest unused Phase 1 sample within 300 ms. Nine pairs matched with nominal skew at most 243 ms. The publisher timestamps have only whole-second precision and individual register times are unknown. The tolerance is a pairing rule, with no accuracy pass threshold.
+
+- RTX GPU temperature minus NVML GPU temperature averaged +0.087 °C, mean absolute difference 0.469 °C, maximum absolute difference 0.938 °C. Both may use the same underlying driver. No independent calibration claim.
+- Combined Tctl/Tdie minus the unidentified Windows zone ranged from −2.550 to +2.325 °C with mean absolute difference 1.206 °C and Pearson r of 0.857. SoC also covaried with the zone (r of 0.787) despite a 20.32 °C mean absolute difference. The small sample and shared load cannot identify the zone. Preserve its independent thermal gate.
+
+### Capture, replay and cost
+
+SM2 v2 revision 1, 48-byte header, 392-byte sensors, 460-byte readings, polling word 2000. Each private tape contains one full batch and five current batches, 3,141 observations each. All matched T0 replay. Original identity, unit, name and type matched between tapes. The first tape from `818c70e` has six ticks two seconds apart. T8 independently replayed it twice. The second includes the mobile label fixes, with advances of 2, 2, 4, 2 and 2 seconds. Sampling every two seconds plus processing can miss a tick. Ages were 0.093–2.050 s across both. Do not interpolate a missed poll. Stale cutoff remains 10 seconds.
+
+Private evidence under ignored `captures/` includes `sm2-2049.json`, `sm2-2054.json`, matching `-os.json` samples and `cost-live-2051.json`, `cost-live-2054.json`. Use the [T10 capture and integration steps](../../crates/hardware/README.md#t10-handoff-and-private-qualification). The saved settings, dedicated live reader and qualifying controller have separate lifecycles. [Non-Pro sharing](https://www.hwinfo.com/licenses/) requires manual re-enablement after 12 hours.
+
+Three individually admitted debug worker starts at `818c70e` used the Phase 1 checks and timing procedure described below. Interrupted and interactive attempts were excluded. Each discovered all 1,396 series, read the initial cached batch, reported health and exited.
+
+| Timed path | Three observations (ms) | Mean ± sample SD (ms) |
+|---|---|---|
+| Map acquisition through catalog validation | 24.368, 24.286, 25.544 | 24.733 ± 0.704 |
+| Discover including IPC and response decoding | 50.388, 49.695, 52.927 | 51.003 ± 1.702 |
+| Launch through health | 99.023, 95.824, 99.662 | 98.170 ± 2.056 |
+| Launch through shutdown | 103.496, 100.152, 104.419 | 102.689 ± 2.245 |
+
+Leaf peak working set was 15,840–15,860 KiB. These overlapping timings exclude the external producer's cost and cannot establish sustained CPU or energy overhead. No matched workload benchmark, automatic enrollment or thermal approval.
+
+### Lifecycle and limits
+
+The second catalog refined 44 of the 349 current taxonomies, with unchanged original identities. Keep each recording bound to its own descriptors and boot anchor. Both recordings replayed independently in T8.
+
+In a separate passive watch the fixed Sentinel worker returned 96 good Tctl/Tdie readings in one generation over 193.16 seconds, 73.000–91.375 °C. The global publisher age ranged from 0.243 to 2.404 s. Read and catalog validation took a median 25.978 ms and nearest-rank p95 37.979 ms under uncontrolled background activity. Keep this separate from the three quiet starts. The private receipt is `captures/loss-2055.jsonl`. Sentinel shutdown returned Stopped and the child exited. New reader processes successfully reattached to the live producer. Both machine mutexes were released at 20:58 UTC. The external producer remained active.
+
+No live producer shutdown, forced freeze, loss and recovery, or actual 12-hour timeout occurred in this window. Only synthetic tests establish those failure responses. Verify at the next supervised normal producer exit and manual reactivation. An expired mapping is indistinguishable from other loss without owner context. No licensing workaround, permanent background session or hardware change.
+
+## Before Sensors Status opened · 2026-12-14 UTC
+
+**Earlier disposition** — SM2 `Unavailable`. No identified CPU temperature for admission. The earlier provider matrix below records a separate session with the cooling-pad monitor running.
 
 T2 incorporated main `f9ca5c8` after T0 landed. Phase 1 stopped its trial and T8 reserved the next window. T2 held the cooperating qualification and low-level mutexes. MythCool and HwMonitor64 were absent from the process and service checks. No second dedicated monitoring application was found. OEM GCC, GPU Power Gear, Gproc and AMD platform services remained. AMDRyzenMasterDriverV32, cpuz165 and HWiNFO_214 were loaded before launch. HWiNFO_215 was also running on the final check. Loaded drivers alone cannot establish polling or prove exclusive access. T2 made no service or driver configuration changes and left protections, cooling and tuning intact.
 
-Signed HWiNFO64 8.48-5990 ran in full mode with System Summary and Active Clock visible. The local setting `SensorsSM=1` was present. No SM2 mutex or readable map appeared. The passive worker returned Unavailable, with no denial. The operator needs to click **Sensors** on the toolbar, leave **Sensor Status** open and verify **Shared Memory Support** in main Settings. [Tray settings](https://www.hwinfo.com/forum/threads/shared-memory-cannot-be-turned-back-on-free-version-file-not-found.7617/) also work in Sensors-only mode. [Non-Pro sharing](https://www.hwinfo.com/licenses/) stops at 12 hours and requires manual re-enablement. No entitlement inferred from the installed build.
+Signed HWiNFO64 8.48-5990 ran in full mode with System Summary and Active Clock visible. The local setting `SensorsSM=1` was present. No SM2 mutex or readable map appeared. The passive worker returned Unavailable, with no denial. To activate, click **Sensors** on the toolbar, leave **Sensor Status** open and verify **Shared Memory Support** in main Settings. [Tray settings](https://www.hwinfo.com/forum/threads/shared-memory-cannot-be-turned-back-on-free-version-file-not-found.7617/) also work in Sensors-only mode. [Non-Pro sharing](https://www.hwinfo.com/licenses/) stops at 12 hours and requires manual re-enablement. No entitlement inferred from the installed build.
 
 | Domain | Good / series exposed | What was verified |
 |---|---:|---|
@@ -20,9 +94,9 @@ Signed HWiNFO64 8.48-5990 ran in full mode with System Summary and Active Clock 
 
 Across the two independent native captures there are three devices, 86 series and 71 populated series. No new SM2 measurement was obtained. Neither the inventory nor empty discovery implies unsupported silicon. No cross-provider agreement score is justified. The ACPI high precision temperature is a Windows thermal zone in tenths of kelvin converted by Phase 1. During the initial diagnostic brackets it spanned 76.05–84.05 °C while the NVIDIA driver reported 61–62 °C. An ensuing admission check read 87.05 °C and 62 °C respectively. The zone exceeded the 83 °C start threshold. It remains unidentified. These are different domains, with no CPU series to pair. Keep both safeguards.
 
-### How to interpret a future SM2 catalog
+### Mapping policy
 
-These are tested parser rules. The reference laptop has yet to publish a corresponding row. [A mobile Ryzen catalog example](https://www.hwinfo.com/forum/threads/prometheus-adapter-for-hwinfo-grafana-dashboard.6281/page-11), [CCD naming examples](https://www.hwinfo.com/forum/threads/quick-question-about-a-single-ccx-ryzen.6901/) and [an independent SM2 type enumeration](https://github.com/layer07/HWHash/blob/main/HWHash.cs) inform the fixtures. None guarantees a matching type, location or label on this processor.
+These are tested parser rules. Live coverage appears above. [A mobile Ryzen catalog example](https://www.hwinfo.com/forum/threads/prometheus-adapter-for-hwinfo-grafana-dashboard.6281/page-11), [CCD naming examples](https://www.hwinfo.com/forum/threads/quick-question-about-a-single-ccx-ryzen.6901/) and [an independent SM2 type enumeration](https://github.com/layer07/HWHash/blob/main/HWHash.cs) inform the fixtures. None guarantees a matching type, location or label on this processor.
 
 | Provider report | Display and interpretation |
 |---|---|
@@ -34,9 +108,9 @@ These are tested parser rules. The reference laptop has yet to publish a corresp
 
 Use original typed SM2 fields only. A malformed group index, unknown location, unexpected type or mismatched unit leaves the reading vendor-local. Retain the statistic suffix and device identity even when two taxonomy strings match. A matching label never changes safety admission.
 
-### Follow-up verification
+### Earlier fault and absence testing
 
-The [T10 procedure](../../crates/hardware/README.md#t10-handoff-and-private-qualification) specifies exclusive access, private capture and recovery. Local Windows debug formatting, Clippy with warnings denied, 21 tests and all binaries passed. A synthetic local Windows map exercised missing mutex, good, frozen at the 10 s boundary, map loss with surviving mutex, republish in a new generation, shutdown signature and provider stop. Other tests cover wall clock jitter through the live hub, typed Ryzen rows and fractional throttle history. An expired session and producer exit can both remove the mapping. Physical loss, reconnection, steady acquisition costs and the real 12-hour expiration remain unverified. Never renew sharing programmatically.
+The [T10 procedure](../../crates/hardware/README.md#t10-handoff-and-private-qualification) specifies exclusive access, private capture and recovery. Local Windows debug formatting, Clippy with warnings denied, 21 tests and all binaries passed. A synthetic local Windows map exercised missing mutex, good, frozen at the 10 s boundary, map loss with surviving mutex, republish in a new generation, shutdown signature and provider stop. Other tests cover wall clock jitter through the live hub, typed Ryzen rows and fractional throttle history. An expired session and producer exit can both remove the mapping. The synthetic test does not verify physical producer loss, reconnection or a real 12-hour expiration. Never renew sharing programmatically.
 
 The private diagnostic receipts are `captures/pack2020.json` (battery), `captures/quiet2023.json` and `captures/quiet2030.json` (timing). Use the locked debug binaries and separate Phase 1 `lab.watch` pre/post checks with the machine lease, build check, AC, idle, temperature, power, fault, stop and reserve gates. For each start, time a fresh fixed leaf over Sentinel v1 stdio. Initialize, time Discover through decoding its response, sample all IDs on success, query Health and shut down. The leaf has a five-second watchdog. Use at least two seconds between SM2 attempts and five for battery. Three individually admitted absent-map requests took 140, 166 and 155 µs for discovery alone (mean 153.7, sample SD 13.1). From launch through health they took 221.0, 54.6 and 189.2 ms. Leaf peak working sets were 12,812–12,832 KiB. The last observation used 68306f2. The first two preceded the storage exclusion and poll projection changes. All failed at initial SM2 discovery, before any sample. One admitted battery read took 1.464 ms inside the worker, 2.227 ms with catalog IPC, 159.7 ms from launch through health. These are individual diagnostic observations only. A build interrupted the sequence. Later attempts encountered heat, active work or builds. No paired performance qualification or assertion of live SM2 overhead. A follow-up 60 s passive watch checked presence every two seconds and remained Unavailable. T2 released both mutexes at 20:31 UTC and notified T8 and Phase 1. HWiNFO remained open. Recheck external clearance before another session.
 
@@ -123,4 +197,4 @@ These are diagnostic costs under background activity. CPU and working set exclud
 
 Three further runs of the debug diagnostic without replay checked for local builds and benchmarks before, during and after each run. Space runs at least 31 seconds apart. A busy third slot was skipped, then repeated after the build cleared. Battery reads took 0.909, 1.121 and 0.861 ms (mean 0.964, sample SD 0.138). Storage took 5.358, 97.137 and 5.574 ms (mean 36.023, sample SD 52.926). Elapsed times including startup through health were 46.618, 53.674 and 40.163 ms for battery and 53.916, 154.478 and 53.057 ms for storage. Local captures are cost-193105-1.txt, cost-193105-2.txt and cost-193224-1.txt. The variation argues for keeping these reads off the rendering path. Three starts cannot establish sustained overhead.
 
-**Open evidence.** Repeat the CPU watch with an owner-prepared exclusive SM2 session and compare original IDs and units against Sensors across two polls, producer exit and manual restart. Separately test an approved Libre setup with competing engines absent. Keep external validation separate from CI. Verify sustained overhead in a quiet window before default enrollment.
+**Original follow-up plan.** Check the CPU across multiple SM2 polls, producer exit and manual restart. See the live session above for results. Separately test an approved Libre setup with competing engines absent. Keep external validation separate from CI. Verify sustained overhead in a quiet window before default enrollment.

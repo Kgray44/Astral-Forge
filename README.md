@@ -73,7 +73,7 @@ Skip the licensed command for the public fallback. The build automatically uses 
 
 ## Verify and reproduce
 
-- [T2 hardware inspection](crates/hardware/README.md) reads Windows battery and NVMe health and watches for HWiNFO CPU reports. See the [compatibility matrix and licensing report](docs/evidence/hardware-t2.md) for tested sources and remaining physical checks.
+- [T2 hardware inspection](crates/hardware/README.md) reads Windows battery, NVMe health and user-enabled HWiNFO shared memory. The [349-reading catalog](docs/evidence/hardware-t2-catalog.md) and [qualification report](docs/evidence/hardware-t2.md) distinguish observed CPU reports from thermal admission.
 
 - `python -m unittest discover -s probe` runs the isolated safety tests. `python probe/observe.py journey` captures the live walkthrough under output/playwright. `python probe/display_check.py` checks high DPI and a labeled missing-sensor fixture. `python probe/cost.py` compares observer modes.
 - Run `probe/inventory.ps1` locally for capability checks. Inspect the [evidence and bounds](docs/evidence/first-light.md) before testing. The lab assumes this reference laptop, AC, checkout on C, writable D and the local ReserveGuard. Keep the terminal visible. Stop with Ctrl+C or create `captures/STOP`. Input cancels the current case and subsequent cases wait for idle.

@@ -31,12 +31,32 @@ pub(crate) fn sm2(ty: usize, group: &str, name: &str, unit: &str) -> &'static st
     };
     let processor = model("CPU [#");
     let cpu = processor.is_some();
-    let gpu = model("GPU [#").is_some();
+    let gpu = ["GPU [#", "iGPU [#", "dGPU [#"]
+        .into_iter()
+        .any(|prefix| model(prefix).is_some());
     let amd = processor.is_some_and(|s| s.starts_with("AMD Ryzen ") && s.ends_with(": Enhanced"));
+    // The AI 7 350 uses both Zen5 and Zen5c. Strip only for lookup, never
+    // from the original name or identity. Keep the core and SMT indices.
+    let clock_name = if processor.is_some_and(|s| s.starts_with("AMD Ryzen ")) {
+        name.strip_prefix("Zen5 ")
+            .or_else(|| name.strip_prefix("Zen5c "))
+            .unwrap_or(name)
+    } else {
+        name
+    };
     match (ty, unit, name) {
         (1, "°C", "CPU (Tctl/Tdie)") if amd => return "cpu.temperature.tctl_tdie.report",
         (1, "°C", "CPU Die (average)") if amd => return "cpu.temperature.die_average.report",
         (1, "°C", "CPU SOC") if amd => return "cpu.temperature.soc.report",
+        (1, "°C", s) if amd && s.strip_prefix("Core").is_some_and(index) => {
+            return "cpu.temperature.core.report"
+        }
+        (1, "°C", "L3 Cache") if amd => return "cpu.temperature.l3.report",
+        (1, "°C", "CPU VDDCR_VDD VRM (SVI3 TFN)") if amd => return "vrm.temperature.vdd.report",
+        (1, "°C", "CPU VDDCR_SOC VRM (SVI3 TFN)") if amd => return "vrm.temperature.soc.report",
+        (1, "°C", "SPD Hub Temperature") if model("DDR5 DIMM [#").is_some() => {
+            return "memory.temperature.spd_hub.report"
+        }
         (1, "°C", s)
             if amd
                 && s.strip_prefix("CPU CCD")
@@ -47,6 +67,7 @@ pub(crate) fn sm2(ty: usize, group: &str, name: &str, unit: &str) -> &'static st
         }
         (1, "°C", "CPU Package") if cpu => return "cpu.temperature.package.report",
         (1, "°C", "GPU Temperature") if gpu => return "gpu.temperature.core.report",
+        (1, "°C", "GPU Thermal Limit") if gpu => return "gpu.limit.thermal_celsius.report",
         (1, "°C", "GPU Hot Spot Temperature") if gpu => return "gpu.temperature.hotspot.report",
         (1, "°C", "GPU Memory Junction Temperature") if gpu => {
             return "memory.temperature.junction.report"
@@ -56,6 +77,9 @@ pub(crate) fn sm2(ty: usize, group: &str, name: &str, unit: &str) -> &'static st
         (5, "W", "CPU Core Power (SVI3 TFN)") if amd => return "cpu.power.cores.report",
         (5, "W", "CPU SoC Power (SVI3 TFN)") if amd => return "cpu.power.soc.report",
         (5, "W", "CPU PPT") if amd => return "cpu.ppt.report",
+        (5, "W", "APU STAPM") if amd => return "apu.stapm.report",
+        (7, "%", "APU STAPM Limit") if amd => return "apu.limit.stapm.percent.report",
+        (6, "MHz", "Frequency Limit - Global") if amd => return "cpu.limit.frequency.report",
         (4, "A", "CPU TDC") if amd => return "cpu.tdc.report",
         (4, "A", "CPU EDC") if amd => return "cpu.edc.report",
         (7, "%", "CPU PPT Limit") if amd => return "cpu.limit.ppt.percent.report",
@@ -79,9 +103,10 @@ pub(crate) fn sm2(ty: usize, group: &str, name: &str, unit: &str) -> &'static st
             return "cpu.clock.memory_controller.report"
         }
         (1, "°C", s) if cpu && core_field(s, "") => return "cpu.temperature.core.report",
-        (6, "MHz", s)
+        (6, "MHz", _)
             if cpu
-                && s.strip_suffix(" Effective Clock")
+                && clock_name
+                    .strip_suffix(" Effective Clock")
                     .and_then(|v| v.split_once(" T"))
                     .is_some_and(|(core, thread)| core_field(core, "") && index(thread)) =>
         {
@@ -90,7 +115,9 @@ pub(crate) fn sm2(ty: usize, group: &str, name: &str, unit: &str) -> &'static st
         (6, "MHz", s) if cpu && core_field(s, " Effective Clock") => {
             return "cpu.clock.effective.report"
         }
-        (2, "V", s) if cpu && core_field(s, " VID") => return "cpu.voltage.vid.requested.report",
+        (2, "V", _) if cpu && core_field(clock_name, " VID") => {
+            return "cpu.voltage.vid.requested.report"
+        }
         _ => (),
     }
     match ty {

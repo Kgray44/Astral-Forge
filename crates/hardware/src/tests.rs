@@ -537,6 +537,87 @@ fn typed_location_and_unit_required() {
     }
 }
 #[test]
+fn mobile_original_labels_keep_location_and_threshold_separate() {
+    use semantics::sm2;
+    let ryzen = "CPU [#0]: AMD Ryzen AI 7 350";
+    let enhanced = "CPU [#0]: AMD Ryzen AI 7 350: Enhanced";
+    let dgpu = "dGPU [#0]: NVIDIA";
+    for (ty, group, name, unit, key) in [
+        (1, enhanced, "Core0", "°C", "cpu.temperature.core.report"),
+        (1, enhanced, "Core7", "°C", "cpu.temperature.core.report"),
+        (1, enhanced, "CPU Core", "°C", "vendor.temperature"),
+        (1, ryzen, "Core0", "°C", "vendor.temperature"),
+        (
+            1,
+            enhanced,
+            "CPU VDDCR_SOC VRM (SVI3 TFN)",
+            "°C",
+            "vrm.temperature.soc.report",
+        ),
+        (1, enhanced, "L3 Cache", "°C", "cpu.temperature.l3.report"),
+        (
+            6,
+            ryzen,
+            "Zen5c Core 7 T1 Effective Clock",
+            "MHz",
+            "cpu.clock.thread_effective.report",
+        ),
+        (
+            6,
+            ryzen,
+            "Zen5 Core 0 T0 Effective Clock",
+            "MHz",
+            "cpu.clock.thread_effective.report",
+        ),
+        (
+            6,
+            ryzen,
+            "Zen5 Core 0 Clock (perf #3)",
+            "MHz",
+            "vendor.clock",
+        ),
+        (
+            2,
+            ryzen,
+            "Zen5c Core 1 VID",
+            "V",
+            "cpu.voltage.vid.requested.report",
+        ),
+        (
+            1,
+            dgpu,
+            "GPU Thermal Limit",
+            "°C",
+            "gpu.limit.thermal_celsius.report",
+        ),
+        (
+            1,
+            dgpu,
+            "GPU Memory Junction Temperature",
+            "°C",
+            "memory.temperature.junction.report",
+        ),
+        (
+            1,
+            "iGPU [#1]: AMD",
+            "GPU Temperature",
+            "°C",
+            "gpu.temperature.core.report",
+        ),
+        (
+            1,
+            "DDR5 DIMM [#1]: Test",
+            "SPD Hub Temperature",
+            "°C",
+            "memory.temperature.spd_hub.report",
+        ),
+    ] {
+        assert_eq!(sm2(ty, group, name, unit), key);
+        assert!(sm2(ty, "ACPI", name, unit).starts_with("vendor."));
+    }
+}
+
+#[test]
 fn enhanced_reports_require_original_group_type_and_unit() {
     use semantics::sm2;
     let amd = "CPU [#0]: AMD Ryzen test: Enhanced";
