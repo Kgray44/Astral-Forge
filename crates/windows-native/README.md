@@ -30,6 +30,8 @@ Capture launches a fixed child without a shell, admits one background source thr
 
 Both scripts assume the AERO checkout and output are on C when applying the installed guard. Budget 512 MiB C for inspection and 16 MiB C for cost, zero D. No automatic upload or retention service. Review and remove only your own unneeded captures. Private data can include process and network instance names, device descriptions, active plan GUID, topology, local paths, PIDs and timestamps. Hashes are local correlation aids, unsuitable for anonymization. Never publish the captures or the private manifest.
 
+For each System log category the count is capped at 64 over 24 hours. The latest record is a historical summary. Only the newest occurrence in a continuous interval can enter the live timeline. Its sample age comes from FILETIME. First samples and gaps never backfill events. Multiple occurrences in one interval can coalesce.
+
 ## Host integration
 
 Instantiate WindowsProvider with an allowlisted group and a host-supplied boot epoch in a trusted leaf. The executable accepts serve GROUP BOOT for typed stdio or reads ASTRAL_WINDOWS_GROUP, ASTRAL_WINDOWS_BOOT and optional ASTRAL_WINDOWS_PID from a dedicated child environment. Avoid mutating global environment variables inside a multithreaded application. The standalone capture command configures only its own process before starting threads. Use T0's serve and Worker with a trusted install manifest. Application packaging must bind fixed group and boot configuration before enabling auto-start. Never accept executable paths or management requests from the UI.
