@@ -24,7 +24,8 @@
     "status": "IMPLEMENTED",
     "scope": "Isolated Sentinel v1 adapter and bounded CLI. Memory tracing and recovery locally verified.",
     "evidence": "docs/evidence/etw-t5.md",
-    "integration": "Privileged provider validation, shared T4 acquisition and independent T8 qualification pending"
+    "permissions": "docs/evidence/etw-access-t5.md",
+    "integration": "One-shot T10 worker and read-only inventory implemented. T4 retains PresentMon. Privileged capture and integrated T8 qualification remain unverified."
   },
   "sentinelProfiling": {
     "package": "T6",

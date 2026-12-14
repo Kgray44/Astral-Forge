@@ -27,3 +27,6 @@ jobs:
       - run: cargo build --locked --release
       - run: cargo run --locked --release -- discover MemoryInfo
       - run: cargo run --locked --release -- permissions Scheduling
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./examples/permissions.ps1

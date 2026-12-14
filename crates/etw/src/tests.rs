@@ -693,3 +693,27 @@ fn one_attempt_needs_explicit_approval_and_cannot_be_rearmed() {
     assert!(p.backend.is_none());
     assert!(p.handle(subscribe(), &token).is_err());
 }
+
+#[test]
+fn abandoned_authorization_is_never_reused() {
+    for request in [
+        Request::Shutdown,
+        Request::Unsubscribe,
+        Request::Initialize,
+        Request::Recover,
+    ] {
+        let mut p = Diagnostics::new(Config::default(), stamp).unwrap();
+        let token = Cancellation::default();
+        p.backend = Some(fake);
+        p.handle(Request::Initialize, &token).unwrap();
+        assert!(p.backend.is_some());
+        p.handle(request, &token).unwrap();
+        assert!(p.backend.is_none());
+    }
+    let mut p = Diagnostics::new(Config::default(), stamp).unwrap();
+    p.backend = Some(fake);
+    let token = Cancellation::default();
+    token.cancel();
+    assert_eq!(p.handle(Request::Initialize, &token), Err(Fault::Cancelled));
+    assert!(p.backend.is_none());
+}

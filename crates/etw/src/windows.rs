@@ -455,6 +455,7 @@ pub(crate) fn guarded_record(
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
+    access::require_process_identity()?;
     let mut lease = lease::Lease::start(c.duration_ms)?;
     let result = record_with_lease(c, cancel, host, codes, Some(&mut lease));
     let cleanup = lease.finish();
@@ -682,6 +683,24 @@ mod tests {
             .stop()
             .unwrap();
     }
+    #[test]
+    fn receipt_keeps_creation_and_cleanup_errors_separate() {
+        let mut codes = Codes::new();
+        status(&mut codes, "StartTraceW", ERROR_SUCCESS).unwrap();
+        assert_eq!(
+            status(&mut codes, "EnableTraceEx2.Process", ERROR_ACCESS_DENIED),
+            Err(Fault::Denied)
+        );
+        assert_eq!(
+            status(&mut codes, "ControlTraceW.stop", ERROR_PRIVILEGE_NOT_HELD),
+            Err(Fault::Denied)
+        );
+        status(&mut codes, "ControlTraceW.stop", ERROR_SUCCESS).unwrap();
+        assert_eq!(codes["StartTraceW"], 0);
+        assert_eq!(codes["EnableTraceEx2.Process"], 5);
+        assert_eq!(codes["ControlTraceW.stop"], 1314);
+    }
+
     #[test]
     fn errors_are_actionable() {
         assert!(overlaps(&"af-example".encode_utf16().collect::<Vec<_>>()));
