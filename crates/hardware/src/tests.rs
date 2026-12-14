@@ -537,6 +537,95 @@ fn typed_location_and_unit_required() {
     }
 }
 #[test]
+fn enhanced_reports_require_original_group_type_and_unit() {
+    use semantics::sm2;
+    let amd = "CPU [#0]: AMD Ryzen test: Enhanced";
+    for (ty, unit, name, quantity) in [
+        (1, "°C", "CPU SOC", "temperature.soc"),
+        (1, "°C", "CPU CCD2 (Tdie)", "temperature.ccd_tdie"),
+        (5, "W", "Core 7 Power", "power.core"),
+        (7, "%", "CPU PPT Limit", "limit.ppt.percent"),
+        (7, "%", "CPU PPT FAST Limit", "limit.ppt_fast.percent"),
+        (7, "%", "CPU PPT SLOW Limit", "limit.ppt_slow.percent"),
+        (7, "%", "CPU TDC Limit", "limit.tdc.percent"),
+        (7, "%", "CPU EDC Limit", "limit.edc.percent"),
+        (7, "%", "Thermal Limit", "limit.thermal.percent"),
+        (8, "Yes/No", "Thermal Throttling (HTC)", "throttling.htc"),
+        (
+            8,
+            "Yes/No",
+            "Thermal Throttling (PROCHOT CPU)",
+            "throttling.prochot_cpu",
+        ),
+        (
+            8,
+            "Yes/No",
+            "Thermal Throttling (PROCHOT EXT)",
+            "throttling.prochot_ext",
+        ),
+    ] {
+        assert_eq!(sm2(ty, amd, name, unit), format!("cpu.{quantity}.report"));
+        for other in [
+            "CPU [#0]: AMD Ryzen test",
+            "CPU [#+1]: AMD Ryzen test: Enhanced",
+            "ACPI",
+            "GPU [#0]: AMD Ryzen test: Enhanced",
+        ] {
+            assert!(sm2(ty, other, name, unit).starts_with("vendor."));
+        }
+        assert!(sm2(ty, amd, name, "").starts_with("vendor."));
+        assert!(sm2(99, amd, name, unit).starts_with("vendor."));
+    }
+    for name in [
+        "CPU CCD (Tdie)",
+        "CPU CCD-1 (Tdie)",
+        "CPU CCD1",
+        "CPU Skin Temperature",
+        "Core +1",
+    ] {
+        assert_eq!(sm2(1, amd, name, "°C"), "vendor.temperature");
+    }
+    assert_eq!(
+        sm2(
+            6,
+            "CPU [#1]: AMD Ryzen test",
+            "Core 3 T1 Effective Clock",
+            "MHz"
+        ),
+        "cpu.clock.thread_effective.report"
+    );
+    for name in [
+        "Core 3 T Effective Clock",
+        "Core 3 T1 Clock",
+        "Core 3 T+1 Effective Clock",
+        "Core 3 T1 Effective Clock (avg)",
+    ] {
+        assert_eq!(sm2(6, amd, name, "MHz"), "vendor.clock");
+    }
+}
+
+#[test]
+fn throttle_history_keeps_the_fractional_provider_statistic() {
+    let mut data = fixture(true);
+    let p = 44 + 392;
+    set(&mut data, p, 8);
+    field(&mut data, p + 12, "Thermal Throttling (PROCHOT EXT)");
+    field(&mut data, p + 444, "Yes/No");
+    for (i, v) in [0.0_f64, 0., 1., 0.125].iter().enumerate() {
+        let start = p + 284 + i * 8;
+        data[start..start + 8].copy_from_slice(&v.to_le_bytes());
+    }
+    let s = hwinfo::decode(&data, "b").unwrap();
+    for (i, v) in [0., 0., 1., 0.125].into_iter().enumerate() {
+        let m = &s.catalog.metrics[i];
+        assert_eq!(m.taxonomy, "cpu.throttling.prochot_ext.report");
+        assert_eq!(m.original_unit, "Yes/No");
+        assert_eq!(m.class, Class::Unspecified);
+        assert_eq!(s.data[&m.id], Ok(Value::Gauge(v)));
+    }
+}
+
+#[test]
 fn repeated_observation_is_not_a_new_poll_and_recovery_is_rate_limited() {
     let mut h = setup();
     let c = Cancellation::default();
