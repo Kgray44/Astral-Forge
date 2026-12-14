@@ -10,6 +10,9 @@ LOCKS = [
     "qualification/Cargo.lock",
     "qualification/stack/Cargo.lock",
     "crates/sentinel/Cargo.lock",
+    "crates/echo/Cargo.lock",
+    "crates/etw/Cargo.lock",
+    "crates/profiling/Cargo.lock",
 ]
 
 

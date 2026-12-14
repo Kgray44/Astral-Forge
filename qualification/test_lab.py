@@ -41,7 +41,7 @@ class Lab(unittest.TestCase):
         data = json.loads(
             Path(__file__).with_name("registry.json").read_text(encoding="utf8")
         )
-        self.assertGreaterEqual(validate(data), 53)
+        self.assertGreaterEqual(validate(data), 54)
         r = data["records"][0]
         r["state"] = "qualified"
         with self.assertRaisesRegex(ValueError, "promotion"):

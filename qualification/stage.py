@@ -10,7 +10,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def git(*args):
-    return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=HERE.parent)
+    return subprocess.check_output(
+        ["git", "--no-replace-objects", *args], cwd=HERE.parent
+    )
 
 
 def prepare():

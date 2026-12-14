@@ -123,23 +123,29 @@
     {
       "owner": "T0",
       "provider": "phase1.sentinel",
-      "version": "fixture",
-      "environment": "fixture",
+      "version": "8e1c5e4 via Sentinel 1.0.0",
+      "environment": "aero",
       "target": "Native format import",
-      "supported": [],
+      "supported": [
+        "rx",
+        "tx"
+      ],
       "dependency": "Sentinel 1.0.0 bridge",
       "privileges": "read-only offline",
       "conflicts": [
         "Phase 1 owns live polling"
       ],
       "criterion": "Scale each millisecond exactly once, preserve nulls and reject incompatible envelopes. Verify real store migration separately.",
-      "state": "implemented",
-      "method": "synthetic native-format record",
+      "state": "recorded-data verification passed",
+      "method": "T0 bridge, T7 storage and six-batch comparison",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "recorded native catalog transition"
     },
     {
       "owner": "T1",
@@ -208,22 +214,25 @@
       "owner": "T1",
       "provider": "windows.memory",
       "version": "0.1.0",
-      "environment": "fixture",
+      "environment": "aero",
       "target": "memory",
       "supported": [],
-      "dependency": "Windows build 26300 APIs",
+      "dependency": "GlobalMemoryStatusEx and GetPerformanceInfo, OS build 26300",
       "privileges": "standard user subject to ACL",
       "conflicts": [
         "Phase 1 same polling domain"
       ],
       "criterion": "Distinguish available, committed, faults and paging. Validate limits and units.",
-      "state": "implemented",
-      "method": "stack lifecycle only",
+      "state": "recorded-data verification passed",
+      "method": "GlobalMemoryStatusEx and GetPerformanceInfo via isolated T1 worker, T0 tape replay",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "memory worker recording, freshness and recovery"
     },
     {
       "owner": "T1",
@@ -483,20 +492,30 @@
       "owner": "T2",
       "provider": "hardware.platform",
       "version": "0.1.0",
-      "environment": "fixture",
+      "environment": "aero",
       "target": "platform inventory",
-      "supported": [],
-      "dependency": "Windows platform API, version unverified",
+      "supported": [
+        "DesignedCapacity",
+        "FullChargedCapacity",
+        "Capacity",
+        "Voltage",
+        "Rate",
+        "CycleCount"
+      ],
+      "dependency": "Windows battery class poclass.1 (recording)",
       "privileges": "standard reader, device access conditional",
       "conflicts": [],
       "criterion": "No inferred fan speed or adapter capacity. Reconcile firmware and units.",
-      "state": "implemented",
-      "method": "resource-key inspection and lease tests",
+      "state": "recorded-data verification passed",
+      "method": "T2 snapshot excerpt and tape replay",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "sanitized Windows battery class recording"
     },
     {
       "owner": "T2",
@@ -634,23 +653,29 @@
       "owner": "T3",
       "provider": "graphics.adl",
       "version": "0.1.0",
-      "environment": "fixture",
+      "environment": "aero",
       "target": "Radeon attribution and supported activity units",
-      "supported": [],
-      "dependency": "Installed adl runtime, version unverified",
+      "supported": [
+        "ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+        "ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX"
+      ],
+      "dependency": "atiadlxx.dll, exact DLL version unverified",
       "privileges": "standard user subject to driver policy",
       "conflicts": [
         "same adapter domain",
         "Phase 1 NVML where applicable"
       ],
       "criterion": "Verify Radeon attribution and supported activity units. Check sleep, reconnect and single ownership.",
-      "state": "implemented",
-      "method": "stack lifecycle only",
+      "state": "recorded-data verification passed",
+      "method": "T3 tape with two samples per series, double replay",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "Radeon clock and activity. Edge temperature unsupported in this recording."
     },
     {
       "owner": "T3",
@@ -734,7 +759,7 @@
       ],
       "criterion": "Match task and timebase, reject wrong PID, separate displayed, generated and dropped frames. Validate statistics and stutters with captured rows.",
       "state": "implemented",
-      "method": "synthetic CSV through Echo",
+      "method": "synthetic frame, loss, expiry and statistics tests plus Echo roundtrip",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -747,7 +772,9 @@
       "version": "0.1.0",
       "environment": "fixture",
       "target": "lifecycle, disk, file, network, scheduling, memory, faults, ISR/DPC and frame context",
-      "supported": [],
+      "supported": [
+        "d1d93ef7e1f24f45994303d245fe6c00/[1]"
+      ],
       "dependency": "Windows ETW",
       "privileges": "per-session and kernel trace rights",
       "conflicts": [
@@ -756,13 +783,16 @@
         "PIX"
       ],
       "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
-      "state": "implemented",
-      "method": "11 profile bounds only",
+      "state": "recorded-data verification passed",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "MemoryInfo recorded events only. All other profiles await captures."
     },
     {
       "owner": "T6",
@@ -770,8 +800,10 @@
       "version": "0.1.0",
       "environment": "fixture",
       "target": "Windows process and thread APIs",
-      "supported": [],
-      "dependency": "Windows process and thread APIs",
+      "supported": [
+        "QueryProcessCycleTime"
+      ],
+      "dependency": "Windows QueryProcessCycleTime, OS build 26300",
       "privileges": "offline reader or separately authorized profiling",
       "conflicts": [
         "ETW",
@@ -779,13 +811,16 @@
         "benchmark"
       ],
       "criterion": "Verify pinned identity and monotonic counts. Never infer elapsed time.",
-      "state": "implemented",
-      "method": "interface review",
+      "state": "recorded-data verification passed",
+      "method": "T6 verification of five Windows observations through the SDK",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "sanitized process cycle counts"
     },
     {
       "owner": "T6",
@@ -826,7 +861,7 @@
       ],
       "criterion": "Keep CUDA time domains, stream overlap and copies distinct. Reject private strings.",
       "state": "implemented",
-      "method": "interface review",
+      "method": "synthetic vendor export tests with corruption and mixed scopes",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -959,13 +994,16 @@
       "privileges": "standard user unless separately admitted",
       "conflicts": [],
       "criterion": "Verify exact roundtrip, pressure, restart, corruption, schema migration and bounded growth for each retention tier.",
-      "state": "implemented",
-      "method": "in-memory history and cancellation",
+      "state": "recorded-data verification passed",
+      "method": "T0 and native replay, bounded Echo storage and rollback journal tests",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "recorded history preservation"
     },
     {
       "owner": "T7",
@@ -979,7 +1017,7 @@
       "conflicts": [],
       "criterion": "Use matched sessions, uncertainty, interval coverage, valid denominators and redaction. Verify historical queries and avoid causal claims.",
       "state": "implemented",
-      "method": "interface review",
+      "method": "Echo analysis and host tests on matched synthetic evidence",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -1027,16 +1065,16 @@
     {
       "owner": "P1",
       "provider": "Native collector",
-      "version": null,
-      "environment": "fixture",
+      "version": "8e1c5e4",
+      "environment": "aero",
       "target": "PDH, NVML, tray and storage",
       "supported": [],
       "dependency": "owning release unresolved",
       "privileges": "standard user unless separately admitted",
       "conflicts": [],
       "criterion": "Prove single polling owner, boot and device changes, reserve, migration, UI close and graceful exit.",
-      "state": "planned",
-      "method": "coverage review only",
+      "state": "implemented",
+      "method": "retained recording only, original run incomplete",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -1172,6 +1210,25 @@
       "criterion": "Pass all gates under admitted baseline, collection, UI and diagnostics workloads. Verify recovery, device loss and no abandoned sessions.",
       "state": "planned",
       "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.xrt",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "offline XRT platform and AIE partitions",
+      "supported": [],
+      "dependency": "XRT report, version unverified",
+      "privileges": "offline reader",
+      "conflicts": [],
+      "criterion": "Reject ambiguous devices, remove private columns, retain only allowlisted numbers and verify exact XRT version.",
+      "state": "implemented",
+      "method": "synthetic report privacy and ambiguity test",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"

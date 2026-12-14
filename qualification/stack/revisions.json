@@ -1,10 +1,10 @@
 {
-  "sentinel": "0713d28d10777f25bd17bc8cbcdfbc17323f8ac2",
-  "windows-native": "7c07ebfea335570ae49a5d1afbc30caef70328e8",
-  "hardware": "4057fd7b3bcb905ce521ae510d90fa24282dcc63",
-  "gpu": "02ebd7e05f5bbe29a0251bef8881d89f2930abaa",
-  "graphics": "b10615e2bb72f41bbdc2d3f23c5d59af8dae94be",
-  "etw": "41a497be0ad909253ba09782d364fdbafc54e9b5",
-  "profiling": "903075d655822b20ecf6cdf3a7209ef7e4e8499c",
-  "echo": "c167a300e4c25270d1fe2499844fa7f406348e94"
+  "sentinel": "01d08dd06ec1f9fc87998f5cf76ffa862d72a014",
+  "windows-native": "e002fc2f15f4f83d18aba2ed1341094d7bd83489",
+  "hardware": "8cf1c3fd35ee997e9bfc6c0ba2907df91621ba5c",
+  "gpu": "f10f596189d6eaf0bbe2358958f0bd311bbe0aff",
+  "graphics": "a4a999827ab23aae4c9dec8b4ac42be995fcf654",
+  "etw": "c18a8461fbaf5db4a563680e98b97e10ef3e54b4",
+  "profiling": "01d08dd06ec1f9fc87998f5cf76ffa862d72a014",
+  "echo": "01d08dd06ec1f9fc87998f5cf76ffa862d72a014"
 }

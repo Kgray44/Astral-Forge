@@ -46,6 +46,22 @@ cargo run --locked --manifest-path $manifest --example native -- $phase1Jsonl
 
 Set `$captures` to the First Light captures folder and `$phase1Jsonl` to a private native recording. The former checks two pinned SHA-256 digests, order, completeness, valid timing and double replay. The latter accepts at most 64 native batches and 1 MiB, checks each catalog epoch, compares every stored sample and stamp, and verifies restored Echo pages. No production database is opened. Interrupted source runs remain incomplete even if their retained batches replay correctly.
 
+### Provider checks on the staged sources
+
+Use the test selections below with the manifest in the staged crate directory. For example, run `cargo test --locked --manifest-path "$stage\crates\graphics\Cargo.toml" --test replay`. Check storage before each invocation. The Windows memory test launches its own packaged OS reader. No low-level sensor or real ETW session is required.
+
+| Crate | Test selection |
+|---|---|
+| windows-native | `--test replay` |
+| hardware | `--lib replay_redacted_battery_observation` |
+| gpu | `--lib replay_sanitized_radeon_with_shared_sdk_and_expire` and `--lib private_columns_excluded_and_ambiguous_reports_rejected` separately |
+| graphics | `--test replay` |
+| etw | `--lib sanitized_windows_recording_replays_on_the_t0_port` |
+| profiling | `--test replay --test imports` |
+| echo | `--test analysis --test host` |
+
+Independently run `& $lab replay "$stage\crates\gpu\src\radeon.json"` and `& $lab replay "$stage\crates\etw\fixtures\memory-info.json"`. Compare quality counts and gap flags against the receipt. Never pass a vendor dump directly to this command.
+
 ## Measurement accuracy
 
 1. Confirm one physical entity using common anchors, boot and run. Review raw IDs, original units, conversion, taxonomy, quantity, location, class, upstream update frequency, clock synchronization and averaging semantics. Require independent acquisition paths. Shared underlying sensors cannot establish absolute accuracy. Never compare overlapping power domains or substitute an ACPI zone for CPU die. Avoid conflicting engines. Use pre-existing recordings for conflicts.
