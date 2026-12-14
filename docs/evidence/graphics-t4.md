@@ -1,6 +1,6 @@
 # Graphics performance and frame observability · T4.01–07
 
-2026-12-14 · T4 code 4027034 on Sentinel 0713d28 and main 5b12fe8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+2026-12-14 · T4 code d2db18d on Sentinel 0713d28 and main 5b12fe8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
 
 | Scope | Evidence |
 |---|---|
@@ -23,7 +23,7 @@ python -m unittest discover -s probe
 node --check probe/graphics_profile.js
 ```
 
-Nine ordinary Rust tests and eight Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 ETW and storage exclusion, process exit, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+Ten ordinary Rust tests and eight Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
 
 ## External recording replay
 
@@ -43,7 +43,7 @@ python probe/graphics_replay.py
 
 The separate Rust test passed 50 rows in each CSV across three process IDs and four chains. The 25-frame chain averaged 22.04649 presents/s. Its derived CPU-start-to-display mean agreed with v2's direct 60.018732 ms within 0.0001 ms at the fixture's 10 MHz time base. One seven-row chain included three v2 undisplayed frames. The adapter preserves different previous/current display interval semantics across modes.
 
-The signed, digest-verified console decoded the ETL without a real-time trace. The Python replay check piped 40 rows from two chains through the Rust worker in each mode. It used explicitly artificial test lifetime anchors, recorded provenance and disposable files. Three of three recordings in each mode reproduced the entire summary after reopening. Debug worker wall times in ms including process launch, analysis and durable write were 156.84, 43.53, 41.21 for default and 41.55, 39.01, 39.50 for v2. Stream sizes were 194,884 and 166,011 bytes respectively. The first invocation was slower. These are diagnostic costs, excluding ETL decoding and replay. There is no matched observer-on/off, resident-memory, game impact or steady-state CPU qualification.
+The signed, digest-verified console decoded the ETL without a real-time trace. The Python replay check piped 40 rows from two chains through the Rust worker in each mode. It used explicitly artificial test lifetime anchors, recorded provenance and disposable files. Three of three recordings in each mode reproduced the entire summary after reopening. Debug worker wall times in ms including process launch, analysis and durable write were 178.76, 58.32, 58.82 for default and 52.05, 52.64, 51.64 for v2. Stream sizes were 194,884 and 166,011 bytes respectively. The first invocation was slower. These are diagnostic costs, excluding ETL decoding and replay. There is no matched observer-on/off, resident-memory, game impact or steady-state CPU qualification.
 
 ## Real local observations
 
