@@ -1,6 +1,6 @@
 // T0 v1 envelopes cross a real process boundary. Never append synthetic data to a live Book.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,14 +21,22 @@ const { Sentinel } = await moduleAt("sentinel");
 const { DirectoryIndex, PAGE, initial } = await moduleAt("directory");
 const tiers = hosted ? [8192, 20000, 32768, 65536, 100000] : [128];
 
-async function run(total, rep) {
+function checkHistory(history, batches, mib) {
+  assert.equal(history.batches + history.lost, batches);
+  assert(history.samples >= history.batches && history.batches > 0);
+  assert(history.charged_bytes > 0 && history.charged_bytes <= mib * 2 ** 20);
+  assert.equal(history.last_us, 1_500_000);
+  assert.equal(history.span_us, history.last_us - history.first_us);
+}
+
+async function run(total, active, rep) {
   const reader = new Sentinel(new Book());
   const index = new DirectoryIndex();
   const selected = new Sentinel(new Book(true, 1));
   const directory = { load_us: 0, browse_us: 0, search_us: 0, apply_us: 0 };
   let finalTarget, pages = 0;
   const us = (n) => Math.round(n * 1000);
-  const child = spawn(resolve(exe), [String(total)], {
+  const child = spawn(resolve(exe), [String(total), String(active)], {
     windowsHide: true,
     timeout: 110000,
     stdio: ["pipe", "pipe", "inherit"],
@@ -136,7 +144,12 @@ async function run(total, rep) {
   assert.equal(await done, 0);
   assert.equal(report.series, total);
   assert.equal(parsed, total);
-  assert.equal(seen, 192);
+  assert.equal(report.active, active);
+  assert.equal(report.hz1, active / 2);
+  assert.equal(report.hz2, active / 2);
+  assert.equal(seen, active * 3);
+  assert.equal(report.samples, seen);
+  checkHistory(report.history, report.batches, 64);
   if (!blocked) assert.equal(reader.book.samples, seen);
   assert.equal(reader.book.channels.size, Math.min(total, MAX_SERIES));
   const selectedSamples = selected.book.samples;
@@ -151,7 +164,10 @@ async function run(total, rep) {
     complete: blocked === 0,
   };
   if (hosted)
-    console.log("T8_DISCOVERY", JSON.stringify({ rep, ...report, frontend }));
+    console.log(
+      active === 64 ? "T8_DISCOVERY" : "T8_ACTIVE",
+      JSON.stringify({ rep, ...report, frontend }),
+    );
   else
     console.log(
       "Checked discovery, process transfer, Explorer and Echo",
@@ -159,7 +175,55 @@ async function run(total, rep) {
     );
 }
 
+// Hold the 64 subscriptions and four ticks fixed. Probe before IPC, Echo or UI.
+// Only the scheduler limit and the byte ceiling vary in the factorial controls.
+function pressure(total, name, jobs, mib) {
+  const output = execFileSync(resolve(exe), [String(total), "64", name], {
+    windowsHide: true,
+    timeout: 110000,
+    encoding: "utf8",
+    maxBuffer: 16384,
+  });
+  const row = JSON.parse(output);
+  assert.equal(row.series, total);
+  assert.equal(row.jobs, jobs);
+  assert.equal(row.mib, mib);
+  assert.equal(row.capacity, 96);
+  assert.equal(row.active, 64);
+  checkHistory(row.history, row.committed_batches, mib);
+  assert.equal(row.ticks.length, 4);
+  let schedulerLoss = 0, cursorLoss = 0;
+  for (const [i, tick] of row.ticks.entries()) {
+    assert.equal(tick.at_us, i * 500_000);
+    assert.equal(tick.requested, i % 2 ? 32 : 64);
+    assert.equal(tick.requested, tick.read + tick.dropped + tick.evicted_ids);
+    assert.equal(tick.evicted_ids > 0, tick.evicted_batches > 0);
+    schedulerLoss += tick.dropped;
+    cursorLoss += tick.evicted_ids;
+  }
+  assert.equal(schedulerLoss > 0, Math.ceil(total / 8192) > jobs);
+  if (mib === 64 || total <= 20000) assert.equal(cursorLoss, 0);
+  assert.equal(row.complete_ids === 64, schedulerLoss + cursorLoss === 0);
+  assert(row.complete_ids <= row.delivered_ids && row.delivered_ids <= 64);
+  if (hosted) console.log("T8_PRESSURE", JSON.stringify({ name, ...row }));
+  return { schedulerLoss, cursorLoss };
+}
+
+const widths = hosted ? [64, 16, 256] : [64, 16];
 for (let rep = 1; rep <= (hosted ? 3 : 1); rep++) {
-  for (const total of rep === 2 ? [...tiers].reverse() : tiers)
-    await run(total, rep);
+  const order = rep === 2 ? [...tiers].reverse() : tiers;
+  for (const total of order) {
+    // Balance the order of widths across repetitions at each catalog size.
+    for (let i = 0; i < widths.length; i++)
+      await run(total, widths[(i + rep - 1) % widths.length], rep);
+  }
+}
+for (const total of tiers) {
+  const fusion = pressure(total, "fusion", 8, 12);
+  if (total === tiers.at(-1)) {
+    pressure(total, "control", 32, 64);
+    const jobs = pressure(total, "jobs", 8, 64);
+    pressure(total, "bytes", 32, 12);
+    assert.equal(jobs.schedulerLoss, fusion.schedulerLoss);
+  }
 }
