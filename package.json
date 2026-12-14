@@ -5,7 +5,7 @@
  "scripts": {
   "build": "node build.mjs",
   "native": "node build.mjs --native",
-  "check": "tsc --noEmit && node --test ui/*.test.mjs",
+  "check": "tsc --noEmit && node --test ui/*.test.mjs experience/first-ignition/tests.mjs",
   "licensed": "node licensed.mjs"
  },
  "dependencies": {

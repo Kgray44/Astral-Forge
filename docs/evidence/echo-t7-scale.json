@@ -1,0 +1,344 @@
+{
+  "source": "97d1e3fa54135796d701406a5dc79e42b14b5ef1",
+  "scenario": "2,048 synthetic Sentinel gauges, in memory",
+  "jobs": [
+    {
+      "job": "https://github.com/Kgray44/Astral-Forge/actions/runs/49374559597/job/151956181801",
+      "platform": "windows-latest",
+      "results": [
+        {
+          "batch": 8,
+          "frames": 24,
+          "json_bytes": 5134379,
+          "provider": {
+            "calls": 24,
+            "max_us": 277,
+            "total_us": 4901
+          },
+          "series": 2048,
+          "sqlite": "3.50.2"
+        },
+        {
+          "bytes": 25017442,
+          "elapsed_us": 41670,
+          "mode": "hot hub",
+          "peak": 26161152,
+          "queries_us": [
+            1081,
+            891,
+            880,
+            893,
+            881
+          ],
+          "rep": 0,
+          "rss": 24199168,
+          "samples_s": 1179551
+        },
+        {
+          "bytes": 6021120,
+          "elapsed_us": 47931,
+          "mode": "plain SQLite",
+          "peak": 26431488,
+          "queries_us": [
+            8741,
+            8723,
+            8463,
+            8686,
+            9038
+          ],
+          "rep": 0,
+          "rss": 24469504,
+          "samples_s": 1025474
+        },
+        {
+          "bytes": 294912,
+          "elapsed_us": 64339,
+          "mode": "zlib SQLite",
+          "peak": 26431488,
+          "queries_us": [
+            9255,
+            9147,
+            9065,
+            9605,
+            9063
+          ],
+          "rep": 0,
+          "rss": 16568320,
+          "samples_s": 763943
+        },
+        {
+          "bytes": 294912,
+          "elapsed_us": 62557,
+          "mode": "zlib SQLite",
+          "peak": 26431488,
+          "queries_us": [
+            14250,
+            9044,
+            8971,
+            8918,
+            9240
+          ],
+          "rep": 1,
+          "rss": 17006592,
+          "samples_s": 785713
+        },
+        {
+          "bytes": 25017442,
+          "elapsed_us": 41464,
+          "mode": "hot hub",
+          "peak": 27045888,
+          "queries_us": [
+            1066,
+            858,
+            851,
+            851,
+            833
+          ],
+          "rep": 1,
+          "rss": 25149440,
+          "samples_s": 1185411
+        },
+        {
+          "bytes": 6021120,
+          "elapsed_us": 45246,
+          "mode": "plain SQLite",
+          "peak": 27361280,
+          "queries_us": [
+            8546,
+            8991,
+            8437,
+            8426,
+            8265
+          ],
+          "rep": 1,
+          "rss": 25096192,
+          "samples_s": 1086314
+        },
+        {
+          "bytes": 6021120,
+          "elapsed_us": 44105,
+          "mode": "plain SQLite",
+          "peak": 27611136,
+          "queries_us": [
+            8687,
+            8425,
+            8526,
+            8318,
+            8479
+          ],
+          "rep": 2,
+          "rss": 24940544,
+          "samples_s": 1114419
+        },
+        {
+          "bytes": 294912,
+          "elapsed_us": 62384,
+          "mode": "zlib SQLite",
+          "peak": 27611136,
+          "queries_us": [
+            9092,
+            9229,
+            9083,
+            8975,
+            9174
+          ],
+          "rep": 2,
+          "rss": 17014784,
+          "samples_s": 787891
+        },
+        {
+          "bytes": 25017442,
+          "elapsed_us": 43261,
+          "mode": "hot hub",
+          "peak": 27611136,
+          "queries_us": [
+            1191,
+            1071,
+            1019,
+            997,
+            986
+          ],
+          "rep": 2,
+          "rss": 25038848,
+          "samples_s": 1136160
+        },
+        {
+          "serialization": {
+            "calls": 45,
+            "max_us": 1239,
+            "total_us": 45144
+          }
+        }
+      ]
+    },
+    {
+      "job": "https://github.com/Kgray44/Astral-Forge/actions/runs/49374559597/job/151956182332",
+      "platform": "ubuntu-latest",
+      "results": [
+        {
+          "batch": 8,
+          "frames": 24,
+          "json_bytes": 5134379,
+          "provider": {
+            "calls": 24,
+            "max_us": 274,
+            "total_us": 4940
+          },
+          "series": 2048,
+          "sqlite": "3.50.2"
+        },
+        {
+          "bytes": 25017442,
+          "elapsed_us": 36204,
+          "mode": "hot hub",
+          "peak": 25554944,
+          "queries_us": [
+            974,
+            639,
+            644,
+            645,
+            635
+          ],
+          "rep": 0,
+          "rss": 25554944,
+          "samples_s": 1357606
+        },
+        {
+          "bytes": 6021120,
+          "elapsed_us": 33475,
+          "mode": "plain SQLite",
+          "peak": 25804800,
+          "queries_us": [
+            6730,
+            6716,
+            6748,
+            6868,
+            6816
+          ],
+          "rep": 0,
+          "rss": 25804800,
+          "samples_s": 1468289
+        },
+        {
+          "bytes": 294912,
+          "elapsed_us": 50282,
+          "mode": "zlib SQLite",
+          "peak": 25853952,
+          "queries_us": [
+            7109,
+            7047,
+            7002,
+            6964,
+            7063
+          ],
+          "rep": 0,
+          "rss": 25853952,
+          "samples_s": 977509
+        },
+        {
+          "bytes": 294912,
+          "elapsed_us": 50078,
+          "mode": "zlib SQLite",
+          "peak": 25853952,
+          "queries_us": [
+            7061,
+            6987,
+            6921,
+            7112,
+            7011
+          ],
+          "rep": 1,
+          "rss": 25853952,
+          "samples_s": 981506
+        },
+        {
+          "bytes": 25017442,
+          "elapsed_us": 32521,
+          "mode": "hot hub",
+          "peak": 25858048,
+          "queries_us": [
+            654,
+            640,
+            642,
+            644,
+            641
+          ],
+          "rep": 1,
+          "rss": 25858048,
+          "samples_s": 1511373
+        },
+        {
+          "bytes": 6021120,
+          "elapsed_us": 33095,
+          "mode": "plain SQLite",
+          "peak": 25890816,
+          "queries_us": [
+            6729,
+            6584,
+            6605,
+            6589,
+            6568
+          ],
+          "rep": 1,
+          "rss": 25890816,
+          "samples_s": 1485149
+        },
+        {
+          "bytes": 6021120,
+          "elapsed_us": 32823,
+          "mode": "plain SQLite",
+          "peak": 26091520,
+          "queries_us": [
+            6660,
+            6755,
+            6719,
+            6708,
+            6587
+          ],
+          "rep": 2,
+          "rss": 26091520,
+          "samples_s": 1497456
+        },
+        {
+          "bytes": 294912,
+          "elapsed_us": 50913,
+          "mode": "zlib SQLite",
+          "peak": 26091520,
+          "queries_us": [
+            7094,
+            6963,
+            6974,
+            6953,
+            6964
+          ],
+          "rep": 2,
+          "rss": 26091520,
+          "samples_s": 965401
+        },
+        {
+          "bytes": 25017442,
+          "elapsed_us": 32602,
+          "mode": "hot hub",
+          "peak": 26095616,
+          "queries_us": [
+            640,
+            644,
+            660,
+            640,
+            647
+          ],
+          "rep": 2,
+          "rss": 26095616,
+          "samples_s": 1507601
+        },
+        {
+          "serialization": {
+            "calls": 45,
+            "max_us": 838,
+            "total_us": 27026
+          }
+        }
+      ]
+    }
+  ]
+}

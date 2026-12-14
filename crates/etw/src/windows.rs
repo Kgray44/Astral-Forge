@@ -1,0 +1,652 @@
+//! The controller never accepts a logger name, handle, provider or mask from a caller.
+//! A single real-time consumer owns the callback context until ProcessTrace returns.
+mod lease;
+use super::*;
+use std::{
+    mem::size_of,
+    ptr::{null, null_mut},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use windows_sys::{
+    core::GUID,
+    Win32::{
+        Foundation::*,
+        Security::*,
+        System::{
+            Com::CoCreateGuid,
+            Diagnostics::Etw::*,
+            Performance::{QueryPerformanceCounter, QueryPerformanceFrequency},
+            SystemInformation::GetSystemTimePreciseAsFileTime,
+            Threading::*,
+        },
+    },
+};
+
+const NAME: &str = "AstralForge.Sentinel.T5";
+fn name() -> Vec<u16> {
+    NAME.encode_utf16().chain([0]).collect()
+}
+fn number(g: GUID) -> u128 {
+    (u128::from(g.data1) << 96)
+        | (u128::from(g.data2) << 80)
+        | (u128::from(g.data3) << 64)
+        | u128::from(u64::from_be_bytes(g.data4))
+}
+fn check(code: u32) -> Result<(), Fault> {
+    match code {
+        ERROR_SUCCESS => Ok(()),
+        ERROR_ACCESS_DENIED | ERROR_PRIVILEGE_NOT_HELD => Err(Fault::Denied),
+        ERROR_ALREADY_EXISTS | ERROR_BUSY => Err(Fault::Conflict),
+        ERROR_NOT_SUPPORTED | ERROR_CALL_NOT_IMPLEMENTED => Err(Fault::Unsupported),
+        ERROR_NOT_FOUND | ERROR_WMI_GUID_NOT_FOUND => Err(Fault::Unavailable),
+        ERROR_WMI_INSTANCE_NOT_FOUND | ERROR_INVALID_HANDLE => Err(Fault::Disconnected),
+        ERROR_NO_SYSTEM_RESOURCES | ERROR_NOT_ENOUGH_MEMORY => Err(Fault::Exhausted),
+        ERROR_CANCELLED => Err(Fault::Cancelled),
+        ERROR_TIMEOUT => Err(Fault::Timeout),
+        _ => Err(Fault::Failed),
+    }
+}
+
+fn providers() -> Result<Vec<u128>, Fault> {
+    // TDH's list can grow between calls. Bound the retry and allocation.
+    let mut bytes = 0;
+    unsafe {
+        if TdhEnumerateProviders(null_mut(), &mut bytes) != ERROR_INSUFFICIENT_BUFFER {
+            return Err(Fault::Unavailable);
+        }
+        for _ in 0..2 {
+            if !(8..=2_097_152).contains(&bytes) {
+                return Err(Fault::Exhausted);
+            }
+            let mut storage = vec![0u64; bytes.div_ceil(8) as usize];
+            let ptr = storage.as_mut_ptr().cast::<PROVIDER_ENUMERATION_INFO>();
+            let code = TdhEnumerateProviders(ptr, &mut bytes);
+            if code == ERROR_INSUFFICIENT_BUFFER {
+                continue;
+            }
+            check(code)?;
+            let count = storage[0] as u32 as usize;
+            if count > (storage.len() * 8 - 8) / size_of::<TRACE_PROVIDER_INFO>() {
+                return Err(Fault::Failed);
+            }
+            let entries = std::slice::from_raw_parts(
+                storage.as_ptr().add(1).cast::<TRACE_PROVIDER_INFO>(),
+                count,
+            );
+            return Ok(entries.iter().map(|p| number(p.ProviderGuid)).collect());
+        }
+    }
+    Err(Fault::Unavailable)
+}
+
+fn member(group: WELL_KNOWN_SID_TYPE) -> Option<bool> {
+    let mut sid = [0u32; 20];
+    let mut size = 80;
+    let mut yes = 0;
+    unsafe {
+        if CreateWellKnownSid(group, null_mut(), sid.as_mut_ptr().cast(), &mut size) == 0
+            || CheckTokenMembership(null_mut(), sid.as_ptr().cast_mut().cast(), &mut yes) == 0
+        {
+            return None;
+        }
+    }
+    Some(yes != 0)
+}
+
+pub(crate) fn discovery(profile: Profile) -> Discovery {
+    let list = providers();
+    let mut d = Discovery {
+        admin: member(WinBuiltinAdministratorsSid),
+        performance_log_user: member(WinBuiltinPerfLoggingUsersSid),
+        ..Default::default()
+    };
+    for &src in profile.sources() {
+        let state = match &list {
+            _ if src.classic() => Capability::Available, // built-in system logger flags, access probed on start
+            Ok(ids) if ids.contains(&src.guid()) => Capability::Available,
+            Ok(_) => Capability::Unavailable,
+            Err(e) => capability(*e),
+        };
+        d.sources.insert(format!("{:032x}", src.guid()), state);
+    }
+    d
+}
+
+fn qpc() -> Result<u64, Fault> {
+    let mut n = 0;
+    if unsafe { QueryPerformanceCounter(&mut n) } == 0 || n <= 0 {
+        return Err(Fault::Failed);
+    }
+    Ok(n as u64)
+}
+fn ticks(t: FILETIME) -> u64 {
+    (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
+}
+fn utc() -> u64 {
+    let mut t = FILETIME::default();
+    unsafe { GetSystemTimePreciseAsFileTime(&mut t) };
+    ticks(t) / 10 - 11_644_473_600_000_000
+}
+
+fn task(id: u32, thread: bool) -> Option<(u32, u64)> {
+    if id == 0 {
+        return None;
+    }
+    let [mut created, mut exit, mut kernel, mut user] = [FILETIME::default(); 4];
+    unsafe {
+        let h = if thread {
+            OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, id)
+        } else {
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id)
+        };
+        if h.is_null() {
+            return None;
+        }
+        let pid = if thread { GetProcessIdOfThread(h) } else { id };
+        let ok = if thread {
+            GetThreadTimes(h, &mut created, &mut exit, &mut kernel, &mut user)
+        } else {
+            GetProcessTimes(h, &mut created, &mut exit, &mut kernel, &mut user)
+        };
+        CloseHandle(h);
+        (ok != 0 && pid != 0 && ticks(created) > 0 && ticks(exit) == 0)
+            .then_some((pid, ticks(created)))
+    }
+}
+
+#[repr(C)]
+struct Properties {
+    prop: EVENT_TRACE_PROPERTIES,
+    strings: [u16; 2048],
+}
+impl Properties {
+    fn new() -> Self {
+        let mut prop = EVENT_TRACE_PROPERTIES::default();
+        prop.Wnode.BufferSize = size_of::<Self>() as u32;
+        prop.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+        prop.LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+        Self {
+            prop,
+            strings: [0; 2048],
+        }
+    }
+}
+
+// T4 reserves AF- for its randomized PresentMon session names. Query
+// only for overlap. No logger names or identifiers leave this preflight.
+fn overlaps(name: &[u16]) -> bool {
+    let prefix = |s: &str| {
+        name.len() >= s.len()
+            && s.bytes()
+                .zip(name)
+                .all(|(a, &b)| b <= 127 && a.eq_ignore_ascii_case(&(b as u8)))
+    };
+    prefix("AF-") || prefix(NAME)
+}
+
+fn check_conflicts() -> Result<(), Fault> {
+    let mut slots: Vec<_> = (0..128)
+        .map(|_| {
+            let mut props = Properties::new();
+            props.prop.LogFileNameOffset = props.prop.LoggerNameOffset + 2048;
+            props
+        })
+        .collect();
+    let mut ptrs: Vec<_> = slots
+        .iter_mut()
+        .map(|p| std::ptr::from_mut(p).cast())
+        .collect();
+    let mut count = 0;
+    let code = unsafe { QueryAllTracesW(ptrs.as_mut_ptr(), ptrs.len() as u32, &mut count) };
+    if code == ERROR_MORE_DATA || count as usize > slots.len() {
+        return Err(Fault::Exhausted);
+    }
+    check(code)?;
+    for slot in &slots[..count as usize] {
+        if slot.prop.LoggerNameOffset as usize != size_of::<EVENT_TRACE_PROPERTIES>() {
+            return Err(Fault::Invalid);
+        }
+        if overlaps(&slot.strings) {
+            return Err(Fault::Conflict);
+        }
+    }
+    Ok(())
+}
+
+struct Owned {
+    handle: CONTROLTRACE_HANDLE,
+    guid: u128,
+    active: bool,
+}
+
+impl Owned {
+    fn start(c: Config, lease: Option<&lease::Lease>) -> Result<Self, Fault> {
+        let mut props = Properties::new();
+        let p = &mut props.prop;
+        if let Some(l) = lease {
+            p.Wnode.Guid = l.guid;
+        } else if unsafe { CoCreateGuid(&mut p.Wnode.Guid) } < 0 {
+            return Err(Fault::Failed);
+        }
+        let guid = number(p.Wnode.Guid);
+        p.Wnode.ClientContext = 1; // QPC
+        p.BufferSize = c.buffer_kib;
+        p.MinimumBuffers = 4;
+        p.MaximumBuffers = c.buffers;
+        p.FlushTimer = 1;
+        p.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+        if c.profile.system() {
+            p.LogFileMode |= EVENT_TRACE_SYSTEM_LOGGER_MODE;
+            p.EnableFlags = EVENT_TRACE_FLAG_NO_SYSCONFIG;
+            for s in c.profile.sources() {
+                p.EnableFlags |= match s {
+                    Source::DiskIo => EVENT_TRACE_FLAG_DISK_IO | EVENT_TRACE_FLAG_DISK_IO_INIT,
+                    Source::Thread => EVENT_TRACE_FLAG_CSWITCH | EVENT_TRACE_FLAG_DISPATCHER,
+                    Source::Perf => EVENT_TRACE_FLAG_INTERRUPT | EVENT_TRACE_FLAG_DPC,
+                    Source::Fault => {
+                        EVENT_TRACE_FLAG_MEMORY_PAGE_FAULTS
+                            | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS
+                            | EVENT_TRACE_FLAG_VIRTUAL_ALLOC
+                    }
+                    Source::Image => EVENT_TRACE_FLAG_IMAGE_LOAD,
+                    _ => 0,
+                };
+            }
+        }
+        let mut handle = CONTROLTRACE_HANDLE::default();
+        check(unsafe {
+            StartTraceW(
+                &mut handle,
+                name().as_ptr(),
+                std::ptr::addr_of_mut!(props).cast(),
+            )
+        })?;
+        let owned = Self {
+            handle,
+            guid,
+            active: true,
+        };
+        let actual = owned.query()?;
+        if actual.MaximumBuffers.saturating_mul(actual.BufferSize) > 8192 {
+            return Err(Fault::Exhausted);
+        }
+        Ok(owned)
+    }
+    fn query(&self) -> Result<EVENT_TRACE_PROPERTIES, Fault> {
+        let mut props = Properties::new();
+        check(unsafe {
+            ControlTraceW(
+                self.handle,
+                null(),
+                std::ptr::addr_of_mut!(props).cast(),
+                EVENT_TRACE_CONTROL_QUERY,
+            )
+        })?;
+        if number(props.prop.Wnode.Guid) != self.guid {
+            return Err(Fault::Conflict);
+        }
+        Ok(props.prop)
+    }
+    fn enable(&self, source: Source) -> Result<(), Fault> {
+        self.query()?;
+        let (mask, ids) = source.filter();
+        // EVENT_FILTER_EVENT_ID followed by the exact number of USHORTs.
+        let mut filter = [0u16; 34];
+        filter[0] = 1;
+        filter[1] = ids.len() as u16;
+        filter[2..2 + ids.len()].copy_from_slice(ids);
+        let mut descriptor = EVENT_FILTER_DESCRIPTOR {
+            Ptr: filter.as_ptr() as u64,
+            Size: 4 + ids.len() as u32 * 2,
+            Type: EVENT_FILTER_TYPE_EVENT_ID,
+        };
+        let params = ENABLE_TRACE_PARAMETERS {
+            Version: ENABLE_TRACE_PARAMETERS_VERSION_2,
+            EnableFilterDesc: &mut descriptor,
+            FilterDescCount: 1,
+            EnableProperty: EVENT_ENABLE_PROPERTY_EXCLUDE_INPRIVATE,
+            ..Default::default()
+        };
+        check(unsafe {
+            EnableTraceEx2(
+                self.handle,
+                &GUID::from_u128(source.guid()),
+                EVENT_CONTROL_CODE_ENABLE_PROVIDER,
+                4,
+                mask,
+                0,
+                250,
+                &params,
+            )
+        })
+    }
+    fn stop(&mut self) -> Result<EVENT_TRACE_PROPERTIES, Fault> {
+        self.query()?;
+        let mut props = Properties::new();
+        check(unsafe {
+            ControlTraceW(
+                self.handle,
+                null(),
+                std::ptr::addr_of_mut!(props).cast(),
+                EVENT_TRACE_CONTROL_STOP,
+            )
+        })?;
+        self.active = false;
+        Ok(props.prop)
+    }
+}
+impl Drop for Owned {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = self.stop();
+        }
+    }
+}
+
+struct Consumer {
+    ring: Ring,
+    clock: Clock,
+    full: Arc<AtomicBool>,
+}
+
+impl Consumer {
+    fn consume(&mut self, r: &EVENT_RECORD) {
+        let h = &r.EventHeader;
+        let d = h.EventDescriptor;
+        let ring = &mut self.ring;
+        let Some(&source) = ring
+            .config
+            .profile
+            .sources()
+            .iter()
+            .find(|s| s.guid() == number(h.ProviderId))
+        else {
+            return;
+        };
+        let id = if source.classic() {
+            u16::from(d.Opcode)
+        } else {
+            d.Id
+        };
+        if !source.filter().1.contains(&id) {
+            return;
+        }
+        if ring.full() {
+            ring.loss.dropped = ring.loss.dropped.saturating_add(1);
+            return;
+        }
+        if r.UserData.is_null() || h.TimeStamp <= 0 || (h.TimeStamp as u64) < self.clock.qpc {
+            ring.loss.rejected += 1;
+            return;
+        }
+        let cpu = unsafe {
+            if u32::from(h.Flags) & EVENT_HEADER_FLAG_PROCESSOR_INDEX != 0 {
+                r.BufferContext.Anonymous.ProcessorIndex
+            } else {
+                u16::from(r.BufferContext.Anonymous.Anonymous.ProcessorNumber)
+            }
+        };
+        let header = decode::Header {
+            source,
+            id,
+            version: d.Version,
+            opcode: d.Opcode,
+            cpu,
+            qpc: h.TimeStamp as u64,
+            pid: h.ProcessId,
+            tid: h.ThreadId,
+            width: if u32::from(h.Flags) & EVENT_HEADER_FLAG_32_BIT_HEADER != 0 {
+                4
+            } else {
+                8
+            },
+        };
+        // ETW owns this slice only for the duration of the callback.
+        let bytes = unsafe {
+            std::slice::from_raw_parts(r.UserData.cast::<u8>(), usize::from(r.UserDataLength))
+        };
+        if let Some(e) = header.decode(bytes) {
+            ring.push(e, self.clock)
+        } else {
+            ring.loss.rejected += 1
+        }
+    }
+}
+
+unsafe extern "system" fn callback(record: *mut EVENT_RECORD) {
+    let Some(r) = record.as_ref() else { return };
+    let Some(ctx) = r.UserContext.cast::<Consumer>().as_mut() else {
+        return;
+    };
+    // ProcessTrace invokes callbacks synchronously on this one reader thread.
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ctx.consume(r))).is_err() {
+        ctx.ring.loss.rejected = ctx.ring.loss.rejected.saturating_add(1);
+        ctx.full.store(true, Ordering::Release);
+    }
+    ctx.ring.seen = ctx.ring.seen.saturating_add(1);
+    if ctx.ring.full() {
+        ctx.full.store(true, Ordering::Release)
+    }
+}
+
+pub(crate) fn guarded_record(
+    c: Config,
+    cancel: &Cancellation,
+    host: &dyn Fn() -> Stamp,
+) -> Result<timeline::Capture, Fault> {
+    c.validate()?;
+    cancel.check()?;
+    let lease = lease::Lease::start(c.duration_ms)?;
+    record_with_lease(c, cancel, host, Some(&lease))
+}
+
+pub(crate) fn record(
+    c: Config,
+    cancel: &Cancellation,
+    host: &dyn Fn() -> Stamp,
+) -> Result<timeline::Capture, Fault> {
+    record_with_lease(c, cancel, host, None)
+}
+
+pub(crate) fn monitor(ms: u32) -> Result<(), Fault> {
+    lease::monitor(ms)
+}
+
+fn record_with_lease(
+    c: Config,
+    cancel: &Cancellation,
+    host: &dyn Fn() -> Stamp,
+    lease: Option<&lease::Lease>,
+) -> Result<timeline::Capture, Fault> {
+    c.validate()?;
+    cancel.check()?;
+    check_conflicts()?;
+    let cpus = unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) };
+    if cpus == 0 || cpus.saturating_mul(2) > c.buffers {
+        return Err(Fault::Exhausted);
+    }
+    let mut hz = 0;
+    if unsafe { QueryPerformanceFrequency(&mut hz) } == 0 || hz <= 0 {
+        return Err(Fault::Unavailable);
+    }
+    let t0 = qpc()?;
+    let stamp = host();
+    let wall = utc();
+    let t1 = qpc()?;
+    let mut clock = Clock {
+        qpc: t0.midpoint(t1),
+        hz: hz as u64,
+        uncertainty_us: 0,
+    };
+    clock.uncertainty_us = clock.micros(t1 - t0).ok_or(Fault::Invalid)? + 1;
+    if stamp.utc_us.abs_diff(wall) > 5000 || clock.uncertainty_us > 10_000 {
+        return Err(Fault::Invalid);
+    }
+    validate_stamp(&stamp)?;
+    let full = Arc::new(AtomicBool::new(false));
+    let signal = full.clone();
+    let (send, recv) = mpsc::sync_channel(1);
+    let started = Instant::now();
+    let deadline = started + Duration::from_millis(c.duration_ms.into());
+    let mut owned = Owned::start(c, lease)
+        .inspect_err(|_| eprintln!("ETW controller start or ownership check failed"))?;
+    // The controller keeps the consumer handle. Even on a failed stop we
+    // close our own handle. Only the reader ever touches the event buffer.
+    let reader = thread::Builder::new()
+        .name("T5 ETW reader".into())
+        .spawn(move || {
+            let mut ctx = Consumer {
+                clock,
+                ring: Ring::new(c),
+                full: signal,
+            };
+            let mut logger = name();
+            let mut input = EVENT_TRACE_LOGFILEW {
+                LoggerName: logger.as_mut_ptr(),
+                Context: std::ptr::addr_of_mut!(ctx).cast(),
+                ..Default::default()
+            };
+            input.Anonymous1.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME
+                | PROCESS_TRACE_MODE_EVENT_RECORD
+                | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
+            input.Anonymous2.EventRecordCallback = Some(callback);
+            let handle = unsafe { OpenTraceW(&mut input) };
+            if handle.Value == u64::MAX {
+                let code = unsafe { GetLastError() };
+                eprintln!("ETW OpenTraceW returned {code}");
+                let err = check(code).err().unwrap_or(Fault::Failed);
+                let _ = send.send(Err(err));
+                return Err(err);
+            }
+            if send.send(Ok(handle)).is_err() {
+                unsafe { CloseTrace(handle) };
+                return Err(Fault::Cancelled);
+            }
+            check(unsafe { ProcessTrace(&handle, 1, null(), null()) })?;
+            Ok(ctx.ring)
+        })
+        .map_err(|_| Fault::Exhausted)?;
+    let handle = recv
+        .recv_timeout(Duration::from_secs(1))
+        .map_err(|_| Fault::Timeout)??;
+    let setup = (|| {
+        for &s in c.profile.sources().iter().filter(|s| !s.classic()) {
+            cancel.check()?;
+            if Instant::now() >= deadline {
+                return Err(Fault::Timeout);
+            }
+            owned
+                .enable(s)
+                .inspect_err(|_| eprintln!("ETW EnableTraceEx2 failed for {s:?}"))?;
+        }
+        Ok(())
+    })();
+    let active = qpc();
+    while setup.is_ok()
+        && active.is_ok()
+        && Instant::now() < deadline
+        && cancel.check().is_ok()
+        && !full.load(Ordering::Acquire)
+        && !reader.is_finished()
+    {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let ended = qpc();
+    let early = reader.is_finished();
+    let stopped = owned.stop();
+    // Normal stop flushes partial buffers. CloseTrace before that drain
+    // would silently discard precisely the events at the end of the window.
+    let drain = Instant::now() + Duration::from_secs(2);
+    while stopped.is_ok() && !reader.is_finished() && Instant::now() < drain {
+        thread::sleep(Duration::from_millis(2));
+    }
+    let timed_out = !reader.is_finished();
+    let closed = unsafe { CloseTrace(handle) };
+    let stats = stopped.inspect_err(|_| eprintln!("ETW ControlTraceW stop failed"))?;
+    if timed_out {
+        return Err(Fault::Timeout);
+    }
+    let result = reader.join().map_err(|_| Fault::Failed)?;
+    check(closed)?;
+    setup?;
+    cancel.check()?;
+    let mut ring = result.inspect_err(|_| eprintln!("ETW ProcessTrace failed"))?;
+    if early {
+        return Err(Fault::Disconnected);
+    }
+    ring.loss.events = stats.EventsLost;
+    ring.loss.realtime_buffers = stats.RealTimeBuffersLost;
+    ring.loss.log_buffers = stats.LogBuffersLost;
+    ring.loss.clock_step = wall
+        .saturating_add(clock.offset(qpc()?).ok_or(Fault::Invalid)?)
+        .abs_diff(utc())
+        > 5_000;
+    let active = active?;
+    let end = ended?;
+    let mut identities = timeline::Identities::default();
+    if !ring.loss.incomplete() {
+        // Resolve only observed IDs, never enumerate the machine. A lookup
+        // taken after capture must predate the event to establish identity.
+        for e in &ring.data {
+            identities.resolve(e, task);
+        }
+    }
+    timeline::build(ring, clock, stamp, active, end, identities)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires opt-in real-time logger access on a quiet Windows host"]
+    fn native_ownership_and_cancellation() {
+        let config = Config {
+            profile: Profile::MemoryInfo,
+            duration_ms: 800,
+            ..Config::default()
+        };
+        let mut owner = Owned::start(config, None).unwrap();
+        assert!(matches!(Owned::start(config, None), Err(Fault::Conflict)));
+        lease::recover(owner.guid ^ 1).unwrap();
+        assert!(owner.query().is_ok());
+        lease::recover(owner.guid).unwrap();
+        assert!(matches!(
+            owner.query(),
+            Err(Fault::Disconnected) | Err(Fault::Unavailable)
+        ));
+        owner.active = false;
+        let token = Cancellation::default();
+        let other = token.clone();
+        let cancel = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(180));
+            other.cancel();
+        });
+        let result = record(config, &token, &|| Stamp {
+            boot: "local".into(),
+            run: "cancel".into(),
+            mono_us: 0,
+            utc_us: utc(),
+        });
+        cancel.join().unwrap();
+        assert!(matches!(result, Err(Fault::Cancelled)));
+        Owned::start(config, None).unwrap().stop().unwrap();
+    }
+    #[test]
+    fn errors_are_actionable() {
+        assert!(overlaps(&"af-example".encode_utf16().collect::<Vec<_>>()));
+        assert!(overlaps(&name()));
+        assert!(!overlaps(&"unrelated".encode_utf16().collect::<Vec<_>>()));
+        assert_eq!(check(ERROR_ACCESS_DENIED), Err(Fault::Denied));
+        assert_eq!(
+            check(ERROR_WMI_INSTANCE_NOT_FOUND),
+            Err(Fault::Disconnected)
+        );
+        assert_eq!(check(ERROR_ALREADY_EXISTS), Err(Fault::Conflict));
+        assert_eq!(check(ERROR_NO_SYSTEM_RESOURCES), Err(Fault::Exhausted));
+    }
+}

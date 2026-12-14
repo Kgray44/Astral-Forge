@@ -35,6 +35,7 @@ export interface Snapshot {
   latest: Batch | null;
   storage: string;
   faults: number;
+  acquisition_us?: number | null;
   saved: number;
   dropped: number;
   days: number;

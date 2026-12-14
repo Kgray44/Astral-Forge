@@ -42,7 +42,15 @@ def smoke():
             time.sleep(0.1)
         raise RuntimeError("Missing stage " + label)
 
+    def hide_show():
+        hwnd = stage("hide")
+        win32gui.ShowWindow(hwnd, win32con.SW_HIDE)
+        time.sleep(3)
+        assert not win32gui.IsWindowVisible(hwnd)
+        win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+
     try:
+        hide_show()
         hwnd = stage("minimize")
         win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
         time.sleep(4)
@@ -57,6 +65,7 @@ def smoke():
         time.sleep(2)
         assert not win32gui.IsWindow(hwnd) and p.poll() is None
         subprocess.run([exe], timeout=10, check=True, env=env)
+        hide_show()
         stage("minimize")
     finally:
         finish(p)

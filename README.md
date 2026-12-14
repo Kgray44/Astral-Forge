@@ -10,6 +10,11 @@ Astral Forge is a Windows-first, local-first workstation intelligence platform d
 
 In the native candidate, open **Signals → Telemetry Explorer** for searchable hardware, synchronized live and historical dashboards, local recording comparison and interface overhead. [T9 walkthrough, measurements and limits](docs/evidence/telemetry-explorer.md)
 
+## First Ignition
+
+[The Starforge](docs/design/brand-identity.md) and [First Ignition](docs/design/first-ignition.md) are available in an isolated brand and startup preview. The four-act film continues into a simulated System Core. [Local verification](docs/evidence/first-ignition.md) covers the render, playback and preview. Owner visual acceptance and native integration remain open.
+
+
 ## The experience
 
 Open a living, spatial command center driven by real hardware telemetry. Explore the CPU, GPU, memory, storage and thermal system; investigate historical workload sessions; build synthetic benchmarks; compare optimizations; and select specialized performance profiles or let Nexus AutoTune adapt continuously within verified safety boundaries.
@@ -27,6 +32,18 @@ Astral Forge distinguishes an application merely being open from active foregrou
 | Nexus | Profiles and continuous AutoTune |
 | Oracle | Optional OpenAI-assisted analysis and API observatory |
 | Horizon | Longitudinal performance intelligence |
+
+## Echo history and analysis
+
+Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay, failure recovery and a 2,048-series storage comparison. The reader runs independently of the desktop collector.
+
+## Sentinel v1
+
+The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
+
+[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis.
+
+[T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
 
 ## Design principles
 

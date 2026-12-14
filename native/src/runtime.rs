@@ -31,6 +31,8 @@ pub struct Snapshot {
     pub saved: u64,
     pub storage: String,
     pub faults: u64,
+    // Elapsed time inside acquisition only. Excludes waiting and the storage worker.
+    pub acquisition_us: Option<u64>,
     pub age: u64,
     pub days: u64,
     pub mib: u64,
@@ -139,7 +141,9 @@ impl Engine {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         sensor.get_or_insert_with(Collector::new).sample()
                     }));
+                    let elapsed = start.elapsed().as_micros() as u64;
                     let mut s = sample_state.lock().unwrap();
+                    s.acquisition_us = Some(elapsed);
                     match result {
                         Ok(b) if !s.paused => {
                             s.latest = Some(b.clone());
@@ -219,6 +223,23 @@ impl Drop for Engine {
         self.shutdown()
     }
 }
+#[test]
+fn pressure_counts_whole_and_partial_chunks() {
+    // Missing volume makes admission fail deterministically without filling a drive.
+    let state = State::new(Mutex::new(Snapshot::default()));
+    let (tx, rx) = mpsc::sync_channel(CHUNK + 3);
+    for _ in 0..=CHUNK {
+        tx.send(Event::Sample(Batch::default())).unwrap()
+    }
+    tx.send(Event::Flush).unwrap();
+    tx.send(Event::Stop).unwrap();
+    writer(PathBuf::new(), Limits::configured(), state.clone(), rx);
+    let s = state.lock().unwrap();
+    assert_eq!(s.dropped, (CHUNK + 1) as u64);
+    assert_eq!(s.saved, 0);
+    assert!(s.storage.contains("suspended"));
+}
+
 #[test]
 fn lifecycle() {
     let path =

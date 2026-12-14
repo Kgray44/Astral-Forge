@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "body": {
+    "id": "t5",
+    "catalog": {
+      "provider": "windows.etw",
+      "provider_version": "0.1.0",
+      "generation": 1,
+      "modes": [
+        "Event"
+      ],
+      "dependencies": {
+        "d1d93ef7e1f24f45994303d245fe6c00": "Available"
+      },
+      "privileges": {},
+      "conflicts": [
+        "AstralForge.Sentinel.T5"
+      ],
+      "devices": [
+        {
+          "local_id": "host",
+          "kind": "System",
+          "anchor": {
+            "Boot": {
+              "boot": "fixture-boot",
+              "key": "system"
+            }
+          },
+          "label": "Windows host",
+          "state": "Available"
+        }
+      ],
+      "metrics": [
+        {
+          "id": "diagnostic.event",
+          "original_id": "d1d93ef7e1f24f45994303d245fe6c00/[1]",
+          "device": "host",
+          "taxonomy": "diagnostics.timeline",
+          "semantics": "One filtered event. QPC ticks and frequency retained, host time rounded down to us. derived_* fields describe within-window associations only.",
+          "name": "MemoryInfo events",
+          "description": "Opt-in bounded diagnostic window. A gap invalidates continuity.",
+          "kind": "Event",
+          "unit": "event",
+          "original_unit": "event",
+          "source": "Windows ETW real-time event record",
+          "class": "OperatingSystem",
+          "state": "Available",
+          "cadence": {
+            "min_us": 1,
+            "default_us": 1,
+            "max_us": 30000000,
+            "stale_us": 30000000
+          },
+          "verification": "Recorded"
+        }
+      ]
+    },
+    "batches": [
+      {
+        "provider": "windows.etw",
+        "provider_version": "0.1.0",
+        "generation": 1,
+        "sequence": 1,
+        "stamp": {
+          "boot": "fixture-boot",
+          "run": "recorded-memory",
+          "mono_us": 2324141,
+          "utc_us": 1800000000000000
+        },
+        "gap": true,
+        "samples": [
+          {
+            "id": "diagnostic.event",
+            "value": {
+              "Event": {
+                "alignment_us": "8",
+                "commit_pages": "12825094",
+                "event_id": "1",
+                "free_pages": "3",
+                "guid": "d1d93ef7e1f24f45994303d245fe6c00",
+                "kind": "memory.info",
+                "opcode": "0",
+                "processor": "2",
+                "qpc": "10000000",
+                "qpc_hz": "10000000",
+                "version": "1",
+                "zero_pages": "117070"
+              }
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 1608999,
+            "interval_us": 0
+          }
+        ]
+      },
+      {
+        "provider": "windows.etw",
+        "provider_version": "0.1.0",
+        "generation": 1,
+        "sequence": 2,
+        "stamp": {
+          "boot": "fixture-boot",
+          "run": "recorded-memory",
+          "mono_us": 2324164,
+          "utc_us": 1800000000000022
+        },
+        "gap": false,
+        "samples": [
+          {
+            "id": "diagnostic.event",
+            "value": {
+              "Event": {
+                "alignment_us": "8",
+                "commit_pages": "12823579",
+                "event_id": "1",
+                "free_pages": "0",
+                "guid": "d1d93ef7e1f24f45994303d245fe6c00",
+                "kind": "memory.info",
+                "opcode": "0",
+                "processor": "2",
+                "qpc": "15147701",
+                "qpc_hz": "10000000",
+                "version": "1",
+                "zero_pages": "114409"
+              }
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 1094252,
+            "interval_us": 0
+          }
+        ]
+      },
+      {
+        "provider": "windows.etw",
+        "provider_version": "0.1.0",
+        "generation": 1,
+        "sequence": 3,
+        "stamp": {
+          "boot": "fixture-boot",
+          "run": "recorded-memory",
+          "mono_us": 2324172,
+          "utc_us": 1800000000000030
+        },
+        "gap": false,
+        "samples": [
+          {
+            "id": "diagnostic.event",
+            "value": {
+              "Event": {
+                "alignment_us": "8",
+                "commit_pages": "12784463",
+                "event_id": "1",
+                "free_pages": "21",
+                "guid": "d1d93ef7e1f24f45994303d245fe6c00",
+                "kind": "memory.info",
+                "opcode": "0",
+                "processor": "2",
+                "qpc": "20285723",
+                "qpc_hz": "10000000",
+                "version": "1",
+                "zero_pages": "121465"
+              }
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 580458,
+            "interval_us": 0
+          }
+        ]
+      },
+      {
+        "provider": "windows.etw",
+        "provider_version": "0.1.0",
+        "generation": 1,
+        "sequence": 4,
+        "stamp": {
+          "boot": "fixture-boot",
+          "run": "recorded-memory",
+          "mono_us": 2324178,
+          "utc_us": 1800000000000036
+        },
+        "gap": false,
+        "samples": [
+          {
+            "id": "diagnostic.event",
+            "value": {
+              "Event": {
+                "alignment_us": "8",
+                "commit_pages": "12792852",
+                "event_id": "1",
+                "free_pages": "6288",
+                "guid": "d1d93ef7e1f24f45994303d245fe6c00",
+                "kind": "memory.info",
+                "opcode": "0",
+                "processor": "8",
+                "qpc": "25438221",
+                "qpc_hz": "10000000",
+                "version": "1",
+                "zero_pages": "110750"
+              }
+            },
+            "quality": "Good",
+            "uncertainty": null,
+            "age_us": 65214,
+            "interval_us": 0
+          }
+        ]
+      }
+    ],
+    "closed": true
+  }
+}

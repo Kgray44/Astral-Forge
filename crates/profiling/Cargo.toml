@@ -1,0 +1,21 @@
+[package]
+name = "astral-profiling"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Opt-in diagnostics and recorded profiler imports for Sentinel v1"
+
+[dependencies]
+astral-sentinel = { path = "../sentinel", version = "1" }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Security", "Win32_System_Console",
+    "Win32_System_Diagnostics_Etw", "Win32_System_SystemInformation",
+    "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_System_Registry",
+] }
+
+[profile.dev]
+debug = 0
+incremental = false

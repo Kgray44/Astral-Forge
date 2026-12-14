@@ -16,16 +16,37 @@ from observe import sync_playwright
 import win32con
 import win32gui
 import win32process
+import win32ts
 
 out = Path("captures")
 clock = time.monotonic
+COMPETITORS = {
+    "cargo.exe",
+    "rustc.exe",
+    "link.exe",
+    "msbuild.exe",
+    "cl.exe",
+    "ninja.exe",
+    "observe.exe",
+    "lab.exe",
+    "sentinel-reference.exe",
+    "presentmon.exe",
+    "ffmpeg.exe",
+}
+
+
+def competing():
+    # Inspect image names in memory only. No PID, paths or command lines in evidence.
+    return any(
+        name and name.casefold() in COMPETITORS
+        for _, _, name, _ in win32ts.WTSEnumerateProcesses(None, 1, 0)
+    )
 
 
 class Monitor:
-    """Bound normal UI checks separately from the stricter workload admission."""
+    """Apply First Light admission to the entire session, including transitions."""
 
-    def __init__(self, workload=False):
-        self.workload = workload
+    def __init__(self):
         self.done = threading.Event()
         self.failure = None
         self.p = None
@@ -33,13 +54,26 @@ class Monitor:
         self.thread = threading.Thread(target=self.loop, daemon=True)
 
     def begin(self):
+        reason = None
+        quiet = 0
         for _ in range(120):
             time.sleep(1)
             d = self.sensor.sample()
-            if not watch(d, False):
+            reason = watch(d, False) or ("overlapping work" if competing() else None)
+            quiet = 0 if reason else quiet + 1
+            if quiet >= 4:
                 self.thread.start()
                 return
-        raise InterruptedError("No cool, idle admission window")
+        raise InterruptedError(
+            f"No steady admission window ({reason or 'short quiet period'})"
+        )
+
+    def own(self, p):
+        self.p = p
+        if self.failure and p.poll() is None:
+            p.kill()
+            p.wait()
+        self.verify()
 
     def loop(self):
         start = clock()
@@ -50,21 +84,28 @@ class Monitor:
                 ):
                     raise InterruptedError("Time or storage budget")
                 d = self.sensor.sample()
-                if self.workload:
+                try:
                     watch(d, True)
-                else:
-                    if (
-                        stop.exists()
-                        or not d["ac"]
-                        or d["age"] > 0.6
-                        or d["limit"] < 100
-                        or d["throttle"]
-                        or d["zone"] >= 88
-                        or d["temp"] >= min(74, d["ceiling"] - 14)
-                        or d["apuW"] >= 43
-                        or d["power"] >= 40
-                    ):
-                        raise InterruptedError("UI thermal or power hold")
+                except InterruptedError:
+                    print(
+                        "Last check",
+                        {
+                            k: d.get(k)
+                            for k in (
+                                "zone",
+                                "temp",
+                                "busy",
+                                "gpu",
+                                "free",
+                                "apuW",
+                                "power",
+                            )
+                        },
+                        flush=True,
+                    )
+                    raise
+                if competing():
+                    raise InterruptedError("overlapping work")
         except Exception as e:
             self.failure = e
             print("Hold", e, flush=True)
@@ -89,6 +130,7 @@ def ready():
     subprocess.run(
         [
             "powershell.exe",
+            "-MTA",
             "-NoProfile",
             "-ExecutionPolicy",
             "Bypass",
@@ -115,20 +157,24 @@ def compare(folder, prefix, monitor):
     sensor = Sentinel()
     with (
         (prefix / "native.jsonl").open("x") as data,
+        (prefix / "reference.jsonl").open("x") as reference,
         (prefix / "storage.jsonl").open("x") as receipt,
     ):
+        monitor.verify()
         p = subprocess.Popen(
             [folder / "sentinel-check.exe", "compare"],
             env=environment(),
             stdout=data,
             stderr=receipt,
         )
-        monitor.p = p
+        monitor.own(p)
         rows = []
         try:
             for _ in range(18):
                 time.sleep(1)
+                monitor.verify()
                 d = sensor.sample()
+                print(json.dumps(d), file=reference, flush=True)
                 if (
                     stop.exists()
                     or not d["ac"]
@@ -146,9 +192,9 @@ def compare(folder, prefix, monitor):
             if p.poll() is None:
                 p.kill()
                 p.wait()
-    (prefix / "reference.json").write_text(json.dumps(rows))
     batches = [
-        json.loads(v) for v in (prefix / "native.jsonl").read_text().splitlines()
+        json.loads(v)
+        for v in (prefix / "native.jsonl").read_text(encoding="utf8").splitlines()
     ]
     last = batches[-1]["metrics"]
     print(
@@ -209,7 +255,7 @@ def window(p, name):
     raise RuntimeError("Missing native window " + name)
 
 
-def tray(p, label):
+def tray(p, label, proof=None):
     # Request a right-click from our own tray-icon 0.27 window only.
     # Verify the actual native menu and target item before dispatching it.
     hwnd = window(p, "tray_icon_app")
@@ -225,6 +271,26 @@ def tray(p, label):
         api.GetMenuStringW(menu, pos, text, 100, 0x400)
         entries[text.value.replace("&", "")] = api.GetMenuItemID(menu, pos)
     print("Tray", list(entries), flush=True)
+    if proof:
+        # Owned native menu only. Never copy pixels from the desktop.
+        import win32ui
+
+        x, y, right, bottom = win32gui.GetWindowRect(menu_window)
+        width, height = right - x, bottom - y
+        assert 0 < width <= 1600 and 0 < height <= 1600
+        dc = win32gui.GetWindowDC(menu_window)
+        src = win32ui.CreateDCFromHandle(dc)
+        mem = src.CreateCompatibleDC()
+        bmp = win32ui.CreateBitmap()
+        try:
+            bmp.CreateCompatibleBitmap(src, width, height)
+            mem.SelectObject(bmp)
+            if api.PrintWindow(menu_window, mem.GetSafeHdc(), 0):
+                bmp.SaveBitmapFile(mem, str(proof))
+        finally:
+            mem.DeleteDC()
+            win32gui.ReleaseDC(menu_window, dc)
+            win32gui.DeleteObject(bmp.GetHandle())
     win32gui.PostMessage(hwnd, win32con.WM_CANCELMODE, 0, 0)
     if label not in entries:
         raise RuntimeError("Menu mismatch")
@@ -248,13 +314,30 @@ def connect(play, port):
                     ("http://tauri.localhost/", "https://tauri.localhost/")
                 ):
                     page.set_default_timeout(5000)
-                    page.wait_for_selector(".status .on")
+                    page.wait_for_selector(".ignition, .native")
                     return page
         time.sleep(0.1)
     raise RuntimeError("No observatory WebView")
 
 
-def launch(folder, prefix):
+def walkthrough_job():
+    """Cap this test's process tree only. Never use for performance evidence."""
+    import ctypes
+    import win32job
+
+    import uuid
+
+    job = win32job.CreateJobObject(None, "ForgeWalkthrough-" + uuid.uuid4().hex)
+    # JobObjectCpuRateControlInformation, ENABLE | HARD_CAP, 12% of the host.
+    rate = (ctypes.c_uint32 * 2)(1 | 4, 1200)
+    if not ctypes.windll.kernel32.SetInformationJobObject(
+        ctypes.c_void_p(int(job)), 15, ctypes.byref(rate), ctypes.sizeof(rate)
+    ):
+        raise ctypes.WinError()
+    return job
+
+
+def launch(folder, prefix, walkthrough=False):
     env = environment()
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -263,7 +346,32 @@ def launch(folder, prefix):
         f"--remote-debugging-port={port} --disk-cache-size=8388608"
     )
     env["WEBVIEW2_USER_DATA_FOLDER"] = str((prefix / "webview").resolve())
-    p = psutil.Popen([folder / "astral-forge.exe"], env=env, stderr=subprocess.PIPE)
+    flags = 0
+    if walkthrough:
+        import win32job
+        import win32api
+
+        job = walkthrough_job()
+        flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS | win32process.CREATE_SUSPENDED
+    p = psutil.Popen(
+        [folder / "astral-forge.exe"],
+        env=env,
+        stderr=subprocess.PIPE,
+        creationflags=flags,
+    )
+    if walkthrough:
+        try:
+            handle = win32api.OpenProcess(
+                win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, p.pid
+            )
+            win32job.AssignProcessToJobObject(job, handle)
+            handle.Close()
+            p.walkthrough_job = job
+            p.resume()
+        except BaseException:
+            p.kill()
+            p.wait()
+            raise
     return p, port
 
 
@@ -275,7 +383,7 @@ def finish(p):
     if p.poll() is None:
         try:
             tray(p, "Exit Astral Forge")
-            p.wait(timeout=4)
+            assert p.wait(timeout=4) == 0
         except Exception as error:
             print("Tray shutdown failed", error)
             if p.poll() is None:
@@ -328,15 +436,24 @@ def check(page, prefix, p, folder, port):
             raise InterruptedError("stop")
         page.wait_for_timeout(950)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        page.screenshot(path=prefix / (label + ".png"), full_page=True)
+        page.screenshot(path=prefix / (label + ".png"), full_page=label != "dpi")
         print(
             label,
-            page.locator(".status").inner_text(),
+            page.locator(".status strong").inner_text(),
             page.locator("canvas").count(),
             flush=True,
         )
 
-    print(page.locator("body").inner_text()[:1100], flush=True)
+    print("Connected to native observatory", flush=True)
+    if page.locator(".ignition").count():
+        page.screenshot(path=prefix / "opening.png")
+    page.wait_for_selector(".status .on", timeout=24000)
+    page.wait_for_selector(".approachVeil", state="detached")
+    print(
+        "Handoff",
+        page.locator(".native").evaluate("e=>[e.dataset.release,e.dataset.textures]"),
+        flush=True,
+    )
     capture("core")
     button(page, "Hardware Atlas").focus()
     page.keyboard.press("Enter")
@@ -344,14 +461,15 @@ def check(page, prefix, p, folder, port):
         button(page, name).click()
         capture(name)
         if name == "Storage":
-            for disk in page.locator(".drives button").all()[1:3]:
+            for index, disk in enumerate(page.locator(".drives button").all()[1:3]):
                 disk.click()
-                page.wait_for_timeout(750)
+                capture(f"disk-{index}")
     button(page, "Signals").click()
     page.get_by_label("Search metrics").fill("NVML")
     assert page.locator(".signal").count() >= 5
     capture("signals")
-    page.locator(".signal").first.click()
+    page.locator(".signal").filter(has_text="GPU utilization").first.click()
+    page.get_by_label("Time range").select_option("30000")
     page.get_by_label("Inspect recorded sample").press("ArrowLeft")
     capture("history")
     button(page, "System Core").click()
@@ -375,6 +493,23 @@ def check(page, prefix, p, folder, port):
     capture("dpi")
     cdp.send("Emulation.clearDeviceMetricsOverride")
     page.emulate_media(reduced_motion="no-preference")
+    # Hold one real reply inside this disposable WebView to exercise IPC latency.
+    # Do not alter values, backend clocks, or the normal application build.
+    page.evaluate("""() => {
+      const callbacks = window.__TAURI_INTERNALS__.callbacks;
+      callbacks.set = function(k, f) {
+        return Map.prototype.set.call(this, k, value => {
+          if (value?.latest && Object.hasOwn(value, 'age')) {
+            delete callbacks.set;
+            setTimeout(() => f(value), 6000);
+          } else f(value);
+        });
+      };
+    }""")
+    page.wait_for_selector(".status strong:text('Stale')", timeout=8000)
+    assert not page.locator("canvas").count()
+    capture("stale")
+    page.wait_for_selector(".status .on", timeout=7500)
     main = window(p, "main")
     win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
     page.wait_for_timeout(1800)
@@ -387,7 +522,7 @@ def check(page, prefix, p, folder, port):
     assert not page.locator("canvas").count()
     win32gui.ShowWindow(main, win32con.SW_RESTORE)
     capture("restored")
-    tray(p, "Pause Sentinel")
+    tray(p, "Pause Sentinel", prefix / "tray.bmp")
     page.wait_for_selector(".status strong:text('Paused')")
     capture("paused")
     tray(p, "Resume Sentinel")
@@ -469,10 +604,11 @@ def cost(folder, prefix, monitor):
             print(json.dumps(row), file=f)
 
     measure("baseline")
+    monitor.verify()
     collector = psutil.Popen(
         [folder / "sentinel-check.exe", "collector"], env=environment()
     )
-    monitor.p = collector
+    monitor.own(collector)
     try:
         measure("collector", collector)
         assert collector.wait(timeout=38) == 0
@@ -481,10 +617,15 @@ def cost(folder, prefix, monitor):
             collector.kill()
             collector.wait()
     with sync_playwright() as play:
+        monitor.verify()
         p, port = launch(folder, prefix)
-        monitor.p = p
+        monitor.own(p)
         try:
             page = connect(play, port)
+            if page.locator(".ignition").count():
+                button(page, "Skip First Ignition").click()
+            page.wait_for_selector(".status .on")
+            page.wait_for_timeout(4000)
             main = window(p, "main")
             measure("spatial", p, page)
             button(page, "Flat").click()
@@ -509,7 +650,17 @@ def run():
     prefix = out / ("native-" + str(time.time_ns()))
     prefix.mkdir()
     print(prefix, flush=True)
-    monitor = Monitor(args.mode == "cost")
+    monitor = Monitor()
+    try:
+        exercise(args, prefix, monitor)
+    except Exception as e:
+        reason = str(e) if isinstance(e, InterruptedError) else type(e).__name__
+        (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
+        raise
+    (prefix / "complete.txt").write_text(args.mode)
+
+
+def exercise(args, prefix, monitor):
     monitor.begin()
     try:
         if args.mode == "compare":
@@ -518,8 +669,9 @@ def run():
             cost(args.folder, prefix, monitor)
         else:
             with sync_playwright() as play:
-                p, port = launch(args.folder, prefix)
-                monitor.p = p
+                monitor.verify()
+                p, port = launch(args.folder, prefix, walkthrough=True)
+                monitor.own(p)
                 try:
                     page = connect(play, port)
                     check(page, prefix, p, args.folder, port)

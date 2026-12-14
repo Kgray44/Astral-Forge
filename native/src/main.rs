@@ -11,11 +11,19 @@ use tauri::{
 };
 
 #[tauri::command]
-fn snapshot(engine: tauri::State<'_, Engine>, window: tauri::WebviewWindow) -> Snapshot {
+fn snapshot(
+    engine: tauri::State<'_, Engine>,
+    window: tauri::WebviewWindow,
+) -> Result<Snapshot, &'static str> {
+    // CI-only transport outage. The native sampler keeps measuring normally.
+    #[cfg(feature = "smoke")]
+    if matches!(window.title().as_deref(), Ok("AF test stale")) {
+        return Err("Snapshot unavailable");
+    }
     let mut result = engine.snapshot();
     result.minimized =
         window.is_minimized().unwrap_or(true) || !window.is_visible().unwrap_or(false);
-    result
+    Ok(result)
 }
 #[tauri::command]
 async fn history(app: AppHandle, id: String, start: u64, end: u64) -> Result<History, String> {
