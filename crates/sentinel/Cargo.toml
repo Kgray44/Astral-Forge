@@ -15,3 +15,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus"] }
 [profile.dev]
 debug = 0
 incremental = false
+
+[[test]]
+name = "isolation"
+harness = false
