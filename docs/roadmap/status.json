@@ -108,6 +108,13 @@
       "status": "PLANNED"
     }
   ],
+  "nativeWindows": {
+    "package": "T1",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Read-only Sentinel v1 workers and coverage explorer, T1.01 to T1.10",
+    "evidence": "docs/evidence/windows-native.md",
+    "integration": "Phase 1 adoption, T8 qualification and owner acceptance pending"
+  },
   "externalGates": [
     "Connected cooling tray calibration",
     "Home external OLED characterization",
