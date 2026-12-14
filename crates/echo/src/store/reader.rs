@@ -2,6 +2,31 @@ use super::*;
 use crate::track::{TimingModel, Track};
 use rusqlite::OpenFlags;
 
+// A rollback writer can make many short commits while a reader is in one
+// long SQLite backoff sleep. Retry at short intervals without extending the
+// existing lock budget. SQLite invokes this synchronously on the caller's
+// thread and starts each new locking event at attempt zero.
+fn retry_reader(attempt: i32) -> bool {
+    thread_local! {
+        static START: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+    const LIMIT: Duration = Duration::from_millis(250);
+    START.with(|start| {
+        if attempt == 0 {
+            start.set(Some(Instant::now()));
+        }
+        let Some(t) = start.get() else {
+            return false;
+        };
+        let remaining = LIMIT.saturating_sub(t.elapsed());
+        if remaining.is_zero() {
+            return false;
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(1)));
+        t.elapsed() < LIMIT
+    })
+}
+
 /// A separate query-only SQLite connection to this Echo database. No migration,
 /// second writer, implicit file creation or copy of the history.
 pub struct HistoryReader(Store);
@@ -18,6 +43,7 @@ pub struct Layout {
     pub frames: u64,
     pub frame_bytes: u64,
     pub summaries: u64,
+    pub summary_records: u64,
     pub summary_bytes: u64,
 }
 impl Store {
@@ -32,7 +58,7 @@ impl Store {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(db)?;
-        conn.busy_timeout(Duration::from_millis(250)).map_err(db)?;
+        conn.busy_handler(Some(retry_reader)).map_err(db)?;
         conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, (MAX_FRAME * 2) as i32)
             .map_err(db)?;
         conn.execute_batch(
@@ -47,7 +73,7 @@ impl Store {
             || conn
                 .pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))
                 .map_err(db)?
-                != 2
+                != SCHEMA
         {
             return Err(Fault::Incompatible);
         }
@@ -74,8 +100,12 @@ impl Store {
             counts("SELECT count(*),coalesce(sum(length(catalog)),0) FROM streams")?;
         let (frames, frame_bytes) =
             counts("SELECT count(*),coalesce(sum(length(payload)),0) FROM frames")?;
-        let (summaries, summary_bytes) =
+        let (legacy, legacy_bytes) =
             counts("SELECT count(*),coalesce(sum(length(data)),0) FROM summaries")?;
+        let (members, block_bytes) = counts(
+            "SELECT coalesce(sum(members),0),coalesce(sum(length(data)),0) FROM summary_blocks",
+        )?;
+        let blocks: u64 = self.conn.query_row("SELECT count(*) FROM summary_blocks", [], |r| r.get(0)).map_err(db)?;
         Ok(Layout {
             journal_mode: self
                 .conn
@@ -95,8 +125,9 @@ impl Store {
             catalog_bytes,
             frames,
             frame_bytes,
-            summaries,
-            summary_bytes,
+            summaries: legacy + members,
+            summary_records: legacy + blocks,
+            summary_bytes: legacy_bytes + block_bytes,
         })
     }
 }

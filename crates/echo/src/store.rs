@@ -29,6 +29,7 @@ pub const SECOND: u64 = 1_000_000;
 pub const DAY: u64 = 86_400 * SECOND;
 const MIB: u64 = 1 << 20;
 const APP: i32 = 1162037327;
+const SCHEMA: i32 = 3;
 type Result<T> = std::result::Result<T, Fault>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -273,7 +274,7 @@ impl Store {
             {
                 return Err(Fault::Incompatible);
             }
-        } else if app != APP || !(1..=2).contains(&version) {
+        } else if app != APP || !(1..=SCHEMA).contains(&version) {
             return Err(Fault::Incompatible);
         }
         let check: String = conn
@@ -300,6 +301,9 @@ impl Store {
         }
         if version < 2 {
             tx.execute_batch(include_str!("rollup.sql")).map_err(db)?;
+        }
+        if version < 3 {
+            tx.execute_batch(include_str!("blocks.sql")).map_err(db)?;
         }
         tx.commit().map_err(db)?;
         Ok(Self {
@@ -459,7 +463,7 @@ impl Store {
             let mut lo = mono;
             for s in &mut b.samples {
                 lo = lo.min(mono - s.age_us);
-                if s.value.is_some() && s.age_us >= epoch.stale[s.id.as_str()] {
+                if s.value.is_some() && s.age_us >= epoch.fields[s.id.as_str()].stale_us {
                     s.expire(Quality::Stale)
                 }
             }
