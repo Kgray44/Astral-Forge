@@ -3,6 +3,14 @@
   "baselineVersion": "1.0",
   "asOf": "2026-12-14",
   "implementationStarted": true,
+  "sentinelContract": {
+    "package": "T0",
+    "version": 1,
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Shared library, reference OS adapter, replay, isolation and Phase 1 import",
+    "evidence": "docs/evidence/sentinel-v1.md",
+    "integration": "Phase 1 adoption and independent T8 qualification pending"
+  },
   "phases": [
     {
       "id": 0,
