@@ -1,6 +1,7 @@
 """Windows coordination checks. No global slot, live inventory or sensors."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 import tempfile
 import unittest
@@ -77,6 +78,7 @@ class Admission(unittest.TestCase):
             patch.object(native, "check_sensor_owner"),
             patch.object(native, "Sentinel") as sensor,
             patch.object(native, "exercise", side_effect=InterruptedError("hold")),
+            patch.object(native.time, "time_ns", return_value=12345),
             patch("sys.argv", ["native_check.py", "compare", "."]),
         ):
             with native.low_level_lease(), self.assertRaises(BlockingIOError):
@@ -86,10 +88,48 @@ class Admission(unittest.TestCase):
             with self.assertRaisesRegex(InterruptedError, "hold"):
                 native.main()
             sensor.return_value.close.assert_called_once()
-            self.assertEqual(len(list(Path(tmp).glob("native-*/interrupted.txt"))), 2)
+            receipts = list(Path(tmp).glob("native-*/interrupted.txt"))
+            self.assertEqual(len(receipts), 2)
+            self.assertEqual(len({p.parent for p in receipts}), 2)
+            self.assertIn("compare hold", {p.read_text() for p in receipts})
+            self.assertFalse(list(Path(tmp).glob("native-*/complete.txt")))
             self.enter()
             with native.low_level_lease():
                 pass
+
+    def test_completion_requires_outer_release(self):
+        for fail in (True, False):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+
+                @contextmanager
+                def outer():
+                    yield
+                    sensor.return_value.close.assert_called_once()
+                    if fail:
+                        raise OSError("outer release")
+                    self.assertFalse(list(root.glob("native-*/complete.txt")))
+
+                with (
+                    patch.object(native, "out", root),
+                    patch.object(native, "reserve_receipt"),
+                    patch.object(native, "ready"),
+                    patch.object(native, "check_sensor_owner"),
+                    patch.object(native, "Sentinel") as sensor,
+                    patch.object(native, "exercise"),
+                    patch.object(native, "qualification_lease", outer),
+                    patch("sys.argv", ["native_check.py", "compare", "."]),
+                ):
+                    if fail:
+                        with self.assertRaisesRegex(OSError, "outer release"):
+                            native.main()
+                    else:
+                        native.main()
+                (attempt,) = root.glob("native-*")
+                self.assertEqual((attempt / "complete.txt").exists(), not fail)
+                self.assertEqual((attempt / "interrupted.txt").exists(), fail)
+                if not fail:
+                    self.assertEqual((attempt / "complete.txt").read_bytes(), b"compare")
 
     def test_partial_initialization_and_repeat_close_release_only_owned_resources(self):
         import sensors
@@ -119,6 +159,9 @@ class Admission(unittest.TestCase):
                 "hwinfo32.exe",
                 "HWiNFO.exe",
                 "hardware-WATCH.exe",
+                "HWMonitor.exe",
+                "HWMonitor64.exe",
+                "MythCool.EXE",
             ]:
                 with (
                     self.subTest(name=name),
@@ -145,6 +188,28 @@ class Admission(unittest.TestCase):
             with self.assertRaisesRegex(InterruptedError, "Sensor session"):
                 native.Monitor().begin()
             sensor.return_value.sample.assert_not_called()
+
+    def test_owner_on_release_prevents_a_complete_receipt(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "out", Path(tmp)),
+            patch.object(native, "reserve_receipt"),
+            patch.object(native, "ready"),
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "exercise"),
+            patch.object(
+                native.win32ts,
+                "WTSEnumerateProcesses",
+                side_effect=[[], [(0, 0, "MythCool.exe", None)]],
+            ),
+            patch("sys.argv", ["native_check.py", "compare", "."]),
+        ):
+            with self.assertRaisesRegex(InterruptedError, "Sensor session"):
+                native.main()
+            sensor.return_value.close.assert_called_once()
+            self.assertEqual(len(list(Path(tmp).glob("native-*/interrupted.txt"))), 1)
+            self.assertFalse(list(Path(tmp).glob("native-*/complete.txt")))
+            self.enter()
 
     def test_enrollment_and_cleanup_use_a_private_job(self):
         import sys
