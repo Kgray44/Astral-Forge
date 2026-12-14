@@ -1,0 +1,10 @@
+{
+  "sentinel": "0713d28d10777f25bd17bc8cbcdfbc17323f8ac2",
+  "windows-native": "7c07ebfea335570ae49a5d1afbc30caef70328e8",
+  "hardware": "4057fd7b3bcb905ce521ae510d90fa24282dcc63",
+  "gpu": "02ebd7e05f5bbe29a0251bef8881d89f2930abaa",
+  "graphics": "b10615e2bb72f41bbdc2d3f23c5d59af8dae94be",
+  "etw": "41a497be0ad909253ba09782d364fdbafc54e9b5",
+  "profiling": "903075d655822b20ecf6cdf3a7209ef7e4e8499c",
+  "echo": "c167a300e4c25270d1fe2499844fa7f406348e94"
+}

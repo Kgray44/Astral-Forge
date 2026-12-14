@@ -1,0 +1,20 @@
+[package]
+name = "astral-qualification"
+version = "0.1.0"
+edition = "2021"
+publish = false
+default-run = "lab"
+
+[dependencies]
+astral-sentinel = { path = "../crates/sentinel", version = "1" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ProcessStatus", "Win32_System_Threading",
+] }
+
+[profile.dev]
+debug = 0
+incremental = false

@@ -1,0 +1,21 @@
+[package]
+name = "astral-stack-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+astral-sentinel = { path = "../../crates/sentinel", version = "1" }
+astral-echo = { path = "../../crates/echo" }
+astral-hardware = { path = "../../crates/hardware" }
+astral-graphics = { path = "../../crates/graphics" }
+astral-etw = { path = "../../crates/etw" }
+astral-profiling = { path = "../../crates/profiling" }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[target.'cfg(windows)'.dependencies]
+astral-windows = { path = "../../crates/windows-native" }
+astral-gpu = { path = "../../crates/gpu" }

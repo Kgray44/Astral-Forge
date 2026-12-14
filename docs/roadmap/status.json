@@ -18,6 +18,14 @@
     "evidence": "docs/evidence/profiling-t6.md",
     "integration": "Production host integration, live vendor profiling and independent qualification pending"
   },
+  "telemetryQualification": {
+    "package": "T8",
+    "status": "IN_PROGRESS",
+    "scope": "Independent lab, pinned T0-T7 checks, recorded replay and Windows OS comparison",
+    "evidence": "docs/evidence/qualification-t8.md",
+    "matrix": "qualification/registry.json",
+    "integration": "Integrated physical trials, stability, licensing and owner acceptance remain open"
+  },
   "phases": [
     {
       "id": 0,
