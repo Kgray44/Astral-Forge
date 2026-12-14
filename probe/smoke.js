@@ -29,6 +29,16 @@ window.addEventListener("DOMContentLoaded", async () => {
       () =>
         el(".status .on") && document.querySelectorAll(".node").length === 8,
     );
+    const checkStill = () => {
+      const bars = document.querySelectorAll(".node i");
+      if (!bars.length) throw Error("activity bars missing");
+      for (const bar of bars) {
+        const style = getComputedStyle(bar, "::after");
+        if (style.transitionDuration !== "0s" || style.animationName !== "none")
+          throw Error("activity bar motion");
+      }
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) checkStill();
     if (document.documentElement.scrollWidth > innerWidth) throw Error("width");
     click('[aria-label="Replay First Ignition"]');
     await wait("replaying", () => el(skip) || el(".native"));
@@ -69,6 +79,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       "flat",
       () => el(".flat") && el("[data-render=suspended]") && !el("canvas"),
     );
+    checkStill();
     click('[aria-label="Spatial"]');
     click("nav button:nth-child(3)");
     await wait("signals", () => el(".signal"));
@@ -158,7 +169,10 @@ window.addEventListener("DOMContentLoaded", async () => {
       const picker = el(profile);
       picker.value = value;
       picker.dispatchEvent(new Event("change", { bubbles: true }));
-      await wait("select-profile", () => !el(".observation .row button").disabled);
+      await wait(
+        "select-profile",
+        () => !el(".observation .row button").disabled,
+      );
       click(".observation .row button");
     };
     if (el(".etw-review")) throw Error("trace offered by default");
@@ -168,7 +182,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (trace.options.length !== 9) throw Error("profile count");
     trace.value = "Scheduling";
     trace.dispatchEvent(new Event("change", { bubbles: true }));
-    await wait("etw-scheduling", () => el(".etw-review").textContent.includes("Thread switches"));
+    await wait("etw-scheduling", () =>
+      el(".etw-review").textContent.includes("Thread switches"),
+    );
     click(".etw-review button");
     await wait("etw-denial", () =>
       el(".etw-review [role=status]").textContent.includes("Access denied"),

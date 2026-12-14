@@ -58,6 +58,14 @@
           );
           find('button[aria-label="' + label + '"]').click();
           await wait(name, ready);
+          if (mode === "flat") {
+            const style = getComputedStyle(find(".node i"), "::after");
+            if (
+              style.transitionDuration !== "0s" ||
+              style.animationName !== "none"
+            )
+              throw Error("flat activity animation");
+          }
           if (mode === "minimized") {
             let suspended = false;
             const observer = new MutationObserver(() => {
