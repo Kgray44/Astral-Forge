@@ -198,6 +198,8 @@ def verify_production(folder, meta):
     ):
         raise ValueError("No valid D3D9 production")
     clock = "CPUStartQPC" if meta["conditions"]["v2"] else "TimeInQPC"
+    display = "DisplayedTime" if meta["conditions"]["v2"] else "MsBetweenDisplayChange"
+    displayed_intervals = 0
     modes = set()
     chain = None
     times = []
@@ -224,10 +226,18 @@ def verify_production(folder, meta):
             ):
                 raise ValueError("Unexpected surface stream")
             times.append(int(row[clock]))
+            if any(
+                s["id"] == display
+                and s["quality"] == "Good"
+                and s["value"]["Gauge"] > 0
+                for s in batch["samples"]
+            ):
+                displayed_intervals += 1
             modes.add(row["PresentMode"])
     inside = [t for t in times if calls[0][0] <= t <= calls[-1][1]]
     if (
-        len(inside) < 2
+        displayed_intervals < 2
+        or len(inside) < 2
         or any(a >= b for a, b in zip(times, times[1:]))
         or (inside[-1] - inside[0]) * 2 < meta["qpcHz"] * meta["conditions"]["seconds"]
     ):
@@ -237,6 +247,7 @@ def verify_production(folder, meta):
         rows=len(times),
         clock=clock,
         rowsInProductionWindow=len(inside),
+        positiveDisplayIntervals=displayed_intervals,
         modes=sorted(modes),
         overlapUs=(inside[-1] - inside[0]) * 1_000_000 // meta["qpcHz"],
     )
@@ -348,5 +359,7 @@ if __name__ == "__main__":
     else:
         try:
             smoke(opts)
+        except BlockingIOError:
+            sys.exit("Qualification slot occupied")
         except (InterruptedError, RuntimeError, ValueError) as exc:
             sys.exit(str(exc))

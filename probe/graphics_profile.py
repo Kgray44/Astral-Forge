@@ -84,5 +84,7 @@ if __name__ == "__main__":
     parser.add_argument("--v2", action="store_true")
     try:
         profile(parser.parse_args())
+    except BlockingIOError:
+        sys.exit("Qualification slot occupied")
     except (RuntimeError, InterruptedError) as exc:
         sys.exit(str(exc) or "Cancelled")

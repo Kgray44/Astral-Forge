@@ -1,6 +1,7 @@
 """Supervisor failure paths, no ETW or workload in CI."""
 
 from io import BytesIO
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import tempfile
@@ -12,6 +13,57 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_no_rows_preserve_api_proof_and_release_lease(self):
+        target = Mock(pid=42, ticks="1")
+        target.name = "test.exe"
+        args = Mock(
+            seconds=2,
+            display=None,
+            render_adapter=None,
+            v2=True,
+            workload="test",
+            pid=42,
+            interval_ms=None,
+        )
+        surface = dict(pid=42, d3d9PresentOk=1, qpcIntervals=[["10", "11"]])
+
+        def no_rows(_target, meta, _folder, _service):
+            self.assertTrue(g._owner.active)
+            meta["sessionObservation"] = dict(ownObserved=True, conflict=False)
+            meta["consoleExitCode"] = 0
+            raise RuntimeError("Unavailable")
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g.sys, "platform", "win32"),
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g, "qualification_lease", return_value=nullcontext()),
+            patch.object(g, "check_trace_conflicts") as check,
+            patch.object(g, "digest", return_value=g.SHA),
+            patch.object(g, "WORKER", Path(__file__)),
+            patch.object(g, "inventory", return_value={"boot": "b"}),
+            patch.object(g, "reserve"),
+            patch.object(g.ct, "windll", Mock(), create=True),
+            patch.object(g, "Target", return_value=target),
+            patch.object(g, "run_trace", side_effect=no_rows),
+        ):
+            with (
+                self.assertRaisesRegex(RuntimeError, "Unavailable"),
+                g.qualification_slot(),
+            ):
+                g.capture_in_slot(args, cleanup=lambda: surface)
+            self.assertFalse(g._owner.active)
+            target.close.assert_called_once()
+            self.assertEqual(check.call_count, 2)
+            folder = next(Path(tmp).iterdir())
+            self.assertFalse((folder / "complete.json").exists())
+            failure = json.loads((folder / "incomplete.json").read_bytes())
+            self.assertTrue(failure["traceReleased"])
+            self.assertEqual(failure["reason"], "Unavailable")
+            self.assertEqual(
+                json.loads((folder / "surface.json").read_bytes()), surface
+            )
+
     def test_lease_before_sensor_and_capture(self):
         with self.assertRaisesRegex(RuntimeError, "SlotRequired"):
             g.capture_in_slot(Mock(seconds=2))
@@ -43,7 +95,7 @@ class Supervisor(unittest.TestCase):
                 conditions=dict(v2=True, seconds=2),
             )
 
-            def row(t, pid="42", gap=False):
+            def row(t, pid="42", gap=False, display=33):
                 fields = dict(
                     ProcessID=pid,
                     PresentRuntime="D3D9",
@@ -59,6 +111,13 @@ class Supervisor(unittest.TestCase):
                             samples=[
                                 dict(id=k, quality="Good", value=dict(Enumeration=v))
                                 for k, v in fields.items()
+                            ]
+                            + [
+                                dict(
+                                    id="DisplayedTime",
+                                    quality="Good",
+                                    value=dict(Gauge=display),
+                                )
                             ],
                         )
                     )
@@ -70,6 +129,7 @@ class Supervisor(unittest.TestCase):
 
             result = verify(row(110), row(1200), row(2050))
             self.assertEqual(result["rowsInProductionWindow"], 3)
+            self.assertEqual(result["positiveDisplayIntervals"], 3)
             self.assertEqual(result["overlapUs"], 1940000)
             for bad in [
                 row(1200, gap=True),
@@ -77,6 +137,7 @@ class Supervisor(unittest.TestCase):
                 row(110),
                 row(9999),
                 row(220),
+                row(1200, display=0),
             ]:
                 with self.assertRaises(ValueError):
                     verify(row(110), bad)
@@ -92,6 +153,16 @@ class Supervisor(unittest.TestCase):
                     g.check_trace_conflicts()
             sessions.return_value = b"AnotherSession    Trace   Running\r\n"
             g.check_trace_conflicts()
+            sessions.return_value = (
+                b"AF-Owned    Trace   Running\nOtherPresentMon  Trace Running"
+            )
+            self.assertEqual(
+                g.trace_inventory("AF-owned"),
+                dict(ownObserved=True, otherPresentMon=True, conflict=False),
+            )
+            self.assertTrue(g.trace_inventory("AF-other")["conflict"])
+            sessions.return_value += b"\nAstralForge.Sentinel.T5  Trace Running"
+            self.assertTrue(g.trace_inventory("AF-owned")["conflict"])
             sessions.side_effect = OSError("Query unavailable")
             with self.assertRaises(OSError):
                 g.check_trace_conflicts()

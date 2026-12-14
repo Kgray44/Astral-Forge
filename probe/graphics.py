@@ -233,6 +233,16 @@ def run_trace(target, meta, folder, service=None):
     started = time.monotonic()
     deadline = started + cfg["seconds"] + 8
     console_exit = None
+    check = None
+    observations = []
+
+    def observe_session():
+        # logman is read-only and must never delay the safety watchdog.
+        try:
+            observations.append(trace_inventory(session))
+        except (OSError, sp.SubprocessError):
+            observations.append(None)
+
     try:
         pm = sp.Popen(
             [str(CONSOLE), *flags(target.pid, session, cfg["seconds"], cfg["v2"])],
@@ -283,6 +293,11 @@ def run_trace(target, meta, folder, service=None):
                 raise ProcessLookupError("Gone")
             if console_done and worker_done:
                 break
+            if check is None and not console_done and now - started >= 0.35:
+                check = threading.Thread(target=observe_session, daemon=True)
+                check.start()
+            if observations and observations[0] and observations[0]["conflict"]:
+                raise RuntimeError("Conflict")
             if worker_done and worker.returncode and not console_done:
                 raise RuntimeError("ReaderFailed")
             for i, child in enumerate([pm, worker]):
@@ -327,6 +342,13 @@ def run_trace(target, meta, folder, service=None):
             terminate(worker)
             for thread in readers:
                 thread.join(1)
+            if check is not None:
+                check.join(2)
+                if check.is_alive():
+                    raise TimeoutError("SessionQueryTimeout")
+            meta["sessionObservation"] = observations[0] if observations else None
+            if observations and observations[0] and observations[0]["conflict"]:
+                raise RuntimeError("Conflict")
 
 
 def replay(folder, meta):
@@ -371,13 +393,25 @@ def write(path, data):
         os.fsync(f.fileno())
 
 
+def trace_inventory(session=None):
+    # Discard session names. Never attach to or stop another controller.
+    running = sp.check_output(
+        ["logman.exe", "query", "-ets"], timeout=1.5, stderr=sp.DEVNULL
+    )
+    names = {row.split()[0].lower() for row in running.splitlines() if row.strip()}
+    own = session.lower().encode("ascii") if session else None
+    return dict(
+        ownObserved=own in names if own else None,
+        otherPresentMon=any(b"presentmon" in name for name in names),
+        conflict=any(
+            name != own and name.startswith((b"astralforge.sentinel.t5", b"af-"))
+            for name in names
+        ),
+    )
+
+
 def check_trace_conflicts():
-    # Leave other ETW owners untouched. AF sessions use a random suffix.
-    running = sp.check_output(["logman.exe", "query", "-ets"], timeout=5)
-    if any(
-        row.strip().lower().startswith((b"astralforge.sentinel.t5", b"af-"))
-        for row in running.splitlines()
-    ):
+    if trace_inventory()["conflict"]:
         raise RuntimeError("Conflict")
 
 
@@ -500,6 +534,8 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
             if replay(folder, dict(meta, complete=True)) != live:
                 raise ValueError("Replay mismatch")
             if verify:
+                if not (meta.get("sessionObservation") or {}).get("ownObserved"):
+                    raise ValueError("Live session not confirmed")
                 meta["production"] = verify(folder, meta)
         except (Exception, KeyboardInterrupt):
             write(folder / "incomplete.json", dict(meta, reason="VerificationFailed"))
