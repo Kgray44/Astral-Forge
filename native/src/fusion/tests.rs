@@ -463,10 +463,10 @@ fn recorded_tape(data: &[u8], persist: bool) {
     use astral_echo::store::{Epoch, SeriesPage, Store, Tier};
     use astral_sentinel::sdk::Tape;
     let tape = Tape::decode(data).unwrap();
-    let mut hub = Hub::new(32, 12 << 20).unwrap();
+    let mut hub = Hub::new(64, 12 << 20).unwrap();
     let cancel = Cancellation::default();
     let n = tape.replay(&mut hub, &cancel).unwrap();
-    assert!((1..=16).contains(&n));
+    assert!((1..=64).contains(&n));
     let stamp = hub.evidence(n as u64).unwrap().1.stamp.clone();
     let mut replay = Fusion::new(
         Directory::default(),
@@ -481,16 +481,22 @@ fn recorded_tape(data: &[u8], persist: bool) {
     let mut cursor = 0;
     let mut updates = vec![];
     let mut records = vec![];
+    let mut known = BTreeMap::new();
     while cursor < n as u64 {
         let mut update = replay
             .read(Subscription {
                 after: cursor,
                 run: stamp.run.clone(),
-                known: BTreeMap::new(),
+                known: known.clone(),
             })
             .unwrap();
         assert_eq!(update.body.lost, 0);
         assert!(update.body.cursor > cursor);
+        for frame in &update.body.frames {
+            if let Some(c) = &frame.catalog {
+                known.insert(c.provider.clone(), c.generation);
+            }
+        }
         update.body.mono_us = stamp.mono_us;
         for i in cursor + 1..=update.body.cursor {
             records.push(replay.record(i).unwrap());
@@ -523,7 +529,9 @@ fn recorded_tape(data: &[u8], persist: bool) {
         assert!(!path.exists() && !echo_path(&path).exists());
         owner.leases(&conditions()).unwrap();
         let mut archive = Archive::new(path.clone(), limits, owner.permit.clone());
-        archive.append(&records).unwrap();
+        for group in records.chunks(16) {
+            archive.append(group).unwrap();
+        }
         drop(archive);
         let lease = owner.permit.clone();
         Store::open(&echo_path(&path), policy(limits), move |bytes| {
@@ -555,7 +563,7 @@ fn recorded_tape(data: &[u8], persist: bool) {
                 from_us: 0,
                 through_us: stamp.mono_us,
                 after: 0,
-                limit: 16,
+                limit: 64,
             },
             &cancel,
         )

@@ -69,7 +69,7 @@ Use the same verified worker set and exact filenames beside the executable. Stag
 
 For historical validation, set `AF_PHASE1_REPLAY` to a trusted private Phase 1 native JSONL file. The ignored test accepts at most 32 records and 2 MiB in one short, chronological run. Run `cargo test --locked --manifest-path native/Cargo.toml --lib recorded_restart -- --ignored --nocapture --test-threads=1`. Keep the test output local. The test uses a new disposable Echo database under the temporary directory. It does not change the input or the installed database.
 
-For the public Sentinel recordings, use `cargo test --locked --manifest-path native/Cargo.toml --lib public_recordings -- --ignored --nocapture`. To exercise a private closed v1 tape, set `AF_TAPE_REPLAY` to a trusted local input (2 MiB and 16 batches maximum, one run). Replace `public_recordings` with `tape_restart`. The tests transfer bounded data over a private pipe to the actual T9 TypeScript projections. Keep raw files outside the checkout or under ignored captures. No worker or sensor is opened by these tests.
+For the public Sentinel recordings, use `cargo test --locked --manifest-path native/Cargo.toml --lib public_recordings -- --ignored --nocapture`. To exercise a private closed v1 tape, set `AF_TAPE_REPLAY` to a trusted local input (2 MiB and 64 batches maximum, one run across up to four full 16-frame pages). Replace `public_recordings` with `tape_restart`. The tests transfer bounded data over a private pipe to the actual T9 TypeScript projections. Keep raw files outside the checkout or under ignored captures. No worker or sensor is opened by these tests.
 
 ## Recovery and authority
 
