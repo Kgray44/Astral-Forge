@@ -57,7 +57,26 @@ Minimizing kept the WebView resident. Closing it to the tray reduced mean tree R
 
 The WebView checked the Windows available-memory gauge from `GlobalMemoryStatusEx` through the production Sentinel subscription and Echo series IPC. The generation, run, sequence, UTC, monotonic time, quality and value matched. It exercised the Dashboard history, provider state, startup, focus, visibility, stale transport, reconnect, minimize, tray pause, resume, close, second instance and continued sampling on reopen. This is a real Windows virtual-machine path with volatile Echo. A separate synthetic directory test loaded 100,000 descriptors in 1,615 ms and mounted 13 rows. Its eight delivered updates measure the selected test subscription only.
 
-The follow-up at `2a2a0eb` adds a separate controlled-motion comparison and checks profile transitions and an explicit display attempt. The original Windows journey continues to respect system preferences. Review the corresponding Windows job for outcomes. Keep evidence from different builds separate.
+### Controlled motion and explicit profile changes
+
+The [follow-up at `ba2b677`](https://github.com/Kgray44/Astral-Forge/actions/runs/49394533109/job/152027430381) passed all 20 checks. Its normal Windows journey switched to Dormant and verified an empty native directory. Engineering delivered an actual Windows display snapshot. The WebView matched its selected Directory sample and its history after switching to Standard. The collector continued through tray close and reopen. The ordinary journey used Windows preferences. The separate cost WebView emulated the Phase 1 no-preference setting in that disposable document and confirmed spatial rendering was enabled. The table uses the same short-window protocol as above.
+
+| State | Valid | CPU % | RSS MiB | Median compile ms | Units / active s |
+|---|---:|---:|---:|---:|---:|
+| baseline | 3 / 3 | 0.000 ± 0.000 | 0.00 ± 0.00 | 2.117 ± 0.054 | 466.9 ± 14.0 |
+| collector | 3 / 3 | 0.152 ± 0.075 | 20.18 ± 0.18 | 2.086 ± 0.056 | 474.8 ± 13.2 |
+| spatial | 3 / 3 | 0.304 ± 0.164 | 457.32 ± 13.26 | 2.067 ± 0.069 | 438.1 ± 23.8 |
+| flat | 3 / 3 | 0.607 ± 0.038 | 452.75 ± 19.33 | 2.196 ± 0.046 | 399.7 ± 86.9 |
+| minimized | 3 / 3 | 1.236 ± 0.172 | 445.66 ± 6.00 | 2.112 ± 0.017 | 455.4 ± 18.4 |
+| closed | 3 / 3 | 0.108 ± 0.099 | 46.40 ± 0.20 | 2.155 ± 0.105 | 435.3 ± 17.3 |
+
+The engine saved 27 with zero drops. The desktop reported 85 saved, zero drops and zero faults before close. All six visible windows reported 64.0 callbacks per second and 15.7 ms p95. Minimized CPU exceeded visible CPU in this run even with the canvas suspended. The variation between jobs and the different baseline work rates preclude direct comparisons across runners. Investigate that cost in matched physical trials before accepting a background budget. The visible Explorer in the separate two-second observations used 0.781 ± 0.852% CPU and 426.14 ± 3.67 MiB RSS.
+
+### Staged desktop and controller
+
+An ordinary x64 MSVC debug build with the public frontend and default features was staged privately at `c1f5f8a`. All seven staged executable names matched the compiled files by SHA-256, including the three fixed Windows worker links. The manifest records the exact inputs. The deployed executable was not started on AERO. The initial packaging shell lacked its file-hashing command. An offline verifier checked the PE machine type, excluded smoke markers and compared every file with its build output.
+
+Use `1627774` or a reviewed successor for the Python controller with that frozen desktop. This follow-up changes only the harness and documentation. It acquires the T8 outer lease before preflight and protects one First Light reference reader with the T8 low-level lease through shutdown. The controller enrolls comparison children in its job before resuming them. It checks a committed memory reading in the actual Explorer journey. Eighteen local Python tests passed with private lock names and no sensor access. They covered contention, denial before writing, startup failure, nested shutdown, stale input, interrupted child cleanup and redirected receipts. Physical execution remains denied at the required controller reserve.
 
 ## Exclusions and next gate
 
