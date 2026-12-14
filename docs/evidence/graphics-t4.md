@@ -1,13 +1,13 @@
 # Graphics performance and frame observability · T4.01–07
 
-2026-12-14 · T4 code 44839ad on merged Sentinel v1 and main 01d08dd. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+2026-12-14 · T4 code b6ec966 on merged Sentinel v1 and main f9ca5c8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
 
 | Scope | Evidence |
 |---|---|
 | Sentinel contract and frame analytics | LOCALLY_VERIFIED with synthetic windows, T0 validation, Hub ingest, recording and replay |
-| PresentMon console integration | LOCALLY_VERIFIED with official 2.6.1 recorded ETL, both output modes. Live positive frame collection remains open |
+| PresentMon console integration | LOCALLY_VERIFIED with official 2.6.1 recorded ETL in both output modes and live v2 event collection on the reference laptop |
 | Self-profile | LOCALLY_VERIFIED for the First Light browser callback and delivery path only |
-| Physical graphics qualification | EXTERNAL_BLOCKED by workload admission. No display, generated-frame or optical latency acceptance |
+| Physical graphics qualification | LOCALLY_VERIFIED for live D3D9 event capture only. No display, generated-frame or optical latency acceptance |
 | Integrated collector | IN_PROGRESS pending shared-host T3 topology, coordinated T5 admission, T7 retention, T8 measurements and T9 consumption |
 
 ## Deterministic checks
@@ -23,7 +23,7 @@ python -m unittest discover -s probe
 node --check probe/graphics_profile.js
 ```
 
-Twelve ordinary Rust tests and ten Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+Twelve ordinary Rust tests and twelve Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, incomplete, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
 
 The T0 Runtime test feeds the provider after host admission, recovers from a disconnect and checks that revocation closes the input. The attribution tests use T3-shaped synthetic data based on the graphics.clients and graphics.dxgi descriptors from T3 revision e2919b4. They exercise a delayed frame arriving outside its original sampling window, a recycled PID, a compositor, impossible deltas and ambiguous source numbers. They do not verify physical routing. Supervisor tests also reject a nominally successful short capture and mismatched task or run identity. The ETL exercise below uses this same manifest identity check.
 
@@ -59,4 +59,20 @@ The concurrent First Light JS probe ran for 3.989 s at 1440×900 with one canvas
 
 On a quiet, admitted reference laptop use `python probe/graphics_smoke.py --start` and separately add `--v2`. This opts into a small D3D9 presentation window, independent supervisor, First Light sensor and event checks, user-return cancellation, existing build checks and a four-second trace. Stop with Ctrl+C or the graphics STOP file. The worker targets 30 Hz, at most 160 frames and six seconds. The planned test is synthetic graphics on physical hardware. No game or native UI qualification follows from it.
 
-During this work, unrelated builds, user activity and repeated First Light thermal holds prevented admission. The unidentified ACPI zone is solely a guard input. Do not relax the gate. Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule, not an OS quota. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.
+Optional `--wait 30` allows up to 30 seconds for reversible preflight holds. The range is 0–90 seconds with zero as the default. The supervisor checks admission again after inventory. A build, hardware event, sensor loss or stop request aborts immediately. An active run never waits out a safety hold. The worker reports D3D9 Present calls returning D3D_OK separately on stderr. These API results cannot establish displayed frames.
+
+Unrelated builds, user activity and First Light thermal holds prevented several starts. The unidentified ACPI zone is solely a guard input. A user-return cancellation left no AF session. One admitted four-second default run before the API counter was added returned Unavailable with no usable CSV header. Only an incomplete start manifest remained. No FPS or routing conclusions follow from an empty stream.
+
+In a subsequent admitted v2 run on ca2aa13 the D3D9 worker returned D3D_OK 36 times with no other status in 1,203 ms. The user-return guard interrupted the run. The private event file retained a catalog and 31 complete batches (137,714 bytes). Each matched the target process, one chain and the D3D9 runtime. All were Application frames with mode `Composed: Copy with GPU GDI`. CPU busy and wait, GPU latency, GPU busy and wait, display latency and displayed time were populated in all 31. Input, click and instrumented latency were absent. This confirms live event delivery on the laptop. The difference between API calls and retained events during session startup and cancellation is not a dropped-frame count. No completion manifest was issued. Do not use this interrupted run for benchmark statistics. A subsequent session query showed no AF trace.
+
+Across five interrupted v2 traces that delivered events, private files under `captures/graphics/<run>/` contained 257 target events. Each file had one chain, a matching process ID, no batch gap flag and no completion manifest. Compare excludes them. The two-second option introduced in b6ec966 is for functional verification only. Reproduce with `python probe/graphics_smoke.py --start --v2 --seconds 2 --wait 30`. Wait for an idle host before retrying. A live benchmark requires an uninterrupted capture and successful replay.
+
+| Revision | Requested seconds | D3D_OK | Retained rows | Stop |
+|---|---:|---:|---:|---|
+| ca2aa13 | 4 | 36 | 31 | User return |
+| ca2aa13 | 4 | 119 | 114 | User return |
+| ca2aa13 | 4 | 37 | 30 | User return |
+| b6ec966 | 2 | 37 | 30 | User return |
+| b6ec966 | 2 | 59 | 52 | Build or benchmark detected |
+
+Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.
