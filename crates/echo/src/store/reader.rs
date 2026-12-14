@@ -10,6 +10,7 @@ pub struct HistoryReader(Store);
 pub struct Layout {
     pub journal_mode: String,
     pub synchronous: u32,
+    pub cache_size: i64,
     pub database_bytes: u64,
     pub reusable_bytes: u64,
     pub streams: u64,
@@ -83,6 +84,10 @@ impl Store {
             synchronous: self
                 .conn
                 .pragma_query_value(None, "synchronous", |r| r.get(0))
+                .map_err(db)?,
+            cache_size: self
+                .conn
+                .pragma_query_value(None, "cache_size", |r| r.get(0))
                 .map_err(db)?,
             database_bytes,
             reusable_bytes,

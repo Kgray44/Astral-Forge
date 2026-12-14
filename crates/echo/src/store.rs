@@ -15,14 +15,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub use budget::StorageBudget;
+pub use reader::{HistoryReader, Layout};
+
 mod budget;
 mod catalog;
 mod reader;
 #[cfg(test)]
 mod recovery;
 mod retention;
-pub use budget::StorageBudget;
-pub use reader::{HistoryReader, Layout};
 pub use retention::{Progress, MINUTE, TEN};
 pub const SECOND: u64 = 1_000_000;
 pub const DAY: u64 = 86_400 * SECOND;
@@ -74,6 +75,14 @@ impl Policy {
             || self.raw_us > self.event_us
             || self.benchmark_us == 0
             || self.critical_us == 0
+            || [
+                self.minute_us,
+                self.event_us,
+                self.benchmark_us,
+                self.critical_us,
+            ]
+            .into_iter()
+            .any(|us| us > MAX_SAFE_INTEGER)
         {
             return Err(Fault::Invalid);
         }
@@ -115,14 +124,29 @@ pub(crate) fn encoded(v: &impl Serialize) -> Result<Vec<u8>> {
     Ok(buf.0)
 }
 fn pack(raw: Vec<u8>, codec: Codec) -> Result<Vec<u8>> {
+    pack_with(raw, codec, None)
+}
+fn pack_with(
+    raw: Vec<u8>,
+    codec: Codec,
+    encoder: Option<&mut ZlibEncoder<Vec<u8>>>,
+) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     data.push(VERSION as u8);
     data.extend_from_slice(&(raw.len() as u32).to_le_bytes());
     if matches!(codec, Codec::Zlib) && raw.len() >= 256 {
         data.push(0x81);
-        let mut z = ZlibEncoder::new(data, Compression::new(3));
-        z.write_all(&raw).map_err(|_| Fault::Failed)?;
-        data = z.finish().map_err(|_| Fault::Failed)?;
+        data = if let Some(z) = encoder {
+            // Each row remains a complete independent zlib stream. Reuse only
+            // the compressor workspace across rows of one maintenance step.
+            z.get_mut().extend_from_slice(&data);
+            z.write_all(&raw).map_err(|_| Fault::Failed)?;
+            z.reset(Vec::new()).map_err(|_| Fault::Failed)?
+        } else {
+            let mut z = ZlibEncoder::new(data, Compression::new(3));
+            z.write_all(&raw).map_err(|_| Fault::Failed)?;
+            z.finish().map_err(|_| Fault::Failed)?
+        };
     } else {
         data.push(0x80);
         data.extend_from_slice(&raw);
@@ -498,6 +522,10 @@ impl Store {
         let c: Catalog = decode(&payload)?;
         c.validate()?;
         Ok(c)
+    }
+    // Internal projections still check stream existence and run on each page.
+    pub(crate) fn cached_catalog(&mut self, id: i64) -> Result<&Catalog> {
+        Ok(&self.epochs.get(&self.conn, id)?.catalog)
     }
     /// Sentinel history windows select batch stamps. Cursor is local to Echo.
     pub fn history(&mut self, id: i64, w: &Window, cancel: &Cancellation) -> Result<Page> {

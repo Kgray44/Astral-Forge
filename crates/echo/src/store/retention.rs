@@ -11,6 +11,7 @@ fn summarize(
     width: u64,
     cutoff: u64,
     cancel: &Cancellation,
+    encoder: &mut ZlibEncoder<Vec<u8>>,
 ) -> Result<()> {
     let mut read = tx
         .prepare_cached(
@@ -52,7 +53,7 @@ fn summarize(
                 width,
                 bucket,
                 latest,
-                pack(encoded(&summary)?, Codec::Zlib)?
+                pack_with(encoded(&summary)?, Codec::Zlib, Some(encoder))?
             ])
             .map_err(db)?;
     }
@@ -102,6 +103,7 @@ impl Store {
             out.expired+=tx.execute("DELETE FROM recordings WHERE id=? AND NOT EXISTS(SELECT 1 FROM streams JOIN frames ON frames.stream=streams.id WHERE recording=?)",params![id,id]).map_err(db)?;
         }
         let mut budget = MAX_FRAME;
+        let mut encoder = None;
         let mut samples = 0;
         for _ in 0..32 {
             cancel.check()?;
@@ -123,7 +125,17 @@ impl Store {
                 break;
             }
             for (width, keep) in [(TEN, p.ten_us), (MINUTE, p.minute_us)] {
-                summarize(&tx, stream, &batch, width, now.saturating_sub(keep), cancel)?;
+                let z = encoder
+                    .get_or_insert_with(|| ZlibEncoder::new(Vec::new(), Compression::new(3)));
+                summarize(
+                    &tx,
+                    stream,
+                    &batch,
+                    width,
+                    now.saturating_sub(keep),
+                    cancel,
+                    z,
+                )?;
             }
             batch.samples.retain(|s| {
                 matches!(s.value, Some(Value::Event(_)))

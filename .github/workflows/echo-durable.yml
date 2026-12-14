@@ -36,12 +36,18 @@ jobs:
         run: |
           set -euo pipefail
           trial() {
-            timeout -k 5s 150s target/release/examples/durable "$ACTIVE" "$1" "$2"
+            timeout -k 5s 150s target/release/examples/durable "$ACTIVE" "$1" "$2" | tee -a "$out"
           }
+          out=$(mktemp "$RUNNER_TEMP/echo-$ACTIVE-XXXXXX")
+          trial control 0
           trial plain 0
           trial zlib 0
+          trial control 1
           trial zlib 1
           trial plain 1
+          trial control 2
           trial plain 2
           trial zlib 2
           trial paced 0
+          python3 examples/durable/verify.py "$out" "$ACTIVE"
+          rm -- "$out"

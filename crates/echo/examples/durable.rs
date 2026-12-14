@@ -49,9 +49,13 @@ fn main() {
     let active: usize = args[0].parse().unwrap();
     assert!([1000, 5000, 10000].contains(&active));
     let scenario = args[1].as_str();
-    assert!(["plain", "zlib", "paced"].contains(&scenario));
+    assert!(["plain", "zlib", "paced", "control"].contains(&scenario));
     let rep: u64 = args[2].parse().unwrap();
     assert!(rep < 3);
+    if scenario == "control" {
+        println!("{}", control(active, rep));
+        return;
+    }
     let dir = temp(std::process::id());
     std::fs::create_dir(&dir).unwrap();
     std::fs::File::create_new(dir.join("owned")).unwrap();
@@ -65,6 +69,37 @@ fn main() {
     }
     std::fs::remove_dir(dir).unwrap();
     println!("{}", result);
+}
+
+// Fresh process, identical traffic and independent digest work, no database or readers.
+fn control(active: usize, rep: u64) -> Json {
+    let before = Meter::snapshot();
+    let mut sources = sources(active, rep + 17);
+    let mut expected = check::Expected::default();
+    for sec in 1..=SECONDS {
+        for source in &mut sources {
+            for frame in source.tick(sec) {
+                expected.observe(&source.catalog, &frame);
+            }
+        }
+    }
+    let cpu = Meter::snapshot().cpu - before.cpu;
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let peak = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmHWM:"))
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap()
+        * 1024;
+    assert!(peak < 512 * MIB);
+    json!({"active":active,"mode":"control","rep":rep,"input_samples":expected.samples,
+        "input_frames":expected.frames, "events":expected.events, "nulls":expected.nulls,
+        "source_frame_bytes":expected.input_bytes,"source_catalog_bytes":expected.catalog_bytes,
+        "cpu_us":cpu, "peak_rss":peak})
 }
 
 fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
@@ -83,6 +118,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             ..Default::default()
         },
         queue_items: 192,
+        writer_cache_kib: 12288,
         queue_bytes: 16 << 20,
         commit_frames: 8,
         ..Default::default()
@@ -91,6 +127,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     let initial = db.layout().unwrap();
     assert_eq!(initial.journal_mode, "delete");
     assert_eq!(initial.synchronous, 2);
+    assert_eq!(initial.cache_size, -12288);
     let mut inbox = config.inbox().unwrap();
     let cancel = Cancellation::default();
     let shared = Arc::new(Shared::default());

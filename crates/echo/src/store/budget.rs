@@ -11,6 +11,8 @@ pub struct StorageBudget {
     pub c_free_bytes: u64,
     pub d_free_bytes: u64,
     pub volume_free_bytes: u64,
+    /// SQLite writer page-cache target. Readers retain their independent 2 MiB target.
+    pub writer_cache_kib: u32,
     pub queue_bytes: usize,
     pub queue_items: usize,
     pub commit_frames: usize,
@@ -22,6 +24,7 @@ impl Default for StorageBudget {
             c_free_bytes: RESERVE,
             d_free_bytes: RESERVE,
             volume_free_bytes: if cfg!(windows) { RESERVE } else { 2 << 30 },
+            writer_cache_kib: 2048,
             queue_bytes: 16 << 20,
             queue_items: 32,
             commit_frames: 8,
@@ -32,7 +35,10 @@ impl Default for StorageBudget {
 impl StorageBudget {
     pub fn validate(&self) -> Result<()> {
         self.policy.check()?;
-        if self.c_free_bytes < RESERVE || self.d_free_bytes < RESERVE || self.volume_free_bytes == 0
+        if self.c_free_bytes < RESERVE
+            || self.d_free_bytes < RESERVE
+            || self.volume_free_bytes == 0
+            || !(512..=16384).contains(&self.writer_cache_kib)
         {
             return Err(Fault::Invalid);
         }
@@ -74,7 +80,12 @@ impl StorageBudget {
         if path.metadata().is_ok_and(|m| m.len() > policy.mib * MIB) {
             return Err(Fault::Exhausted);
         }
-        Store::init(Connection::open(path).map_err(db)?, policy, Box::new(admit))
+        let store = Store::init(Connection::open(path).map_err(db)?, policy, Box::new(admit))?;
+        store
+            .conn
+            .pragma_update(None, "cache_size", -i64::from(self.writer_cache_kib))
+            .map_err(db)?;
+        Ok(store)
     }
     #[cfg(windows)]
     fn room(&self, parent: &Path) -> Result<()> {

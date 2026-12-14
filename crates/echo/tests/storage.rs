@@ -344,8 +344,11 @@ fn projected_free_bytes_must_exceed_each_owner_floor() {
         r#"{"policy":{"event_us":1}}"#,
         r#"{"policy":{"benchmark_us":0}}"#,
         r#"{"policy":{"critical_us":0}}"#,
+        r#"{"policy":{"event_us":9007199254740992}}"#,
         r#"{"queue_bytes":0}"#,
         r#"{"queue_items":257}"#,
+        r#"{"writer_cache_kib":16385}"#,
+        r#"{"writer_cache_kib":0}"#,
         r#"{"commit_frames":65}"#,
         r#"{"commit_frames":0}"#,
         r#"{"volume_free_bytes":0}"#,
@@ -412,4 +415,45 @@ fn failed_group_rolls_back_and_preserves_queued_tail_charge() {
     q.flush(&mut s, &stop).unwrap();
     assert_eq!(q.metrics().queue_bytes, 0);
     assert!(s.history(1, &window(), &stop).unwrap().batches[0].gap);
+}
+
+#[test]
+fn track_cache_eviction_and_expired_streams_never_alias_reused_ids() {
+    let mut store = Store::memory(Policy {
+        raw_us: SECOND,
+        ten_us: SECOND,
+        minute_us: SECOND,
+        ..Default::default()
+    })
+    .unwrap();
+    let (mut c, mut b) = fixture("%", &[42.]);
+    let stop = Cancellation::default();
+    let mut ids = vec![];
+    for generation in 1..=14 {
+        c.generation = generation;
+        c.metrics[0].original_id = format!("field-{generation}");
+        b[0].generation = generation;
+        let id = store.append(&c, &b, Tier::Raw, &stop).unwrap();
+        ids.push(id);
+        let t = store
+            .track(id, "test.0", &window(), Default::default(), &stop)
+            .unwrap();
+        assert_eq!(t.source().generation, generation);
+        assert_eq!(t.source().descriptor.original_id, c.metrics[0].original_id);
+    }
+    let t = store
+        .track(ids[0], "test.0", &window(), Default::default(), &stop)
+        .unwrap();
+    assert_eq!(t.source().descriptor.original_id, "field-1");
+    assert_eq!(store.maintain(2 * DAY, &stop).unwrap().removed_streams, 14);
+    let id = store.append(&c, &b, Tier::Raw, &stop).unwrap();
+    assert!(id > ids[13]);
+    for expired in ids {
+        assert_eq!(
+            store
+                .track(expired, "test.0", &window(), Default::default(), &stop)
+                .unwrap_err(),
+            Fault::Unavailable
+        );
+    }
 }
