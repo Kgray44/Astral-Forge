@@ -52,13 +52,13 @@ impl Wire {
             .read_exact(&mut ack)
             .map_err(|_| Fault::Disconnected)?;
         self.ack_us += micros(t);
-        if ack != [b'r'] {
+        if ack[0] != b'r' {
             return Err(Fault::Invalid);
         }
         input
             .read_exact(&mut ack)
             .map_err(|_| Fault::Disconnected)?;
-        if ack != [b'd'] {
+        if ack[0] != b'd' {
             return Err(Fault::Invalid);
         }
         Ok(())
