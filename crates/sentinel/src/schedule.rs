@@ -84,6 +84,7 @@ pub struct Scheduler {
     limit: usize,
     last: Option<Stamp>,
     rotation: usize,
+    pending_gaps: std::collections::BTreeSet<String>,
     pub skipped: u64,
     pub dropped: u64,
 }
@@ -98,6 +99,7 @@ impl Scheduler {
             limit,
             last: None,
             rotation: 0,
+            pending_gaps: Default::default(),
             skipped: 0,
             dropped: 0,
         })
@@ -143,6 +145,7 @@ impl Scheduler {
         if cancel.check().is_err() {
             self.jobs.clear();
             self.lanes.clear();
+            self.pending_gaps.clear();
             return Err(Fault::Cancelled);
         }
         now.validate()?;
@@ -204,10 +207,12 @@ impl Scheduler {
             }
             if self.jobs.len() == self.limit {
                 if let Some(old) = self.jobs.pop_front() {
+                    self.pending_gaps.insert(old.provider);
                     self.dropped = self.dropped.saturating_add(old.ids.len() as u64)
                 }
                 job.gap = true;
             }
+            job.gap |= self.pending_gaps.remove(&job.provider);
             self.jobs.push_back(job)
         }
         Ok(())
@@ -220,5 +225,6 @@ impl Scheduler {
     pub fn remove_provider(&mut self, provider: &str) {
         self.lanes.retain(|(p, _), _| p != provider);
         self.jobs.retain(|j| j.provider != provider);
+        self.pending_gaps.remove(provider);
     }
 }

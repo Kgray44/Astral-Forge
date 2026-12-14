@@ -7,6 +7,7 @@ pub mod reference;
 pub mod runtime;
 pub mod schedule;
 pub mod sdk;
+pub mod topology;
 pub mod v1;
 pub mod validate;
 pub mod worker;

@@ -9,16 +9,40 @@ pub enum Confidence {
 #[derive(Debug, Clone)]
 pub struct Candidate {
     pub provider: String,
+    pub run: String,
+    pub generation: u64,
+    pub sequence: u64,
     pub sample: Sample,
     pub confidence: Confidence,
 }
 #[derive(Debug)]
 pub struct Selection {
+    pub reason: Reason,
+    /// True if the first configured provider could not be used.
+    pub fallback: bool,
     pub preferred: Candidate,
     pub alternatives: Vec<Candidate>,
     pub conflict: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Reason {
+    SoleEligible,
+    Policy,
+    Verification,
+    Freshness,
+    StableId,
+}
+impl Selection {
+    /// A switch breaks all counter, histogram and integration baselines.
+    pub fn switched_from(&self, old: &Self) -> bool {
+        let (a, b) = (&self.preferred, &old.preferred);
+        a.run != b.run
+            || a.provider != b.provider
+            || a.generation != b.generation
+            || a.sample.id != b.sample.id
+    }
+}
 /// Callers configure trusted provider order and set quantity-specific tolerances.
 /// A candidate must match *all* measurement dimensions even when preferred.
 impl Hub {
@@ -73,6 +97,9 @@ impl Hub {
                 };
                 candidates.push(Candidate {
                     provider: p.clone(),
+                    run: live.stamp.run.clone(),
+                    generation: live.generation,
+                    sequence: e.sequence(&sample.id)?,
                     sample,
                     confidence,
                 });
@@ -94,6 +121,15 @@ impl Hub {
             )
         });
         let preferred = candidates.remove(0);
+        let rank = |c: &Candidate| priority.iter().position(|p| *p == c.provider);
+        let fallback = !priority.is_empty() && rank(&preferred) != Some(0);
+        let reason = match candidates.first() {
+            None => Reason::SoleEligible,
+            Some(c) if rank(&preferred) != rank(c) => Reason::Policy,
+            Some(c) if preferred.confidence != c.confidence => Reason::Verification,
+            Some(c) if preferred.sample.age_us != c.sample.age_us => Reason::Freshness,
+            _ => Reason::StableId,
+        };
         let a = &preferred.sample;
         let conflict = candidates.iter().any(|c| {
             let b = &c.sample;
@@ -111,6 +147,8 @@ impl Hub {
             }
         });
         Ok(Selection {
+            reason,
+            fallback,
             preferred,
             alternatives: candidates,
             conflict,
