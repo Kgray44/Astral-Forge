@@ -13,7 +13,7 @@ import time
 import threading
 import shutil
 from lab import Sentinel, psutil, watch, guard, stop
-from machine_lease import qualification_lease
+from machine_lease import low_level_lease, qualification_lease
 from native_pairs import summarize
 from observe import sync_playwright
 import win32con
@@ -65,11 +65,11 @@ class Monitor:
         self.done = threading.Event()
         self.failure = None
         self.p = None
-        self.sensor = open_reference()
         self.latest = None
         self.delivered = None
         self.cache_lock = threading.Lock()
         self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.sensor = open_reference()
 
     def publish(self, started, sample):
         with self.cache_lock:
@@ -808,16 +808,31 @@ def main():
     parser.add_argument("mode", choices=["compare", "journey", "cost"])
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
+    # No path creation, preflight, sensor initialization or second owner if
+    # the machine slot is held. Denied outer attempts leave a console receipt.
+    try:
+        with qualification_lease():
+            admitted_run(args)
+    except Exception as exc:
+        print("Interrupted", args.mode, type(exc).__name__, flush=True)
+        raise
+
+
+def admitted_run(args):
     reserve_receipt()
     out.mkdir(exist_ok=True)
     prefix = out / ("native-" + str(time.time_ns()))
     prefix.mkdir()
     print(prefix, flush=True)
     try:
-        with qualification_lease():
-            ready()
-            exercise(args, prefix, Monitor())
-            (prefix / "complete.txt").write_text(args.mode)
+        ready()
+        with low_level_lease():
+            monitor = Monitor()
+            try:
+                exercise(args, prefix, monitor)
+            finally:
+                monitor.sensor.close()
+        (prefix / "complete.txt").write_text(args.mode)
     except Exception as e:
         reason = (
             str(e)
@@ -850,5 +865,4 @@ def exercise(args, prefix, monitor):
 
 
 if __name__ == "__main__":
-    # main owns the only lease so even a denied attempt gets a private receipt.
     main()

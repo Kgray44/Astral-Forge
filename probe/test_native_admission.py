@@ -16,6 +16,9 @@ class Admission(unittest.TestCase):
     def setUp(self):
         self.slot = "Local\\AstralForge.test." + uuid.uuid4().hex
         self.enterContext(patch.object(machine_lease, "NAME", self.slot))
+        self.enterContext(
+            patch.object(machine_lease, "LOW_LEVEL_NAME", self.slot + ".Sensors")
+        )
 
     def enter(self):
         with native.qualification_lease():
@@ -41,11 +44,11 @@ class Admission(unittest.TestCase):
             handle.Close()
         self.enter()
 
-    def test_denied_slot_records_interruption_without_opening_sensors(self):
+    def test_denied_slot_stops_before_reserve_paths_and_sensors(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch.object(native, "out", Path(tmp)),
-            patch.object(native, "reserve_receipt"),
+            patch.object(native, "reserve_receipt") as reserve,
             patch.object(native, "ready") as preflight,
             patch.object(native, "Sentinel") as sensor,
             patch.object(machine_lease, "_acquire", side_effect=PermissionError),
@@ -55,9 +58,59 @@ class Admission(unittest.TestCase):
                 native.main()
             sensor.assert_not_called()
             preflight.assert_not_called()
-            [receipt] = list(Path(tmp).glob("native-*/*.txt"))
-            self.assertEqual(receipt.name, "interrupted.txt")
-            self.assertEqual(receipt.read_text(), "compare PermissionError")
+            reserve.assert_not_called()
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_nested_denial_and_shutdown_under_both_leases(self):
+        def assert_held():
+            with self.assertRaises(BlockingIOError):
+                self.enter()
+            with self.assertRaises(BlockingIOError):
+                with native.low_level_lease():
+                    self.fail("Missing low level exclusion")
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "out", Path(tmp)),
+            patch.object(native, "reserve_receipt"),
+            patch.object(native, "ready"),
+            patch.object(native, "check_sensor_owner"),
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "exercise", side_effect=InterruptedError("hold")),
+            patch("sys.argv", ["native_check.py", "compare", "."]),
+        ):
+            with native.low_level_lease(), self.assertRaises(BlockingIOError):
+                native.main()
+            sensor.assert_not_called()
+            sensor.return_value.close.side_effect = assert_held
+            with self.assertRaisesRegex(InterruptedError, "hold"):
+                native.main()
+            sensor.return_value.close.assert_called_once()
+            self.assertEqual(len(list(Path(tmp).glob("native-*/interrupted.txt"))), 2)
+            self.enter()
+            with native.low_level_lease():
+                pass
+
+    def test_partial_initialization_and_repeat_close_release_only_owned_resources(self):
+        import sensors
+
+        with (
+            patch.object(sensors, "nv") as nv,
+            patch.object(sensors, "pdh") as pdh,
+            patch.object(native.Sentinel, "add"),
+            patch.object(native.Sentinel, "totals", side_effect=OSError),
+        ):
+            pdh.EnumObjectItems.return_value = ([], [])
+            with self.assertRaises(OSError):
+                native.Sentinel()
+            pdh.CloseQuery.assert_called_once_with(pdh.OpenQuery.return_value)
+            nv.nvmlShutdown.assert_called_once()
+            with patch.object(native.Sentinel, "totals", return_value=None):
+                s = native.Sentinel()
+                s.close()
+                s.close()
+            self.assertEqual(nv.nvmlShutdown.call_count, 2)
+            self.assertEqual(pdh.CloseQuery.call_count, 2)
 
     def test_competing_observer_blocks_before_open(self):
         with patch.object(native, "Sentinel") as sensor:
