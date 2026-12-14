@@ -198,7 +198,7 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "bc2f55b3c7e53a98d0377958d81a5c81b3dd73d8",
+      "revision": "cddf8a601f84a278f4b6b6d4f542146c9d9359cf",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -238,7 +238,7 @@
     {
       "stream": "T10",
       "pr": 16,
-      "revision": "52f128b72563cf26c05f62d4184ab24545752ba8",
+      "revision": "ef785aa2e2ce4855b426631eccb86c7ed8763a73",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -252,11 +252,11 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "AERO package 42c1e2d and corrected controller bb62571 integrity checked. ReserveGuard denied controller budget. Isolated IPC costs, durable desktop, safety, cross-login and physical qualification outstanding.",
+      "blocked": "AERO package 8043907 and separate controller 4e214ce integrity checked. ReserveGuard denied controller budget. Verify dispatch retention under fanout, durable desktop, safety, cross-login and physical performance.",
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-14T22:04:38Z",
+  "checkedUtc": "2026-12-14T22:15:36Z",
   "followups": [
     {
       "stream": "T5",

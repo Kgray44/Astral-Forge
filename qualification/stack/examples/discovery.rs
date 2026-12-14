@@ -17,7 +17,103 @@ use std::{
 };
 
 const TIERS: [usize; 5] = [8192, 20000, 32768, 65536, 100000];
-const LANES: usize = 64;
+type Plan = BTreeMap<(String, String), u64>;
+
+fn history(hub: &Hub, cursor: u64) -> Result<serde_json::Value, Fault> {
+    let (depth, bytes) = hub.retained();
+    let page = hub.subscribe(0, 96)?;
+    assert_eq!(page.lost + depth as u64, cursor);
+    assert_eq!(page.cursor, cursor);
+    assert_eq!(page.batches.len(), depth);
+    let first = page.batches.first().ok_or(Fault::Failed)?.stamp.mono_us;
+    let last = page.batches.last().ok_or(Fault::Failed)?.stamp.mono_us;
+    let samples: usize = page.batches.iter().map(|b| b.samples.len()).sum();
+    Ok(
+        json!({"samples":samples,"batches":depth,"charged_bytes":bytes,
+        "first_us":first,"last_us":last,"span_us":last-first,"lost":page.lost}),
+    )
+}
+
+// Exercise the pinned Fusion bounds with the real Sentinel runtime. A caller
+// retrieving evidence immediately after tick can still encounter an evicted cursor.
+// Count every such cursor, even after the first one would interrupt record().
+fn pressure(
+    mut rt: Runtime,
+    total: usize,
+    plan: Plan,
+    jobs: usize,
+    mib: usize,
+    deadline: Instant,
+) -> Result<(), Fault> {
+    let cancel = Cancellation::default();
+    let mut ticks = Vec::new();
+    let mut after = 0;
+    let mut delivered = BTreeMap::new();
+    let mut previous_drops = 0;
+    for at in [0u64, 500_000, 1_000_000, 1_500_000] {
+        if Instant::now() > deadline {
+            return Err(Fault::Timeout);
+        }
+        let mut due = BTreeMap::new();
+        for ((provider, _), &period) in &plan {
+            if at.is_multiple_of(period) {
+                *due.entry(provider.as_str()).or_insert(0usize) += 1;
+            }
+        }
+        let requested: usize = due.values().sum();
+        let dispatch = rt.tick(stamp(at), &Conditions::default(), &cancel, None)?;
+        assert_eq!(dispatch.len(), due.len().min(jobs));
+        let page = rt.hub().subscribe(after, 16)?;
+        let mut visible = page.batches.iter();
+        let mut missing = 0;
+        let mut read = 0;
+        let mut evicted = 0;
+        for (p, result) in dispatch {
+            after += 1;
+            assert_eq!(result?, after);
+            let count = due.remove(p.as_str()).ok_or(Fault::Invalid)?;
+            let Some((_, batch)) = rt.hub().evidence(after) else {
+                assert_eq!(read, 0);
+                missing += 1;
+                evicted += count;
+                continue;
+            };
+            assert_eq!(visible.next(), Some(batch));
+            assert_eq!(batch.provider, p);
+            assert_eq!(batch.stamp.mono_us, at);
+            assert_eq!(batch.samples.len(), count);
+            for s in &batch.samples {
+                let key = (p.clone(), s.id.clone());
+                assert_eq!(at % plan[&key], 0);
+                assert_eq!((s.quality, s.age_us), (Quality::Good, 0));
+                *delivered.entry(key).or_insert(0u64) += 1;
+                read += 1;
+            }
+        }
+        let dropped = rt.scheduler().dropped - previous_drops;
+        previous_drops += dropped;
+        assert_eq!(dropped as usize, due.values().sum::<usize>());
+        assert_eq!(requested, dropped as usize + evicted + read);
+        assert_eq!(rt.scheduler().skipped, 0);
+        assert_eq!((page.cursor, page.lost), (after, missing));
+        assert!(visible.next().is_none());
+        ticks.push(json!({"at_us":at,"requested":requested,"dropped":dropped,
+            "evicted_batches":missing,"evicted_ids":evicted,"read":read}));
+    }
+    let complete = plan
+        .iter()
+        .filter(|(id, period)| delivered.get(*id).copied() == Some(2_000_000 / **period))
+        .count();
+    let retained = history(rt.hub(), after)?;
+    assert!(rt.shutdown().is_empty());
+    println!(
+        "{}",
+        json!({"series":total,"jobs":jobs,"mib":mib,"capacity":96,"active":plan.len(),
+        "delivered_ids":delivered.len(),"complete_ids":complete,"committed_batches":after,
+        "ticks":ticks,"history":retained})
+    );
+    Ok(())
+}
 
 #[derive(Default)]
 struct Wire {
@@ -68,15 +164,18 @@ impl Wire {
     }
 }
 
-fn run(total: usize) -> Result<(), Fault> {
+fn run(total: usize, width: usize, limits: Option<(usize, usize)>) -> Result<(), Fault> {
     let deadline = Instant::now() + Duration::from_secs(100);
     let cancel = Cancellation::default();
     let conditions = Conditions::default();
-    let mut rt = Runtime::new(Hub::new(64, 64 << 20)?, Scheduler::new(32)?, stamp(0))?;
-    let mut db = Store::memory(Policy {
-        mib: 32,
-        ..Default::default()
-    })?;
+    let (jobs, mib) = limits.unwrap_or((32, 64));
+    let capacity = if limits.is_some() { 96 } else { 64 };
+    let mut rt = Runtime::new(
+        Hub::new(capacity, mib << 20)?,
+        Scheduler::new(jobs)?,
+        stamp(0),
+    )?;
+    let mut plan = Plan::new();
     let providers = total.div_ceil(MAX_SERIES);
     let mut catalogs = Wire::default();
     let mut pages = Wire::default();
@@ -92,31 +191,38 @@ fn run(total: usize) -> Result<(), Fault> {
         let name = format!("lab.{i}");
         let t = Instant::now();
         let provider = fixture(&name, count)?;
-        let lanes = (LANES - i).div_ceil(providers);
+        let lanes = (width - i).div_ceil(providers);
         let lease = Budget::observation(&provider.catalog, 500_000, lanes as u32, 5_000_000);
         rt.connect(&name, Session::new(provider), lease, &conditions, &cancel)?;
         let c = rt.hub().discover(&name)?;
         assert_eq!(c.metrics.len(), count);
         known += c.metrics.len();
         discover_us += micros(t);
-        catalogs.send(|| serde_json::to_vec(&Envelope::new(c)))?;
+        if limits.is_none() {
+            catalogs.send(|| serde_json::to_vec(&Envelope::new(c)))?;
+        }
         let t = Instant::now();
         for n in 0..lanes {
             let id = format!("test.{}", count - 1 - n);
-            rt.configure(
-                &name,
-                &id,
-                if active < LANES / 2 {
-                    500_000
-                } else {
-                    1_000_000
-                },
-            )?;
+            let period = if active < width / 2 {
+                500_000
+            } else {
+                1_000_000
+            };
+            rt.configure(&name, &id, period)?;
+            assert!(plan.insert((name.clone(), id), period).is_none());
             active += 1;
         }
         configure_us += micros(t);
     }
-    assert_eq!((known, active), (total, LANES));
+    assert_eq!((known, active), (total, width));
+    if limits.is_some() {
+        return pressure(rt, total, plan, jobs, mib, deadline);
+    }
+    let mut db = Store::memory(Policy {
+        mib: 32,
+        ..Default::default()
+    })?;
     let mut cursor = 0;
     let mut expected = BTreeMap::<String, Vec<Batch>>::new();
     let mut counts = BTreeMap::<(String, String), Vec<u64>>::new();
@@ -152,7 +258,11 @@ fn run(total: usize) -> Result<(), Fault> {
         }
     }
     assert_eq!(expected.len(), providers);
-    assert_eq!(counts.len(), LANES);
+    assert_eq!(counts.len(), width);
+    for (key, period) in plan {
+        let times = (0..2_000_000).step_by(period as usize).collect::<Vec<_>>();
+        assert_eq!(counts[&key], times);
+    }
     let hz2 = counts
         .values()
         .filter(|v| v.as_slice() == [0, 500000, 1000000, 1500000])
@@ -161,11 +271,10 @@ fn run(total: usize) -> Result<(), Fault> {
         .values()
         .filter(|v| v.as_slice() == [0, 1000000])
         .count();
-    assert_eq!((hz1, hz2), (32, 32));
+    assert_eq!((hz1, hz2), (width / 2, width / 2));
     assert_eq!((rt.scheduler().dropped, rt.scheduler().skipped), (0, 0));
     let (retained, charged) = rt.hub().retained();
-    let late = rt.hub().subscribe(0, 64)?.lost;
-    assert_eq!(late + retained as u64, cursor);
+    let retained_history = history(rt.hub(), cursor)?;
     let (mut append_us, mut query_us) = (0, 0);
     for (p, rows) in expected {
         if Instant::now() > deadline {
@@ -190,13 +299,14 @@ fn run(total: usize) -> Result<(), Fault> {
         assert_eq!(page.batches, rows);
     }
     let costs = db.costs()?;
-    assert_eq!(costs.committed, 192);
+    assert_eq!(costs.committed as usize, 3 * width);
     assert_eq!(costs.dropped + costs.rejected, 0);
     assert!(rt.shutdown().is_empty());
     println!(
         "{}",
         json!({"series":known,"providers":providers,"active":active,"hz1":hz1,"hz2":hz2,
-        "samples":costs.committed,"batches":cursor,"hot_batches":retained,"hot_bytes":charged,"late_loss":late,
+        "samples":costs.committed,"batches":cursor,"hot_batches":retained,"hot_bytes":charged,"late_loss":retained_history["lost"],
+        "history":retained_history,
         "discovery_us":discover_us,"configuration_us":configure_us,"collector_us":collector_us,
         "subscription_us":subscription_us,"catalog_ipc":catalogs.stats(),"page_ipc":pages.stats(),
         "append_us":append_us,"query_us":query_us,"db_bytes":costs.database_bytes,
@@ -215,5 +325,23 @@ fn main() -> Result<(), Fault> {
     if !(total == 128 || hosted && TIERS.contains(&total)) {
         return Err(Fault::Denied);
     }
-    run(total)
+    let mut args = std::env::args().skip(2);
+    let width = match args.next().as_deref() {
+        Some("16") => 16,
+        Some("64") | None => 64,
+        Some("256") if hosted && TIERS.contains(&total) => 256,
+        _ => return Err(Fault::Denied),
+    };
+    let limits = match args.next().as_deref() {
+        None => None,
+        Some("fusion") => Some((8, 12)),
+        Some("jobs") => Some((8, 64)),
+        Some("bytes") => Some((32, 12)),
+        Some("control") => Some((32, 64)),
+        _ => return Err(Fault::Invalid),
+    };
+    if args.next().is_some() {
+        return Err(Fault::Invalid);
+    }
+    run(total, width, limits)
 }
