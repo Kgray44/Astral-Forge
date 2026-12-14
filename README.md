@@ -37,7 +37,7 @@ Astral Forge distinguishes an application merely being open from active foregrou
 
 ## Echo history and analysis
 
-Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay, failure recovery and a 2,048-series storage comparison. The reader runs independently of the desktop collector.
+Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay and failure recovery. The [durable history study](docs/evidence/echo-durable.md) measures 1,000–10,000 active synthetic series with simultaneous readers and retention. The [T10 handoff](docs/design/echo-t7.md#t10-storage-handoff) describes one Echo writer, read-only queries and owner-configured reserves.
 
 ## Sentinel v1
 

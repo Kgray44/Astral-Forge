@@ -96,17 +96,23 @@ impl Store {
         {
             return Err(Fault::Invalid);
         }
-        let c = self.catalog(stream)?;
+        let c = self.cached_catalog(stream)?;
         let d = c
             .metrics
             .iter()
             .find(|d| d.id == id)
+            .cloned()
             .ok_or(Fault::Unsupported)?;
         let device = c
             .devices
             .iter()
             .find(|v| v.local_id == d.device)
             .ok_or(Fault::Invalid)?;
+        let provider = c.provider.clone();
+        let version = c.provider_version.clone();
+        let generation = c.generation;
+        let device_kind = device.kind;
+        let device = device.canonical()?;
         let mut query = w.clone();
         query.from_us = (w.from_us + timing.latency_us).saturating_sub(timing.uncertainty_us);
         query.through_us =
@@ -163,14 +169,14 @@ impl Store {
         }
         let source = Source {
             stream,
-            provider: c.provider,
-            version: c.provider_version,
-            generation: c.generation,
+            provider,
+            version,
+            generation,
             boot: boot.ok_or(Fault::Unavailable)?,
             run: w.run.clone(),
-            device: device.canonical()?,
-            device_kind: device.kind,
-            descriptor: d.clone(),
+            device,
+            device_kind,
+            descriptor: d,
         };
         Ok(Track {
             source,
