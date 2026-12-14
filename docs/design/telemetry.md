@@ -23,3 +23,6 @@ Starting retention: raw core/process 7 days, 10-second rollups 30 days, minute r
 
 ## Horizon
 Compare matched sessions by workload, hardware, power, cooling, driver and profile version. Identify correlations and plausible bottlenecks with confidence, not causal claims from coincidence. Detect regressions and recurring contention. Export a redacted manifest, summaries, selected raw chunks, recipe, provenance, limitations and configuration history. Include machine-readable JSON/CSV and concise Markdown. No automatic external sharing.
+
+## Universal Telemetry Program
+See [universal design](telemetry-universal.md), [provider coverage](telemetry-providers.md) and [qualification](telemetry-qualification.md). These refine Sentinel acquisition and Echo/Horizon integration; the retention baseline above remains the starting policy subject to bounded class-specific budgets.

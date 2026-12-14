@@ -19,6 +19,11 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Experience design](design/experience.md) | Visual and motion system |
 | [Phase plan](roadmap/phase-plan.md) | Implementation sequence and exit gates |
 | [First Light execution brief](roadmap/phase-0.md) | Immediate implementation task |
+| [Telemetry governing standard](governance/telemetry-program.md) | T0–T9 authority, safety and parallel ownership |
+| [Universal telemetry design](design/telemetry-universal.md) | Semantic architecture and Explorer |
+| [Provider catalog](design/telemetry-providers.md) | Candidate interfaces and metric coverage |
+| [Telemetry qualification](design/telemetry-qualification.md) | Independent evidence and lab gates |
+| [Telemetry phase plan](roadmap/telemetry-plan.md) | Parallel work packages and dependency gates |
 | [Status](roadmap/status.json) | Machine-readable delivery status |
 | [First Light evidence](evidence/first-light.md) | Portable baseline, capability matrix and costs |
 | [Runtime and motion decision](decisions/0001-first-light.md) | Stack choice and proposed Phase 1 sequence |

@@ -18,7 +18,8 @@
     {
       "id": 1,
       "name": "Ignite the Core",
-      "status": "PLANNED"
+      "status": "IN_PROGRESS",
+      "scope": "Owner-reported active; native implementation PR #3 open at inspection; verification pending"
     },
     {
       "id": 2,
@@ -61,5 +62,83 @@
     "Home external OLED characterization",
     "Home router/network characterization",
     "Verified OpenAI API entitlement and authorized live test"
-  ]
+  ],
+  "telemetryProgram": {
+    "roadmap": "docs/roadmap/telemetry-plan.md",
+    "governance": "docs/governance/telemetry-program.md",
+    "status": "IN_PROGRESS",
+    "statusBasis": "Owner reports all streams launched; T0 PR #2 observed open; remaining live worker state not independently verified",
+    "phases": [
+      {
+        "id": "T0",
+        "name": "Architecture",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Open PR #2 observed"
+      },
+      {
+        "id": "T1",
+        "name": "Native Windows",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T2",
+        "name": "Hardware sensors",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T3",
+        "name": "GPU and accelerators",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T4",
+        "name": "Graphics performance",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T5",
+        "name": "Deep tracing",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T6",
+        "name": "Specialized profiling",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T7",
+        "name": "Intelligence and history",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T8",
+        "name": "Qualification",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      },
+      {
+        "id": "T9",
+        "name": "Explorer",
+        "status": "IN_PROGRESS",
+        "evidenceState": "PENDING",
+        "statusBasis": "Owner-reported launch"
+      }
+    ]
+  }
 }

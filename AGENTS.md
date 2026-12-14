@@ -7,3 +7,5 @@ Implement complete usable slices with real data and focused tests. Never claim i
 Do not change firmware, bypass protection, disable security, run unbounded stress workloads, or apply unapproved hardware tuning. Keep private data out of Git. External OLED, home router and cooling-tray calibration require actual connected hardware.
 
 Use the current main baseline, scoped changes and focused verification. Record evidence and unresolved limitations. Follow repository protection if configured. Do not introduce a heavyweight governance engine or duplicate orchestration platform.
+
+For telemetry work, also read docs/governance/telemetry-program.md and docs/roadmap/telemetry-plan.md plus the relevant universal design/provider/qualification documents. T0 owns shared contracts; coordinate Phase 1 migration and single-owner polling before integrating. Parallel code/fixture work does not authorize concurrent physical benchmarks.

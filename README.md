@@ -6,7 +6,7 @@
 
 Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
 
-> **Phase 0 · First Light** is locally verified on the reference Windows laptop. It includes a live read-only observatory, bounded synthetic probes and a portable AC baseline. The broader experience below is the product direction. Phase 1 remains planned.
+> **Phase 0 · First Light** is locally verified on the reference Windows laptop. It includes a live read-only observatory, bounded synthetic probes and a portable AC baseline. The broader experience below is the product direction. Phase 1 and the parallel Universal Telemetry Program are in progress (owner-reported; qualification pending).
 
 ## The experience
 
@@ -16,7 +16,7 @@ Astral Forge distinguishes an application merely being open from active foregrou
 
 | System | Purpose |
 |---|---|
-| Sentinel | Hardware and process telemetry |
+| Sentinel | Universal hardware, OS, graphics, process and diagnostic telemetry |
 | Spectrum | Workload recognition |
 | Helios | Thermal and environmental intelligence |
 | Echo | Automatic sessions and replay |
@@ -39,6 +39,10 @@ Astral Forge distinguishes an application merely being open from active foregrou
 ## Documentation
 
 Start with the [documentation index](docs/README.md), then the [governing charter](docs/governance/charter.md), [phase plan](docs/roadmap/phase-plan.md), and [experience design](docs/design/experience.md).
+
+## Universal Telemetry Program
+
+The parallel T0–T9 roadmap expands Sentinel into a provider-based observatory: native Windows, optional HWiNFO and LibreHardwareMonitor, GPU/NPU APIs, SMART, PresentMon, ETW and on-demand profiling. Echo and Horizon provide bounded history and evidence-backed analysis; Core/Atlas/Signals expose the discoverable catalog. These are planned integrations, not verified coverage. See the [governing standard](docs/governance/telemetry-program.md), [design](docs/design/telemetry-universal.md), [provider catalog](docs/design/telemetry-providers.md), [qualification](docs/design/telemetry-qualification.md) and [telemetry roadmap](docs/roadmap/telemetry-plan.md).
 
 ## Run First Light
 

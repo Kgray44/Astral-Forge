@@ -49,3 +49,6 @@ Start/stop collection explicitly; optional startup registration; tray status; cr
 
 ## Deployment
 Large local data on a selected drive with free-space floors; never assume drive letters. Initial baseline targets C: and D: if present, with owner-configured reserves. Separate source, runtime data, benchmark scratch, exports and restricted UI assets. No cross-project mutation. Optional future ECC adapter reads scoped task metadata and exposes resource recommendations, not uncontrolled job termination.
+
+## Universal provider extension
+The [Universal Telemetry Program](../governance/telemetry-program.md) extends Sentinel and the typed bus through versioned provider adapters, capability discovery, source arbitration and bounded admission. See [semantic design](telemetry-universal.md). T0 owns exact contracts; preserve Phase 1 readers through explicit compatibility migration. Echo remains the sole history authority.
