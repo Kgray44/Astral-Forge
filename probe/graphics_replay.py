@@ -37,7 +37,7 @@ def check():
             if len(csv) > 65536 or len(csv.splitlines()) != 41:
                 raise ValueError("Unexpected case size")
             times = []
-            for _ in range(3):
+            for trial in range(3):
                 path = Path(temp) / "events.jsonl"
                 # Upstream supplied a trace, not a resolvable local process.
                 # Boot and creation ticks here identify the test harness only.
@@ -61,19 +61,30 @@ def check():
                     )
                 )
                 times.append((time.perf_counter_ns() - start) / 1e6)
-                replay = g.replay(
-                    path.parent,
-                    dict(
-                        complete=True,
-                        sha256=g.digest(path),
-                        run="gold",
-                        pid=1564,
-                        boot="fixture",
-                        creationTicks="1",
-                        qpcHz=10000000,
-                        conditions={"refreshHz": None},
-                    ),
+                metadata = dict(
+                    complete=True,
+                    sha256=g.digest(path),
+                    run="gold",
+                    pid=1564,
+                    boot="fixture",
+                    creationTicks="1",
+                    qpcHz=10000000,
+                    conditions={"refreshHz": None},
                 )
+                replay = g.replay(path.parent, metadata)
+                if trial == 0:
+                    tape = json.loads(g.encode_tape(path.parent, metadata))["body"]
+                    source = [
+                        json.loads(line)["body"]
+                        for line in path.read_bytes().splitlines()
+                    ]
+                    if (
+                        tape["id"] != "gold"
+                        or not tape["closed"]
+                        or tape["catalog"] != source[0]
+                        or tape["batches"] != source[1:]
+                    ):
+                        raise ValueError("Tape export mismatch")
                 if replay != summary or len(summary) != 2:
                     raise ValueError("Replay mismatch")
                 chain = summary["0x2408E0B7CA0"]
