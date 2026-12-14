@@ -3,6 +3,8 @@ use astral_sentinel::v1::*;
 use serde::Serialize;
 use std::collections::VecDeque;
 
+mod access;
+pub use access::*;
 mod decode;
 mod provider;
 mod timeline;
@@ -77,16 +79,12 @@ impl Config {
             period_us: 100,
             series: 1,
             write_bytes: [0, 0],
-            exclusive: vec!["AstralForge.Sentinel.T5".into()],
+            exclusive: vec![EXCLUSIVE.into()],
         })
     }
 
     pub fn validate(&self) -> Result<(), Fault> {
-        let max_ms = match self.profile {
-            Profile::Lifecycle | Profile::MemoryInfo => 15000,
-            Profile::Disk | Profile::Network | Profile::Memory => 5000,
-            _ => 2000,
-        };
+        let max_ms = self.profile.max_ms();
         if !(100..=max_ms).contains(&self.duration_ms)
             || !matches!(self.buffer_kib, 32 | 64 | 128)
             || !(8..=128).contains(&self.buffers)
