@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useCallback,
   useState,
   type CSSProperties,
   type ComponentType,
@@ -14,14 +15,15 @@ import {
   Pause,
   Play,
   LayoutList,
-  Search,
   ScanLine,
   ArrowUpRight,
   Radio,
   PlugZap,
   type LucideIcon,
 } from "lucide-react";
-import { Title, Loads } from "motion-kit";
+import { Title } from "motion-kit";
+import { Explorer } from "./explorer/Explorer";
+import { Session } from "./explorer/session";
 import { Archive } from "./history";
 import {
   status,
@@ -57,6 +59,7 @@ type Node = {
 };
 type Frame = { t: number; gap: boolean; [id: string]: number | null | boolean };
 const nodes = layout as Node[];
+const sceneKeys = new Set([...nodes.map((n) => n.key), "write", "tx"]);
 const Topology = Scene as ComponentType<{
   samples: Frame[];
   n: Node;
@@ -81,7 +84,7 @@ const notes: Record<string, string> = {
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
   igpu: "No verified engine mapping. The generic GPU power channel remains unassigned.",
 };
-function useFeed() {
+function useFeed(session: Session) {
   const [s, set] = useState<Snapshot>();
   const [elapsed, tick] = useState(0);
   const [frames, record] = useState<Frame[]>([]);
@@ -111,6 +114,7 @@ function useFeed() {
         // Bound age conservatively. A delayed reply must never revive an old sample.
         received = requested;
         tick(performance.now() - requested);
+        session.ingest(next);
         set(next);
         fail("");
         const b = next.latest;
@@ -125,19 +129,22 @@ function useFeed() {
           prev?.run !== b.run ||
           b.seq !== prev.seq + 1 ||
           prev.metrics.gpu?.device !== b.metrics.gpu?.device;
-        const frame: Frame = {
-          t: b.utc / 1000,
-          gap,
-          ...Object.fromEntries(
-            Object.entries(b.metrics).map(([k, m]) => [k, m.value]),
-          ),
-        };
+        // The scene never reads the full catalog. Keep its 30-second buffer small.
+        const frame: Frame = { t: b.utc / 1000, gap };
+        for (const k in b.metrics) {
+          if (
+            sceneKeys.has(k) ||
+            (k.startsWith("disk.") && k.endsWith(".read"))
+          )
+            frame[k] = b.metrics[k].value;
+        }
         prev = b;
         record((a) => [
           ...a.filter((f) => f.t < frame.t && f.t > frame.t - 30),
           frame,
         ]);
       } catch {
+        session.fail("Sentinel unavailable");
         fail("Sentinel unavailable · retrying");
       } finally {
         pending = false;
@@ -159,7 +166,8 @@ function useFeed() {
     }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
-        const panel = document.querySelector("details");
+        const panel =
+          document.querySelector<HTMLDetailsElement>("footer details");
         if (panel) {
           panel.open = true;
           panel.scrollIntoView({ block: "nearest" });
@@ -182,7 +190,7 @@ function useFeed() {
       window.removeEventListener("forge-restore", restore);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, []);
+  }, [session]);
   return {
     s,
     frames,
@@ -200,73 +208,6 @@ type Metrics = Record<string, Metric>;
 const channelOrder = new Intl.Collator("en", { numeric: true });
 function byChannel(metrics: Metrics) {
   return Object.entries(metrics).sort(([a], [b]) => channelOrder.compare(a, b));
-}
-function Signals({
-  metrics,
-  live,
-  animate,
-  inspect,
-}: {
-  metrics: Metrics;
-  live: boolean;
-  animate: boolean;
-  inspect: (id: string) => void;
-}) {
-  const [filter, search] = useState("");
-  const rows = Object.entries(metrics).filter(([id, m]) =>
-    [id, m.device, m.name, m.unit, m.source, m.quality]
-      .join(" ")
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
-  );
-  const [cpu, gpu, ram] = ["busy", "gpu", "memory"].map(
-    (k) => metrics[k]?.value,
-  );
-  return (
-    <div className="signals">
-      <div className="filter">
-        <Search />
-        <input
-          aria-label="Search metrics"
-          placeholder="Search metrics, devices, sources or quality"
-          value={filter}
-          onChange={(e) => search(e.target.value)}
-        />
-      </div>
-      {animate &&
-        live &&
-        !filter &&
-        cpu != null &&
-        gpu != null &&
-        ram != null && <Loads {...{ cpu, gpu, ram }} />}
-      {!rows.length && (
-        <p>{filter ? "No matching signals" : "Waiting for Sentinel…"}</p>
-      )}
-      {rows.map(([k, m]) => (
-        <button
-          className="stat signal"
-          key={k}
-          onClick={() => inspect(k)}
-          title="Inspect history"
-        >
-          <div>
-            {m.name}
-            <small>
-              {k} · {m.device}
-            </small>
-          </div>
-          <span>
-            {m.source}
-            <small>{live ? m.quality : "Last sample"}</small>
-          </span>
-          <b>
-            {live ? (m.value ?? "—") : "—"} {m.unit}
-          </b>
-          <History />
-        </button>
-      ))}
-    </div>
-  );
 }
 function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
   const entries = byChannel(metrics).filter(([id, v]) =>
@@ -319,7 +260,9 @@ function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
   );
 }
 function App() {
-  const { s, state, visible, reduce, frames, error, elapsed } = useFeed();
+  const [session] = useState(() => new Session());
+  const { s, state, visible, reduce, frames, error, elapsed } =
+    useFeed(session);
   const [page, go] = useState(0),
     [n, choose] = useState(nodes[1]),
     [flat, toggle] = useState(false),
@@ -342,9 +285,11 @@ function App() {
   const b = s?.latest,
     metrics = b?.metrics ?? {},
     rows = live ? metrics : {};
-  const drives = Object.keys(metrics).filter(
-    (k) => k.startsWith("disk.") && k.endsWith(".read"),
-  );
+  const drives = !atlas
+    ? []
+    : Object.keys(metrics).filter(
+        (k) => k.startsWith("disk.") && k.endsWith(".read"),
+      );
   const focus =
     atlas && n.key === "read" && drives.includes(drive) ? drive : n.key;
   const m = metrics[focus],
@@ -364,17 +309,20 @@ function App() {
       npuW: "Neural processor",
     } as Record<string, string | undefined>
   )[n.key];
-  const extras = Object.entries(metrics).filter(
-    ([id, v]) =>
-      id !== focus &&
-      v.device === m?.device &&
-      !id.startsWith("lp.") &&
-      !["ceiling", "reasons", "die"].includes(id),
-  );
-  function inspect(key: string) {
+  const extras =
+    page === 2
+      ? []
+      : Object.entries(metrics).filter(
+          ([id, v]) =>
+            id !== focus &&
+            v.device === m?.device &&
+            !id.startsWith("lp.") &&
+            !["ceiling", "reasons", "die"].includes(id),
+        );
+  const inspect = useCallback((key: string) => {
     select(key);
     go(3);
-  }
+  }, []);
   useEffect(() => {
     if (!animate || page >= 2 || compact) return;
     let id = 0,
@@ -407,7 +355,11 @@ function App() {
   );
   return (
     <div
-      className={"app native " + (animate ? "" : "still")}
+      className={
+        "app native " +
+        (page === 2 ? "explorer-page " : "") +
+        (animate ? "" : "still")
+      }
       data-render={animate && page < 2 ? "spatial" : "suspended"}
       data-visible={visible}
       style={atmosphere as CSSProperties}
@@ -437,17 +389,18 @@ function App() {
         {film.settings}
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>
+            {page === 2 ? "Collector · " : ""}
             {state}
           </strong>
           <span>{b ? new Date(b.utc).toLocaleTimeString() : "—"}</span>
         </div>
       </header>
-      <main>
+      <main className={page === 2 ? "exploring" : undefined}>
         <article style={style}>
           <div className="tools">
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
-              <h1>{pages[page]}</h1>
+              <h1>{page === 2 ? "Telemetry Explorer" : pages[page]}</h1>
             </div>
             {page < 2 && (
               <div className="switch">
@@ -478,7 +431,7 @@ function App() {
           {page === 3 ? (
             <Archive metrics={metrics} id={id} select={select} />
           ) : page === 2 ? (
-            <Signals {...{ metrics, animate, live, inspect }} />
+            <Explorer {...{ session, visible, animate, inspect }} />
           ) : (
             <div className="camera">
               <Topology
@@ -501,6 +454,7 @@ function App() {
             </div>
           )}
         </article>
+        {page !== 2 && (
         <aside style={style}>
           <div className="kicker">
             <ScanLine />
@@ -591,7 +545,9 @@ function App() {
             <ArrowUpRight />
           </button>
         </aside>
+        )}
       </main>
+      {page !== 2 && (
       <div className="strip">
         {atlas ? (
           <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
@@ -620,6 +576,7 @@ function App() {
           ))
         )}
       </div>
+      )}
       <footer>
         <span>
           <PlugZap />
