@@ -117,3 +117,54 @@ class Admission(unittest.TestCase):
                     native.finish(p)
                 p.stderr.close()
             native.controller_job(True).Close()
+
+    def test_reference_reuses_only_checked_fresh_rows(self):
+        with (
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "check_sensor_owner") as check,
+            patch.object(native, "clock", return_value=11),
+        ):
+            monitor = native.Monitor()
+            with self.assertRaisesRegex(InterruptedError, "Missing"):
+                monitor.reference()
+            row = {"t": 2, "test": 42}
+            monitor.publish(10, row)
+            row["test"] = 3
+            self.assertEqual(monitor.reference()["test"], 42)
+            with self.assertRaisesRegex(InterruptedError, "Stale"):
+                monitor.reference()
+            monitor.publish(8, {"t": 3})
+            with self.assertRaisesRegex(InterruptedError, "Stale"):
+                monitor.reference()
+            monitor.publish(11, {"t": 4})
+            check.side_effect = InterruptedError("conflict")
+            with self.assertRaisesRegex(InterruptedError, "conflict"):
+                monitor.reference()
+            sensor.assert_called_once()
+            sensor.return_value.sample.assert_not_called()
+
+    def test_collector_output_enrolled_and_reaped_on_failure(self):
+        import sys
+        from unittest.mock import Mock
+
+        monitor = Mock()
+        with (
+            patch.object(native, "CONTROLLER_JOB", self.slot + ".Collector"),
+            tempfile.TemporaryFile("w+b") as out,
+            tempfile.TemporaryFile("w+b") as err,
+        ):
+            cmd = [sys.executable, "-B", "-c", "print(42)"]
+            with native.enrolled_collector(cmd, monitor, stdout=out, stderr=err) as p:
+                self.assertEqual(p.wait(timeout=5), 0)
+                with self.assertRaises(BlockingIOError):
+                    native.controller_job(False)
+            self.assertFalse(err.closed)
+            out.seek(0)
+            self.assertEqual(out.read().strip(), b"42")
+            monitor.own.side_effect = InterruptedError("stop")
+            cmd = [sys.executable, "-B", "-c", "import time; time.sleep(4)"]
+            with self.assertRaisesRegex(InterruptedError, "stop"):
+                with native.enrolled_collector(cmd, monitor):
+                    self.fail("No collection after watchdog interruption")
+            self.assertIsNotNone(monitor.own.call_args.args[0].poll())
+            native.controller_job(False).Close()

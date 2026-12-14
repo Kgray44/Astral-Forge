@@ -7,6 +7,7 @@ import time
 import win32process
 
 from native_check import (
+    close_job,
     environment,
     enrolled_process,
     finish,
@@ -61,7 +62,7 @@ def run():
         if sampler.poll() is None:
             sampler.kill()
             sampler.wait()
-        sampler.controller_job.Close()
+        close_job(sampler)
 
     env["AF_COST_OUTPUT"] = "1"
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(prefix / "webview")

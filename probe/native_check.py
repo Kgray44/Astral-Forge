@@ -1,5 +1,6 @@
 """Opt-in Windows integration checks on the reference laptop. Run from project root."""
 
+from contextlib import contextmanager
 from pathlib import Path
 import argparse
 import base64
@@ -65,7 +66,30 @@ class Monitor:
         self.failure = None
         self.p = None
         self.sensor = open_reference()
+        self.latest = None
+        self.delivered = None
+        self.cache_lock = threading.Lock()
         self.thread = threading.Thread(target=self.loop, daemon=True)
+
+    def publish(self, started, sample):
+        with self.cache_lock:
+            self.latest = started, sample.copy()
+
+    def reference(self):
+        # Only the watchdog polls First Light. Never duplicate a reference
+        # row for a pair, refresh its timestamp or accept a stalled watchdog.
+        self.verify()
+        check_sensor_owner()
+        with self.cache_lock:
+            if self.latest is None:
+                raise InterruptedError("Missing reference sample")
+            started, sample = self.latest
+            if clock() - started > 1.5 or (
+                self.delivered is not None and sample["t"] <= self.delivered
+            ):
+                raise InterruptedError("Stale reference sample")
+            self.delivered = sample["t"]
+            return sample.copy()
 
     def begin(self):
         reason = None
@@ -73,10 +97,12 @@ class Monitor:
         for _ in range(120):
             time.sleep(1)
             check_sensor_owner()
+            started = clock()
             d = self.sensor.sample()
             reason = watch(d, False) or ("overlapping work" if competing() else None)
             quiet = 0 if reason else quiet + 1
             if quiet >= 4:
+                self.publish(started, d)
                 self.thread.start()
                 return
         raise InterruptedError(
@@ -100,9 +126,11 @@ class Monitor:
                     raise InterruptedError("Time or storage budget")
                 if competing():
                     raise InterruptedError("overlapping work")
+                started = clock()
                 d = self.sensor.sample()
                 try:
                     watch(d, True)
+                    self.publish(started, d)
                 except InterruptedError:
                     print(
                         "Last check",
@@ -172,27 +200,23 @@ def ready():
 
 
 def compare(folder, prefix, monitor):
-    sensor = open_reference()
     with (
         (prefix / "native.jsonl").open("x") as data,
         (prefix / "reference.jsonl").open("x") as reference,
         (prefix / "storage.jsonl").open("x") as receipt,
     ):
         monitor.verify()
-        p = subprocess.Popen(
+        rows = []
+        with enrolled_collector(
             [folder / "sentinel-check.exe", "compare"],
-            env=environment(),
+            monitor,
             stdout=data,
             stderr=receipt,
-        )
-        monitor.own(p)
-        rows = []
-        try:
+        ) as p:
             for _ in range(18):
                 time.sleep(1)
                 monitor.verify()
-                check_sensor_owner()
-                d = sensor.sample()
+                d = monitor.reference()
                 print(json.dumps(d), file=reference, flush=True)
                 if (
                     stop.exists()
@@ -207,10 +231,6 @@ def compare(folder, prefix, monitor):
                 if p.poll() is not None:
                     break
             assert p.wait(timeout=3) == 0
-        finally:
-            if p.poll() is None:
-                p.kill()
-                p.wait()
     batches = [
         json.loads(v)
         for v in (prefix / "native.jsonl").read_text(encoding="utf8").splitlines()
@@ -357,7 +377,9 @@ def launch(folder, prefix, walkthrough=False):
     return enrolled_process([folder / "astral-forge.exe"], env, walkthrough), port
 
 
-def enrolled_process(args, env, walkthrough=False):
+def enrolled_process(
+    args, env, walkthrough=False, *, stdout=None, stderr=subprocess.PIPE
+):
     import win32job
     import win32api
 
@@ -366,7 +388,9 @@ def enrolled_process(args, env, walkthrough=False):
     if walkthrough:
         flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
     try:
-        p = psutil.Popen(args, env=env, stderr=subprocess.PIPE, creationflags=flags)
+        p = psutil.Popen(
+            args, env=env, stdout=stdout, stderr=stderr, creationflags=flags
+        )
         try:
             handle = win32api.OpenProcess(
                 win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, p.pid
@@ -388,26 +412,50 @@ def enrolled_process(args, env, walkthrough=False):
         raise
 
 
-def finish(p):
+def close_job(p):
     import win32job
 
+    job = getattr(p, "controller_job", None)
+    if job is not None:
+        try:
+            for _ in range(60):
+                info = win32job.QueryInformationJobObject(
+                    job, win32job.JobObjectBasicAccountingInformation
+                )
+                if not info["ActiveProcesses"]:
+                    break
+                time.sleep(0.1)
+            else:
+                raise InterruptedError("Native worker cleanup unconfirmed")
+        finally:
+            job.Close()
+
+
+@contextmanager
+def enrolled_collector(args, monitor, **streams):
+    monitor.verify()
+    p = enrolled_process(args, environment(), **streams)
+    try:
+        monitor.own(p)
+        yield p
+    finally:
+        try:
+            if p.poll() is None:
+                p.kill()
+            p.wait(timeout=6)
+        finally:
+            try:
+                close_job(p)
+            finally:
+                if p.stderr is not None:
+                    p.stderr.close()
+
+
+def finish(p):
     try:
         close_desktop(p)
     finally:
-        job = getattr(p, "controller_job", None)
-        if job is not None:
-            try:
-                for _ in range(60):
-                    info = win32job.QueryInformationJobObject(
-                        job, win32job.JobObjectBasicAccountingInformation
-                    )
-                    if not info["ActiveProcesses"]:
-                        break
-                    time.sleep(0.1)
-                else:
-                    raise InterruptedError("Native worker cleanup unconfirmed")
-            finally:
-                job.Close()
+        close_job(p)
 
 
 def close_desktop(p):
@@ -500,10 +548,48 @@ def check(page, prefix, p, folder, port):
                 disk.click()
                 capture(f"disk-{index}")
     button(page, "Signals").click()
-    page.get_by_label("Search metrics").fill("NVML")
-    assert page.locator(".signal").count() >= 5
+    # This source is owned by Core. The old NVML path is intentionally
+    # absent. Require real history through the new T9 and legacy views.
+    page.get_by_label("Search metrics").fill("GlobalMemoryStatusEx")
+    page.get_by_role("button", name="Pin Available", exact=True).click()
     capture("signals")
-    page.locator(".signal").filter(has_text="GPU utilization").first.click()
+    button(page, "Dashboard").click()
+    page.locator(".comparison").get_by_role("button", name="History", exact=True).click()
+    page.wait_for_function(
+        r"""() => Array.from(document.querySelectorAll(".comparison .lane"))
+          .some(l => l.querySelector("strong")?.textContent === "Available" &&
+            /\b[1-9][0-9]* samples/.test(l.textContent))"""
+    )
+    # Compare a committed batch in the owned WebView. Export only the
+    # result of the equality check, with the actual data kept in the app.
+    matched = page.evaluate(
+        """async () => {
+          const call = window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__);
+          const page = await call("telemetry", {run: "", after: 0, known: {}});
+          const b = page.body.frames.map(f => f.batch).find(b =>
+            b.provider === "phase1.sentinel" && b.samples.some(s =>
+              s.id === "free" && s.quality === "Good" && Number.isFinite(s.value?.Gauge)));
+          if (!b) return false;
+          const result = await call("echo_series", {
+            provider: b.provider, id: "free", start: b.stamp.utc_us - 1, end: b.stamp.utc_us
+          });
+          return !result.truncated && result.epochs.flatMap(e => e.batches).some(r =>
+            r.sequence === b.sequence && r.generation === b.generation &&
+            r.provider_version === b.provider_version &&
+            JSON.stringify(r.stamp) === JSON.stringify(b.stamp) &&
+            JSON.stringify(r.samples[0]) === JSON.stringify(b.samples.find(s => s.id === "free")));
+        }"""
+    )
+    if not matched:
+        raise InterruptedError("Windows memory sample mismatch")
+    (prefix / "echo-match.txt").write_text("phase1.sentinel free matched")
+    capture("dashboard")
+    button(page, "Observation").click()
+    page.locator(".provider-state").filter(has_text="phase1.sentinel").locator(".ok").wait_for()
+    capture("observation")
+    button(page, "Catalog").click()
+    page.get_by_label("Search metrics").fill("GlobalMemoryStatusEx")
+    page.get_by_role("button", name="History for Available", exact=True).click()
     page.get_by_label("Time range").select_option("30000")
     page.get_by_label("Inspect recorded sample").press("ArrowLeft")
     capture("history")
@@ -671,16 +757,10 @@ def observe_cost(mode, seconds, verify, p=None, page=None, sample=None):
 
 
 def cost(folder, prefix, monitor):
-    sensor = open_reference()
-
-    def reference():
-        check_sensor_owner()
-        return sensor.sample()
-
     def measure(mode, p=None, page=None):
         time.sleep(2)
         monitor.verify()
-        row = observe_cost(mode, 10, monitor.verify, p, page, reference)
+        row = observe_cost(mode, 10, monitor.verify, p, page, monitor.reference)
         print(row, flush=True)
         with (prefix / "cost.jsonl").open("a") as f:
             print(json.dumps(row), file=f)
@@ -689,17 +769,13 @@ def cost(folder, prefix, monitor):
 
     measure("baseline")
     monitor.verify()
-    collector = psutil.Popen(
-        [folder / "sentinel-check.exe", "collector"], env=environment()
-    )
-    monitor.own(collector)
-    try:
+    with enrolled_collector(
+        [folder / "sentinel-check.exe", "collector"],
+        monitor,
+        stderr=subprocess.DEVNULL,
+    ) as collector:
         measure("collector", collector)
         assert collector.wait(timeout=38) == 0
-    finally:
-        if collector.poll() is None:
-            collector.kill()
-            collector.wait()
     with sync_playwright() as play:
         monitor.verify()
         p, port = launch(folder, prefix)
