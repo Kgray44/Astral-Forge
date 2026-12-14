@@ -18,6 +18,24 @@ The public binaries from [Windows build 49368747317](https://github.com/Kgray44/
 | AF-011/012 overhead and offline | Embedded frontend, local collection, no account, no OS startup entry | Six matched modes, observer throughput and frame evidence remain open |
 | AF-014 peripherals | No inference from machine identities or empty channels | Actual OLED, cooling tray and router required |
 
+## Partial First Light comparison
+
+Two later AERO attempts preserved both streams before cancellation. The native adapters match `8e1c5e4` through the current candidate. Exact executable hashes for these two attempts were not retained. The overlap stop in `captures/native-1797277212076307600` left just one eligible pair. Kept it separate. In `captures/native-1797277649338587800` the reference hold tripped when the **unidentified Windows thermal zone** reached the stop threshold. The last reference row was unpaired. Neither attempt finished. Both returned `comparison_completed=false` in offline replay.
+
+The second recording has 12 batches and 12 reference rows. SHA-256 for native is `73494926647d734e73688f043f392f3f4c521563cc719e09ed8a972e28d37361` and reference is `6dd6a4005143b6279e8dca21af6251d51cbc7e12702df1c1329ef5813f53b721`. The [offline comparison](../../probe/native_pairs.py) excludes first samples, sequence gaps, ambiguous pairing, unavailable readings and offsets ≥500 ms. Eleven pairs survived with at most 25.43 ms between recorded UTC stamps. Native timestamps precede acquisition and reference timestamps follow it. These offsets do not imply identical integration windows.
+
+| Measurement | Median absolute difference | Largest absolute difference |
+|---|---:|---:|
+| CPU processor time | 0.737 percentage points | 7.655 percentage points |
+| Physical memory use | 0.035 percentage points | 0.183 percentage points |
+| GPU utilization | 0 percentage points | 1 percentage point |
+| GPU temperature | 0 °C | 0 °C |
+| GPU power | 0 W | 2.478 W |
+| Physical disk writes | 0.014 MiB/s | 1.271 MiB/s |
+| Network transmit | 0.052 MiB/s | 4.848 MiB/s |
+
+The largest CPU difference coincided with the first 750 ms native rate interval. Later native intervals were 1,000–1,016 ms. First Light and Sentinel share PDH and NVML sources, so agreement cannot establish independent sensor accuracy. Network interface inclusion and rate timing differ between psutil and the non-loopback GetIfTable2 aggregate. Reconcile those before claiming parity. No overhead conclusion. Three alignment tests cover gaps, ambiguous times, validity, changed runs, units and clock order.
+
 ## Storage comparison
 
 Private `captures/native-1797275551450486500/native.jsonl` SHA-256 `7bb3c2d1992f4e6ce0699b569b6de4b3179cba27c1214ee832cc0d06307ade6c`. Replayed the six native batches offline through `probe/native_replay.py`, SQLite 3.49.1. Three trials per codec, order raw/compressed, compressed/raw, raw/compressed. Two FULL synchronous commits each (five plus one), rollback journal, indexed bounds, close, reopen with quick_check and a full-window query with JSON decoding. All six complete comparisons matched all decoded fields.

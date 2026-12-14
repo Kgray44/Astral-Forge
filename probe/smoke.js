@@ -13,6 +13,13 @@ window.addEventListener("DOMContentLoaded", async () => {
     throw new Error(label);
   };
   const click = (s) => el(s).click();
+  // Pass only continuity counters to the hosted driver, never the readings.
+  async function checkpoint(stage) {
+    const { latest, paused, age } =
+      await window.__TAURI_INTERNALS__.invoke("snapshot");
+    if (!latest || paused || age >= 3100) throw Error("collector offline");
+    return [stage, latest.run, latest.seq, latest.mono].join(" ");
+  }
   try {
     const skip = '[aria-label="Skip First Ignition"]';
     await wait("ignition", () => el(skip) || el(".native"));
@@ -48,7 +55,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       childList: true,
       subtree: true,
     });
-    await wait("hide", () => hidden);
+    await wait(await checkpoint("hide"), () => hidden);
     hideObserver.disconnect();
     await wait("shown", () => el('[data-visible="true"]') && el(".status .on"));
     const atlas = el("nav button:nth-child(2)");
@@ -111,7 +118,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     );
     await wait("pause", () => el(".status strong").textContent === "Paused");
     await wait("resume", () => el(".status .on"));
-    step("done");
+    // Allow a new sampler epoch to settle after an intentional tray pause.
+    await new Promise((r) => setTimeout(r, 2200));
+    step(await checkpoint("done"));
   } catch (e) {
     step("failed " + e.message.slice(0, 30));
   }
