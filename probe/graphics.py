@@ -553,6 +553,8 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
                 "interactive",
                 "Other build or benchmark",
                 "External sensor owner",
+                "T0 unavailable",
+                "T0 denied",
                 "Cancelled",
                 "thermal hold",
                 "power hold",
