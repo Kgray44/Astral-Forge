@@ -811,38 +811,40 @@ def main():
     args = parser.parse_args()
     # No path creation, preflight, sensor initialization or second owner if
     # the machine slot is held. Denied outer attempts leave a console receipt.
+    prefix = None
     try:
         with qualification_lease():
-            admitted_run(args)
-    except Exception as exc:
+            reserve_receipt()
+            out.mkdir(exist_ok=True)
+            # Windows can return the same clock tick for consecutive attempts.
+            prefix = Path(tempfile.mkdtemp(prefix="native-", dir=out))
+            print(prefix, flush=True)
+            ready()
+            with low_level_lease():
+                monitor = Monitor()
+                try:
+                    exercise(args, prefix, monitor)
+                finally:
+                    monitor.sensor.close()
+                # Check the last watchdog interval before releasing either lease.
+                check_sensor_owner()
+            pending = prefix / "pending.txt"
+            pending.write_text(args.mode, encoding="ascii")
+        # A failed mutex release or crash must never leave an eligible attempt.
+        pending.rename(prefix / "complete.txt")
+    except (Exception, KeyboardInterrupt) as exc:
         print("Interrupted", args.mode, type(exc).__name__, flush=True)
-        raise
-
-
-def admitted_run(args):
-    reserve_receipt()
-    out.mkdir(exist_ok=True)
-    # Windows can return the same clock tick for consecutive attempts.
-    prefix = Path(tempfile.mkdtemp(prefix="native-", dir=out))
-    print(prefix, flush=True)
-    try:
-        ready()
-        with low_level_lease():
-            monitor = Monitor()
+        if prefix is not None:
+            reason = (
+                str(exc)
+                if isinstance(exc, (InterruptedError, BlockingIOError))
+                else type(exc).__name__
+            )
             try:
-                exercise(args, prefix, monitor)
-            finally:
-                monitor.sensor.close()
-            # Exclude an overlap that began during the last watchdog interval.
-            check_sensor_owner()
-        (prefix / "complete.txt").write_text(args.mode)
-    except Exception as e:
-        reason = (
-            str(e)
-            if isinstance(e, (InterruptedError, BlockingIOError))
-            else type(e).__name__
-        )
-        (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
+                (prefix / "interrupted.txt").write_text(args.mode + " " + reason)
+            except OSError:
+                # Preserve the original failure. Without completion the run is excluded.
+                pass
         raise
 
 

@@ -1,6 +1,7 @@
 """Windows coordination checks. No global slot, live inventory or sensors."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 import tempfile
 import unittest
@@ -95,6 +96,40 @@ class Admission(unittest.TestCase):
             self.enter()
             with native.low_level_lease():
                 pass
+
+    def test_completion_requires_outer_release(self):
+        for fail in (True, False):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+
+                @contextmanager
+                def outer():
+                    yield
+                    sensor.return_value.close.assert_called_once()
+                    if fail:
+                        raise OSError("outer release")
+                    self.assertFalse(list(root.glob("native-*/complete.txt")))
+
+                with (
+                    patch.object(native, "out", root),
+                    patch.object(native, "reserve_receipt"),
+                    patch.object(native, "ready"),
+                    patch.object(native, "check_sensor_owner"),
+                    patch.object(native, "Sentinel") as sensor,
+                    patch.object(native, "exercise"),
+                    patch.object(native, "qualification_lease", outer),
+                    patch("sys.argv", ["native_check.py", "compare", "."]),
+                ):
+                    if fail:
+                        with self.assertRaisesRegex(OSError, "outer release"):
+                            native.main()
+                    else:
+                        native.main()
+                (attempt,) = root.glob("native-*")
+                self.assertEqual((attempt / "complete.txt").exists(), not fail)
+                self.assertEqual((attempt / "interrupted.txt").exists(), fail)
+                if not fail:
+                    self.assertEqual((attempt / "complete.txt").read_bytes(), b"compare")
 
     def test_partial_initialization_and_repeat_close_release_only_owned_resources(self):
         import sensors
