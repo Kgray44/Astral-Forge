@@ -17,9 +17,9 @@ def smoke():
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(
         Path(os.environ["RUNNER_TEMP"]) / "af-webview"
     )
-    p = psutil.Popen([exe], env=env, stderr=subprocess.PIPE)
+    p = psutil.Popen([exe, "--background"], env=env, stderr=subprocess.PIPE)
 
-    def stage(label):
+    def stage(label, counters=False):
         last = ""
         for _ in range(240):
             assert p.poll() is None
@@ -34,23 +34,52 @@ def smoke():
             win32gui.EnumWindows(find, hits)
             for hwnd, title in hits:
                 if title != last:
-                    print(title, flush=True)
+                    print(" ".join(title.split()[:3]), flush=True)
                     last = title
                 assert "failed" not in title
-                if title == "AF test " + label:
+                expected = "AF test " + label
+                if counters and title.startswith(expected + " "):
+                    run, seq, mono = map(int, title[len(expected) :].split())
+                    return hwnd, (run, seq, mono)
+                if not counters and title == expected:
                     return hwnd
             time.sleep(0.1)
         raise RuntimeError("Missing stage " + label)
 
-    def hide_show():
-        hwnd = stage("hide")
+    def hide_show(opened_at, previous=None):
+        hwnd, (run, seq, mono) = stage("hide", counters=True)
+        # Discount startup/replay time and one possible immediate sample.
+        # Only credit samples beyond what 1 Hz foreground polling could produce.
+        foreground = 1 + int(time.monotonic() - opened_at)
+        if previous is None:
+            assert seq >= foreground + 3, "no background samples before first open"
+        else:
+            old_run, old_seq, old_mono = previous
+            assert run == old_run, "sampler restarted when the window closed"
+            assert seq >= old_seq + foreground + 3 and mono >= old_mono + 4500
+            print("Same collector advanced while the window was closed", flush=True)
         win32gui.ShowWindow(hwnd, win32con.SW_HIDE)
         time.sleep(3)
         assert not win32gui.IsWindowVisible(hwnd)
         win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
 
     try:
-        hide_show()
+        time.sleep(7)
+        assert p.poll() is None
+        windows = []
+        win32gui.EnumWindows(
+            lambda hwnd, found: (
+                found.append(hwnd)
+                if win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid
+                and win32gui.IsWindowVisible(hwnd)
+                else None
+            ),
+            windows,
+        )
+        assert not windows, "background launch opened a visible window"
+        opened_at = time.monotonic()
+        tray(p, "Open observatory")
+        hide_show(opened_at)
         hwnd = stage("minimize")
         win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
         time.sleep(4)
@@ -60,12 +89,15 @@ def smoke():
         tray(p, "Pause Sentinel")
         stage("resume")
         tray(p, "Resume Sentinel")
-        stage("done")
+        _, previous = stage("done", counters=True)
         win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
-        time.sleep(2)
+        time.sleep(1)
         assert not win32gui.IsWindow(hwnd) and p.poll() is None
+        time.sleep(6)
+        assert p.poll() is None
+        opened_at = time.monotonic()
         subprocess.run([exe], timeout=10, check=True, env=env)
-        hide_show()
+        hide_show(opened_at, previous)
         stage("minimize")
     finally:
         finish(p)

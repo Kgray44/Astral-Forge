@@ -63,4 +63,4 @@ To verify an existing recording against the merged T0 contract, pass the file an
 cargo run --locked --manifest-path crates/sentinel/Cargo.toml --example verify_ignite -- captures/<run>/native.jsonl <source-revision>
 ```
 
-The separate CI-only `smoke` feature embeds a fixed test script into the public WebView. It deliberately rejects snapshot requests during the stale test while acquisition continues. Use ordinary builds for operation. No diagnostic control commands are added to production IPC.
+The separate CI-only `smoke` feature embeds a fixed test script into the public WebView. The hosted driver starts in the tray, opens the window, checks the lifecycle and compares sampler counters across window destruction and single-instance reopen. It discounts time spent opening the WebView at the one-second sampling cadence. The smoke build deliberately rejects snapshot requests during the stale test while acquisition continues. Use ordinary builds for operation. No diagnostic control commands are added to production IPC.
