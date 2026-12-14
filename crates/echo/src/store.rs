@@ -15,6 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(test)]
+mod recovery;
 mod retention;
 pub use retention::{Progress, MINUTE, TEN};
 pub const SECOND: u64 = 1_000_000;
@@ -219,9 +221,10 @@ impl Store {
         #[cfg(windows)]
         let location = path.to_owned();
         let admit = move |extra| {
+            lease(extra)?;
             #[cfg(windows)]
             room(&location, extra)?;
-            lease(extra)
+            Ok(())
         };
         admit(policy.reservation())?;
         if path.metadata().is_ok_and(|m| m.len() > policy.mib * MIB) {

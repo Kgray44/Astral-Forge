@@ -77,6 +77,7 @@ impl Environment {
 pub struct Feature {
     pub provider: String,
     pub provider_version: String,
+    pub device: String,
     pub descriptor: Descriptor,
     pub samples: usize,
     pub mean: f64,
@@ -94,6 +95,7 @@ pub struct Fingerprint {
 fn same_measurement(a: &Track, b: &Track) -> bool {
     a.source.provider == b.source.provider
         && a.source.version == b.source.version
+        && a.source.device == b.source.device
         && a.source.descriptor == b.source.descriptor
 }
 impl Fingerprint {
@@ -141,6 +143,7 @@ impl Fingerprint {
             features.push(Feature {
                 provider: t.source.provider.clone(),
                 provider_version: t.source.version.clone(),
+                device: t.source.device.clone(),
                 descriptor: t.source.descriptor.clone(),
                 samples: n,
                 mean,
@@ -187,6 +190,7 @@ impl Fingerprint {
         for (a, b) in self.features.iter().zip(&other.features) {
             if a.provider != b.provider
                 || a.provider_version != b.provider_version
+                || a.device != b.device
                 || a.descriptor != b.descriptor
                 || a.samples != b.samples
             {
@@ -271,12 +275,21 @@ impl Store {
             let (tb, eb, mb) = self.trial(b, cancel)?;
             ea.matched(&eb)?;
             let comparable = |x: &Track, y: &Track| {
+                // Permit scheduler jitter up to 5% of the shortest observed period.
+                // Never resample or interpolate when comparing matched trials.
+                let slack = x
+                    .points
+                    .windows(2)
+                    .chain(y.points.windows(2))
+                    .map(|w| w[1].at_us - w[0].at_us)
+                    .min()
+                    .unwrap_or(0)
+                    / 20;
                 same_measurement(x, y)
                     && x.points.len() == y.points.len()
-                    && x.points
-                        .iter()
-                        .zip(&y.points)
-                        .all(|(p, q)| p.at_us - x.points[0].at_us == q.at_us - y.points[0].at_us)
+                    && x.points.iter().zip(&y.points).all(|(p, q)| {
+                        (p.at_us - x.points[0].at_us).abs_diff(q.at_us - y.points[0].at_us) <= slack
+                    })
             };
             if !comparable(&ta, &tb) {
                 return Err(Fault::Incompatible);

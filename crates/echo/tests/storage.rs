@@ -2,13 +2,7 @@ mod common;
 use astral_echo::{runtime::Inbox, store::*, v1::*};
 use astral_sentinel::{hub::Hub, sdk::reading};
 use common::*;
-use std::{
-    collections::BTreeMap,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-};
+use std::{collections::BTreeMap, sync::Arc};
 
 #[test]
 fn validated_hub_contract_and_paged_replay() {
@@ -243,89 +237,45 @@ fn real_sqlite_full_is_explicit_and_prior_commits_survive() {
     assert!(!s.history(1, &window(), &cancel).unwrap().batches.is_empty());
 }
 #[test]
-fn durable_migration_hot_journal_recovery_pressure_and_corruption() {
+fn live_storage_admission_precedes_any_file_creation() {
+    let path = std::env::temp_dir().join(format!(
+        "astral-echo-admission-{}.sqlite",
+        std::process::id()
+    ));
+    assert!(!path.exists());
     let policy = Policy {
         mib: 4,
         ..Default::default()
     };
-    if let Some(path) = std::env::var_os("ECHO_CHILD_DB") {
-        let path = std::path::PathBuf::from(path);
-        assert_eq!(path.parent(), Some(std::env::temp_dir().as_path()));
-        assert!(path
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("astral-echo-test-"));
-        let db = rusqlite::Connection::open_with_flags(
-            path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
-        )
-        .unwrap();
-        db.execute_batch(
-            "PRAGMA cache_size=2;BEGIN IMMEDIATE;UPDATE frames SET payload=zeroblob(131072);",
-        )
-        .unwrap();
-        std::process::exit(23);
-    }
-    let path = std::env::temp_dir().join(format!("astral-echo-test-{}.sqlite", std::process::id()));
-    assert!(!path.exists());
     assert!(matches!(
         Store::open(&path, policy, |_| Err(Fault::Denied)),
         Err(Fault::Denied)
     ));
     assert!(!path.exists());
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch(include_str!("../src/schema.sql")).unwrap();
-    drop(db);
-    let lease = Arc::new(AtomicBool::new(true));
-    let token = lease.clone();
-    let mut s = Store::open(&path, policy, move |_| {
-        if token.load(Ordering::Acquire) {
-            Ok(())
-        } else {
-            Err(Fault::Exhausted)
+    let opened = Store::open(&path, policy, |budget| {
+        assert_eq!(budget, 20 << 20);
+        Ok(())
+    });
+    match opened {
+        Ok(mut s) => {
+            let (c, b) = fixture("%", &[1., 2.]);
+            s.append(&c, &b, Tier::Raw, &Cancellation::default())
+                .unwrap();
+            drop(s);
+            let mut s = Store::open(&path, policy, |_| Ok(())).unwrap();
+            assert_eq!(
+                s.history(1, &window(), &Cancellation::default())
+                    .unwrap()
+                    .batches,
+                b
+            );
+            drop(s);
+            std::fs::remove_file(&path).unwrap();
         }
-    })
-    .unwrap();
-    let (c, bs) = fixture("%", &[10., 20.]);
-    let stop = Cancellation::default();
-    let id = s.append(&c, &bs[..1], Tier::Raw, &stop).unwrap();
-    lease.store(false, Ordering::Release);
-    assert_eq!(
-        s.append(&c, &bs[1..], Tier::Raw, &stop),
-        Err(Fault::Exhausted)
-    );
-    drop(s);
-    let child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "durable_migration_hot_journal_recovery_pressure_and_corruption",
-        ])
-        .env("ECHO_CHILD_DB", &path)
-        .status()
-        .unwrap();
-    assert_eq!(child.code(), Some(23));
-    let mut reopened = Store::open(&path, policy, |_| Ok(())).unwrap();
-    assert_eq!(
-        reopened.history(id, &window(), &stop).unwrap().batches,
-        bs[..1]
-    );
-    drop(reopened);
-    let edit = |sql: &str| {
-        rusqlite::Connection::open(&path)
-            .unwrap()
-            .execute_batch(sql)
-            .unwrap()
-    };
-    edit("UPDATE frames SET payload=x'01';");
-    assert!(Store::open(&path, policy, |_| Ok(()))
-        .unwrap()
-        .history(id, &window(), &stop)
-        .is_err());
-    edit("PRAGMA user_version=100;");
-    assert!(matches!(
-        Store::open(&path, policy, |_| Ok(())),
-        Err(Fault::Incompatible)
-    ));
-    std::fs::remove_file(path).unwrap();
+        #[cfg(windows)]
+        Err(Fault::Exhausted | Fault::Unavailable) => {
+            assert!(!path.exists(), "pressure must stop open before allocation");
+        }
+        Err(e) => panic!("unexpected admission error {e:?}"),
+    }
 }
