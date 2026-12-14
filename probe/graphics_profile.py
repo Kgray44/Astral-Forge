@@ -7,17 +7,17 @@ import sys
 import time
 
 import graphics
-from observe import launch, sync_playwright, Sentinel
+from observe import launch, sync_playwright
 
 
 def profile(args):
     with graphics.qualification_slot():
-        _profile_in_slot(args)
+        graphics.reserve(512 * 1024**2)
+        with graphics.first_light_sensor() as sensor:
+            _profile_in_slot(args, sensor)
 
 
-def _profile_in_slot(args):
-    graphics.reserve(512 * 1024**2)
-    sensor = Sentinel()
+def _profile_in_slot(args, sensor):
     with sync_playwright() as play:
         browser = launch(play)
         try:
@@ -47,6 +47,7 @@ def _profile_in_slot(args):
                     )
                     started = now
                 if now >= next_update:
+                    graphics.check_sensor_owners()
                     page.evaluate("d=>window.ingest(d)", sensor.sample())
                     next_update = now + args.interval_ms / 1000
                 page.wait_for_timeout(10)
