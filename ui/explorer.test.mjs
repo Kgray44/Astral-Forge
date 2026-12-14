@@ -464,6 +464,7 @@ test("directory task churn evicts old selections, group keys and stale manifests
   assert.deepEqual(index.pick(target).catalog.devices, c.devices);
   const f = index.view({ ...initial, group: "device" }).rows[0].filter;
   const second = { ...structuredClone(c), provider: "second" };
+  second.devices[0].anchor.Task.creation_ticks = "9007199254740993";
   index.load(packet(second));
   assert.equal(index.view({ ...initial, group: "device" }).length, 2);
   assert.equal(index.view({ ...initial, filters: [f] }).count, 3);
@@ -538,4 +539,45 @@ test("raw T4 events preserve partial status, gaps and explicit provider loss", a
   assert.equal(s.latest.number, null);
   await assert.rejects(parse(events.slice(1)));
   await assert.rejects(parse([...events, raw({ ...batch(4), generation: 2 })]));
+});
+
+test("legacy T1 reply capture stays isolated from the live Response protocol", async () => {
+  const raw = (body) => ({ version: 1, body });
+  const rows = [
+    raw({ Catalog: catalog() }),
+    raw({ Batch: batch() }),
+    raw({
+      Health: {
+        state: "Available",
+        last_fault: null,
+        diagnostics: { retired_series: 1 },
+      },
+    }),
+  ];
+  const { book } = await parse(rows);
+  assert.equal(book.samples, 1);
+  assert.equal(
+    book.providers.get("fixture").health.diagnostics.retired_series,
+    1,
+  );
+  await assert.rejects(parse([rows[0], envelope({ Batch: batch() })]));
+  await assert.rejects(parse([rows[1]]));
+  const directory = new DirectoryIndex();
+  directory.load(
+    new TextEncoder().encode(rows.map((x) => JSON.stringify(x)).join("\n"))
+      .buffer,
+  );
+  assert.equal(directory.view(initial).total, 1);
+});
+
+test("topology unifies identical anchors across providers without merging descriptors", () => {
+  const c = catalog(),
+    index = new DirectoryIndex();
+  index.load(packet(c));
+  index.load(packet({ ...c, provider: "other" }));
+  const devices = index.view({ ...initial, group: "device" });
+  assert.equal(devices.length, 1);
+  const both = index.view({ ...initial, filters: [devices.rows[0].filter] });
+  assert.equal(both.count, 2);
+  assert.notDeepEqual(both.rows[0].target, both.rows[1].target);
 });

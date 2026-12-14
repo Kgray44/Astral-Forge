@@ -10,6 +10,8 @@ Astral Forge is a Windows-first, local-first workstation intelligence platform d
 
 In the native candidate, open **Signals → Telemetry Explorer** for searchable hardware, synchronized live and historical dashboards, local recording comparison and interface overhead. [T9 walkthrough, measurements and limits](docs/evidence/telemetry-explorer.md)
 
+In **Signals → Directory**, choose **Local catalogs** to browse multiple Sentinel v1 files or **Registered** for providers connected by the native host. [Discovery limits, T10 integration and scaling checks](docs/evidence/explorer-scale.md)
+
 ## First Ignition
 
 [The Starforge](docs/design/brand-identity.md) and [First Ignition](docs/design/first-ignition.md) are available in an isolated brand and startup preview. The four-act film continues into a simulated System Core. [Local verification](docs/evidence/first-ignition.md) covers the render, playback and preview. Owner visual acceptance and native integration remain open.

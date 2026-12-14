@@ -185,15 +185,26 @@ export async function readRecording(file: Blob, signal: AbortSignal) {
       throw new Error("Invalid JSON on line " + lines);
     }
     check(row && typeof row === "object" && !Array.isArray(row));
-    const type =
-      "body" in row
+    // Original T1 inspection archives used Envelope<Reply>. Keep the
+    // compatibility normalization file-only and distinct from live Response.
+    const archive = row.body?.Catalog || row.body?.Batch || row.body?.Health;
+    const type = archive
+      ? "Sentinel v1 reply archive"
+      : "body" in row
         ? "Sentinel v1"
         : "metrics" in row
           ? "Phase 1"
           : "First Light";
     if (!format) format = type;
     check(format === type, "Mixed protocols");
-    if (type === "Sentinel v1") {
+    if (archive) {
+      check(
+        Object.keys(row.body).length === 1 &&
+          (row.body.Catalog || book.providers.size === 1),
+        "Expected a reply catalog first",
+      );
+      sentinel.reply({ version: row.version, body: { Ok: row.body } });
+    } else if (type === "Sentinel v1") {
       // A T4 events file is a raw Catalog followed by raw Batches.
       // Completion and integrity belong to its separate capture manifest.
       if (row.version === 1 && row.body?.samples) {

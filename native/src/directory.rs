@@ -33,8 +33,8 @@ struct State {
     revision: u64,
     entries: BTreeMap<String, Arc<Entry>>,
 }
-#[derive(Default)]
-pub struct Directory(Mutex<State>);
+#[derive(Default, Clone)]
+pub struct Directory(Arc<Mutex<State>>);
 
 impl Directory {
     /// T10 supplies a bounded, nonblocking view of its existing subscription.

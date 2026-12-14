@@ -71,7 +71,9 @@ window.addEventListener("DOMContentLoaded", async () => {
       observer.observe({ entryTypes: ["longtask"] });
       requestAnimationFrame(tick);
       const started = now();
-      click(".workspace button:last-child");
+      Array.from(document.querySelectorAll(".workspace button"))
+        .find((b) => b.textContent.trim() === "Directory")
+        .click();
       await until("first-page", () => first());
       const firstMs = now() - started;
       await until(

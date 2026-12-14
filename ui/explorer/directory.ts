@@ -1,4 +1,4 @@
-import { catalogEntries, type Catalog } from "./sentinel.ts";
+import { anchor, catalogEntries, type Catalog } from "./sentinel.ts";
 import { requireValid as check } from "./model.ts";
 
 export const PAGE = 128,
@@ -51,8 +51,14 @@ type Item = {
   source: Source;
   deviceKey: string;
 };
-type Slot = { source: Source; catalog: Catalog; items: Item[] };
-type Result = { count: number; rows: Item[] | Row[] };
+type Slot = {
+  source: Source;
+  catalog: Catalog;
+  items: Item[];
+  devices: Map<string, Item[]>;
+};
+type Bucket = { field: Group; value: string; first: Item; count: number };
+type Result = { count: number; rows: Item[] | Bucket[] };
 export type Command =
   | { type: "sync"; manifest: Source[] }
   | { type: "load"; bytes: ArrayBuffer; expected?: Source }
@@ -88,7 +94,10 @@ function extract(bytes: ArrayBuffer): Catalog {
     check(frame?.version === 1 && frame.body, "Expected Sentinel v1");
     const body = frame.body;
     const c: Catalog =
-      body.Ok?.Catalog ?? body.catalog ?? (body.metrics ? body : undefined);
+      body.Ok?.Catalog ??
+      body.Catalog ??
+      body.catalog ??
+      (body.metrics ? body : undefined);
     if (!c) return;
     check(
       !latest ||
@@ -170,7 +179,7 @@ export class DirectoryIndex {
     const keys = new Map(
       catalog.devices.map((device) => [
         device.local_id,
-        JSON.stringify([provider, source.revision, device.local_id]),
+        JSON.stringify(anchor(device)),
       ]),
     );
     const items = entries.map(
@@ -202,7 +211,13 @@ export class DirectoryIndex {
       }),
     );
     this.cache = undefined;
-    this.slots.set(provider, { catalog, items, source });
+    const devices = new Map<string, Item[]>();
+    for (const i of items) {
+      const batch = devices.get(i.deviceKey);
+      if (batch) batch.push(i);
+      else devices.set(i.deviceKey, [i]);
+    }
+    this.slots.set(provider, { catalog, items, source, devices });
     this.bytes = size;
     this.count = count;
   }
@@ -244,12 +259,15 @@ export class DirectoryIndex {
     const key = JSON.stringify([words, filters, group]);
     if (this.cache?.key === key) return this.cache.result;
     const rows: Item[] = [];
-    const buckets = new Map<string, { first: Item; count: number }>();
+    const buckets = new Map<string, Bucket>();
+    const device = filters.find((f) => f.field === "device");
     let count = 0;
     const provider = filters.find((f) => f.field === "provider");
     for (const slot of this.slots.values()) {
       if (provider && provider.value !== slot.source.provider) continue;
-      for (const i of slot.items) {
+      for (const i of device
+        ? (slot.devices.get(device.value) ?? [])
+        : slot.items) {
         if (
           !filters.every((f) => facet(i, f.field) === f.value) ||
           !words.every((w) => i.search.includes(w))
@@ -261,38 +279,58 @@ export class DirectoryIndex {
           const value = facet(i, group);
           const found = buckets.get(value);
           if (found) found.count++;
-          else buckets.set(value, { first: i, count: 1 });
+          else buckets.set(value, { field: group, value, first: i, count: 1 });
         }
       }
     }
     const result = {
       count,
-      rows: !group
-        ? rows
-        : Array.from(buckets, ([value, { first, count }]): Row => {
-            const label = group === "device" ? first.device.label : value;
-            return {
-              name: label,
-              sub:
-                group === "device"
-                  ? first.source.provider + " · " + first.device.local_id
-                  : groups[group],
-              label: count.toLocaleString() + " series",
-              state: "",
-              unit: "",
-              filter: { field: group, value, label },
-            };
-          }),
+      rows: group ? Array.from(buckets.values()) : rows,
     };
     this.cache = { key, result };
     return result;
   }
+  // An unfiltered page can skip whole providers, including during discovery.
+  private range(offset: number) {
+    const rows: Item[] = [];
+    for (const slot of this.slots.values()) {
+      if (offset >= slot.items.length) {
+        offset -= slot.items.length;
+        continue;
+      }
+      rows.push(...slot.items.slice(offset, offset + PAGE - rows.length));
+      if (rows.length === PAGE) break;
+      offset = 0;
+    }
+    return rows;
+  }
   view(query: Query) {
-    const { count, rows } = this.match(query);
-    const pages = Math.max(1, Math.ceil(rows.length / PAGE)),
+    const result =
+      query.text.trim() || query.group || query.filters.length
+        ? this.match(query)
+        : undefined;
+    const length = result?.rows.length ?? this.count;
+    const pages = Math.max(1, Math.ceil(length / PAGE)),
       page = Math.min(pages - 1, Math.max(0, query.page));
-    const slice = rows.slice(page * PAGE, (page + 1) * PAGE).map((i): Row => {
-      if (!("d" in i)) return i;
+    const window = result
+      ? result.rows.slice(page * PAGE, (page + 1) * PAGE)
+      : this.range(page * PAGE);
+    const slice = window.map((i): Row => {
+      if (!("d" in i)) {
+        const { field, value, first, count } = i;
+        const label = field === "device" ? first.device.label : value;
+        return {
+          name: label,
+          sub:
+            field === "device"
+              ? first.device.kind + " · " + first.device.local_id
+              : groups[field],
+          label: count.toLocaleString() + " series",
+          state: "",
+          unit: "",
+          filter: { field, value, label },
+        };
+      }
       const { provider, revision } = i.source;
       return {
         name: i.d.name,
@@ -304,11 +342,11 @@ export class DirectoryIndex {
       };
     });
     return {
-      count,
+      count: result?.count ?? this.count,
       rows: slice,
       page,
       pages,
-      length: rows.length,
+      length,
       total: this.count,
       bytes: this.bytes,
       sources: Array.from(this.slots.values(), (s) => s.source),

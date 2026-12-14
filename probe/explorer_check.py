@@ -80,7 +80,7 @@ def catalog_file(provider, count, generation=1):
         anchor={
             "Task": {
                 "boot": "synthetic",
-                "id": 42,
+                "id": 42 if provider == "a" else 43,
                 "creation_ticks": str(2**64 - generation),
             }
         },
