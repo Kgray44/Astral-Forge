@@ -26,7 +26,8 @@ def prepare():
             "experience/first-ignition/integration.mjs",
         ],
         "explorer": [
-            f"ui/explorer/{part}.ts" for part in ("model", "sentinel", "recordings", "directory")
+            f"ui/explorer/{part}.ts"
+            for part in ("model", "sentinel", "recordings", "directory")
         ],
     }
     if set(pins) != set(extra) | {

@@ -83,7 +83,8 @@ jobs:
             cargo test --locked --manifest-path "$stage/crates/$crate/Cargo.toml" @selection -- --test-threads=1
             if ($LASTEXITCODE) { throw "Provider test failed for $crate" }
           }
-          Invoke-RecordedCheck 'hardware' @('--lib','replay_redacted_battery_observation')
+          Invoke-RecordedCheck 'windows-native' @('--test','registration','--test','replay')
+          Invoke-RecordedCheck 'hardware' @('--lib')
           Invoke-RecordedCheck 'gpu' @('--lib','replay_sanitized_radeon_with_shared_sdk_and_expire')
           Invoke-RecordedCheck 'gpu' @('--lib','private_columns_excluded_and_ambiguous_reports_rejected')
           Invoke-RecordedCheck 'graphics' @('--test','replay','--test','attribution')
