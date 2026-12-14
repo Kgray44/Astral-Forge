@@ -11,6 +11,13 @@
     "evidence": "docs/evidence/sentinel-v1.md",
     "integration": "Phase 1 adoption and independent T8 qualification pending"
   },
+  "sentinelProfiling": {
+    "package": "T6",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Windows task cycles and PMU source discovery, bounded Sentinel sessions, recorded replay and synthetic Intel PCM and Nsight Systems imports",
+    "evidence": "docs/evidence/profiling-t6.md",
+    "integration": "Production host integration, live vendor profiling and independent qualification pending"
+  },
   "phases": [
     {
       "id": 0,
