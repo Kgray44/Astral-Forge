@@ -44,7 +44,7 @@ Dormant stops all T3 workers. Keep passive on battery, when ownership is uncerta
 | IGCL | [Control Library](https://github.com/intel/drivers.gpu.control-library) initialization and domain enumeration. Intel device unavailable here | Pending |
 | AMD XRT | [Platform and AIE partition reports](https://ryzenai.docs.amd.com/en/latest/xrt_smi.html) may activate the NPU. Offline importer adds platform columns and numeric per-context migration and error totals. Suppress incomplete totals | No runtime poll |
 
-The three historical means include IPC and decoding. See [variance, CPU, memory and energy limitations](gpu-t3.md). No sleeping dGPU wake or independent electrical result is established. All non-PnP entry points are treated as activation risks. XRT submissions, errors, columns and runtime presence do not establish inference counts, throughput, latency, temperature or measured rail watts. Those require their own documented observations.
+This table describes the earlier baseline. See the [new read-only windows](#aero-x16-read-only-diagnostics-on-2026-12-14) for the extended providers. The three historical means include IPC and decoding. See [variance, CPU, memory and energy limitations](gpu-t3.md). No sleeping dGPU wake or independent electrical result is established. All non-PnP entry points are treated as activation risks. XRT submissions, errors, columns and runtime presence do not establish inference counts, throughput, latency, temperature or measured rail watts. Those require their own documented observations.
 
 Each worker reports separate `discover` and `sample` diagnostics with `.attempts`, `.last_us`, `.peak_us` and `.faults` on acquisition errors. Counts saturate at u32 max. Times cover the native snapshot, row conversion and cleanup. They exclude launch, IPC, catalog validation, hub processing and UI. Missing diagnostics mean no observation. Timeouts or worker loss may preclude a receipt. Keep the host round trip separately.
 
@@ -58,8 +58,46 @@ Private T2 tape SHA-256 values are `a9f7aebd9ae783cc9dd1db394b38872164f8dca3008a
 
 ## Verification and outstanding evidence
 
-Windows MSVC x64, Rust 1.99.1, Python 3.12.10. Locked debug build, formatting, strict all-target Clippy, 24 library tests, one real T0 pipe lifecycle test covering all nine fixed workers, ten Python protocol tests. The lifecycle test calls Initialize, Health and Shutdown only. Native exclusion uses private test objects. Injected resets during a read and sleep between slower samples verified stale-reply rejection and a new catalog generation on recovery. A separate Python child that never consumed its input verified timeout and cleanup during a blocked write. The earlier Radeon tape is real recorded input. Power transitions, hybrid joins, device loss, unavailable hardware, admission conflicts and AMD report parser cases are fixtures. No new device observations were taken for this addendum.
+Windows MSVC x64, Rust 1.99.1, Python 3.12.10. The [Windows and Ubuntu checks](https://github.com/Kgray44/Astral-Forge/actions/runs/49394225943) at `22adce5` passed formatting, strict all-target Clippy, the locked build, 24 library tests, two Governor tests, a T0 pipe lifecycle test and 15 Python tests. The lifecycle test covers Initialize, Health and Shutdown for all nine fixed workers. The private [admission helper](../../crates/gpu/src/bin/gpu-admission.rs) runs a real T0 Governor. Its offline tests supply simulated conditions, including withdrawn storage headroom, expiry and sensor conflicts. The controller tests exercise ownership, manual stop, denied preflight and cleanup. An unresponsive child separately verified that a blocked pipe write times out. Injected resets during a read and sleep between slower samples verified stale-reply rejection and a new catalog generation on recovery. Hybrid joins, changing power states and AMD report parser cases remain fixtures.
 
-T2 released its latest test locks at 20:58 UTC with HWiNFO still running. T8 reserved T3 after T4 cleanup and before T5. This reservation requires separate clearance. The [active-only controller](../../crates/gpu/cost.py) adds First Light preflight and postflight for low-rate checks. Four additional offline tests cover sensor ownership, manual stop, D0 requirements, failed preflight and serial worker cleanup. First Light opens an NVIDIA handle. This disqualifies it as a sleeping-GPU baseline. T8 found no independently approved D3 safety channel on this configuration.
+### AERO X16 read-only diagnostics on 2026-12-14
 
-The [separate-window protocol](../../crates/gpu/README.md) awaits renewed admission. The display-driving NVIDIA adapter previously remained D0. A natural D3 baseline, repeated paired trials and independent electrical measurements are still required before certifying low impact or naming a wake-causing API. Keep all existing power settings, clocks, display connections, cooling and safeguards unchanged.
+After T2, T4 and T8 coordination and HWiNFO exit, each attempt used a fresh storage check and the T8 machine mutex. The PnP reference, receipt budget and each additional reader went through the same Governor. The [active-only controller](../../crates/gpu/cost.py) admits the First Light checks separately under the low-level mutex. They initialize NVML and can affect timing and power. Exclude these diagnostics from performance comparisons and wake attribution. A D0 report is a cached Windows observation. A transition between two observations can go undetected.
+
+At 21:12:44 UTC, three PnP observations reported the Radeon and NVIDIA GPUs in D0 and the NPU in D3. First Light held the run at an unidentified ACPI zone reading of 84.05 °C against the 83 °C start gate. The NVIDIA GPU read 60 °C. The zone cannot be assigned to the CPU die. No candidate launched. The interrupted receipt has SHA-256 `d78ce87804a7a9ee0324f2b84c16fce2f6eb2b3354ab1ab0bd76d1cbe2eb2e3a`. All owned processes and leases were released.
+
+After natural cooldown, the PnP baseline closed at 21:20:53 UTC. The graphics-only DXCore engines and DXGI windows closed at 21:21:32 and 21:21:51. The first NVML attempt then stopped on postflight contention at 21:22:07. First Light reported 38.73% busy against the 35% admission gate. All four candidate calls in that attempt are excluded. The receipt has SHA-256 `1fd52303de34beb260e0208e757d9352264813e0117196a480ab6d4d489e1bf1`. T3 immediately released the slot.
+
+After T10 released its build slot, the separate NVML run closed at 21:24:32 UTC. NVAPI preflight at 21:24:40 then reported 54.271% busy. Neither NVAPI nor ADL started in that slot. The excluded receipt has SHA-256 `0c7e6a2bcbeda7fc5270aed67807a2f4509c79e3d5ff4124665681bd97cc14d3`.
+
+After T5 released its build slot, NVAPI and ADL completed separately at 21:26:01 and 21:26:20 UTC. All six completed windows passed First Light before and after the candidate interval, with cleanup confirmed. All 90 PnP observations in those windows reported both GPUs in D0 and the NPU in D3. The unidentified zone ranged from 71.05 to 82.05 °C across the twelve safety checks. GPU readings ranged from 58 to 61 °C. No state changes were requested.
+
+Each row describes a single completed diagnostic window on the debug worker. Discovery and samples are separate. Times are microseconds. Read sample columns as mean / sample standard deviation / maximum within that window. The worker reports its own acquisition time. The parent clock also includes request handling, transport and decoding. Working set is the largest post-call snapshot in bytes. The handle column sums within-sample changes and excludes discovery. These short observations cannot establish steady-state overhead, leaks or the cost of a production profile.
+
+| Source | Series | Samples | Discovery native / round trip | Sample native | Sample round trip | Working set | Handle delta |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| pnp | 7 | 10 | 5499 / 25850 | 3331.7 / 328.1 / 3882 | 3704.0 / 384.0 / 4440 | 15040512 | 0 |
+| engines | 72 | 3 | 19780 / 39396 | 18639.0 / 1769.8 / 19912 | 19635.0 / 1832.8 / 21055 | 14897152 | 0 |
+| dxgi | 42 | 3 | 17673 / 36049 | 1879.7 / 243.1 / 2112 | 2557.3 / 394.6 / 2964 | 17346560 | 0 |
+| nvml | 141 | 3 | 93128 / 125069 | 83517.7 / 2675.1 / 85855 | 85259.3 / 2815.9 / 87609 | 38662144 | 0 |
+| nvapi | 12 | 3 | 24398 / 45979 | 8952.3 / 160.1 / 9129 | 9415.7 / 136.9 / 9568 | 18628608 | 0 |
+| adl | 13 | 3 | 37598 / 54019 | 13296.7 / 890.8 / 14318 | 13750.7 / 927.8 / 14807 | 15319040 | 0 |
+
+Reproduce the summary from private JSONL by checking trial identity, monotonic ordering, hashes, Governor operations, the two clear First Light results, consecutive sample sequence, unchanged power inventory and successful end. Filter `acquired` events to the requested source and separate discovery from samples. Use `acquire_us` and `roundtrip_us` without combining independent windows. Every retained PnP sample had seven Good values. Each graphics engine sample returned 58 Good, 13 Unavailable and one Invalid series. The aggregate receipt does not identify the rejected field. Each DXGI sample returned 42 Good values. NVML returned 40 Good, 98 Unavailable and three Unsupported in each sample. NVAPI returned 11 Good and one Unsupported. ADL returned five Good and eight Unsupported. Leave rejected and missing values null.
+
+The private worker and admission helper SHA-256 values were `8d6105bcc42ca11404ac646cd088e176e741f298c1cd03137cb78024494fdd30` and `d7227cff52adbe3c02dc201e9cd4d5ad5998d5a2cd54f7ab8bfd83cb95f6729f`. All completed windows used the same T8 lease script with SHA-256 `196ec815ccc1709a87a38074a5ecf4d10c6a264a7a66ab78bea7afbd8aa9061a`.
+
+Private receipt SHA-256 values in collection order follow.
+
+```text
+pnp     e4bc5e49feb5d221c364a63a88d0359d62388681442e1b5d8ca86e69b93399e2
+engines e0d375fb07e2d361167df73e674d0d799cf927da874fd982e1821523b2b70947
+dxgi    a00acc7a5b8781565ed4d67f55ec82de0de796bb94c6fd5334239207c455cf5b
+nvml    01933e165d4b18cd299ed1ae3b36e5aa99930b4f92bacd8f94f28f3862c55db8
+nvapi   4614aacedd7541a4c18fff7d80be268272c17d472298a7798424fc2ae0d72040
+adl     d118b8e3343c2cbfa3e37844d1e3db21ed79f179d7046daccce8d28ef3514c17
+```
+
+### Remaining qualification
+
+Follow the [separate-window protocol](../../crates/gpu/README.md) for further work. Keep full DXCore and process scans off while the NPU reports D3. Intel hardware was unavailable. First Light requires an already active NVIDIA adapter. T8 found no independently approved D3 safety channel on this configuration. A natural dGPU D3 baseline, paired repetitions with independent safety monitoring and independent electrical measurements remain necessary to assess wake risk and energy impact. Keep power settings, clocks, display connections, cooling and safeguards unchanged.
