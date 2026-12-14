@@ -51,13 +51,24 @@ window.addEventListener("DOMContentLoaded", async () => {
     click("nav button:first-child");
     await wait("core", () => el(".space"));
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    await wait(
-      "minimize",
-      () => document.hidden || (el("[data-render=suspended]") && !reduced),
-    );
+    let suspended = false;
+    const observer = new MutationObserver(() => {
+      if (el('[data-visible="false"][data-render=suspended]') && !el("canvas"))
+        suspended = true;
+    });
+    observer.observe(el(".native"), {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    await wait("minimize", () => suspended);
+    observer.disconnect();
     await wait(
       "restore",
-      () => !document.hidden && (reduced || el("[data-render=spatial]")),
+      () =>
+        !document.hidden &&
+        el('[data-visible="true"]') &&
+        (reduced || el("[data-render=spatial]")),
     );
     await wait("pause", () => el(".status strong").textContent === "Paused");
     await wait("resume", () => el(".status .on"));

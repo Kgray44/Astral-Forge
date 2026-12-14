@@ -1,0 +1,50 @@
+# Run Ignite the Core on Windows
+
+Use Windows x64, WebView2, Rust MSVC stable, Visual Studio C++ Build Tools and a Windows SDK, Node 24 and npm. The local storage policy applies before setup and during compilation. On the reference machine keep more than 30 GiB free on **each** drive, including estimated allocations. Use the host ReserveGuard before each writer and at least every five minutes. Keep Cargo build, registry and temporary files on D on the AERO. Stop at pressure. Check the [evidence](../evidence/ignite-the-core.md) for actual validation scope.
+
+From the checkout root, with an admitted Cargo target and scratch directory, run the following in PowerShell. Dependency setup may need internet. The resulting application embeds its local assets.
+
+```powershell
+npm ci --ignore-scripts
+npm run check
+node build.mjs --native --plain
+cargo test --locked --manifest-path native/Cargo.toml
+cargo build --locked --manifest-path native/Cargo.toml
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'native\target' }
+& (Join-Path $target 'debug\astral-forge.exe')
+```
+
+For the private licensed build only, use the existing ignored assets or obtain them with the existing licensed command and an authorized private environment. Run `node build.mjs --native` and rebuild the executable. Do not publish private dist, target, captures, vendor sources or credentials. Unset the license variable before running the desktop application. The public CI workflow explicitly selects the plain build.
+
+## Walkthrough
+
+1. Wait for Live and a sample time. Choose CPU, GPU or Storage. Use Tab and Enter or Space, including for the motion button and Flat. Pausing motion leaves acquisition running. Reduced motion follows Windows.
+2. Open Hardware Atlas. The lower strip switches to subsystem readings. Select a disk to focus the read trace and inspect writes. Select an individual signal for history. The thermal zone is unidentified.
+3. In Signals search for NVML, a unit, device, metric key or quality. Select a row. History shows committed samples only. Choose a range and local end time or step between windows. Use the range slider and arrow keys. Latest refreshes the frozen window. The right inspector is always live.
+4. Open Diagnostics in the footer for the current run, interval, estimated boot epoch, cap and collector faults. A paused, stale or unavailable feed must not be interpreted as zero.
+5. Closing the window keeps collection in the tray. Use the tray to open, inspect, pause, resume or fully exit. Running the executable again should reopen the same instance. Pass `--background` to start without a WebView. No Windows startup registration is installed.
+
+## Storage and recovery
+
+History lives under `%LOCALAPPDATA%\com.astralforge.observatory\sentinel.sqlite`. Set `ASTRAL_DAYS` (1–365, default 7) and `ASTRAL_MIB` (16–4096, default 128) in the launching process before starting. A smaller limit than the current file stops writes. Restore the old limit or deliberately clear history. The cap covers the SQLite database. Allow additional journal, quarantine and WebView2 cache headroom. The current AERO policy requires both C and D, including when running on a different machine. Storage pauses if either cannot be read or approaches its floor.
+
+Pause Sentinel in the tray, choose Delete local history, then confirm only if you intend to remove the database and its isolated copy. Check the resulting storage message. This is logical deletion. Private evidence in captures is separate. Exit before backing up or recovering the database. Preserve any journal alongside the original. If damaged storage is isolated, retain the quarantine file privately for recovery. A failed open leaves live observation available. Inspect pressure and permissions and retry without elevation. Do not delete unrelated files.
+
+To return to First Light, exit the native process, run `npm run build` then `python probe/observe.py open`. The exact merged reference is Git revision `5b12fe8`. Native storage never migrates the Python captures.
+
+## Engineering checks on the AERO
+
+Use the existing private Python environment or install requirements.txt separately. Run one command at a time from the project root with the desktop application fully exited. Use a quiet AC window with no competing collectors, builds, workloads or capture software. Keep the terminal available. Create `captures/STOP` to abort. Do not proceed while the sensors, event checks or reserve check are unavailable. An interrupted capture is incomplete.
+
+```powershell
+$folder = Join-Path $target 'debug'
+python probe/native_check.py compare $folder
+python probe/native_check.py journey $folder
+python probe/native_check.py cost $folder
+```
+
+- **compare** collects up to 16 native batches in isolated scratch, samples the First Light reference, compares readings less than half a second apart, then measures three SQLite trials per codec. For a separate Python replay run `python probe/native_replay.py captures/<run>/native.jsonl` on an admitted local file. A pre-existing receipt is preserved.
+- **journey** opens a dedicated instance on the real desktop. This opt-in test uses a temporary WebView2 profile and loopback debugger for the owned WebView. It records application frames only. The Windows menu check targets the owned tray window and validates menu text before dispatch. Keep captures private. Close the application first. The regular application uses its usual local history location.
+- **cost** runs ten-second windows after a short settling period for baseline, collector, spatial, flat, minimized and closed UI. Each window uses 30 short in-memory First Light compile/check units spaced by sleeps. The collector-only helper exits after 15 seconds. Report active-work latency separately from elapsed throughput. CPU is normalized to logical processors and process-tree RSS includes shared pages. GPU utilization, GPU W and APU W are system observations. Animation callbacks are not hardware frame times. Require at least three complete trials for variance and reconcile ordering effects before drawing conclusions.
+
+The separate CI-only `smoke` feature embeds a fixed test script into the public WebView. Use ordinary builds for operation. No diagnostic control commands are added to production IPC.

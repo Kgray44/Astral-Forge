@@ -6,7 +6,7 @@
 
 Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
 
-> **Phase 0 · First Light** is locally verified on the reference Windows laptop. It includes a live read-only observatory, bounded synthetic probes and a portable AC baseline. The broader experience below is the product direction. Phase 1 remains planned.
+> **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
 
 ## The experience
 
@@ -64,7 +64,7 @@ Skip the licensed command for the public fallback. The build automatically uses 
 - `python -m unittest discover -s probe` runs the isolated safety tests. `python probe/observe.py journey` captures the live walkthrough under output/playwright. `python probe/display_check.py` checks high DPI and a labeled missing-sensor fixture. `python probe/cost.py` compares observer modes.
 - Run `probe/inventory.ps1` locally for capability checks. Inspect the [evidence and bounds](docs/evidence/first-light.md) before testing. The lab assumes this reference laptop, AC, checkout on C, writable D and the local ReserveGuard. Keep the terminal visible. Stop with Ctrl+C or create `captures/STOP`. Input cancels the current case and subsequent cases wait for idle.
 - Reproduce the baseline only in a quiet window with `python probe/lab.py --start storage-C storage-D development mixed idle single dual burst memory raster compute`. Use `python probe/report.py <completed-jsonl>` and `python probe/storage.py <completed-jsonl>` on the resulting private file in captures.
-- See the [stack decision and Phase 1 recommendations](docs/decisions/0001-first-light.md). Owner review and connected home hardware calibration remain open.
+- See the [First Light stack decision](docs/decisions/0001-first-light.md) and [native runtime decision](docs/decisions/0002-ignite-the-core.md). Phase 1 owner review and connected home hardware calibration remain open.
 
 ## Repository scope
 

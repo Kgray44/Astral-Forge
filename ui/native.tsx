@@ -84,13 +84,16 @@ function useFeed() {
       minimized = false,
       prev: Batch | undefined;
     const poll = async () => {
-      if (document.hidden || minimized || !active) return;
+      if (document.hidden || !active) return;
       tick(performance.now() - received);
       if (pending) return;
       pending = true;
       try {
         const next = await invoke<Snapshot>("snapshot");
         if (!active) return;
+        minimized = !!next.minimized;
+        show(!minimized && !document.hidden);
+        if (minimized || document.hidden) return;
         received = performance.now();
         tick(0);
         set(next);
@@ -359,6 +362,7 @@ function App() {
     <div
       className={"app native " + (animate ? "" : "still")}
       data-render={animate && page < 2 ? "spatial" : "suspended"}
+      data-visible={visible}
     >
       <header>
         <div className="brand">

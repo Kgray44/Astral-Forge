@@ -11,8 +11,11 @@ use tauri::{
 };
 
 #[tauri::command]
-fn snapshot(engine: tauri::State<'_, Engine>) -> Snapshot {
-    engine.snapshot()
+fn snapshot(engine: tauri::State<'_, Engine>, window: tauri::WebviewWindow) -> Snapshot {
+    let mut result = engine.snapshot();
+    result.minimized =
+        window.is_minimized().unwrap_or(true) || !window.is_visible().unwrap_or(false);
+    result
 }
 #[tauri::command]
 async fn history(app: AppHandle, id: String, start: u64, end: u64) -> Result<History, String> {
@@ -44,8 +47,9 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 event,
                 tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
             ) {
-                let hidden =
-                    view.is_minimized().unwrap_or(true) || !view.is_visible().unwrap_or(false);
+                let hidden = matches!(event, tauri::WindowEvent::Focused(false))
+                    || view.is_minimized().unwrap_or(true)
+                    || !view.is_visible().unwrap_or(false);
                 let _ = view.eval(if hidden {
                     "window.dispatchEvent(new Event('forge-suspend'))"
                 } else {

@@ -29,6 +29,7 @@ export interface Batch {
   metrics: Record<string, Metric>;
 }
 export interface Snapshot {
+  minimized?: boolean;
   paused: boolean;
   age: number;
   latest: Batch | null;

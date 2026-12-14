@@ -45,7 +45,7 @@ def smoke():
     try:
         hwnd = stage("minimize")
         win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
-        time.sleep(1.8)
+        time.sleep(4)
         assert win32gui.IsIconic(hwnd)
         win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
         stage("pause")

@@ -11,14 +11,20 @@
       "scope": "Portable AC inventory, low-duty synthetic baselines and live First Light feasibility",
       "evidence": "docs/evidence/first-light.md",
       "decision": "docs/decisions/0001-first-light.md",
-      "ownerVisualReview": "PENDING",
+      "ownerVisualReview": "Initial visual direction approved for Phase 1",
       "homeCalibration": "EXTERNAL_BLOCKED",
       "reactBitsPro": "LOCALLY_VERIFIED"
     },
     {
       "id": 1,
       "name": "Ignite the Core",
-      "status": "PLANNED"
+      "status": "IN_PROGRESS",
+      "scope": "Native Windows collector, bounded raw history, tray and spatial observatory candidate",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "decision": "docs/decisions/0002-ignite-the-core.md",
+      "operations": "docs/operations/ignite-the-core.md",
+      "ownerVisualReview": "PENDING",
+      "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {
       "id": 2,

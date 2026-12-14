@@ -1,0 +1,53 @@
+# Ignite the Core · verification ledger
+
+**IN_PROGRESS** · 2026-12-14 · [draft PR 3](https://github.com/Kgray44/Astral-Forge/pull/3). Base main `5b12fe8` retains the Phase 0 implementation, probe, captures and [evidence](first-light.md). Owner approval to develop the initial visual direction is separate from acceptance of this revision. No Phase 2 implementation or tuning.
+
+## Native coverage
+
+Reference hardware matches First Light's AERO X16 on AC, Ryzen AI 7 350 with eight cores and sixteen logical processors, RTX 5070 Laptop, two healthy NVMe devices, Windows 11 and WebView2 158.0.4370.61. Development tools include Rust 1.99.1 MSVC x64, Visual Studio 2022 Build Tools, Windows SDK 10.0.26100.0, Node 24.18.0 and Python 3.12. Local TypeScript, public and private React production bundles and the retained Python entry point are separate from the native link step.
+
+The public binaries from [Windows build 49368747317](https://github.com/Kgray44/Astral-Forge/actions/runs/49368747317) at `8e1c5e4` ran on the reference laptop. Source and native read paths are identical across the public and licensed frontend builds. A guarded comparison retained six native batches with 54 descriptors per batch before the watchdog stopped it. Sequence one has no valid rate baseline. Observed subsequent intervals were 828–1,016 ms. This is partial functional evidence. The aborted run provides no completed paired deltas, cold startup figure or overhead qualification.
+
+| Requirement | Observed or implemented | Boundary |
+|---|---|---|
+| AF-001 CPU and energy | Windows PDH aggregate, 16 logical loads, reported frequency, CPU/APU meters, passive limit and zone | Counter frequency is not effective clock. CPU die and fan unsupported. Thermal zone identity unknown. No HWiNFO or OEM acquisition |
+| AF-001 GPU and neural | NVML utilization, graphics clock, power, VRAM, temperature, mask and threshold on RTX. Energy channels present | NPU watts can read zero. No attribution of generic GPU meter, integrated or neural load. Only NVML index zero sampled |
+| AF-001/007 system | Power API AC and battery, memory availability, rx/tx rates, aggregate and two physical disk read/write/queue sets | Same coverage class as First Light plus logical and individual disk detail. No unplug, sleep, hardware replacement or non-English OS qualification |
+| AF-009/010 experience | Persistent topology, Atlas subsystem focus, Signals and range reader. Pro license and private source availability checked, both bundles built | Owner visual walkthrough, private native motion and high-DPI review require capture |
+| AF-010/011 persistence and lifetime | Bounded SQLite, read-only commands, background thread, tray management, single instance | Full reserve crossing and sensor loss are simulated. No power-loss test. Multi-resolution storage tracked separately |
+| AF-011/012 overhead and offline | Embedded frontend, local collection, no account, no OS startup entry | Six matched modes, observer throughput and frame evidence remain open |
+| AF-014 peripherals | No inference from machine identities or empty channels | Actual OLED, cooling tray and router required |
+
+## Storage comparison
+
+Private `captures/native-1797275551450486500/native.jsonl` SHA-256 `7bb3c2d1992f4e6ce0699b569b6de4b3179cba27c1214ee832cc0d06307ade6c`. Replayed the six native batches offline through `probe/native_replay.py`, SQLite 3.49.1. Three trials per codec, order raw/compressed, compressed/raw, raw/compressed. Two FULL synchronous commits each (five plus one), rollback journal, indexed bounds, close, reopen with quick_check and a full-window query with JSON decoding. All six complete comparisons matched all decoded fields.
+
+| Codec | DB bytes | Commit pair ms | Reopen ms | Query ms |
+|---|---:|---:|---:|---:|
+| Plain JSON | 53,248 | 10.93–14.71 | 1.91–3.87 | 0.67–1.85 |
+| zlib 3 | 20,480 | 12.78–14.46 | 1.95–3.51 | 0.87–1.03 |
+
+2.60× smaller database in this short warm replay. First Light used a different payload, row count and trial design. Do not project long-term retention or claim CPU improvement from this. This measures a Python SQLite cross-check using the native wire payload, distinct from Rust writer latency. The Rust interrupted-transaction test exits a subprocess during an uncommitted write and verifies the preceding commit after reopening.
+
+## Integration with parallel telemetry work
+
+Interface checkpoint reviewed against the ten Phase T assignments and active worktrees. These are integration boundaries, not assertions that other branches have shipped.
+
+| Area | Phase 1 boundary and integration check |
+|---|---|
+| T0 provider runtime | Native format 1 uses ms. T0 has a one-way reader for these fields and qualities. Pin a reviewed adapter, convert to µs once, preserve provider generation and treat imported observations as recorded. Never dispatch on a bare version number |
+| T1 Windows, T2 hardware, T3 GPU | Preserve single acquisition ownership. Reconcile equivalent PDH paths, volume/device anchors, NVML identities and quality before switching providers. Do not launch a second vendor or low-level sensor stack. T2's reported storage health access is separate from the older denied CIM path |
+| T4 graphics, T5 ETW, T6 profiling | No session started here. Preserve clock origin, boot, raw QPC and coverage when correlating later. UI callbacks do not establish presented frames. Respect trace ownership, conflicts and opt-in profiling |
+| T7 Echo | Phase 1 schema 2 remains the raw local reader. Keep catalog, provider generation, sequence gaps and extrema when adopting multi-resolution history. Validate migration on copies, never point both writers at one database |
+| T8 qualification | Keep measured hardware, imported evidence and synthetic fault cases separate. Provider conflict tokens and exclusive sessions must be checked before combined acquisition. Concurrent builds invalidate a clean performance baseline |
+| T9 Explorer | T9 branched from this candidate. Preserve snapshot and bounded history commands, existing TypeScript contracts and private composition. The Explorer should reuse the current feed and never start a second collector |
+
+## Safety and remaining proof
+
+Windows CI on `96ffbea` passed 13 Rust tests, public frontend and executable builds and three TypeScript/Node checks. The hosted native test introduced subsequently reached Core, Atlas, Flat, Signals, unsupported search and History but failed to observe minimize at `99bb13c`. The follow-up reads window state as well as subscribing to events and latches the suspended DOM before restore. Check the PR run for the current revision. A hosted run does not qualify local AERO performance. Local Python safety tests passed 3/3. The public executable used for the original AERO smoke predates the reopen and minimize changes.
+
+Local UI attempts were interrupted by the monitor or failed to reach a cool, idle start. The last admission attempt reported sensor loss. No representative screenshot, local movie, tray journey or six-mode data set resulted. The local private frontend build alone cannot establish native visual parity. Pause active qualification until the required sensors are available and a quiet test interval is possible.
+
+No privileged service, hardware setting, security change, active display reconfiguration, vendor driver installation, autostart entry or workload recipe. Concurrent development activity and elevated unmapped zone readings caused holds. An independent low-priority build monitor paused compilation repeatedly and stopped when ReserveGuard's CIM query was cancelled. Later guard checks succeeded. No lower reserve was used. A reserve check is monitoring, not a quota on other applications, cloud jobs or processes that did not load it.
+
+First Light reported .027% collector CPU and 64.5 MiB process-tree RSS including Python. It used 6-second browser windows. These numbers do not qualify the native collector or imply any native speedup. Require quiet AC trials, repeated windows with variance, actual frame traces, no dropped data, minimized and closed behavior, observed recovery, full licensed screenshots and motion review before claiming the exit gate. No performance or owner acceptance claim.

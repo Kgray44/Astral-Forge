@@ -24,6 +24,7 @@ enum Event {
 }
 #[derive(Serialize, Clone, Default)]
 pub struct Snapshot {
+    pub minimized: bool,
     pub latest: Option<Batch>,
     pub paused: bool,
     pub dropped: u64,
