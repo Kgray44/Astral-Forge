@@ -246,8 +246,73 @@ fn record(
     capture.finish(run)
 }
 
+// Private standalone functional controller only. No hardware or console access.
+// In T10 the desktop Runtime owns this reservation instead.
+fn watch_budget(
+    seconds: u32,
+    repeats: u64,
+    drive: usize,
+    mut input: impl BufRead,
+    mut reply: impl Write,
+    elapsed: impl Fn() -> u64,
+) -> Result<(), Fault> {
+    use astral_sentinel::admission::{Activity, Conditions, Governor};
+    if !(2..=4).contains(&seconds) || !(1..=2).contains(&repeats) {
+        return Err(Fault::Invalid);
+    }
+    let mut budget = capture_budget(seconds, drive)?;
+    budget.duration_us *= repeats;
+    budget.write_bytes[drive] *= repeats;
+    let mut governor = Governor::default();
+    let mut lease = None;
+    let mut previous = 0;
+    // Only a fresh First Light pass in the owning watchdog sends a pulse.
+    // No benchmark, low-level, or performance qualification grant.
+    while let Some(msg) = line(&mut input, 64)? {
+        let free: [u64; 2] = serde_json::from_str(&msg).map_err(|_| Fault::Invalid)?;
+        let conditions = Conditions {
+            approved: [Activity::HighFrequency, Activity::Etw, Activity::Storage].into(),
+            free: Some(free),
+            ..Conditions::default()
+        };
+        let now = elapsed();
+        if now < previous {
+            return Err(Fault::Invalid);
+        }
+        previous = now;
+        if let Some(id) = lease {
+            if governor.revoked(now, &conditions).contains(&id) {
+                return Err(Fault::Denied);
+            }
+        } else {
+            lease = Some(governor.admit(now, budget.clone(), &conditions)?);
+        }
+        reply
+            .write_all(b"ok\n")
+            .and_then(|_| reply.flush())
+            .map_err(io_fault)?;
+    }
+    if let Some(id) = lease {
+        governor.release(id);
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), Fault> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [mode, seconds, repeats, drive] = args.as_slice() {
+        if mode == "functional-budget" {
+            let start = std::time::Instant::now();
+            return watch_budget(
+                seconds.parse().map_err(|_| Fault::Invalid)?,
+                repeats.parse().map_err(|_| Fault::Invalid)?,
+                drive.parse().map_err(|_| Fault::Invalid)?,
+                io::stdin().lock(),
+                io::stdout().lock(),
+                || start.elapsed().as_micros() as u64,
+            );
+        }
+    }
     let [mode, frequency, hz, rest @ ..] = args.as_slice() else {
         return Err(Fault::Invalid);
     };
@@ -283,6 +348,41 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn functional_reservation_cannot_renew_or_cross_either_floor() {
+        use astral_sentinel::admission::RESERVE;
+        let free = RESERVE + (192 << 20) + 1;
+        let pulse = format!("[{free},{free}]\n");
+        for (c, d) in [(free - 1, free), (free, RESERVE)] {
+            let input = format!("{pulse}[{c},{d}]\n");
+            let mut out = Vec::new();
+            assert_eq!(
+                watch_budget(2, 2, 0, input.as_bytes(), &mut out, || 0),
+                Err(Fault::Denied)
+            );
+            assert_eq!(out, b"ok\n");
+        }
+        let ticks = std::cell::Cell::new(0);
+        let mut out = Vec::new();
+        assert_eq!(
+            watch_budget(2, 2, 0, pulse.repeat(3).as_bytes(), &mut out, || {
+                let t = ticks.get();
+                ticks.set(t + 10_000_000);
+                t
+            }),
+            Err(Fault::Denied)
+        );
+        assert_eq!(out, b"ok\nok\n");
+        assert_eq!(
+            watch_budget(2, 1, 1, pulse.as_bytes(), Vec::new(), || 0),
+            Ok(())
+        );
+        assert_eq!(
+            watch_budget(2, 3, 0, pulse.as_bytes(), Vec::new(), || 0),
+            Err(Fault::Invalid)
+        );
+    }
+
     #[test]
     fn capture_replay_and_corruption() {
         let file = env::temp_dir().join(format!(

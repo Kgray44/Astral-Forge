@@ -1,9 +1,12 @@
 """Explicit, tiny D3D9 presentation test on the admitted reference laptop."""
 
 import argparse
+from contextlib import contextmanager
 import ctypes as ct
 import json
 import os
+import queue
+import shutil
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -80,8 +83,8 @@ def surface():
         hwnd = gui.CreateWindowEx(
             w.WS_EX_NOACTIVATE | w.WS_EX_TOOLWINDOW,
             "STATIC",
-            "Astral Forge presentation check",
-            w.WS_POPUP | w.WS_CAPTION,
+            "Astral Forge - Close to stop",
+            w.WS_POPUP | w.WS_CAPTION | w.WS_SYSMENU,
             24,
             24,
             320,
@@ -128,6 +131,7 @@ def surface():
             json.dumps(
                 dict(
                     pid=os.getpid(),
+                    controllerStopped=stop.is_set() and bool(gui.IsWindow(hwnd)),
                     d3d9PresentOk=len(calls),
                     qpcIntervals=calls,
                     otherStatus=other_status,
@@ -191,6 +195,7 @@ def verify_production(folder, meta):
     calls = [(int(a), int(b)) for a, b in report["qpcIntervals"]]
     if (
         report["pid"] != meta["pid"]
+        or report.get("controllerStopped") is not True
         or report["otherStatus"] != 0
         or not 2 <= len(calls) <= 160
         or report["d3d9PresentOk"] != len(calls)
@@ -259,28 +264,120 @@ def smoke(args):
         _smoke_in_slot(args)
 
 
+@contextmanager
+def functional_budget(args):
+    """One T0 reservation across the sequence, owned only by this controller."""
+    if not getattr(graphics._owner, "active", False):
+        raise RuntimeError("SlotRequired")
+    drive = {"C:": 0, "D:": 1}.get(graphics.ROOT.drive.upper())
+    if drive is None:
+        raise RuntimeError("Unknown recording volume")
+    proc = sp.Popen(
+        [
+            str(graphics.WORKER),
+            "functional-budget",
+            str(args.seconds),
+            str(args.repeat),
+            str(drive),
+        ],
+        stdin=sp.PIPE,
+        stdout=sp.PIPE,
+        creationflags=sp.CREATE_NO_WINDOW,
+    )
+    replies = queue.Queue(maxsize=2)
+
+    def receive():
+        with proc.stdout:
+            while True:
+                data = proc.stdout.readline(16)
+                if not data or replies.full():
+                    return
+                replies.put_nowait(data)
+
+    reader = threading.Thread(target=receive, daemon=True)
+
+    def refresh():
+        if proc.poll() is not None:
+            raise InterruptedError("T0 unavailable")
+        free = [shutil.disk_usage(v + ":/").free for v in "CD"]
+        try:
+            proc.stdin.write((json.dumps(free) + "\n").encode("ascii"))
+            proc.stdin.flush()
+            if replies.get(timeout=0.25) != b"ok\n" or proc.poll() is not None:
+                raise InterruptedError("T0 denied")
+        except (BrokenPipeError, queue.Empty) as exc:
+            raise InterruptedError("T0 unavailable") from exc
+
+    try:
+        reader.start()
+        yield refresh
+    finally:
+        try:
+            proc.stdin.close()
+            proc.wait(1)
+        finally:
+            graphics.terminate(proc)
+            if reader.ident is not None:
+                reader.join(1)
+        if proc.returncode or reader.is_alive():
+            raise RuntimeError("T0 controller failed")
+
+
 def _smoke_in_slot(args):
     graphics.reserve(192 * 1024**2)
     check_idle()
-    with graphics.first_light_sensor() as sensor:
+    with functional_budget(args) as refresh, graphics.first_light_sensor() as sensor:
         time.sleep(1)
         for trial in range(args.repeat):
             # Never retry a failed trial or wait out an interruption between runs.
             deadline = time.monotonic() + (args.wait if trial == 0 else 0)
-            _trial(args, sensor, deadline)
+            _trial(args, sensor, deadline, refresh)
 
 
-def _trial(args, sensor, deadline):
+def _trial(args, sensor, deadline, refresh):
     import lab
 
+    pulses = 0
+    last_reason = object()
+
+    def read(running):
+        nonlocal last_reason
+        sample = sensor.sample()
+        reason = lab.watch(sample, running)
+        if reason != last_reason:
+            print(
+                json.dumps(
+                    dict(
+                        guard=reason or "eligible",
+                        ac=sample.get("ac"),
+                        unidentifiedZoneC=sample.get("zone"),
+                        gpuC=sample.get("temp"),
+                        ageSeconds=sample.get("age"),
+                    )
+                ),
+                file=sys.stderr,
+                flush=True,
+            )
+            last_reason = reason
+        return reason
+
     def preflight():
-        await_admission(lambda: lab.watch(sensor.sample(), False), deadline)
+        await_admission(lambda: read(False), deadline)
+
+    def admit():
+        nonlocal pulses
+        preflight()
+        refresh()
+        pulses += 1
 
     def check(running):
+        nonlocal pulses
         check_idle()
-        reason = lab.watch(sensor.sample(), running)
+        reason = read(running)
         if reason:
             raise InterruptedError(reason)
+        refresh()
+        pulses += 1
 
     preflight()
     # Child waits for admission after discovery. The supervisor owns its lifetime.
@@ -305,10 +402,12 @@ def _trial(args, sensor, deadline):
             return report
 
     def verify(folder, meta):
-        check_idle()
+        check(True)
+        if (graphics.CAPTURES / "STOP").exists():
+            raise InterruptedError("Cancelled")
         if "surfaceSha256" not in meta:
             raise RuntimeError("Missing surface report")
-        return verify_production(folder, meta)
+        return dict(verify_production(folder, meta), governorChecks=pulses)
 
     try:
         args.pid = child.pid
@@ -332,7 +431,7 @@ def _trial(args, sensor, deadline):
                 raise InterruptedError("Surface deadline or exit")
 
         result = graphics.capture_in_slot(
-            args, service, cleanup, before_start=preflight, verify=verify
+            args, service, cleanup, before_start=admit, verify=verify
         )
         print(json.dumps(result))
     finally:

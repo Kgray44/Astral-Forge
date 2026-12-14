@@ -1,7 +1,7 @@
 """Opt-in Windows supervisor. No service, installer, listener or game hooks."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import ctypes as ct
 from ctypes import wintypes as wt
 import hashlib
@@ -63,18 +63,16 @@ def check_sensor_owners():
 def first_light_sensor():
     if not getattr(_owner, "active", False):
         raise RuntimeError("SlotRequired")
-    check_sensor_owners()
-    import sensors
+    from machine_lease import low_level_lease
 
-    sensor = sensors.Sentinel()
-    try:
-        yield sensor
-    finally:
-        try:
-            sensors.pdh.CloseQuery(sensor.query)
-        finally:
-            if sensor.gpu is not None:
-                sensors.nv.nvmlShutdown()
+    with low_level_lease():
+        check_sensor_owners()
+        import sensors
+
+        # The shared owner also closes NVML when initialization succeeded
+        # but device lookup failed, leaving sensor.gpu unset.
+        with closing(sensors.Sentinel()) as sensor:
+            yield sensor
 
 
 def digest(file, limit=CAP):
@@ -553,6 +551,8 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
                 "interactive",
                 "Other build or benchmark",
                 "External sensor owner",
+                "T0 unavailable",
+                "T0 denied",
                 "Cancelled",
                 "thermal hold",
                 "power hold",

@@ -1,8 +1,9 @@
 """Supervisor failure paths, no ETW or workload in CI."""
 
 from io import BytesIO
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -13,10 +14,74 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_low_level_lease_covers_sensor_lifetime(self):
+        order = []
+
+        @contextmanager
+        def exclusive():
+            order.append("enter")
+            try:
+                yield
+            finally:
+                order.append("leave")
+
+        sensors = Mock()
+        sensor = Mock(gpu=None)
+        sensor.close.side_effect = lambda: order.append("close")
+        sensors.Sentinel.side_effect = lambda: order.append("start") or sensor
+        with (
+            patch.object(g, "_owner", Mock(active=True)),
+            patch.object(g, "check_sensor_owners"),
+            patch.dict(g.sys.modules, {"sensors": sensors}),
+            patch("machine_lease.low_level_lease", side_effect=BlockingIOError) as lock,
+        ):
+            with self.assertRaises(BlockingIOError), g.first_light_sensor():
+                self.fail("competing owner")
+            sensors.Sentinel.assert_not_called()
+            lock.side_effect = exclusive
+            with self.assertRaises(InterruptedError), g.first_light_sensor():
+                raise InterruptedError()
+            self.assertEqual(order, ["enter", "start", "close", "leave"])
+
+    @unittest.skipUnless(
+        os.getenv("AF_TEST_BUDGET") == "1", "requires built Rust worker"
+    )
+    def test_real_budget_pipe_and_revocation(self):
+        # No ETW, qualification mutex or physical sensor access. Only substitute
+        # the outer lease state and deterministic capacity snapshots.
+        worker = g.WORKER if os.name == "nt" else g.WORKER.with_suffix("")
+        args = Mock(seconds=2, repeat=2)
+        with (
+            patch.object(g, "_owner", Mock(active=True)),
+            patch.object(g, "ROOT", Mock(drive="C:")),
+            patch.object(g, "WORKER", worker),
+            patch.object(
+                g.sp,
+                "CREATE_NO_WINDOW",
+                getattr(g.sp, "CREATE_NO_WINDOW", 0),
+                create=True,
+            ),
+            patch.object(
+                smoke.shutil, "disk_usage", return_value=Mock(free=32 << 30)
+            ) as usage,
+        ):
+            with smoke.functional_budget(args) as check:
+                check()
+                check()
+            with self.assertRaises((InterruptedError, RuntimeError)):
+                with smoke.functional_budget(args) as check:
+                    check()
+                    usage.return_value.free = 30 << 30
+                    check()
+                    self.fail("Storage revocation must stop the controller")
+
     def test_one_lease_across_repetitions_and_sensor_conflict(self):
         args = Mock(repeat=2, wait=30)
         with (
             patch.object(g, "qualification_slot", return_value=nullcontext()) as lease,
+            patch.object(
+                smoke, "functional_budget", return_value=nullcontext("pulse")
+            ) as budget,
             patch.object(
                 g, "first_light_sensor", return_value=nullcontext("sensor")
             ) as sensor,
@@ -38,7 +103,9 @@ class Supervisor(unittest.TestCase):
             smoke.smoke(args)
             lease.assert_called_once()
             sensor.assert_called_once()
-            self.assertEqual([c.args[-1] for c in trial.call_args_list], [130, 100])
+            budget.assert_called_once()
+            self.assertEqual([c.args[2] for c in trial.call_args_list], [130, 100])
+            self.assertTrue(all(c.args[3] == "pulse" for c in trial.call_args_list))
             trial.reset_mock()
             trial.side_effect = InterruptedError("user return")
             with self.assertRaisesRegex(InterruptedError, "user return"):
@@ -139,6 +206,7 @@ class Supervisor(unittest.TestCase):
                 dict(
                     pid=42,
                     d3d9PresentOk=3,
+                    controllerStopped=True,
                     otherStatus=0,
                     qpcIntervals=[["100", "101"], ["1100", "1101"], ["2100", "2101"]],
                 ),
