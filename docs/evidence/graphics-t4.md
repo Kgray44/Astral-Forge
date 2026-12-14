@@ -131,6 +131,12 @@ Before starting, require the following for a successful functional recording.
 * Require at least two increasing source timestamps within the call window spanning at least half the requested trace. The comparison uses CPUStartQPC in v2 and TimeInQPC in default mode. These describe different events. This check verifies overlap only. It cannot pair each API return to scanout.
 * Reject an early exit, missing header, missing independent report or failed replay. Inspect incomplete.json and surface.json locally for diagnostics. Only a matching replay and production check issue complete.json.
 
+## Post-capture cleanup review
+
+The two completed hardware recordings above predate the sequence receipt. T8 independently checked the original 108 CPU start times against the distinct application call brackets in order, all 3,132 exported fields and stamps, and absence of known workers and guards at 21:31 UTC. The existing recordings were rechecked read-only with the revised comparator and production verifier. They still matched with 53 and 55 rows. No new hardware trial was run for this change.
+
+The offline update on main 04ecb5c adopts the seven-name sensor list from T10 4e214ce and defers completion through final overlap checks and lock release. All 20 local Python tests passed, including the built-worker admission check using simulated free space. The new fault test simulated sensor shutdown failure, final overlap, outer lease release failure and failure publishing the second manifest. In each case the reader excluded both members and retained separate failure evidence. The success case also verified that damage to the second manifest invalidates the first member. These are injected failures, not evidence of a physical monitor conflict during the original captures.
+
 ## Explorer compatibility
 
 The original T9 import at ce9b3d8 did not recognize the standalone stream. In a separate Node 24.18.0 check, the generic readRecording function from T9 d48d4a5 opened all five unmodified private streams with complete=false. Counts were 899, 870, 870, 1,508 and 3,306 observations. T8 independently verified all 7,453 fields. No original stream was promoted.

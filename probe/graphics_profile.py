@@ -11,10 +11,12 @@ from observe import launch, sync_playwright
 
 
 def profile(args):
-    with graphics.qualification_slot():
+    with graphics.qualification_slot(final_check=graphics.check_sensor_owners):
         graphics.reserve(512 * 1024**2)
         with graphics.first_light_sensor() as sensor:
-            _profile_in_slot(args, sensor)
+            result = _profile_in_slot(args, sensor)
+    if result is not None:
+        print(json.dumps(result))
 
 
 def _profile_in_slot(args, sensor):
@@ -62,8 +64,7 @@ def _profile_in_slot(args, sensor):
                     if started is not None:
                         print(json.dumps(page.evaluate("window.forgeProfile()")))
 
-                result = graphics.capture_in_slot(args, service, stop_profile)
-                print(json.dumps(result))
+                return graphics.capture_in_slot(args, service, stop_profile)
             else:
                 service()
                 while time.monotonic() - started < args.seconds:

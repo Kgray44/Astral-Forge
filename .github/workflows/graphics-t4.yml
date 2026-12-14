@@ -1,10 +1,10 @@
 name: Graphics T4
 on:
   pull_request:
-    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics.py', '.github/workflows/graphics-t4.yml']
+    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics.py', 'probe/machine_lease.py', 'probe/sensor_owners.py', '.github/workflows/graphics-t4.yml']
   push:
     branches: [main]
-    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics.py', '.github/workflows/graphics-t4.yml']
+    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics.py', 'probe/machine_lease.py', 'probe/sensor_owners.py', '.github/workflows/graphics-t4.yml']
 permissions:
   contents: read
 jobs:

@@ -14,6 +14,107 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_pair_is_provisional_until_cleanup_and_publication(self):
+        runs = ["a" * 32, "b" * 32]
+        for failure in ("sensor", "overlap", "release", "second-write", None):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                folders = [base / run for run in runs]
+
+                def provisional():
+                    for folder in folders:
+                        self.assertFalse((folder / "complete.json").exists())
+
+                @contextmanager
+                def lease():
+                    yield
+                    provisional()
+                    if failure == "release":
+                        raise OSError("simulated release failure")
+
+                @contextmanager
+                def sensor():
+                    yield object()
+                    provisional()
+                    if failure == "sensor":
+                        raise RuntimeError("sensor cleanup")
+
+                def trial(*args):
+                    run = runs[len(g._owner.pending)]
+                    folder = base / run
+                    folder.mkdir()
+                    g.write(folder / "start.json", {"complete": False, "run": run})
+                    g._owner.pending[run] = dict(run=run, complete=True)
+                    provisional()
+                    return {}
+
+                def final():
+                    provisional()
+                    if failure == "overlap":
+                        raise InterruptedError("External sensor owner")
+
+                write = g.write
+
+                def publish(path, data):
+                    if (
+                        failure == "second-write"
+                        and path == folders[1] / "complete.json"
+                    ):
+                        raise OSError("publication failed")
+                    write(path, data)
+
+                with (
+                    patch.object(g.sys, "platform", "win32"),
+                    patch.object(g, "CAPTURES", base),
+                    patch.object(g, "qualification_lease", lease),
+                    patch.object(g, "first_light_sensor", sensor),
+                    patch.object(g, "check_trace_conflicts"),
+                    patch.object(g, "write", publish),
+                    patch.object(g, "reserve"),
+                    patch.object(smoke, "check_idle"),
+                    patch.object(smoke, "final_check", final),
+                    patch.object(smoke.time, "sleep"),
+                    patch.object(
+                        smoke, "functional_budget", return_value=nullcontext()
+                    ),
+                    patch.object(smoke, "_trial", trial),
+                    patch("builtins.print") as output,
+                ):
+                    args = Mock(wait=0, repeat=2)
+                    if failure:
+                        with self.assertRaises((OSError, RuntimeError)):
+                            smoke.smoke(args)
+                        output.assert_not_called()
+                        for folder in folders:
+                            receipt = json.loads(
+                                (folder / "excluded.json").read_bytes()
+                            )
+                            self.assertEqual(receipt["runs"], runs)
+                            self.assertEqual(
+                                receipt["stage"],
+                                {
+                                    "sensor": "cleanup",
+                                    "overlap": "final-check",
+                                    "release": "lease-release",
+                                    "second-write": "publication",
+                                }[failure],
+                            )
+                            self.assertEqual(receipt["overlap"], failure == "overlap")
+                            self.assertTrue((folder / "start.json").exists())
+                            self.assertFalse((folder / "sequence.json").exists())
+                            with self.assertRaises((ValueError, FileNotFoundError)):
+                                g.completed(folder.name)
+                        if failure != "second-write":
+                            provisional()
+                    else:
+                        smoke.smoke(args)
+                        self.assertEqual(output.call_count, 2)
+                        for run in runs:
+                            self.assertEqual(g.completed(run)[1]["sequenceRuns"], runs)
+                        (folders[1] / "complete.json").write_bytes(b"{}")
+                        with self.assertRaisesRegex(ValueError, "broken sequence"):
+                            g.completed(runs[0])
+
     def test_low_level_lease_covers_sensor_lifetime(self):
         order = []
 
@@ -26,9 +127,9 @@ class Supervisor(unittest.TestCase):
                 order.append("leave")
 
         sensors = Mock()
-        sensors.Sentinel.side_effect = lambda: order.append("start") or Mock()
-        sensors.pdh.CloseQuery.side_effect = lambda _: order.append("pdh")
-        sensors.nv.nvmlShutdown.side_effect = lambda: order.append("nvml")
+        sensor = Mock(gpu=None)
+        sensor.close.side_effect = lambda: order.append("close")
+        sensors.Sentinel.side_effect = lambda: order.append("start") or sensor
         with (
             patch.object(g, "_owner", Mock(active=True)),
             patch.object(g, "check_sensor_owners"),
@@ -41,6 +142,15 @@ class Supervisor(unittest.TestCase):
             lock.side_effect = exclusive
             with self.assertRaises(InterruptedError), g.first_light_sensor():
                 raise InterruptedError()
+            self.assertEqual(order, ["enter", "start", "close", "leave"])
+            order.clear()
+            sensors.Sentinel.side_effect = lambda: (
+                order.append("start") or Mock(spec=["gpu", "query"])
+            )
+            sensors.pdh.CloseQuery.side_effect = lambda _: order.append("pdh")
+            sensors.nv.nvmlShutdown.side_effect = lambda: order.append("nvml")
+            with g.first_light_sensor():
+                pass
             self.assertEqual(order, ["enter", "start", "pdh", "nvml", "leave"])
 
     @unittest.skipUnless(
@@ -93,11 +203,26 @@ class Supervisor(unittest.TestCase):
             ) as processes,
             patch.object(smoke.time, "monotonic", return_value=100),
             patch.object(smoke.time, "sleep"),
-            patch.object(smoke, "_trial") as trial,
+            patch.object(smoke, "_trial", return_value={}) as trial,
+            patch("builtins.print"),
         ):
-            with self.assertRaisesRegex(InterruptedError, "External sensor"):
-                smoke.smoke(args)
+            for name in (
+                "HWiNFO.exe",
+                "HwInfo32.exe",
+                "HWiNFO64.exe",
+                "HARDWARE-watch.exe",
+                "HWMonitor.exe",
+                "HWMonitor64.exe",
+                "MythCool.exe",
+            ):
+                processes.return_value = [Mock(info={"name": name})]
+                with (
+                    self.subTest(name=name),
+                    self.assertRaisesRegex(InterruptedError, "External sensor"),
+                ):
+                    smoke.smoke(args)
             sensor.assert_not_called()
+            budget.assert_not_called()
             lease.reset_mock()
             processes.return_value = []
             smoke.smoke(args)
