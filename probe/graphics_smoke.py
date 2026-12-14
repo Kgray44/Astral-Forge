@@ -204,7 +204,6 @@ def smoke(args):
 
     try:
         args.pid = child.pid
-        args.seconds = 4
         args.workload = "Astral Forge D3D9 300x60 capped at 30 Hz"
         args.display = None
         args.render_adapter = None
@@ -236,6 +235,13 @@ if __name__ == "__main__":
     mode.add_argument("--start", action="store_true")
     mode.add_argument("--surface", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--v2", action="store_true")
+    parser.add_argument(
+        "--seconds",
+        type=int,
+        choices=(2, 3, 4),
+        default=4,
+        help="Trace duration. Use two seconds for a functional check only.",
+    )
     parser.add_argument(
         "--wait",
         type=int,
