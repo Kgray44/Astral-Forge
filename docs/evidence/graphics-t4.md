@@ -1,6 +1,6 @@
 # Graphics performance and frame observability · T4.01–07
 
-2026-12-14 · T4 controller and worker aafae29 with provider 0de0388 on Sentinel v1 and main f8d3b26. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+2026-12-14 · T4 controller 4471ff1 and worker f6cce39 with provider 0de0388 on Sentinel v1 and main c5b8ab5. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
 
 | Scope | Evidence |
 |---|---|
@@ -23,7 +23,7 @@ python -m unittest discover -s probe
 node --check probe/graphics_profile.js
 ```
 
-Thirteen ordinary Rust tests and seventeen Python tests passed, including three existing safety tests. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, incomplete, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
+Fourteen ordinary Rust tests passed on hosted Windows and Ubuntu. Eighteen Python tests ran locally, including three existing safety tests. The separate Python to Rust admission test ran locally under the offline build lease and on both hosted platforms with AF_TEST_BUDGET=1. Ruff and JavaScript syntax checks passed. The five-event artificial case exercised two chains, a generated frame, missing display timestamp and cross-adapter copy. Sentinel catalog plus five batches used 47,048 bytes. Tests cover seeded scale invariance, percentile tails, unsupported modes, denial, loss, recovery, time reversal, queue overflow, stale samples, cancellation, T0 runtime ingestion, exact staleness boundary, lease revocation, ETW and storage exclusion, process exit, incomplete, corrupted and over-budget files. Supervisor failure tests use doubles. No live permission change or forced sensor loss.
 
 The T0 Runtime test feeds the provider after host admission, recovers from a disconnect and checks that revocation closes the input. The attribution tests use T3-shaped synthetic data based on the graphics.clients and graphics.dxgi descriptors from T3 revision e2919b4. They exercise a delayed frame arriving outside its original sampling window, a recycled PID, a compositor, impossible deltas and ambiguous source numbers. They do not verify physical routing. Supervisor tests also reject a nominally successful short capture and mismatched task or run identity. The ETL exercise below uses this same manifest identity check.
 
@@ -87,7 +87,15 @@ The [T10 host path](../../crates/graphics/README.md#t10-native-runtime-handoff) 
 
 T8 reported release of the T2 locks while HWiNFO was still present. The exclusive sensor window remained on hold. T4 did not start another trace or sensor engine during this hold. The controller now checks for known external monitoring processes before First Light initialization and during the functional workload. This check supplements T8 coordination. It cannot detect every engine or establish thermal identity.
 
-After T8 clears the host for a functional trial, use `python probe/graphics_smoke.py --start --seconds 2 --v2 --wait 30 --repeat 2`. One controller retains the qualification lease and First Light sensor across two runs with fresh preflight before each. Only the initial preflight may wait. An interrupted run ends the sequence immediately. Cross-check both completed identifiers with `python probe/graphics.py compare <first> <second>`. The two-second scope tests the path only. It cannot establish tail performance or observer overhead.
+### Guarded preflights on December 14
+
+After HWiNFO closed, T8 released a preflight window. At 21:06 UTC user activity blocked admission. Review found that the standalone controller lacked a live Governor reservation. No workload ran. The next worker added a single T0 Governor for both functional captures with denial on either drive's reserve, a fixed expiry and no renewal. Hosted tests checked revocation using simulated pressure. The local one-job offline refresh used a separate qualification lease and 256 MiB ReserveGuard estimate. The tested worker SHA-256 was `a6cb8577855645d3334c6f43c16232bbefd62b83ff73e20ed9c7c9ec10a5d56d`.
+
+T8 then coordinated a new preflight for 4471ff1. The controller acquired the shared qualification lock and the LowLevel.v1 lock around First Light. It verified both executable digests and existing Performance Log Users privileges without elevation. AC was present. At 21:15 UTC the unidentified ACPI zone and GPU initially read 82.05 °C and 61 °C. After inventory they read 85.05 °C and 62 °C. The pre-start zone limit is strictly below 83 °C. This is an admission input with unknown location. It cannot identify CPU die temperature or establish the cause of the rise.
+
+The controller stopped on that first hold, before Governor admission, trace opening or D3D9 activation. No second attempt, benchmark or recording. It reaped the waiting child and budget helper, closed the First Light query and NVML, and released both locks. The final process inventory returned zero T4 workers. No AF or T5 logger remained. The independent PresentMon-named session was untouched. T8 received the release for T5.
+
+After fresh T8 clearance for a functional trial, use `python probe/graphics_smoke.py --start --seconds 2 --v2 --wait 0 --repeat 2`. One controller retains the qualification lease and First Light sensor across two runs with fresh preflight before each. A hold ends the sequence immediately. Cross-check both completed identifiers with `python probe/graphics.py compare <first> <second>`. The two-second scope tests the path only. It cannot establish tail performance or observer overhead.
 
 Before starting, require the following for a successful functional recording.
 
