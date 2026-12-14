@@ -40,7 +40,7 @@ State ig(int r) {
     case 0:
         return ok;
     case 0x40000003:
-        return gone;
+        throw gone;
     case 0x40000006:
         return denied;
     case 0x40000007:

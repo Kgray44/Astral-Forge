@@ -21,7 +21,7 @@ State amd(int r) {
     case 0:
         return ok;
     case -5:
-        return gone;
+        throw gone;
     case -8:
     case -22:
         return unsupported;
@@ -97,19 +97,31 @@ void adl(Sink &s) {
             const char *unit;
             const char *note;
         };
-        static const Field fields[] = {{1, "CLK_GFXCLK", "MHz", "Graphics clock"},
-                                       {2, "CLK_MEMCLK", "MHz", "Memory clock"},
-                                       {8, "TEMPERATURE_EDGE", "C", "Die edge temperature"},
-                                       {14, "FAN_RPM", "rpm", "Fan speed"},
-                                       {19, "INFO_ACTIVITY_GFX", "%", "Graphics activity"},
-                                       {20, "INFO_ACTIVITY_MEM", "%", "Memory activity"},
-                                       {21, "GFX_VOLTAGE", "mV", "Graphics voltage"},
-                                       {23, "ASIC_POWER", "W", "ASIC power"},
-                                       {27, "TEMPERATURE_HOTSPOT", "C", "Die hot spot"},
-                                       {41, "BUS_LANES", "lanes", "PCIe lanes"}};
+        static const Field fields[] = {
+            {1, "CLK_GFXCLK", "MHz", "Graphics clock"},
+            {2, "CLK_MEMCLK", "MHz", "Memory clock"},
+            {8, "TEMPERATURE_EDGE", "C", "Die edge temperature"},
+            {14, "FAN_RPM", "rpm", "Fan speed"},
+            {19, "INFO_ACTIVITY_GFX", "%", "Graphics activity"},
+            {20, "INFO_ACTIVITY_MEM", "%", "Memory activity"},
+            {21, "GFX_VOLTAGE", "mV", "Graphics voltage"},
+            {23, "ASIC_POWER", "W",
+             "Driver ASIC power report, may include other APU domains, no independent rail validation"},
+            {15, "FAN_PERCENTAGE", "%", "Driver fan speed ratio"},
+            {35, "THROTTLER_STATUS", "mask", "Raw throttle mask in previous sampling period"},
+            {27, "TEMPERATURE_HOTSPOT", "C", "Die hot spot"},
+            {41, "BUS_LANES", "lanes", "PCIe lanes"}};
         for (auto &f : fields) {
             auto v = data.sensor[f.index];
             auto state = q != ok ? q : !v.supported ? unsupported : v.value < 0 ? invalid : ok;
+            if (f.index == 35) {
+                s.info(string("ADL2_New_QueryPMLogData_Get.PMLOG_") + f.key,
+                       q != ok       ? q
+                       : v.supported ? ok
+                                     : unsupported,
+                       to_string(u32(v.value)), f.note);
+                continue;
+            }
             s.put(string("ADL2_New_QueryPMLogData_Get.PMLOG_") + f.key, f.unit, state, v.value, f.note);
         }
     }

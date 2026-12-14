@@ -28,10 +28,10 @@ State nv(int r) {
         return unsupported;
     case 4:
         return denied;
-    case 6:
     case 15:
         return gone;
     case 1:
+    case 6:
     case 9:
     case 12:
     case 18:
@@ -46,7 +46,11 @@ struct Nvml {
     Exit shutdown = lib.find<Exit>("nvmlShutdown");
     template <class... Args> State get(const char *name, Args... args) const {
         auto fn = lib.find<int (*)(Args...)>(name);
-        return fn ? nv(fn(args...)) : unsupported;
+        auto state = fn ? nv(fn(args...)) : unsupported;
+        // A lost device invalidates native handles. Never keep issuing queries into a reset.
+        if (state == gone)
+            throw gone;
+        return state;
     }
     Nvml() {
         if (!shutdown)
@@ -120,7 +124,44 @@ struct Nvml {
             auto state = get(api, h, &x);
             s.put(api, unit, state, x, desc);
         };
-        gauge("nvmlDeviceGetPowerUsage", "mW", "Device power, architecture dependent averaging");
+        gauge("nvmlDeviceGetPowerUsage", "mW",
+              "Driver reported device power, architecture dependent averaging. No independent rail "
+              "validation.");
+        gauge("nvmlDeviceGetPcieSpeed", "Mbps", "Current PCIe link speed");
+        u32 maxCode = 0;
+        q = get("nvmlDeviceGetPcieLinkMaxSpeed", h, &maxCode);
+        s.info("nvmlDeviceGetPcieLinkMaxSpeed", q, to_string(maxCode),
+               "NVML_PCIE_LINK_MAX_SPEED constant, raw code");
+        u32 lower = 0, upper = 0;
+        q = get("nvmlDeviceGetPowerManagementLimitConstraints", h, &lower, &upper);
+        if (q == ok && lower > upper)
+            q = invalid;
+        s.put("nvmlDeviceGetPowerManagementLimitConstraints.min", "mW", q, lower,
+              "Reported minimum configurable limit, not consumption");
+        s.put("nvmlDeviceGetPowerManagementLimitConstraints.max", "mW", q, upper,
+              "Reported maximum configurable limit, not consumption");
+        u64 mask = 0;
+        q = get("nvmlDeviceGetSupportedClocksEventReasons", h, &mask);
+        s.info("nvmlDeviceGetSupportedClocksEventReasons", q, to_string(mask),
+               "Supported reason bits, separate from current limit flags");
+        u32 sessions = 0, fps = 0, latency = 0;
+        q = get("nvmlDeviceGetEncoderStats", h, &sessions, &fps, &latency);
+        s.put("nvmlDeviceGetEncoderStats.sessionCount", "sessions", q, sessions,
+              "Active encoder sessions");
+        if (q == ok && !sessions)
+            q = unavailable;
+        s.put("nvmlDeviceGetEncoderStats.averageFps", "frames/s", q, fps,
+              "Encoder sessions trailing average, not display or inference rate");
+        s.put("nvmlDeviceGetEncoderStats.averageLatency", "us/encode", q, latency,
+              "Average encode latency across active sessions");
+        Memory bar{};
+        q = get("nvmlDeviceGetBAR1MemoryInfo", h, &bar);
+        if (q == ok && (bar.free > bar.total || bar.used > bar.total))
+            q = invalid;
+        s.put("nvmlDeviceGetBAR1MemoryInfo.bar1Total", "B", q, double(bar.total),
+              "BAR1 aperture capacity, distinct from framebuffer");
+        s.put("nvmlDeviceGetBAR1MemoryInfo.bar1Used", "B", q, double(bar.used),
+              "Mapped BAR1 space, not additional VRAM");
         gauge("nvmlDeviceGetPowerManagementLimit", "mW", "Configured power limit");
         gauge("nvmlDeviceGetEnforcedPowerLimit", "mW", "Enforced power limit");
         gauge("nvmlDeviceGetPowerManagementDefaultLimit", "mW", "Default power limit");
@@ -162,6 +203,30 @@ struct Nvml {
     }
 };
 } // namespace
+// Qualification only. Each run stops at one boundary, with no sensor or client calls.
+void nvml_boundary(int stage) {
+    if (stage < 0 || stage > 3)
+        throw invalid;
+    if (stage == 0) {
+        Library load{L"nvml.dll"};
+        return;
+    }
+    Nvml lib;
+    if (stage == 1)
+        return;
+    u32 count = 0;
+    auto q = lib.get("nvmlDeviceGetCount_v2", &count);
+    if (q != ok)
+        throw q;
+    if (count != 1)
+        throw unavailable; // Never choose between several possible targets by index.
+    if (stage == 2)
+        return;
+    Handle device = nullptr;
+    q = lib.get("nvmlDeviceGetHandleByIndex_v2", 0u, &device);
+    if (q != ok || !device)
+        throw q == ok ? unavailable : q;
+}
 void nvml(Sink &s) {
     Nvml lib;
     u32 n = 0;
@@ -223,7 +288,7 @@ struct Api {
         case -175:
             return denied;
         case -10:
-            return gone;
+            throw gone;
         case -2:
         case -4:
         case -6:

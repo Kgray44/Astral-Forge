@@ -32,6 +32,24 @@ pub fn import(report: &str, stamp: Stamp) -> Result<Tape, Fault> {
     stamp.validate()?;
     let mut headers = 0;
     let mut watts = None;
+    let mut columns = None;
+    let mut migrations = Some(0u64);
+    let mut errors = Some(0u64);
+    let mut seen = std::collections::BTreeSet::new();
+    fn accumulate(total: &mut Option<u64>, field: &str) -> Result<(), Fault> {
+        if matches!(field, "" | "N/A" | "-") {
+            *total = None;
+        } else {
+            let v = field.parse::<u64>().map_err(|_| Fault::Invalid)?;
+            if let Some(sum) = total {
+                *sum = sum
+                    .checked_add(v)
+                    .filter(|v| *v <= MAX_SAFE_INTEGER)
+                    .ok_or(Fault::Exhausted)?;
+            }
+        }
+        Ok(())
+    }
     let mut memory = None;
     let mut contexts = 0u32;
     let mut submissions = 0u64;
@@ -46,6 +64,15 @@ pub fn import(report: &str, stamp: Stamp) -> Result<Tape, Fault> {
         {
             if watts.replace(number(s, " Watts")?).is_some() {
                 return Err(Fault::Conflict);
+            }
+        }
+        if let Some(s) = line
+            .strip_prefix("Total Columns")
+            .and_then(|s| s.trim().strip_prefix(':'))
+        {
+            let count = s.trim().parse::<u32>().map_err(|_| Fault::Invalid)?;
+            if count == 0 || columns.replace(count).is_some() {
+                return Err(Fault::Invalid);
             }
         }
         if let Some(s) = line.strip_prefix("Total Memory Usage:") {
@@ -68,11 +95,22 @@ pub fn import(report: &str, stamp: Stamp) -> Result<Tape, Fault> {
                 {
                     return Err(Fault::Unsupported);
                 }
+                if table {
+                    return Err(Fault::Conflict);
+                }
                 table = true;
             } else if table && fields.first().is_some_and(|s| s.parse::<u32>().is_ok()) {
                 if fields.len() != 6 || fields[1].parse::<u32>().is_err() {
                     return Err(Fault::Invalid);
                 }
+                if !seen.insert((
+                    fields[0].parse::<u32>().map_err(|_| Fault::Invalid)?,
+                    fields[1].parse::<u32>().map_err(|_| Fault::Invalid)?,
+                )) {
+                    return Err(Fault::Conflict);
+                }
+                accumulate(&mut migrations, fields[3])?;
+                accumulate(&mut errors, fields[4])?;
                 let n = fields[2].parse::<u64>().map_err(|_| Fault::Invalid)?;
                 submissions = submissions
                     .checked_add(n)
@@ -82,7 +120,7 @@ pub fn import(report: &str, stamp: Stamp) -> Result<Tape, Fault> {
             }
         }
     }
-    if headers != 1 || (watts.is_some() && memory.is_some()) {
+    if headers != 1 || ((watts.is_some() || columns.is_some()) && (memory.is_some() || table)) {
         return Err(Fault::Invalid);
     }
     let mut c = Catalog {
@@ -129,6 +167,16 @@ pub fn import(report: &str, stamp: Stamp) -> Result<Tape, Fault> {
             c.metrics.push(d);
             b.samples.push(reading(id, Value::Gauge(value)));
         };
+    if let Some(v) = columns {
+        add(
+            "platform.columns",
+            "platform.Total Columns",
+            "columns",
+            Class::DriverReport,
+            v.into(),
+            "Hardware column count from XRT platform report. No utilization inferred.",
+        );
+    }
     if let Some(v) = watts {
         add(
             "platform.power",
@@ -150,6 +198,26 @@ pub fn import(report: &str, stamp: Stamp) -> Result<Tape, Fault> {
         );
     }
     if contexts > 0 && memory.is_some() {
+        if let Some(v) = migrations {
+            add(
+                "aie.migrations",
+                "aie-partitions.Migrations",
+                "migrations",
+                Class::Derived,
+                v as f64,
+                "Sum across current numeric context rows. Context churn breaks continuity.",
+            );
+        }
+        if let Some(v) = errors {
+            add(
+                "aie.errors",
+                "aie-partitions.Err",
+                "errors",
+                Class::Derived,
+                v as f64,
+                "Sum of the current XRT context Err fields. No inference failure attribution.",
+            );
+        }
         add(
             "aie.contexts",
             "aie-partitions.Ctx ID",
@@ -190,6 +258,17 @@ fn private_columns_excluded_and_ambiguous_reports_rejected() {
     let raw = String::from_utf8(bytes).unwrap();
     assert!(!raw.contains("private.exe") && !raw.contains("24728") && !raw.contains("0000:01"));
     assert!(raw.contains("aie.submissions") && raw.contains("99.0"));
+    assert!(raw.contains("aie.migrations") && raw.contains("aie.errors"));
+    let partial = text.replace("99|0|0", "99|N/A|3");
+    let raw =
+        String::from_utf8(import(&partial, stamp.clone()).unwrap().encode().unwrap()).unwrap();
+    assert!(!raw.contains("aie.migrations") && raw.contains("aie.errors"));
+    assert!(import(&format!("{text}|24728|8|99|0|0|Normal|"), stamp.clone()).is_err());
+    let platform = "[0] : NPU Example\nTotal Columns : 8\nEstimated Power : 0.001 Watts";
+    let raw =
+        String::from_utf8(import(platform, stamp.clone()).unwrap().encode().unwrap()).unwrap();
+    assert!(raw.contains("platform.columns") && raw.contains("Modeled"));
+    assert!(import(&platform.replace(": 8", ": 0"), stamp.clone()).is_err());
     assert!(import(&text.repeat(2), stamp.clone()).is_err());
     assert!(import(
         "[0] : NPU Example\nEstimated Power : NaN Watts",

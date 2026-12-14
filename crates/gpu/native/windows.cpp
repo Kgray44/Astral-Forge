@@ -17,8 +17,8 @@ static State status(HRESULT hr) {
         return ok;
     if (hr == E_ACCESSDENIED)
         return denied;
-    if (hr == DXGI_ERROR_DEVICE_REMOVED)
-        return gone;
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG)
+        throw gone;
     if (hr == E_NOTIMPL || hr == DXGI_ERROR_UNSUPPORTED || hr == E_NOINTERFACE)
         return unsupported;
     return failed;
@@ -82,7 +82,7 @@ static void passive(Sink &s) {
             unsigned vendor = 0;
             if (!prop(SPDRP_BUSNUMBER, bus) || !prop(SPDRP_ADDRESS, address) ||
                 !prop(SPDRP_HARDWAREID, hw) || swscanf_s(hw, L"PCI\\VEN_%4x", &vendor) != 1)
-                continue;
+                throw unavailable; // Incomplete device coverage cannot authorize active polling.
             bool compute = cls == &GUID_DEVCLASS_COMPUTEACCELERATOR;
             if (!prop(SPDRP_DEVICEDESC, name))
                 wcscpy_s(name, L"PCI adapter");
@@ -301,6 +301,13 @@ static void activity(Sink &s, IDXCoreAdapter *a, bool clients) {
                       q == ok && !freq.frequency ? unavailable : q, double(freq.frequency),
                       "Engine clock " + label);
             }
+        if (!clients) {
+            DXCoreFrequencyQueryOutput memoryClock{};
+            auto state = query(S::AdapterMemoryFrequencyHertz, node, memoryClock);
+            s.put(prefix + "AdapterMemoryFrequencyHertz", "Hz",
+                  state == ok && !memoryClock.frequency ? unavailable : state,
+                  double(memoryClock.frequency), "Physical adapter memory frequency");
+        }
         if (!clients)
             for (auto type : {DXCoreMemoryType::Dedicated, DXCoreMemoryType::Shared}) {
                 DXCoreMemoryQueryInput in{node, type};
@@ -324,10 +331,9 @@ static void activity(Sink &s, IDXCoreAdapter *a, bool clients) {
                 DXCoreEngineQueryInput in{{node, i}, pid};
                 DXCoreEngineQueryOutput out{};
                 auto q = query(S::AdapterEngineRunningTimeByProcessMicroseconds, in, out);
-                if (q == ok && !out.processQuerySucceeded)
+                if (q == ok && (!out.processQuerySucceeded || !process.current()))
                     q = unavailable;
-                if (q == ok && !out.runningTime)
-                    continue; // Sparse process series
+                // Keep zero baselines for the first interval of work after idle.
                 s.count(prefix + "engine[" + to_string(i) +
                             "].AdapterEngineRunningTimeByProcessMicroseconds",
                         "us", q, out.runningTime, "Per-process cumulative engine time", pid,
@@ -337,9 +343,12 @@ static void activity(Sink &s, IDXCoreAdapter *a, bool clients) {
                 DXCoreProcessMemoryQueryInput in{node, type, pid};
                 DXCoreProcessMemoryQueryOutput out{};
                 auto q = query(S::AdapterMemoryUsageByProcessBytes, in, out);
-                if (q == ok && !out.processQuerySucceeded)
+                if (q == ok && (!out.processQuerySucceeded || !process.current()))
                     q = unavailable;
                 string scope = prefix + (type == DXCoreMemoryType::Dedicated ? "dedicated." : "shared.");
+                s.put(scope + "AdapterMemoryUsageByProcessBytes.committed", "B", q,
+                      double(out.memoryUsage.committed), "Process commitment. Shared pages may overlap.",
+                      {}, pid, process.birth);
                 s.put(scope + "AdapterMemoryUsageByProcessBytes.resident", "B", q,
                       double(out.memoryUsage.resident), "Process residency. Shared pages may overlap.",
                       {}, pid, process.birth);
@@ -350,7 +359,7 @@ static void activity(Sink &s, IDXCoreAdapter *a, bool clients) {
         s.put("DXCore.AdapterInUseProcessSet.unresolved", "entries", pq, skipped,
               "Node and PID pairs without verified creation time");
 }
-static void compute(Sink &s, bool clients) {
+static void compute(Sink &s, bool clients, bool graphicsOnly = false) {
     Library dll(L"dxcore.dll");
     auto create = dll.find<HRESULT(WINAPI *)(REFIID, void **)>("DXCoreCreateAdapterFactory");
     if (!create)
@@ -363,6 +372,8 @@ static void compute(Sink &s, bool clients) {
     for (auto attr :
          {DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU, DXCORE_HARDWARE_TYPE_ATTRIBUTE_COMPUTE_ACCELERATOR,
           DXCORE_ADAPTER_ATTRIBUTE_D3D12_CORE_COMPUTE, DXCORE_ADAPTER_ATTRIBUTE_D3D12_GRAPHICS}) {
+        if (graphicsOnly && attr != DXCORE_ADAPTER_ATTRIBUTE_D3D12_GRAPHICS)
+            continue;
         ComPtr<IDXCoreAdapterList> list;
         if (FAILED(factory->CreateAdapterList(1, &attr, IID_PPV_ARGS(&list))))
             continue;
@@ -390,6 +401,16 @@ static void compute(Sink &s, bool clients) {
                 s.label = name;
             else
                 s.label = "DXCore adapter";
+            DXCoreHardwareIDParts parts{};
+            auto identity = status(a->GetProperty(P::HardwareIDParts, &parts));
+            s.put("DXCore.HardwareIDParts.vendorID", "id", identity, parts.vendorID,
+                  "Driver vendor identifier");
+            s.put("DXCore.HardwareIDParts.deviceID", "id", identity, parts.deviceID,
+                  "Driver device model");
+            s.put("DXCore.HARDWARE_TYPE_NPU", "bool", ok, npu, "DXCore NPU hardware attribute");
+            s.put("DXCore.D3D12_CORE_COMPUTE", "bool", ok,
+                  a->IsAttributeSupported(DXCORE_ADAPTER_ATTRIBUTE_D3D12_CORE_COMPUTE),
+                  "D3D12 compute capability, not execution");
             bool integrated = false;
             auto q = status(a->GetProperty(P::IsIntegrated, &integrated));
             s.put("DXCore.IsIntegrated", "bool", q, integrated, "Integrated adapter reported by driver");
@@ -401,13 +422,101 @@ static void compute(Sink &s, bool clients) {
                   a->IsAttributeSupported(DXCORE_ADAPTER_ATTRIBUTE_D3D12_GENERIC_ML),
                   "Generic machine learning support only");
             activity(s, a.Get(), clients);
+            if (!a->IsValid() || list->IsStale())
+                throw gone;
         }
     }
 }
 
+// Share T2's cross-process exclusion on every direct vendor acquisition.
+// First creator only. Never wait behind another collector or read the producer's data.
+struct SensorSlot {
+    HANDLE h = nullptr;
+    SensorSlot(const SensorSlot &) = delete;
+    explicit SensorSlot(bool vendor, const wchar_t *name = L"Global\\AstralForge.LowLevel.v1") {
+        if (!vendor)
+            return;
+        SetLastError(ERROR_SUCCESS);
+        h = CreateMutexW(nullptr, TRUE, name);
+        DWORD error = GetLastError();
+        if (!h)
+            throw error == ERROR_ACCESS_DENIED ? denied : failed;
+        if (error == ERROR_ALREADY_EXISTS) {
+            CloseHandle(h);
+            throw conflict;
+        }
+    }
+    void check(const wchar_t *name = L"Global\\HWiNFO_SENS_SM2") const {
+        if (!h)
+            return;
+        HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+        if (mapping) {
+            CloseHandle(mapping);
+            throw conflict;
+        }
+        if (GetLastError() != ERROR_FILE_NOT_FOUND)
+            throw denied;
+    }
+    ~SensorSlot() {
+        if (h) {
+            ReleaseMutex(h);
+            CloseHandle(h);
+        }
+    }
+};
+
+void nvml_boundary(int stage);
+extern "C" int qualification_nvml(int stage) noexcept {
+    try {
+        SensorSlot slot(true);
+        slot.check();
+        nvml_boundary(stage);
+        return ok;
+    } catch (State q) {
+        return q;
+    } catch (...) {
+        return failed;
+    }
+}
+
+extern "C" int sensor_slot_fixture() noexcept {
+    try {
+        std::wstring name = L"Local\\AstralForge.T3.Test." + std::to_wstring(GetCurrentProcessId());
+        {
+            SensorSlot first(true, name.c_str());
+            try {
+                SensorSlot second(true, name.c_str());
+                return failed;
+            } catch (State q) {
+                if (q != conflict)
+                    return failed;
+            }
+        }
+        SensorSlot next(true, name.c_str());
+        auto map = name + L".testmap";
+        next.check(map.c_str());
+        HANDLE handle =
+            CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 32, map.c_str());
+        if (!handle)
+            return failed;
+        State result = failed;
+        try {
+            next.check(map.c_str());
+        } catch (State q) {
+            if (q == conflict)
+                result = ok;
+        }
+        CloseHandle(handle);
+        return result;
+    } catch (...) {
+        return failed;
+    }
+}
 extern "C" int read_graphics(int provider, void *context, Emit emit) noexcept {
     Sink s{context, emit, {}, {}};
     try {
+        SensorSlot slot(provider >= 3 && provider <= 6);
+        slot.check();
         switch (provider) {
         case 0:
             passive(s);
@@ -429,6 +538,9 @@ extern "C" int read_graphics(int provider, void *context, Emit emit) noexcept {
             break;
         case 6:
             intel(s);
+            break;
+        case 8:
+            compute(s, false, true);
             break;
         case 7:
             compute(s, true);

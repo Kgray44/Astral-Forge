@@ -31,6 +31,7 @@ fn fixture(source: Source, boot: &str, _: &Cancellation) -> Result<Frame, Fault>
         4 => r.text = "1",
         5 => r.quality = Quality::Unsupported,
         6 => r.quality = Quality::Failed,
+        7 => return Err(Fault::Disconnected),
         _ => {}
     }
     frame.insert(source, boot, r)?;
@@ -157,6 +158,26 @@ fn cadence_gaps_boot_and_monotonic_validation() {
         Err(Fault::Invalid)
     );
 }
+#[test]
+fn driver_loss_forgets_prior_counters_and_requires_discovery() {
+    let (mut g, c) = init();
+    sample(&mut g, &c, 1);
+    SCENARIO.set(7);
+    assert_eq!(call(&mut g, request(&c, 2)), Err(Fault::Disconnected));
+    assert!(g.counters.is_empty() && g.catalog.is_none());
+    assert_eq!(call(&mut g, request(&c, 3)), Err(Fault::Unavailable));
+    SCENARIO.set(4);
+    let Ok(Reply::Catalog(next)) = call(&mut g, Request::Discover) else {
+        panic!()
+    };
+    assert!(next.generation > c.generation);
+    let b = sample(&mut g, &next, 4);
+    assert!(b.gap);
+    assert_eq!(b.samples[0].quality, Quality::Good);
+    assert_eq!(g.costs["sample.attempts"], 3);
+    assert_eq!(g.costs["sample.faults"], 1);
+}
+
 #[test]
 fn shutdown_even_after_cancellation() {
     let (mut g, c) = init();
@@ -362,6 +383,162 @@ fn runtime_blocks_vendor_overlap_before_read_and_accepts_passive_concurrently() 
     assert_eq!(host.hub().retained().0, 2);
     assert!(host.shutdown().is_empty());
 }
+#[test]
+fn hybrid_activity_is_scoped_to_engines_and_fresh_display_observations() {
+    use activity::{adapters, utilization, Role};
+    use astral_sentinel::hub::Hub;
+    let make = |source: Source| {
+        let (mut g, mut c) = init();
+        let mut b = sample(&mut g, &c, 1);
+        let mut f = Frame::default();
+        for (key, integrated) in [("luid.1", 1.), ("luid.2", 0.)] {
+            if source == Source::Power {
+                let mut r = row(
+                    if integrated > 0. {
+                        "pci.4098.0.2.0.0"
+                    } else {
+                        "pci.4318.0.1.0.0"
+                    },
+                    "SPDRP_DEVICE_POWER_DATA.PD_MostRecentPowerState",
+                    "enum",
+                );
+                r.text = "D0";
+                f.insert(source, "epoch", r).unwrap();
+                continue;
+            }
+            let mut add = |id: &str, unit: &str, x: f64| {
+                let mut r = row(key, id, unit);
+                r.number = x;
+                if unit == "us" {
+                    if id.contains("engine[0]") {
+                        r.note = "Cumulative engine running time 3D";
+                    }
+                    r.text = "0"
+                }
+                f.insert(source, "epoch", r).unwrap();
+            };
+            if source == Source::Engines {
+                add("DXCore.HardwareIDParts.vendorID", "id", 4318.);
+                add("DXCore.HardwareIDParts.deviceID", "id", 42.);
+                add("DXCore.IsIntegrated", "bool", integrated);
+                add("DXCore.PhysicalAdapterCount", "nodes", 1.);
+                add("DXCore.node[0].AdapterEngineCount", "engines", 2.);
+                for n in 0..2 {
+                    add(
+                        &format!("DXCore.node[0].engine[{n}].AdapterEngineRunningTimeMicroseconds"),
+                        "us",
+                        0.,
+                    );
+                }
+            } else {
+                add(
+                    "DXGI_ADAPTER_DESC1.VendorId",
+                    "id",
+                    if integrated > 0. { 4098. } else { 4318. },
+                );
+                add("DXGI_ADAPTER_DESC1.DeviceId", "id", 42.);
+                add("QueryDisplayConfig.activeTargets", "targets", integrated);
+                add("KMTQAITYPE_ADAPTERTYPE.RenderSupported", "bool", 1.);
+                add("DXGI_ADAPTER_DESC1.DedicatedVideoMemory", "B", 800.);
+                add("DXGI_ADAPTER_DESC1.SharedSystemMemory", "B", 1600.);
+                let mut r = row(key, "KMTQAITYPE_ADAPTERADDRESS", "enum");
+                r.text = if integrated > 0. { "2.0.0" } else { "1.0.0" };
+                f.insert(source, "epoch", r).unwrap();
+            }
+        }
+        c.provider = format!("graphics.{}", source.name());
+        b.provider = c.provider.clone();
+        c.devices = f.devices.into_values().collect();
+        (c.metrics, b.samples) = f.rows.into_values().unzip();
+        (c, b)
+    };
+    let (dx, paths) = make(Source::Graphics);
+    let (c, a) = make(Source::Engines);
+    let mut b = a.clone();
+    b.stamp.mono_us += 1_000_000;
+    b.stamp.utc_us += 1_000_000;
+    b.sequence += 1;
+    b.gap = false;
+    for s in &mut b.samples {
+        if s.id.starts_with("luid.2/") && s.id.ends_with("Microseconds") {
+            s.value = Some(Value::Count("750000".into()));
+        }
+    }
+    let (derived, duty) = utilization(&c, &a, &b).unwrap();
+    let mut hub = Hub::new(8, MAX_FRAME).unwrap();
+    for (catalog, reading) in [
+        make(Source::Power),
+        (dx, paths),
+        (c.clone(), a.clone()),
+        (c.clone(), b.clone()),
+        (derived.clone(), duty),
+    ] {
+        hub.register(catalog).unwrap();
+        hub.ingest(reading).unwrap();
+    }
+    let views = adapters(&hub, &b.stamp, Source::Engines).unwrap();
+    assert_eq!(views["luid.1"].active_targets, Some(1));
+    assert_eq!(views["luid.1"].role, Role::Integrated);
+    let gpu = &views["luid.2"];
+    assert_eq!(gpu.role, Role::Discrete);
+    assert_eq!(gpu.busiest_3d_pct, Some(75.));
+    assert_eq!(gpu.last_pci_power, Some(host::Power::D0));
+    assert_eq!(views["luid.1"].last_pci_power, None);
+    assert_eq!(gpu.active_targets, Some(0));
+    assert_eq!(gpu.render_supported, Some(true));
+    assert_eq!(gpu.busiest_engine_pct, Some(75.));
+    assert!(gpu.complete_engine_coverage);
+    assert_eq!(
+        (gpu.dedicated_capacity, gpu.shared_limit),
+        (Some(800), Some(1600))
+    );
+    let mut now = b.stamp.clone();
+    now.mono_us += 90_000_000;
+    now.utc_us += 90_000_000;
+    let stale = adapters(&hub, &now, Source::Engines).unwrap();
+    assert_eq!(stale["luid.2"].busiest_engine_pct, None);
+    assert_eq!(stale["luid.1"].active_targets, None);
+    b.samples.retain(|s| {
+        s.id.ends_with("engine[0].AdapterEngineRunningTimeMicroseconds")
+    });
+    b.samples[0].value = Some(Value::Count("1000001".into()));
+    let (same, partial) = utilization(&c, &a, &b).unwrap();
+    assert_eq!(derived, same);
+    assert_eq!(
+        partial
+            .samples
+            .iter()
+            .filter(|s| s.quality == Quality::Missing)
+            .count(),
+        2
+    );
+    assert_eq!(partial.samples[0].quality, Quality::Invalid);
+    b.gap = true;
+    assert_eq!(utilization(&c, &a, &b), Err(Fault::Invalid));
+}
+
+#[test]
+fn electrical_domains_ignore_limits_and_keep_estimates_separate() {
+    use activity::{electrical, Electrical};
+    let (_, c) = init();
+    let mut d = c.metrics[0].clone();
+    d.source = "nvml".into();
+    d.unit = "mW".into();
+    d.original_id = "nvmlDeviceGetPowerManagementLimit".into();
+    assert_eq!(electrical(&d), None);
+    d.original_id = "nvmlDeviceGetPowerUsage".into();
+    assert_eq!(electrical(&d), Some(Electrical::Reported));
+    for (class, kind) in [
+        (Class::Physical, Electrical::Measured),
+        (Class::Modeled, Electrical::Estimated),
+        (Class::FirmwareEstimate, Electrical::Estimated),
+        (Class::Derived, Electrical::Derived),
+    ] {
+        d.class = class;
+        assert_eq!(electrical(&d), Some(kind));
+    }
+}
+
 #[test]
 fn duplicate_target_numbers_on_different_adapters_do_not_collide() {
     use astral_sentinel::hub::Hub;

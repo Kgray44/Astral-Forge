@@ -104,8 +104,17 @@ pub(super) fn read(source: Source, boot: &str, cancel: &Cancellation) -> Result<
         6 => Err(Fault::Invalid),
         7 => Err(Fault::Exhausted),
         8 => Err(Fault::Cancelled),
+        9 => Err(Fault::Conflict),
         _ => Err(Fault::Failed),
     }
+}
+#[cfg(test)]
+#[test]
+fn sensor_exclusion_uses_only_local_test_objects() {
+    extern "C" {
+        fn sensor_slot_fixture() -> i32;
+    }
+    assert_eq!(unsafe { sensor_slot_fixture() }, 0);
 }
 #[cfg(test)]
 #[test]

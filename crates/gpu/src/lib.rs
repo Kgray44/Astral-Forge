@@ -21,8 +21,9 @@ pub enum Source {
     Adl,
     Igcl,
     Clients,
+    Engines,
 }
-pub const SOURCES: [Source; 8] = [
+pub const SOURCES: [Source; 9] = [
     Source::Power,
     Source::Graphics,
     Source::Compute,
@@ -31,12 +32,13 @@ pub const SOURCES: [Source; 8] = [
     Source::Adl,
     Source::Igcl,
     Source::Clients,
+    Source::Engines,
 ];
 
 impl Source {
     pub fn name(self) -> &'static str {
         [
-            "pnp", "dxgi", "dxcore", "nvml", "nvapi", "adl", "igcl", "clients",
+            "pnp", "dxgi", "dxcore", "nvml", "nvapi", "adl", "igcl", "clients", "engines",
         ][self as usize]
     }
     fn dependency(self) -> &'static str {
@@ -48,6 +50,7 @@ impl Source {
             "nvapi64.dll",
             "atiadlxx.dll",
             "ControlLib.dll",
+            "dxcore.dll",
             "dxcore.dll",
         ][self as usize]
     }
@@ -75,16 +78,21 @@ impl Source {
     }
     fn conflicts(self) -> Vec<String> {
         match self {
-            Self::Nvml | Self::Nvapi => vec!["phase1.nvml".into(), "nvidia.driver".into()],
-            Self::Adl => vec!["amd.adl".into()],
-            Self::Igcl => vec!["intel.igcl".into()],
+            Self::Nvml | Self::Nvapi => vec![
+                "sensor.low-level".into(),
+                "phase1.nvml".into(),
+                "nvidia.driver".into(),
+            ],
+            Self::Adl => vec!["sensor.low-level".into(), "amd.adl".into()],
+            Self::Igcl => vec!["sensor.low-level".into(), "intel.igcl".into()],
+            Self::Compute | Self::Engines => vec!["dxcore.engines".into()],
             _ => vec![],
         }
     }
     fn cadence(self) -> Cadence {
         let default_us = match self {
-            Self::Compute => 1_000_000,
-            Self::Graphics => 30_000_000,
+            Self::Compute | Self::Engines => 1_000_000,
+            Self::Graphics | Self::Nvapi => 30_000_000,
             _ => 5_000_000,
         };
         Cadence {
@@ -344,6 +352,7 @@ pub struct Graphics {
     fault: Option<Fault>,
     counters: BTreeMap<String, u64>,
     refresh: bool,
+    costs: BTreeMap<String, u32>,
 }
 impl Graphics {
     pub fn new(source: Source, boot: String) -> Self {
@@ -359,6 +368,7 @@ impl Graphics {
             fault: None,
             counters: BTreeMap::new(),
             refresh: false,
+            costs: BTreeMap::new(),
         }
     }
     fn clear(&mut self) {
@@ -368,9 +378,30 @@ impl Graphics {
         self.refresh = false;
         self.counters.clear();
     }
+    fn acquire(&mut self, operation: &str, cancel: &Cancellation) -> Result<Frame, Fault> {
+        let start = Instant::now();
+        let result = (self.reader)(self.source, &self.boot, cancel);
+        let us = start.elapsed().as_micros().min(u32::MAX as u128) as u32;
+        self.costs.insert(format!("{operation}.last_us"), us);
+        let peak = self
+            .costs
+            .entry(format!("{operation}.peak_us"))
+            .or_default();
+        *peak = (*peak).max(us);
+        let attempts = self
+            .costs
+            .entry(format!("{operation}.attempts"))
+            .or_default();
+        *attempts = attempts.saturating_add(1);
+        if result.is_err() {
+            let errors = self.costs.entry(format!("{operation}.faults")).or_default();
+            *errors = errors.saturating_add(1);
+        }
+        result
+    }
     fn discover(&mut self, cancel: &Cancellation) -> Response {
         let source = self.source;
-        let frame = (self.reader)(source, &self.boot, cancel)?;
+        let frame = self.acquire("discover", cancel)?;
         cancel.check()?;
         if frame.rows.is_empty() {
             return Err(Fault::Unavailable);
@@ -425,13 +456,14 @@ impl Graphics {
                 .metrics
                 .binary_search_by(|d| d.id.cmp(id))
                 .map_err(|_| Fault::Unsupported)?;
-            selected.push(&c.metrics[idx]);
+            selected.push(idx);
         }
         if self.sequence >= MAX_SAFE_INTEGER {
             return Err(Fault::Exhausted);
         }
         let start = Instant::now();
-        let frame = (self.reader)(self.source, &self.boot, cancel)?;
+        let frame = self.acquire("sample", cancel)?;
+        let c = self.catalog.as_ref().ok_or(Fault::Unavailable)?;
         cancel.check()?;
         let elapsed = start.elapsed().as_micros();
         let gap = self.last.as_ref().is_none_or(|p| {
@@ -451,8 +483,18 @@ impl Graphics {
             .map(|d| d.local_id.as_str())
             .collect();
         self.refresh |= !changed.is_empty();
+        self.counters.retain(|id, _| {
+            frame
+                .rows
+                .get(id)
+                .is_some_and(|(_, s)| s.quality == Quality::Good)
+                && id
+                    .split_once('/')
+                    .is_some_and(|(key, _)| !changed.contains(key))
+        });
         let mut samples = Vec::with_capacity(ids.len());
-        for d in selected {
+        for idx in selected {
+            let d = &c.metrics[idx];
             let mut v = if let Some((next, s)) = frame.rows.get(&d.id) {
                 if next != d {
                     self.refresh = true
@@ -542,7 +584,11 @@ impl Graphics {
                     _ => Capability::Unavailable,
                 },
                 last_fault: self.fault,
-                diagnostics: BTreeMap::from([("rediscover".into(), self.refresh as u32)]),
+                diagnostics: {
+                    let mut d = self.costs.clone();
+                    d.insert("rediscover".into(), self.refresh as u32);
+                    d
+                },
             })),
             _ if !self.initialized => Err(Fault::Unavailable),
             Request::Discover => self.discover(cancel),
@@ -557,6 +603,13 @@ impl Provider for Graphics {
         let result = self.request(r, cancel);
         if !health {
             self.fault = result.as_ref().err().copied();
+            if matches!(
+                self.fault,
+                Some(Fault::Disconnected | Fault::Timeout | Fault::Failed | Fault::Dependency)
+            ) {
+                self.clear();
+                self.refresh = true;
+            }
             if self.fault.is_some() {
                 self.counters.clear();
             }
@@ -564,6 +617,8 @@ impl Provider for Graphics {
         result
     }
 }
+pub mod activity;
+pub mod host;
 #[cfg(test)]
 mod tests;
 pub mod xrt;
@@ -575,64 +630,33 @@ pub fn multi_adapter_activity(
     old: &Batch,
     new: &Batch,
 ) -> Result<BTreeMap<String, BTreeSet<String>>, Fault> {
-    if c.provider != "graphics.clients"
-        || [old, new].iter().any(|b| {
-            b.provider != c.provider
-                || b.generation != c.generation
-                || b.provider_version != c.provider_version
-        })
-        || old.stamp.boot != new.stamp.boot
-        || old.stamp.run != new.stamp.run
-    {
+    if c.provider != "graphics.clients" {
         return Err(Fault::Incompatible);
     }
-    if new.stamp.discontinuity(&old.stamp)
-        || new.gap
-        || old.sequence.checked_add(1) != Some(new.sequence)
-        || old.stamp.mono_us >= new.stamp.mono_us
-    {
-        return Err(Fault::Invalid);
-    }
-    if c.metrics.len() > MAX_SERIES
-        || old.samples.len() > MAX_SERIES
-        || new.samples.len() > MAX_SERIES
-    {
-        return Err(Fault::Exhausted);
-    }
-    let index = c.validate()?;
-    index.check(c, old)?;
-    index.check(c, new)?;
-    let times = |b: &Batch| -> BTreeMap<String, u64> {
-        b.samples
-            .iter()
-            .filter_map(|s| match (&s.value, s.quality) {
-                (Some(Value::Count(n)), Quality::Good) => Some((s.id.clone(), n.parse().ok()?)),
-                _ => None,
-            })
-            .collect()
-    };
-    let prev = times(old);
-    let current = times(new);
+    let (metrics, batch) = activity::utilization(c, old, new)?;
     let mut active: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for d in &c.metrics {
+    let devices: BTreeMap<_, _> = c.devices.iter().map(|d| (d.local_id.as_str(), d)).collect();
+    for (d, s) in metrics.metrics.iter().zip(&batch.samples) {
         if !d
             .original_id
             .ends_with(".AdapterEngineRunningTimeByProcessMicroseconds")
-            || d.unit != "us"
-            || new.stamp.mono_us - old.stamp.mono_us > d.cadence.stale_us
+            || !matches!(s.value, Some(Value::Gauge(x)) if x>0.)
         {
             continue;
         }
-        let (Some(a), Some(b)) = (prev.get(&d.id), current.get(&d.id)) else {
-            continue;
-        };
-        if b > a && b - a <= new.stamp.mono_us - old.stamp.mono_us {
-            let (adapter, _) = d.id.split_once('/').ok_or(Fault::Invalid)?;
-            active
-                .entry(d.device.clone())
-                .or_default()
-                .insert(adapter.to_string());
+        let (adapter, _) = d.id.split_once('/').ok_or(Fault::Invalid)?;
+        if !matches!(devices[d.device.as_str()].anchor, Anchor::Task { .. })
+            || !d.id.ends_with(&format!("/{}/busy", d.device))
+            || !devices
+                .get(adapter)
+                .is_some_and(|v| matches!(v.anchor, Anchor::Boot { .. }))
+        {
+            return Err(Fault::Invalid);
         }
+        active
+            .entry(d.device.clone())
+            .or_default()
+            .insert(adapter.to_string());
     }
     active.retain(|_, adapters| adapters.len() > 1);
     Ok(active)

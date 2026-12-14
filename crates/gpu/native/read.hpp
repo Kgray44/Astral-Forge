@@ -16,7 +16,18 @@ using u64 = uint64_t;
 using Handle = void *;
 
 // Only pointers valid for the duration of the synchronous callback cross into Rust.
-enum State : int { ok, unsupported, unavailable, denied, failed, gone, invalid, exhausted, cancelled };
+enum State : int {
+    ok,
+    unsupported,
+    unavailable,
+    denied,
+    failed,
+    gone,
+    invalid,
+    exhausted,
+    cancelled,
+    conflict
+};
 using Emit = int (*)(void *, const char *, const char *, const char *, const char *, const char *, int,
                      double, const char *, u32, u64, u64);
 struct Sink {
@@ -77,6 +88,10 @@ struct Process {
         FILETIME a, b, c, d;
         if (h && GetProcessTimes(h, &a, &b, &c, &d) && filetime(a) <= before && !filetime(b))
             birth = filetime(a);
+    }
+    bool current() const {
+        FILETIME a, b, c, d;
+        return birth && GetProcessTimes(h, &a, &b, &c, &d) && filetime(a) == birth && !filetime(b);
     }
     Process(const Process &) = delete;
     ~Process() {
