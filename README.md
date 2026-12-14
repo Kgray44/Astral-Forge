@@ -32,6 +32,8 @@ The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts
 
 [T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis.
 
+[T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
+
 ## Design principles
 
 - Real measurements, never fabricated telemetry.
