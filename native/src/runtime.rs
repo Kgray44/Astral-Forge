@@ -31,6 +31,7 @@ enum Event {
         SyncSender<Result<SeriesPage, Fault>>,
     ),
     Flush,
+    Drain(SyncSender<()>),
     Erase,
     Stop,
 }
@@ -70,8 +71,32 @@ pub struct Engine {
     workers: Mutex<Option<Workers>>,
     cancel: Cancellation,
 }
+// Delivery is always nonblocking, including one-shot reads. Both paths
+// report exactly one gap per rejected batch and can recover on the next send.
+fn enqueue(
+    events: &SyncSender<Event>,
+    state: &mut Snapshot,
+    record: Record,
+    flush: u64,
+) -> Result<(), Fault> {
+    events
+        .try_send(Event::Sample(record, flush))
+        .map_err(|error| {
+            state.dropped += 1;
+            match error {
+                mpsc::TrySendError::Full(_) => {
+                    state.storage = "Echo queue saturated".into();
+                    Fault::Exhausted
+                }
+                mpsc::TrySendError::Disconnected(_) => {
+                    state.storage = "Echo writer unavailable".into();
+                    Fault::Unavailable
+                }
+            }
+        })
+}
 fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, permit: Permit) {
-    let mut db = Archive::new(path, limits, permit);
+    let mut db = Archive::new(path, limits, permit.clone());
     let mut pending: Vec<Record> = vec![];
     let mut due = Instant::now() + Duration::from_secs(10);
     loop {
@@ -81,6 +106,7 @@ fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, perm
             Err(_) => Event::Flush,
         };
         let stop = matches!(event, Event::Stop);
+        let mut drain = None;
         match event {
             Event::Sample(record, flush) => {
                 if pending.is_empty() {
@@ -103,6 +129,7 @@ fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, perm
                 let _ = tx.try_send(db.series(&p, &id, start, end));
                 continue;
             }
+            Event::Drain(tx) => drain = Some(tx),
             Event::Erase => {
                 pending.clear();
                 let result = db.erase();
@@ -153,10 +180,27 @@ fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, perm
                 Some(f) => format!("Echo gap · {f:?}"),
             };
         }
+        if let Some(tx) = drain {
+            permit.store(0, std::sync::atomic::Ordering::Release);
+            let _ = tx.try_send(());
+        }
         if stop {
             break;
         }
     }
+}
+// Finish the outgoing epoch while its host still owns the storage budget.
+// Blocking is reserved for a transition or shutdown, never ordinary delivery.
+fn drain(fusion: &mut Option<Fusion>, events: &SyncSender<Event>, permit: &Permit) {
+    if fusion.is_none() {
+        return;
+    }
+    let (tx, ack) = mpsc::sync_channel(1);
+    if events.send(Event::Drain(tx)).is_ok() {
+        let _ = ack.recv();
+    }
+    permit.store(0, std::sync::atomic::Ordering::Release);
+    *fusion = None;
 }
 fn sampler(
     directory: Directory,
@@ -179,10 +223,9 @@ fn sampler(
             (s.paused, s.observation, s.epoch)
         };
         if epoch != generation {
-            fusion = None;
+            drain(&mut fusion, &events, &permit);
             epoch = generation;
             due = Instant::now();
-            let _ = events.try_send(Event::Flush);
         }
         if !paused && Instant::now() >= due {
             let start = Instant::now();
@@ -210,14 +253,11 @@ fn sampler(
                             s.latest = Some(b);
                             s.acquisition_us = Some(start.elapsed().as_micros() as u64);
                         }
-                        if events.try_send(Event::Sample(record, flush)).is_err() {
-                            s.dropped += 1;
-                            s.storage = "Echo queue saturated".into();
-                        }
+                        let _ = enqueue(&events, &mut s, record, flush);
                     })
                 }));
             if !matches!(result, Ok(Ok(()))) {
-                fusion = None;
+                drain(&mut fusion, &events, &permit);
                 if cancel.check().is_err() {
                     break;
                 }
@@ -260,14 +300,7 @@ fn sampler(
                     if s.epoch != epoch || s.paused {
                         return Err(Fault::Cancelled);
                     }
-                    if events
-                        .try_send(Event::Sample(r, selection.policy()?.flush))
-                        .is_err()
-                    {
-                        s.dropped += 1;
-                        s.storage = "Echo queue saturated".into();
-                        return Err(Fault::Exhausted);
-                    }
+                    enqueue(&events, &mut s, r, selection.policy()?.flush)?;
                     Ok(n)
                 })();
                 let _ = tx.try_send(result);
@@ -284,6 +317,7 @@ fn sampler(
             _ => (),
         }
     }
+    drain(&mut fusion, &events, &permit);
 }
 impl Engine {
     pub fn start(path: PathBuf) -> Self {
@@ -333,7 +367,8 @@ impl Engine {
             };
             let stop_writer = tx.clone();
             let writing = thread::spawn(move || writer(path, limits, ws, rx, wp));
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let interrupted = ss.clone();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 sampler(
                     directory,
                     ss,
@@ -345,7 +380,13 @@ impl Engine {
                 )
             }));
             let _ = stop_writer.send(Event::Stop);
-            let _ = writing.join();
+            if writing.join().is_err() || result.is_err() {
+                if let Ok(mut s) = interrupted.lock() {
+                    s.faults += 1;
+                    s.latest = None;
+                    s.storage = "Collector stopped · restart required".into();
+                }
+            }
         });
         Self {
             state,
@@ -381,9 +422,7 @@ impl Engine {
         if paused != s.paused {
             s.paused = paused;
             s.epoch += 1;
-            if paused {
-                let _ = self.events.try_send(Event::Flush);
-            } else {
+            if !paused {
                 s.latest = None;
             }
             let _ = self.control.try_send(Control::Wake);

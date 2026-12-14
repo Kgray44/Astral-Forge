@@ -311,6 +311,18 @@ impl Fusion {
             last_attempt: 0,
         })
     }
+    fn invalidate(&mut self) -> Result<(), Fault> {
+        self.graphics.invalidate()?;
+        self.sensor = None;
+        self.core_due = 0;
+        for src in self.active.keys().copied().collect::<Vec<_>>() {
+            self.retire(src, Fault::Disconnected);
+        }
+        for s in std::mem::take(&mut self.once).keys() {
+            self.projection.forget(s.id());
+        }
+        Ok(())
+    }
     fn leases(&mut self, c: &Conditions) -> Result<(), Fault> {
         let t = self.stamp.mono_us;
         let revoked = self.host.advance(self.stamp.clone(), c)?;
@@ -325,7 +337,7 @@ impl Fusion {
             self.permit.store(0, Ordering::Release);
             self.host.release_host(self.storage.take().unwrap());
         }
-        if self.storage.is_none() && !volatile_store() {
+        if self.storage.is_none() && self.policy.core_seconds > 0 && !volatile_store() {
             let mut b = background(SECOND, 1, &["echo.history"]);
             b.activities = [Activity::Storage].into();
             b.write_bytes = [self.bytes; 2];
@@ -410,6 +422,7 @@ impl Fusion {
         if configured == 0 {
             return Err(Fault::Unavailable);
         }
+        self.host.defer_initial(id);
         self.active.insert(
             s,
             Active {
@@ -434,6 +447,9 @@ impl Fusion {
             || self.retry.get(&s).is_some_and(|(until, _)| *until > t)
         {
             return Err(Fault::Exhausted);
+        }
+        if t.saturating_sub(self.stamp.mono_us) > 15 * SECOND {
+            self.invalidate()?;
         }
         self.stamp = self.clock.stamp(metrics::now(), now);
         let c = conditions();
@@ -569,11 +585,7 @@ impl Fusion {
             return Ok(());
         }
         if resumed {
-            self.graphics.invalidate()?;
-            self.sensor = None;
-            for src in self.active.keys().copied().collect::<Vec<_>>() {
-                self.retire(src, Fault::Disconnected);
-            }
+            self.invalidate()?;
         }
         if t >= self.core_due {
             let mut b = self
@@ -637,9 +649,16 @@ impl Fusion {
                 self.adaptive.context = ctx;
             }
         }
+        self.dispatch(&c, deliver)
+    }
+    fn dispatch(
+        &mut self,
+        c: &Conditions,
+        mut deliver: impl FnMut(Option<metrics::Batch>, Record),
+    ) -> Result<(), Fault> {
         let results = self
             .host
-            .tick(self.stamp.clone(), &c, &self.cancel, Some(&self.adaptive))?;
+            .tick(self.stamp.clone(), c, &self.cancel, Some(&self.adaptive))?;
         for (p, r) in results {
             let Some(s) = self.active.keys().find(|s| s.id() == p).copied() else {
                 continue;
@@ -685,6 +704,22 @@ impl Fusion {
     }
     fn providers(&self) -> Vec<ProviderState> {
         let mut out = self.diagnostics.clone();
+        // Report feasibility with the same resource budgets as the requesting
+        // adapters. Current tokens have no grant for diagnostic sessions.
+        for (i, name) in ["PresentMon", "ETW", "Profiling"].iter().enumerate() {
+            if !self.policy.diagnostics.contains(name) {
+                out[i].status = "Disabled by profile".into();
+            } else if let Ok(b) = diagnostic(name, &self.policy) {
+                out[i].status = format!(
+                    "{} · {} s budget · {} series",
+                    out[i].status,
+                    b.duration_us / SECOND,
+                    b.series
+                );
+            } else {
+                out[i].status = "Unsupported configuration".into();
+            }
+        }
         for (name, dep) in std::iter::once((CORE, "Windows counters"))
             .chain(Source::ALL.iter().map(|s| (s.id(), s.binary())))
         {
