@@ -143,6 +143,39 @@ Pair the `8043907` stage with the `4e214ce` controller receipt (SHA-256 `38afdba
 
 With simulated process inventories, the previous native controller missed HWMonitor, HWMonitor64 and MythCool. The T4 controller missed two names covered by First Light. The native controller also accepted a late competitor at completion. The new tests reproduced these cases before correction. All three now use the same seven known names. The native controller checks again after sensor shutdown while it still holds both leases. A late conflict preserves the interruption and suppresses completion. All 38 local probe tests, 23 T8 checks and the eleven-input restart verifier passed. Process inventories are snapshots. They cannot establish absence of every reader, a short-lived overlap or safety clearance.
 
+T8 [independently verified](qualification-t8.md) the overlay and repeated all 38 probe tests.
+
+### Hosted motion checks on the updated desktop
+
+All 21 checks passed at `ef785aa`. [The Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49405816347/job/152067589630) used the same native and UI sources as the `8043907` stage with test hooks and in-memory Echo on the runner. The WebView and tray journey passed, including the new Flat activity-bar check. The separate comparison confirmed the emulated Spatial preference, checked the Flat bars each time and used three six-second process-tree observations per mode.
+
+| Mode | Valid | CPU % | RSS MiB | Median compile ms | Units / active s |
+|---|---:|---:|---:|---:|---:|
+| baseline | 3 / 3 | 0.000 ± 0.000 | 0.00 ± 0.00 | 2.059 ± 0.023 | 474.6 ± 6.4 |
+| collector | 3 / 3 | 0.065 ± 0.065 | 20.35 ± 0.24 | 2.019 ± 0.067 | 478.8 ± 33.3 |
+| spatial | 3 / 3 | 0.824 ± 0.150 | 458.92 ± 8.92 | 2.791 ± 0.154 | 359.5 ± 13.2 |
+| flat | 3 / 3 | 1.128 ± 0.038 | 450.92 ± 15.62 | 2.256 ± 0.229 | 443.4 ± 44.9 |
+| minimized | 3 / 3 | 1.280 ± 0.488 | 448.61 ± 7.02 | 2.105 ± 0.036 | 440.8 ± 13.3 |
+| closed | 3 / 3 | 0.087 ± 0.099 | 46.23 ± 0.08 | 1.977 ± 0.035 | 507.6 ± 12.6 |
+
+The desktop recorded 85 saved, zero drops and zero faults. The standalone control saved 27 with zero drops. Both visible modes recorded 64 callbacks per second and 15.7 ms p95. The separate visible Explorer windows averaged 0.842 ± 0.621% normalized CPU and 424.99 ± 1.30 MiB. Minimized CPU again warrants investigation. Differences in compilation work, short windows and runner variation prevent attribution to the motion fix. These observations cannot establish physical display timing or sustained overhead with disk writes.
+
+### Concurrent provider limit
+
+[The T8 Linux job](https://github.com/Kgray44/Astral-Forge/actions/runs/49406841610/job/152071179860) at `864abc9` used synthetic catalogs with the desktop's 96-batch, 12 MiB Hub and eight-job scheduler. T8 read each committed cursor at the end of the same tick. These results concern acquisition and immediate delivery. The ability to browse a large Directory does not establish live throughput.
+
+| Discovered series | Due observations | Scheduler drops | Evicted before read | Readable | IDs with all readings |
+|---:|---:|---:|---:|---:|---:|
+| 8,192 | 192 | 0 | 0 | 192 | 64 / 64 |
+| 20,000 | 192 | 0 | 0 | 192 | 64 / 64 |
+| 32,768 | 192 | 0 | 32 | 160 | 48 / 64 |
+| 65,536 | 192 | 0 | 96 | 96 | 24 / 64 |
+| 100,000 | 192 | 49 | 85 | 58 | 0 / 64 |
+
+At 32,768, four catalogs of 8,192 descriptors each were due together. The Hub charges catalog bytes against each retained batch. The fourth commit displaced the first before the host could read it at two ticks. No scheduler drop signaled those evictions. T8 kept counting after a missing cursor. The desktop would stop the affected dispatch and report a fault, so these counts cannot predict its exact delivery rate.
+
+The [desktop allowlist](../../native/src/fusion.rs) admits at most two scheduled workers. PnP is capped at 64 descriptors and Windows battery discovery at 128 interfaces with eight fixed gauges each. Each worker activates at most 64 available metrics. Core publication and explicit T1 snapshots use separate calls. This large synthetic case is outside those limits. Keep both the allowlist and current memory limits. Before any expansion, bound the sum of charged catalogs and payloads for all workers due together, check the job count and prove immediate cursor delivery with the [T8 pressure test](../../qualification/README.md). A per-provider series limit alone cannot ensure that outcome.
+
 ## Exclusions and next gate
 
 The early Rust projection build at `bf9cf41` failed during initialization and was corrected at `beee11c`. The initial Explorer fixture reused a canonical task anchor. T9 corrected that input at `0c5bf37`. Reconciliation with T7 required the native lockfile update at `e173764`. The comparison at `e173764` lost its debugging connection. [The follow-up at `1e02c81`](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) timed out waiting for the first view. Both reported 0 saved and 14 dropped in collector mode with disk admission suspended. Neither contributes to the comparisons. The separate WebView and tray step at `1e02c81` succeeded.
