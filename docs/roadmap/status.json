@@ -33,6 +33,13 @@
     "evidence": "docs/evidence/profiling-t6.md",
     "integration": "Production host integration, live vendor profiling and independent qualification pending"
   },
+  "firstIgnition": {
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Brand assets, four-act film and standalone preview with simulated device events",
+    "ownerVisualReview": "PENDING",
+    "nativeIntegration": "PLANNED",
+    "evidence": "docs/evidence/first-ignition.md"
+  },
   "phases": [
     {
       "id": 0,

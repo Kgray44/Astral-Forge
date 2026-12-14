@@ -23,6 +23,9 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Adaptive optimization](design/nexus.md) | Overdrive, profiles and AutoTune |
 | [AI intelligence](design/oracle.md) | Oracle and API accounting |
 | [Experience design](design/experience.md) | Visual and motion system |
+| [Brand identity](design/brand-identity.md) | Starforge geometry, variants and colors |
+| [First Ignition](design/first-ignition.md) | Standalone preview, production and integration |
+| [First Ignition evidence](evidence/first-ignition.md) | Visual review, render and performance measurements |
 | [Phase plan](roadmap/phase-plan.md) | Implementation sequence and exit gates |
 | [First Light execution brief](roadmap/phase-0.md) | Immediate implementation task |
 | [Status](roadmap/status.json) | Machine-readable delivery status |
