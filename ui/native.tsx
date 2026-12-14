@@ -88,14 +88,16 @@ function useFeed() {
       tick(performance.now() - received);
       if (pending) return;
       pending = true;
+      const requested = performance.now();
       try {
         const next = await invoke<Snapshot>("snapshot");
         if (!active) return;
         minimized = !!next.minimized;
         show(!minimized && !document.hidden);
         if (minimized || document.hidden) return;
-        received = performance.now();
-        tick(0);
+        // Bound age conservatively. A delayed reply must never revive an old sample.
+        received = requested;
+        tick(performance.now() - requested);
         set(next);
         fail("");
         const b = next.latest;
