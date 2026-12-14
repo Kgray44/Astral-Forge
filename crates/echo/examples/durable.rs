@@ -110,6 +110,11 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     } else {
         Codec::Zlib
     };
+    let cache = if std::env::var_os("ECHO_DEFAULT_CACHE").is_some() {
+        StorageBudget::default().writer_cache_kib
+    } else {
+        12288
+    };
     let config = StorageBudget {
         policy: Policy {
             mib: DB_MIB,
@@ -118,7 +123,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             ..Default::default()
         },
         queue_items: 192,
-        writer_cache_kib: 12288,
+        writer_cache_kib: cache,
         queue_bytes: 16 << 20,
         commit_frames: 8,
         ..Default::default()
@@ -127,7 +132,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     let initial = db.layout().unwrap();
     assert_eq!(initial.journal_mode, "delete");
     assert_eq!(initial.synchronous, 2);
-    assert_eq!(initial.cache_size, -12288);
+    assert_eq!(initial.cache_size, -i64::from(cache));
     let mut inbox = config.inbox().unwrap();
     let cancel = Cancellation::default();
     let shared = Arc::new(Shared::default());

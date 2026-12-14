@@ -128,7 +128,13 @@ impl Store {
             return Ok(Vec::new());
         };
         let results = blocks::query(
-            &self.conn, stream, metric, field.ordinal, width, (from, through), limit,
+            &self.conn,
+            stream,
+            metric,
+            field.ordinal,
+            width,
+            (from, through),
+            limit,
         )?;
         self.costs.queries.add(start.elapsed());
         Ok(results)

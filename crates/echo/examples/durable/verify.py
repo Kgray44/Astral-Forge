@@ -40,6 +40,17 @@ def check(active, rows):
             assert checked["epoch_checksums"] == 10 and checked["task_epochs"] == 3
             assert checked["reread_samples"] == r["retained_samples"]
             assert checked["reread_frames"] == r["layout"]["frames"]
+            # Original v2 receipts remain verifiable. v3 must resolve contention
+            # and reduce storage at equal fidelity. Never discard timed-out reads.
+            if "summary_records" in r["layout"]:
+                assert r["layout"]["summaries"] == {1000: 4800, 5000: 24600, 10000: 49100}[active]
+                assert r["layout"]["summary_records"] < r["layout"]["summaries"]
+                assert all(q["timeouts"] == 0 for q in r["reads"])
+                if r["mode"] == "paced":
+                    assert r["overdue"] == 0
+                    if active == 10000:
+                        assert checked["summary_audit"] == {"count": 49100, "crc": 2107485759}
+                        assert r["layout"]["database_bytes"] < 10 << 20
             assert [b["s"] for b in r["bursts"]] == [15, 30, 45, 60]
             assert len(r["reads"]) == 2
             for phase in ("started_during_ingest", "started_during_retention", "overlapping_reader"):

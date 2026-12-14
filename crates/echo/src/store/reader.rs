@@ -105,7 +105,10 @@ impl Store {
         let (members, block_bytes) = counts(
             "SELECT coalesce(sum(members),0),coalesce(sum(length(data)),0) FROM summary_blocks",
         )?;
-        let blocks: u64 = self.conn.query_row("SELECT count(*) FROM summary_blocks", [], |r| r.get(0)).map_err(db)?;
+        let blocks: u64 = self
+            .conn
+            .query_row("SELECT count(*) FROM summary_blocks", [], |r| r.get(0))
+            .map_err(db)?;
         Ok(Layout {
             journal_mode: self
                 .conn

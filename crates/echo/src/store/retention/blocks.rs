@@ -17,10 +17,7 @@ struct Key {
 
 fn load(blob: &[u8], mask: u64) -> Result<Cells> {
     let cells: Cells = decode(blob)?;
-    if cells.is_empty()
-        || cells.keys().any(|&slot| slot >= LANES)
-        || membership(&cells) != mask
-    {
+    if cells.is_empty() || cells.keys().any(|&slot| slot >= LANES) || membership(&cells) != mask {
         return Err(Fault::Invalid);
     }
     Ok(cells)
@@ -31,7 +28,11 @@ fn membership(cells: &Cells) -> u64 {
 }
 
 fn save(tx: &Transaction<'_>, key: Key, cells: &Cells, encoder: &mut Encoder) -> Result<()> {
-    let oldest = cells.values().map(|(utc, _)| *utc).min().ok_or(Fault::Invalid)?;
+    let oldest = cells
+        .values()
+        .map(|(utc, _)| *utc)
+        .min()
+        .ok_or(Fault::Invalid)?;
     let blob = pack_with(encoded(cells)?, Codec::Zlib, Some(encoder))?;
     tx.prepare_cached(
         "INSERT INTO summary_blocks(stream,width,chunk,bucket,oldest,mask,members,data)
@@ -40,8 +41,14 @@ fn save(tx: &Transaction<'_>, key: Key, cells: &Cells, encoder: &mut Encoder) ->
     )
     .map_err(db)?
     .execute(params![
-        key.stream, key.width, key.chunk, key.bucket, oldest,
-        membership(cells), cells.len(), blob
+        key.stream,
+        key.width,
+        key.chunk,
+        key.bucket,
+        oldest,
+        membership(cells),
+        cells.len(),
+        blob
     ])
     .map_err(db)?;
     Ok(())
@@ -127,7 +134,9 @@ pub(super) fn fold(
                     take.query_row(
                         params![key.stream, u.sample.id, key.width, key.bucket],
                         |r| Ok((r.get(0)?, r.get(1)?)),
-                    ).optional().map_err(db)?
+                    )
+                    .optional()
+                    .map_err(db)?
                 } else {
                     None
                 };
@@ -156,16 +165,27 @@ pub(super) fn expire(
     let mut expired = 0;
     let mut budget = MAX_FRAME;
     let mut encoder = None;
-    let mut next = tx.prepare_cached(
-        "SELECT stream,chunk,bucket,data,mask FROM summary_blocks
+    let mut next = tx
+        .prepare_cached(
+            "SELECT stream,chunk,bucket,data,mask FROM summary_blocks
          WHERE width=? AND oldest<? ORDER BY oldest LIMIT 1",
-    ).map_err(db)?;
+        )
+        .map_err(db)?;
     for _ in 0..64 {
         cancel.check()?;
-        let Some((key, data, mask)) = next.query_row(params![width, cutoff], |r| {
-            let key = Key { stream: r.get(0)?, width, chunk: r.get(1)?, bucket: r.get(2)? };
-            Ok((key, r.get::<_, Vec<u8>>(3)?, r.get::<_, u64>(4)?))
-        }).optional().map_err(db)? else {
+        let Some((key, data, mask)) = next
+            .query_row(params![width, cutoff], |r| {
+                let key = Key {
+                    stream: r.get(0)?,
+                    width,
+                    chunk: r.get(1)?,
+                    bucket: r.get(2)?,
+                };
+                Ok((key, r.get::<_, Vec<u8>>(3)?, r.get::<_, u64>(4)?))
+            })
+            .optional()
+            .map_err(db)?
+        else {
             break;
         };
         let bytes = raw_size(&data)?;
@@ -184,9 +204,11 @@ pub(super) fn expire(
             tx.execute(
                 "DELETE FROM summary_blocks WHERE stream=? AND width=? AND chunk=? AND bucket=?",
                 params![key.stream, width, key.chunk, key.bucket],
-            ).map_err(db)?;
+            )
+            .map_err(db)?;
         } else {
-            let z = encoder.get_or_insert_with(|| ZlibEncoder::new(Vec::new(), Compression::new(3)));
+            let z =
+                encoder.get_or_insert_with(|| ZlibEncoder::new(Vec::new(), Compression::new(3)));
             save(tx, key, &cells, z)?;
         }
     }
@@ -204,19 +226,29 @@ pub(super) fn query(
 ) -> Result<Vec<(u64, Summary)>> {
     // A member is in exactly one representation, even during v2 conversion.
     // Apply membership before LIMIT so sparse lanes never lose later buckets.
-    let mut stmt = conn.prepare_cached(
-        "SELECT bucket,data,0 AS mask FROM summaries WHERE stream=?1 AND metric=?2 AND width=?3
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT bucket,data,0 AS mask FROM summaries WHERE stream=?1 AND metric=?2 AND width=?3
          AND bucket BETWEEN ?4 AND ?5
          UNION ALL
          SELECT bucket,data,mask FROM summary_blocks WHERE stream=?1 AND chunk=?6 AND width=?3
          AND bucket BETWEEN ?4 AND ?5 AND (mask & ?7) != 0
          ORDER BY bucket LIMIT ?8",
-    ).map_err(db)?;
+        )
+        .map_err(db)?;
     let slot = ordinal % LANES;
-    let mut rows = stmt.query(params![
-        stream, metric, width, bounds.0 / width * width, bounds.1,
-        ordinal / LANES, 1u64 << slot, limit
-    ]).map_err(db)?;
+    let mut rows = stmt
+        .query(params![
+            stream,
+            metric,
+            width,
+            bounds.0 / width * width,
+            bounds.1,
+            ordinal / LANES,
+            1u64 << slot,
+            limit
+        ])
+        .map_err(db)?;
     let mut size = 0;
     let mut results = Vec::new();
     while let Some(row) = rows.next().map_err(db)? {

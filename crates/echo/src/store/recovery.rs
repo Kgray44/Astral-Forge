@@ -128,3 +128,109 @@ fn same_length_json_damage_truncation_and_old_codec() {
         assert!(decode::<String>(&data).is_err());
     }
 }
+
+#[test]
+fn reader_fails_closed_on_persistent_exclusive_lock_then_resumes() {
+    let path = std::env::temp_dir().join(format!("echo-lock-{}.sqlite", std::process::id()));
+    std::fs::File::create_new(&path).unwrap();
+    let policy = Policy {
+        mib: 4,
+        ..Default::default()
+    };
+    let db = open_fixture(&path, policy, |_| Ok(())).unwrap();
+    let reader = db.reader().unwrap();
+    db.conn.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let start = Instant::now();
+    assert!(matches!(reader.streams(0, 1), Err(Fault::Timeout)));
+    assert!(start.elapsed() >= Duration::from_millis(240));
+    assert!(start.elapsed() < Duration::from_secs(2));
+    db.conn.execute_batch("ROLLBACK").unwrap();
+    assert!(reader.streams(0, 1).unwrap().is_empty());
+    drop(reader);
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn v2_overlap_moves_once_and_failed_conversion_preserves_both_inputs() {
+    use astral_sentinel::sdk::{reading, Synthetic};
+
+    let c = Synthetic::new(1).unwrap().catalog;
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(include_str!("../schema.sql")).unwrap();
+    conn.execute_batch(include_str!("../rollup.sql")).unwrap();
+    conn.execute(
+        "INSERT INTO streams(boot,run,provider,generation,recording,catalog,last_seq)
+         VALUES('boot','run',?,?,'',?,1)",
+        params![
+            c.provider,
+            c.generation,
+            pack(encoded(&c).unwrap(), Codec::Zlib).unwrap()
+        ],
+    )
+    .unwrap();
+    let mut old = Summary::default();
+    let first = reading("test.0", Value::Gauge(91.));
+    old.observe(&first, SECOND, 1, true).unwrap();
+    let data = pack(encoded(&old).unwrap(), Codec::Zlib).unwrap();
+    for width in [TEN, MINUTE] {
+        conn.execute(
+            "INSERT INTO summaries VALUES(1,'test.0',?,0,?,?)",
+            params![width, DAY + SECOND, data],
+        )
+        .unwrap();
+    }
+    let policy = Policy {
+        raw_us: SECOND,
+        ..Default::default()
+    };
+    let mut db = Store::init(conn, policy, Box::new(|_| Ok(()))).unwrap();
+    let cancel = Cancellation::default();
+    let mut b = Batch {
+        provider: c.provider.clone(),
+        provider_version: c.provider_version.clone(),
+        generation: c.generation,
+        sequence: 2,
+        stamp: Stamp {
+            boot: "boot".into(),
+            run: "run".into(),
+            mono_us: 2 * SECOND,
+            utc_us: DAY + 2 * SECOND,
+        },
+        gap: false,
+        samples: vec![reading("test.0", Value::Gauge(3.))],
+    };
+    db.append(&c, &[b.clone()], Tier::Raw, &cancel).unwrap();
+    db.conn
+        .execute_batch(
+            "CREATE TRIGGER deny_block BEFORE INSERT ON summary_blocks
+             BEGIN SELECT RAISE(ABORT,'injected'); END;",
+        )
+        .unwrap();
+    let now = DAY + 4 * SECOND;
+    assert!(db.maintain(now, &cancel).is_err());
+    assert_eq!(db.layout().unwrap().frames, 1);
+    assert_eq!(db.summaries(1, "test.0", TEN, 0, TEN, 8).unwrap()[0].1, old);
+    db.conn.execute_batch("DROP TRIGGER deny_block").unwrap();
+    assert_eq!(db.maintain(now, &cancel).unwrap().compacted, 1);
+    assert_eq!(db.maintain(now, &cancel).unwrap().compacted, 0);
+    assert_eq!(db.layout().unwrap().summaries, 2);
+    for width in [TEN, MINUTE] {
+        let rows = db.summaries(1, "test.0", width, 0, TEN, 8).unwrap();
+        assert_eq!(rows.len(), 1);
+        let s = &rows[0].1;
+        assert_eq!(s.observations, 2);
+        assert_eq!(s.mean, Some(47.));
+        assert_eq!(s.max.as_ref().unwrap().value, Value::Gauge(91.));
+    }
+    b.sequence = 3;
+    b.stamp.mono_us += SECOND;
+    b.stamp.utc_us += SECOND;
+    db.append(&c, &[b], Tier::Raw, &cancel).unwrap();
+    db.conn
+        .execute("UPDATE summary_blocks SET data=x'01'", [])
+        .unwrap();
+    assert!(db.summaries(1, "test.0", MINUTE, 0, TEN, 8).is_err());
+    assert!(db.maintain(now + SECOND, &cancel).is_err());
+    assert_eq!(db.layout().unwrap().frames, 1);
+}

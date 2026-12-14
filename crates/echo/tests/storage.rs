@@ -457,3 +457,43 @@ fn track_cache_eviction_and_expired_streams_never_alias_reused_ids() {
         );
     }
 }
+
+#[test]
+fn sparse_membership_and_expiry_are_independent_across_block_edges() {
+    let c = astral_sentinel::sdk::Synthetic::new(34).unwrap().catalog;
+    let (_, mut batches) = fixture("%", &[1., 2., 3.]);
+    for (b, indices) in batches.iter_mut().zip([[0, 31], [1, 32], [2, 33]]) {
+        b.samples = indices
+            .map(|i| reading(&format!("test.{i}"), Value::Gauge(i as f64)))
+            .to_vec();
+    }
+    batches[2].stamp.mono_us = 11 * SECOND;
+    batches[2].stamp.utc_us = DAY + 11 * SECOND;
+    let mut db = Store::memory(Policy {
+        raw_us: SECOND,
+        ten_us: TEN,
+        minute_us: MINUTE,
+        ..Default::default()
+    })
+    .unwrap();
+    let cancel = Cancellation::default();
+    let id = db.append(&c, &batches, Tier::Raw, &cancel).unwrap();
+    db.maintain(DAY + 4 * SECOND, &cancel).unwrap();
+    let layout = db.layout().unwrap();
+    assert_eq!((layout.summaries, layout.summary_records), (8, 4));
+    let at = DAY + 12 * SECOND;
+    assert_eq!(db.maintain(at, &cancel).unwrap().expired, 2);
+    for i in [0, 1, 31, 32] {
+        let metric = format!("test.{i}");
+        let rows = db.summaries(id, &metric, TEN, 0, TEN, 1).unwrap();
+        assert_eq!(rows.is_empty(), i == 0 || i == 31);
+        let rows = db.summaries(id, &metric, MINUTE, 0, TEN, 1).unwrap();
+        assert_eq!(rows[0].1.mean, Some(i as f64));
+    }
+    db.maintain(at + 1, &cancel).unwrap();
+    let rows = db.summaries(id, "test.2", TEN, 0, MINUTE, 1).unwrap();
+    assert_eq!((rows[0].0, rows[0].1.mean), (TEN, Some(2.)));
+    db.maintain(DAY + 2 * MINUTE, &cancel).unwrap();
+    assert_eq!(db.layout().unwrap().summaries, 0);
+    assert!(db.streams(0, 1).unwrap().is_empty());
+}
