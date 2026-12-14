@@ -43,6 +43,10 @@ fn run() -> Result<(), Fault> {
                 .ok_or(Fault::Invalid)?,
         );
     }
+    #[cfg(windows)]
+    let _qualification = matches!(verb.as_str(), "capture" | "--idle")
+        .then(astral_sentinel::admission::machine::QualificationLease::acquire)
+        .transpose()?;
     if verb == "--idle" && args.next().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());

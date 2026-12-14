@@ -34,6 +34,13 @@ fn run(args: &[String]) -> Result<Json, Fault> {
 
 fn main() -> Result<(), Fault> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    #[cfg(windows)]
+    let _qualification = matches!(
+        args.first().map(String::as_str),
+        Some("os-check" | "stability")
+    )
+    .then(astral_sentinel::admission::machine::QualificationLease::acquire)
+    .transpose()?;
     let report = run(&args)?;
     println!("{report}");
     Ok(())

@@ -194,7 +194,12 @@ fn run(args: &[&str], tape: bool, cancel: &Cancellation) -> Result<(), Fault> {
             Ok(())
         }
         #[cfg(windows)]
-        _ => live(args, tape, cancel),
+        _ => {
+            let _qualification = (args.first() == Some(&"observe"))
+                .then(astral_sentinel::admission::machine::QualificationLease::acquire)
+                .transpose()?;
+            live(args, tape, cancel)
+        }
         #[cfg(not(windows))]
         _ => Err(Fault::Unsupported),
     }

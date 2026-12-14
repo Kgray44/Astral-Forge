@@ -15,6 +15,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 fn main() -> Result<(), Fault> {
+    #[cfg(windows)]
+    let _qualification = astral_sentinel::admission::machine::QualificationLease::acquire()?;
     let id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| Fault::Invalid)?

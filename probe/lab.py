@@ -309,4 +309,7 @@ def run(names):
 if __name__ == "__main__":
     if sys.argv[1:2] != ["--start"] or not set(sys.argv[2:]).issubset(cases):
         sys.exit("Use --start [case ...] on the inventoried AC laptop only")
-    run(list(dict.fromkeys(sys.argv[2:])) or cases)
+    from machine_lease import qualification_lease
+
+    with qualification_lease():
+        run(list(dict.fromkeys(sys.argv[2:])) or cases)

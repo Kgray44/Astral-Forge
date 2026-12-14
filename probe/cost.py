@@ -75,8 +75,10 @@ def measure(mode, s=None, page=None):
 
 
 if __name__ == "__main__":
+    from machine_lease import qualification_lease
+
     Path("captures").mkdir(exist_ok=True)
-    with open(f"captures/cost-{time.time_ns()}.jsonl", "x") as f:
+    with qualification_lease(), open(f"captures/cost-{time.time_ns()}.jsonl", "x") as f:
 
         def save(*args):
             print(json.dumps(measure(*args)), file=f, flush=True)
