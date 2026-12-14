@@ -1,0 +1,17 @@
+[package]
+name = "astral-sentinel"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Astral Forge shared Sentinel telemetry contracts and runtime"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus"] }
+
+[profile.dev]
+debug = 0
+incremental = false

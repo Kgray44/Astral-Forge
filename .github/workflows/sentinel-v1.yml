@@ -1,0 +1,26 @@
+name: Sentinel v1
+on:
+  pull_request:
+    paths: ['crates/sentinel/**', '.github/workflows/sentinel-v1.yml']
+  push:
+    branches: [main]
+    paths: ['crates/sentinel/**', '.github/workflows/sentinel-v1.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: crates/sentinel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets
