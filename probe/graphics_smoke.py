@@ -83,8 +83,8 @@ def surface():
         hwnd = gui.CreateWindowEx(
             w.WS_EX_NOACTIVATE | w.WS_EX_TOOLWINDOW,
             "STATIC",
-            "Astral Forge presentation check",
-            w.WS_POPUP | w.WS_CAPTION,
+            "Astral Forge - Close to stop",
+            w.WS_POPUP | w.WS_CAPTION | w.WS_SYSMENU,
             24,
             24,
             320,
@@ -131,6 +131,7 @@ def surface():
             json.dumps(
                 dict(
                     pid=os.getpid(),
+                    controllerStopped=stop.is_set() and bool(gui.IsWindow(hwnd)),
                     d3d9PresentOk=len(calls),
                     qpcIntervals=calls,
                     otherStatus=other_status,
@@ -194,6 +195,7 @@ def verify_production(folder, meta):
     calls = [(int(a), int(b)) for a, b in report["qpcIntervals"]]
     if (
         report["pid"] != meta["pid"]
+        or report.get("controllerStopped") is not True
         or report["otherStatus"] != 0
         or not 2 <= len(calls) <= 160
         or report["d3d9PresentOk"] != len(calls)
@@ -373,6 +375,8 @@ def _trial(args, sensor, deadline, refresh):
 
     def verify(folder, meta):
         check(True)
+        if (graphics.CAPTURES / "STOP").exists():
+            raise InterruptedError("Cancelled")
         if "surfaceSha256" not in meta:
             raise RuntimeError("Missing surface report")
         return verify_production(folder, meta)

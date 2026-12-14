@@ -177,6 +177,7 @@ class Supervisor(unittest.TestCase):
                 dict(
                     pid=42,
                     d3d9PresentOk=3,
+                    controllerStopped=True,
                     otherStatus=0,
                     qpcIntervals=[["100", "101"], ["1100", "1101"], ["2100", "2101"]],
                 ),
