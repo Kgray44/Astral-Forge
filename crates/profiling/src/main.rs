@@ -40,7 +40,14 @@ fn frame(response: Response) -> Result<(), Fault> {
         .map_err(|_| Fault::Disconnected)
 }
 
-fn emit(capture: Capture) -> Result<(), Fault> {
+fn emit(capture: Capture, tape: bool) -> Result<(), Fault> {
+    if tape {
+        let bytes = capture.tape()?.encode()?;
+        return io::stdout()
+            .lock()
+            .write_all(&bytes)
+            .map_err(|_| Fault::Disconnected);
+    }
     capture.validate()?;
     frame(Ok(Reply::Catalog(capture.catalog)))?;
     for b in capture.batches {
@@ -95,10 +102,10 @@ fn scope(s: &str) -> Result<astral_profiling::session::Scope, Fault> {
 }
 
 #[cfg(windows)]
-fn live(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
+fn live(args: &[&str], tape: bool, cancel: &Cancellation) -> Result<(), Fault> {
     use astral_profiling::{session::*, windows::*};
     match args {
-        ["sources"] => {
+        ["sources"] if !tape => {
             for src in sources()? {
                 writeln!(
                     io::stdout().lock(),
@@ -112,7 +119,7 @@ fn live(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
             }
             Ok(())
         }
-        ["identify", kind, id] => {
+        ["identify", kind, id] if !tape => {
             let task = identify(scope(kind)?, number(id)?)?;
             writeln!(
                 io::stdout().lock(),
@@ -123,9 +130,11 @@ fn live(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
             )
             .map_err(|_| Fault::Disconnected)
         }
-        ["observe", "self", ms, period] => {
-            live(&["observe", "self", "process", "-", ms, period], cancel)
-        }
+        ["observe", "self", ms, period] => live(
+            &["observe", "self", "process", "-", ms, period],
+            tape,
+            cancel,
+        ),
         ["observe", kind, id, ticks, ms, period] => {
             let plan = Plan {
                 duration_us: u64::from(number::<u32>(ms)?) * 1000,
@@ -153,13 +162,13 @@ fn live(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
                 t.elapsed().as_micros(),
                 capture.outcome
             );
-            emit(capture)
+            emit(capture, tape)
         }
         _ => Err(Fault::Invalid),
     }
 }
 
-fn run(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
+fn run(args: &[&str], tape: bool, cancel: &Cancellation) -> Result<(), Fault> {
     match args {
         ["pcm", version, capture, vendor, signature, offset, file] => {
             let data = load(file)?;
@@ -169,7 +178,7 @@ fn run(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
                 data: &data,
             };
             let cpuid = u32::from_str_radix(signature, 16).map_err(|_| Fault::Invalid)?;
-            emit(pcm(source, vendor, cpuid, number(offset)?, cancel)?)
+            emit(pcm(source, vendor, cpuid, number(offset)?, cancel)?, tape)
         }
         ["nsys", version, capture, zero, sm, file] => {
             let data = load(file)?;
@@ -178,14 +187,14 @@ fn run(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
                 capture_id: number(capture)?,
                 data: &data,
             };
-            emit(nsight(source, number(zero)?, number(sm)?, cancel)?)
+            emit(nsight(source, number(zero)?, number(sm)?, cancel)?, tape)
         }
         ["--help"] | [] => {
-            eprintln!("astral-profiling\n  sources\n  identify process|thread ID\n  observe process|thread ID CREATION_TICKS LIMIT_MS PERIOD_MS\n  observe self LIMIT_MS PERIOD_MS\n  pcm VERSION CAPTURE_ID GenuineIntel CPUID_HEX UTC_OFFSET_MIN CSV\n  nsys VERSION CAPTURE_ID ZERO_UTC_US SM CSV");
+            eprintln!("astral-profiling [--tape]\n  sources\n  identify process|thread ID\n  observe process|thread ID CREATION_TICKS LIMIT_MS PERIOD_MS\n  observe self LIMIT_MS PERIOD_MS\n  pcm VERSION CAPTURE_ID GenuineIntel CPUID_HEX UTC_OFFSET_MIN CSV\n  nsys VERSION CAPTURE_ID ZERO_UTC_US SM CSV");
             Ok(())
         }
         #[cfg(windows)]
-        _ => live(args, cancel),
+        _ => live(args, tape, cancel),
         #[cfg(not(windows))]
         _ => Err(Fault::Unsupported),
     }
@@ -194,23 +203,33 @@ fn run(args: &[&str], cancel: &Cancellation) -> Result<(), Fault> {
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).take(9).collect();
     let args: Vec<_> = args.iter().map(|s| s.to_str().unwrap_or("")).collect();
+    let (tape, args) = match args.as_slice() {
+        ["--tape", rest @ ..] => (true, rest),
+        other => (false, other),
+    };
     let cancel = STOP.get_or_init(Cancellation::default);
     #[cfg(windows)]
     // SAFETY: static callback with process lifetime. Only touches an initialized atomic flag.
-    if unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(stop), 1) } == 0 {
-        let _ = frame(Err(Fault::Unavailable));
+    if args.first() == Some(&"observe")
+        && unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(stop), 1) } == 0
+    {
+        eprintln!("Unavailable console stop handler");
         return ExitCode::FAILURE;
     }
-    let limit = match args.as_slice() {
+    let limit = match args {
         ["observe", _, _, _, ms, _] | ["observe", "self", ms, _] => {
             Duration::from_millis(ms.parse::<u64>().unwrap_or(0).min(60_000) + 1000)
         }
         _ => Duration::from_secs(3),
     };
-    match bounded(limit, || run(&args, cancel)) {
+    match bounded(limit, || run(args, tape, cancel)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(f) => {
-            let _ = frame(Err(f));
+            if tape {
+                eprintln!("{f:?}")
+            } else {
+                let _ = frame(Err(f));
+            }
             ExitCode::FAILURE
         }
     }
