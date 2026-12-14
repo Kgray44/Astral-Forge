@@ -1,0 +1,104 @@
+# Telemetry qualification lab
+
+T8 independently exercises [Sentinel v1](../docs/design/sentinel-v1.md). [Results and blockers](../docs/evidence/qualification-t8.md) · [Acceptance matrix](registry.json) · [License review](LICENSES.md). The tools never launch benchmark workloads, elevate, configure hardware, install software, start traces or upload evidence.
+
+## Reproduce from the repository root
+
+Use Python 3.12+, Node 24 for Explorer, Rust MSVC on Windows and already provisioned locked dependencies. The portable checks also run on Linux. On AERO, check free bytes on C and D before writers. This example budgets 2 GiB on C for clean local debug builds including separately staged provider tests with cached dependencies and no D writes. Adjust for placement, reject unknown costs and recheck before each build and at least every five minutes during longer writes. Stop on denial. Keep private inputs in ignored storage.
+
+```powershell
+function Confirm-LabSpace {
+    & powershell.exe -NoProfile -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 2147483648 -EstimatedDBytes 0
+    if ($LASTEXITCODE) { throw 'Storage reserve denied' }
+}
+Confirm-LabSpace
+$env:CARGO_NET_OFFLINE = 'true'
+$env:CARGO_BUILD_JOBS = '1'
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'qualification\target'
+python -B -m unittest discover -s qualification
+python -B qualification/review.py
+python -B qualification/audit.py
+cargo fmt --manifest-path qualification/Cargo.toml --check
+Confirm-LabSpace
+cargo clippy --manifest-path qualification/Cargo.toml --locked --all-targets -- -D warnings
+Confirm-LabSpace
+cargo test --manifest-path qualification/Cargo.toml --locked --all-targets -- --test-threads=1
+$lab = '.\qualification\target\debug\lab.exe'
+& $lab synthetic
+& $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
+```
+
+Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The combined check extracts the eight crate trees, the Phase 1 readiness bridge, native and npm lockfiles and Explorer’s three recording modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
+
+```powershell
+Confirm-LabSpace
+$stage = python -B qualification/stage.py
+if ($LASTEXITCODE) { throw 'No combined source' }
+python -B qualification/audit.py $stage
+if ($LASTEXITCODE) { throw 'Review dependencies' }
+node qualification/explorer.mjs $stage
+if ($LASTEXITCODE) { throw 'Recording mismatch' }
+node --test "$stage/ui/port.test.mjs"
+$manifest = Join-Path $stage 'qualification\stack\Cargo.toml'
+cargo test --manifest-path $manifest --locked -- --nocapture --test-threads=1
+Confirm-LabSpace
+cargo build --manifest-path $manifest --locked --example pipeline
+if ($LASTEXITCODE) { throw 'Build failed' }
+node qualification/pipeline.mjs $stage "$env:CARGO_TARGET_DIR/debug/examples/pipeline.exe" --check
+Confirm-LabSpace
+cargo test --manifest-path "$stage\crates\echo\Cargo.toml" --locked --lib --test storage -- --test-threads=1
+# Optional private evidence on the machine that owns the recordings
+python -B qualification/first_light.py $captures
+node qualification/explorer.mjs $stage (Join-Path $captures 'lab-1797272672569182200.jsonl') $phase1Jsonl
+Confirm-LabSpace
+cargo run --locked --manifest-path $manifest --example native -- $phase1Jsonl
+```
+
+Set `$captures` to the First Light captures folder and `$phase1Jsonl` to a private native recording. The First Light script checks two pinned SHA-256 digests, order, completeness, valid timing and double replay. The Node check reads the three sanitized Sentinel tapes using the actual Explorer file reader. With both private arguments it also verifies the exact First Light and native hashes and compares recorded observations. Run private checks only against reviewed code. The native Rust example accepts at most 64 native batches and 1 MiB, checks each catalog epoch, compares every stored sample and stamp, and verifies restored Echo pages. No production database is opened. Interrupted source runs remain incomplete even if their retained batches replay correctly.
+
+### Integrated synthetic profiles
+
+The local `--check` path checks correctness once per profile in memory. It discards the timing results. The hosted workflow runs a warmup and three paired comparisons. Each pair covers 20 virtual seconds in both arms, with matching source data, scheduler, bounded active subscription and serialization. Only the candidate also captures committed cursors in the 16-entry, 2 MiB Echo inbox and flushes to a 4 MiB store every eight ticks or five virtual seconds, whichever comes first. The trial alternates arm order and reverses the profile order between repetitions. A 90-second Rust deadline and a 100-second parent timeout bound the child.
+
+Windows uses in-memory SQLite. On hosted Linux the script checks 512 MiB of scratch headroom and creates 28 fresh stores in a new staged subdirectory. It verifies file sizes, journal cleanup and all observations after close and reopen. The maximum persistent database allocation is 112 MiB plus a single active transaction reserve of 20 MiB. No owner database or user-selected output is accepted. Reproduction uses a new stage for each workflow run.
+
+After the diagnostic pair, an additional offline comparison feeds the same 204 ordered batches directly to Echo's append API in two new stores. One arm commits each batch. The second uses up to eight consecutive batches per commit, splitting on provider, generation, run, boot or gap. Alternate which runs first. Verify all 6,404 observations in each arm. No changes to live buffering, latency or durability policy. This adds eight stores to the original twenty. The initial 3e49409 logs predate this separate comparison.
+
+Inspect `T8_PIPELINE` records in the hosted log. Exclude repetition zero. Pair by mode and repetition. Dispatch, flush and 16-batch page query p95 use nearest rank within a trial. Wall time includes dispatch, subscription, serialization, checks and resource sampling, with queueing, flushing and growth reads added in the candidate. Database open, shutdown, readback and Node replay sit outside that interval. Subtract the before values from after for process CPU ticks and transfer or storage counters. RSS samples are snapshots. Handle or descriptor counts after cleanup measure the whole harness. Linux storage writes use /proc/self/io write_bytes. Windows transfer counts include non-disk IO. Node time covers Blob construction and reading into Explorer’s model. There is no screen refresh or presentation measurement. Synthetic times do not predict collector CPU percentage, power, physical latency or long-term retention.
+
+### Provider checks on the staged sources
+
+Use the test selections below with the manifest in the staged crate directory. For example, run `cargo test --locked --manifest-path "$stage\crates\graphics\Cargo.toml" --test replay`. Check storage before each invocation. The Windows memory test launches its own packaged OS reader. No low-level sensor or real ETW session is required.
+
+| Crate | Test selection |
+|---|---|
+| windows-native | `--test replay` |
+| hardware | `--lib replay_redacted_battery_observation` |
+| gpu | `--lib replay_sanitized_radeon_with_shared_sdk_and_expire` and `--lib private_columns_excluded_and_ambiguous_reports_rejected` separately |
+| graphics | `--test replay --test attribution` |
+| etw | `--lib sanitized_windows_recording_replays_on_the_t0_port` |
+| profiling | `--test replay --test imports` |
+| echo | `--test analysis --test host` |
+
+Independently run `& $lab replay "$stage\crates\gpu\src\radeon.json"` and `& $lab replay "$stage\crates\etw\fixtures\memory-info.json"`. Compare quality counts and gap flags against the receipt. Never pass a vendor dump directly to this command.
+
+## Measurement accuracy
+
+1. Confirm one physical entity using common anchors, boot and run. Review raw IDs, original units, conversion, taxonomy, quantity, location, class, upstream update frequency, clock synchronization and averaging semantics. Require independent acquisition paths. Shared underlying sensors cannot establish absolute accuracy. Never compare overlapping power domains or substitute an ACPI zone for CPU die. Avoid conflicting engines. Use pre-existing recordings for conflicts.
+2. Predeclare minimum useful agreement, acceptable error, coverage, clock skew and measurement uncertainty. Establish them from device specifications and baseline noise. Keep original catalogs and unmodified tapes privately with hashes. Obtain paired point observations or exactly matched integration windows. If acquisition rates differ, pair at most once per observation. Where averaging is necessary, reconstruct complete aligned windows from raw events first. No extrapolation or interpolation across gaps.
+3. `& $lab compare $leftTape $leftId $rightTape $rightId $maxSkewUs $leftStep $rightStep` compares validated T0 tapes. Supply full reporting resolutions in canonical units, zero only for documented exact representation. Gauges only. Excludes invalid, stale and discontinuous observations and mismatched interval widths. Uses monotonic stamp minus age, the shorter eligible series as the reference, nearest unused point in increasing order, earlier tie first. Skew cannot exceed half the shorter freshness horizon. Different provider and source strings alone cannot prove independence.
+4. Inspect coverage, signed bias, nearest-rank p95 absolute difference, maximum, observed skew and counts exceeding the conservative sum of both absolute uncertainties and half-steps. A missing bound stays unknown. Account separately for drift during skew. Poor coverage, unstable identity, model estimates, unknown uncertainty or unverified semantics are inconclusive. No automatic promotion. `& $lab os-check` is a separate, optional Windows read-only five-window OS check. It brackets PSAPI with Toolhelp, replays in memory, and emits differences only.
+
+## Overhead and stability
+
+`synthetic` uses SDK providers, two polling rates and ten virtual seconds per density. The fast stream has 2, 8, 16, 24 or 32 gauges. A second stream has one gauge every five seconds. These profiles exercise queues and consumers. They do not configure production operating modes. `powershell.exe -NoProfile -File qualification/stability.ps1` screens the lab process in a quiet window. One warmup per profile, then three alternating-order passes, 75 ms rests, bounded work and a 25 s internal deadline. Reject incomplete windows. Endpoint RSS includes allocator caching, CPU time has coarse resolution and process I/O includes non-disk transfers. No long soak conclusion.
+
+For an admitted physical trial, keep a private manifest with revision, package versions, hardware and driver inventory, OS, power, display, thermal identity, cooling, workload and work count, mode allowlist, actual periods, queue and storage caps, warmup, duration, randomization, watchdog, aborts, hashes and reviewer. Require a separate shared machine lease, quiet machine, owner start, visible stop, independent watchdog, validated fresh sensors and OEM margins, stable AC, no hardware faults and approved bounded costs. Check both drive reserves throughout. Confirm one owner per sensor and trace domain. Abort on return, alarm, stale inputs, power loss, contention or pressure. Stop only owned workers, verify traces against pre-run inventory and check handle, storage and process recovery. Never force power loss, fill a real volume or kill unrelated work.
+
+Alternate matched unobserved and observed windows for passive, standard, engineering, benchmark and diagnostic separately. Stratify idle, foreground interaction, game-like presentation and development workloads. Separate collector, visible UI, hidden UI and trace costs. Use at least three complete pairs, extend noisy runs only within admission. Compare early and late rolling windows after warmup. Require bounded queue, zero unexplained loss, no orphan or abandoned session, no sustained handle or memory drift, storage below quota, and no attributable idle GPU activation. Retest after suspend, reconnect and restart. Initial targets are collector average CPU below 1% and RAM below 100 MB, passive CPU below 0.5%, delivery below 250 ms and hidden decorative draws zero. Set workload-specific tolerances before collection. Treat ambiguous differences as inconclusive.
+
+`python -B qualification/review.py $pairsFile` reads up to 1 MiB of private JSON. Use an array of 3–30 objects with unique `id` and `baseline` / `candidate` arms. In each arm require `complete` true and matched `mode`, `environment`, `workload`, `duration_us`, `logical_cpus`, `ui` and `config` identifiers. Include every [field](review.py) or explicit null for unavailable. Normalize process-tree CPU over elapsed time and logical processors. Record working set, handles, file writes and allocated disk growth separately. Count GPU wake transitions without querying a sleeping GPU. Use independently validated energy deltas. Record per-window p95 acquisition-to-consumer delay, presentation intervals, DB append and query latency from raw observations, hidden draws, dropped events, queue high water and net growth, and total database bytes including sidecars. Report paired candidate-minus-baseline mean and sample deviation only for complete metrics. Retain raw distributions. Never pool percentile summaries into an overall percentile.
+
+## Acceptance
+
+Each record inherits the common gates in `registry.json` plus its own criterion. Null versions and empty supported lists indicate unknown or untested coverage. A published implementation can have only lifecycle evidence. A provider with a recorded pass can have open physical gates. Add separate rows for distinct configurations. Link dated evidence and reasons for exclusions. The validator rejects missing gates, unsupported promotion and missing files. It does not independently approve the meaning of a receipt. Keep roadmap lifecycle distinct from evidence level. No release qualification without all relevant evidence, integration review and owner acceptance.

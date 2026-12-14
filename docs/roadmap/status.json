@@ -141,5 +141,13 @@
     "scope": "Sentinel frame provider, live D3D9 events, PresentMon recording replay, per-chain statistics, synthetic attribution and First Light frontend timing",
     "evidence": "docs/evidence/graphics-t4.md",
     "integration": "Shared collector adoption, physical routing validation and independent T8 qualification pending"
+  },
+  "telemetryQualification": {
+    "package": "T8",
+    "status": "IN_PROGRESS",
+    "scope": "Independent lab, pinned T0-T7 checks, Explorer and Phase 1 replay, Windows OS comparison",
+    "evidence": "docs/evidence/qualification-t8.md",
+    "matrix": "qualification/registry.json",
+    "integration": "Integrated physical trials, stability, licensing and owner acceptance remain open"
   }
 }
