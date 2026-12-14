@@ -3,6 +3,13 @@
   "baselineVersion": "1.0",
   "asOf": "2026-12-14",
   "implementationStarted": true,
+  "hardwareTelemetry": {
+    "track": "T2",
+    "status": "IMPLEMENTED",
+    "windowsBatteryAndNvme": "LOCALLY_VERIFIED",
+    "cpuThermalAndLibreHardwareMonitor": "EXTERNAL_BLOCKED",
+    "evidence": "docs/evidence/hardware-t2.md"
+  },
   "phases": [
     {
       "id": 0,
