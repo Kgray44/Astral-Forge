@@ -248,6 +248,9 @@ fn deterministic_preferences_fallback_and_non_equivalent_sensors() {
     let fallback = h.select(("b", "b"), &clock(21), &["b"], 0.5, 5).unwrap();
     assert_eq!(fallback.preferred.provider, "a");
     assert!(!fallback.conflict);
+    assert!(fallback.fallback);
+    assert!(fallback.switched_from(&picked));
+    assert_eq!(picked.reason, astral_sentinel::arbitration::Reason::Policy);
     assert!(h.select(("a", "a"), &clock(4_000_000), &[], 0., 1).is_err())
 }
 #[test]

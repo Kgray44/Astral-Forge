@@ -35,8 +35,16 @@ pub(crate) struct Entry {
     pub health: Health,
     catalog_bytes: usize,
     last: Option<(Stamp, u64, bool)>,
-    latest: BTreeMap<String, (u64, Sample, usize)>,
+    latest: BTreeMap<String, (u64, Sample, usize, u64)>,
     live_bytes: usize,
+}
+impl Entry {
+    pub(crate) fn sequence(&self, id: &str) -> Result<u64, Fault> {
+        self.latest
+            .get(id)
+            .map(|row| row.3)
+            .ok_or(Fault::Unavailable)
+    }
 }
 struct Record {
     cursor: u64,
@@ -175,7 +183,7 @@ impl Hub {
                 s.expire(Quality::Stale);
             }
             if !b.gap {
-                if let Some((then, _, bytes)) = e.latest.get(&s.id) {
+                if let Some((then, _, bytes, _)) = e.latest.get(&s.id) {
                     if *then > b.stamp.mono_us - s.age_us {
                         return Err(Fault::Conflict);
                     }
@@ -198,8 +206,10 @@ impl Hub {
             e.latest.clear()
         }
         for (s, n) in b.samples.iter().zip(lengths) {
-            e.latest
-                .insert(s.id.clone(), (b.stamp.mono_us - s.age_us, s.clone(), n));
+            e.latest.insert(
+                s.id.clone(),
+                (b.stamp.mono_us - s.age_us, s.clone(), n, b.sequence),
+            );
         }
         e.live_bytes = live_bytes;
         e.last = Some((b.stamp.clone(), b.sequence, b.gap));
@@ -319,7 +329,7 @@ impl Telemetry for Hub {
             return Err(Fault::Unavailable);
         }
         let mut samples = Vec::with_capacity(e.latest.len());
-        for (then, raw, _) in e.latest.values() {
+        for (then, raw, _, _) in e.latest.values() {
             let mut s = raw.clone();
             s.age_us = now.mono_us - then;
             if s.value.is_some() && s.age_us >= e.index.metric(&e.catalog, &s.id)?.cadence.stale_us
