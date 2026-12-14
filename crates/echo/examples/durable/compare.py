@@ -14,16 +14,18 @@ def check(records):
             assert old[k] == new[k], (mode, rep, k)
         for r in (old, new):
             assert r["active"] == 10000 and r["layout"]["cache_size"] == -2048
-            assert r["layout"]["journal_mode"] == "delete" and r["layout"]["synchronous"] == 2
+            assert r["layout"]["synchronous"] == 2 and r["recovery"]["marker"]
             assert r["dropped"] == r["rejected"] == 0
             assert r["layout"]["summaries"] == 49100
             assert len(r["reads"]) == 2
             assert sum(q["started_during_retention"] for q in r["reads"]) > 0
             assert sum(q["overlapping_reader"] for q in r["reads"]) > 0
         assert new["recovery"]["verified"] == old["recovery"]["verified"]
+        assert old["layout"]["journal_mode"] == "delete" and old["recovery"]["hot_journal_bytes"] > 512
+        assert new["layout"]["journal_mode"] == "wal" and new["recovery"]["wal_bytes"] > 262144
         assert new["layout"]["database_bytes"] * 2 < old["layout"]["database_bytes"]
         assert new["layout"]["summary_bytes"] * 3 < old["layout"]["summary_bytes"]
-        assert new["io"]["write_bytes"] < old["io"]["write_bytes"]
+        assert new["io"]["through_close_bytes"] < old["io"]["through_close_bytes"]
         timeouts = [sum(q["timeouts"] for q in r["reads"]) for r in (old, new)]
         print(mode, rep, "timeouts before / after", *timeouts)
         assert timeouts[1] == 0

@@ -27,7 +27,7 @@ impl Store {
             return Err(Fault::Invalid);
         }
         let p = self.policy;
-        (self.admit)(p.reservation())?;
+        self.prepare_write()?;
         let tx = self.conn.transaction().map_err(db)?;
         let mut out = Progress::default();
         for (width, keep) in [(TEN, p.ten_us), (MINUTE, p.minute_us)] {

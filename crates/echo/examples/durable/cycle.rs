@@ -68,7 +68,6 @@ pub(super) fn run(path: &Path) -> Json {
         shared.phase.store(0, SeqCst);
         if sec % 60 == 0 {
             let layout = db.layout().unwrap();
-            assert_eq!(layout.database_bytes, meter::bytes(path, ""));
             assert!(layout.database_bytes <= 32 * MIB);
             history.push(layout);
         }
@@ -92,6 +91,7 @@ pub(super) fn run(path: &Path) -> Json {
     assert!(last.database_bytes <= prev.database_bytes + MIB);
     let writes = Meter::snapshot().written - before.written;
     drop(db);
+    assert_eq!(meter::files(path), [last.database_bytes, 0, 0, 0]);
     let reopened = config.open(path, lease).unwrap().layout().unwrap();
     assert_eq!(last.summaries, reopened.summaries);
     assert_eq!(last.frames, reopened.frames);

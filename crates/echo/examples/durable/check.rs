@@ -176,12 +176,15 @@ pub fn crash(path: &Path) -> ! {
         rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
             .unwrap();
     db.execute_batch(
-        "PRAGMA synchronous=FULL; PRAGMA cache_size=2; BEGIN IMMEDIATE;
+        "PRAGMA synchronous=FULL; PRAGMA wal_autocheckpoint=0; PRAGMA cache_size=2;
+      INSERT INTO recordings(id) VALUES('commit-marker');
+      BEGIN IMMEDIATE;
+      DELETE FROM recordings WHERE id='commit-marker';
       UPDATE frames SET payload=zeroblob(262144) WHERE cursor=(SELECT min(cursor) FROM frames);",
     )
     .unwrap();
     assert_eq!(db.changes(), 1);
-    // Exit with a hot journal. No rollback, destructors or graceful close.
+    // Exit with a committed marker and a subsequent interrupted transaction.
     std::process::exit(23)
 }
 
@@ -193,13 +196,18 @@ pub fn recovery(path: &Path, budget: StorageBudget, expected: &Expected) -> Json
         .unwrap();
     assert_eq!(status.code(), Some(23));
     let journal = bytes(path, "-journal");
-    assert!(journal > 512);
+    let wal = bytes(path, "-wal");
+    assert!(journal > 512 || wal > 262144);
     let start = Instant::now();
     let db = budget.open(path, super::lease).unwrap();
     let open_us = start.elapsed().as_micros() as u64;
     assert_eq!(bytes(path, "-journal"), 0);
+    assert_eq!(bytes(path, "-wal"), 0);
+    let (metadata, finished) = db.recording("commit-marker").unwrap();
+    assert!(metadata.is_none() && !finished);
     let verified = expected.verify(db);
-    json!({"exit":23,"hot_journal_bytes":journal,"open_and_quick_check_us":open_us,"verified":verified})
+    json!({"exit":23,"hot_journal_bytes":journal,"wal_bytes":wal,"marker":true,
+        "open_and_quick_check_us":open_us,"verified":verified})
 }
 
 pub fn pressure(path: &Path) -> Json {

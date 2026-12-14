@@ -2,31 +2,6 @@ use super::*;
 use crate::track::{TimingModel, Track};
 use rusqlite::OpenFlags;
 
-// A rollback writer can make many short commits while a reader is in one
-// long SQLite backoff sleep. Retry at short intervals without extending the
-// existing lock budget. SQLite invokes this synchronously on the caller's
-// thread and starts each new locking event at attempt zero.
-fn retry_reader(attempt: i32) -> bool {
-    thread_local! {
-        static START: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
-    }
-    const LIMIT: Duration = Duration::from_millis(250);
-    START.with(|start| {
-        if attempt == 0 {
-            start.set(Some(Instant::now()));
-        }
-        let Some(t) = start.get() else {
-            return false;
-        };
-        let remaining = LIMIT.saturating_sub(t.elapsed());
-        if remaining.is_zero() {
-            return false;
-        }
-        std::thread::sleep(remaining.min(Duration::from_millis(1)));
-        t.elapsed() < LIMIT
-    })
-}
-
 /// A separate query-only SQLite connection to this Echo database. No migration,
 /// second writer, implicit file creation or copy of the history.
 pub struct HistoryReader(Store);
@@ -47,18 +22,47 @@ pub struct Layout {
     pub summary_bytes: u64,
 }
 impl Store {
+    /// Retain DELETE for standalone use. The first concurrent reader needs
+    /// a writer-authorized transition so its snapshot survives slow fsyncs.
+    /// Call on the storage lane, on a private local filesystem.
     pub fn reader(&self) -> Result<HistoryReader> {
         let path = self
             .conn
             .path()
             .filter(|s| !s.is_empty())
             .ok_or(Fault::Unsupported)?;
+        (self.admit)(self.policy.reservation())?;
+        if self.wal.get().is_none() {
+            // No dirty page spill during a transaction: at most one WAL frame
+            // per database page on commit. Readers keep a separate cache.
+            self.conn
+                .execute_batch(
+                    "PRAGMA synchronous=FULL; PRAGMA cache_spill=OFF;
+                     PRAGMA journal_size_limit=1048576; PRAGMA wal_autocheckpoint=256;",
+                )
+                .map_err(db)?;
+            let mode: String = self
+                .conn
+                .query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))
+                .map_err(db)?;
+            if mode != "wal" {
+                return Err(Fault::Unsupported);
+            }
+            self.wal
+                .set(std::path::PathBuf::from(format!("{path}-wal")))
+                .map_err(|_| Fault::Conflict)?;
+            // Initialize the shared memory index with the writer before
+            // handing a read-only connection to another thread.
+            self.conn
+                .query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))
+                .map_err(db)?;
+        }
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(db)?;
-        conn.busy_handler(Some(retry_reader)).map_err(db)?;
+        conn.busy_timeout(Duration::from_millis(250)).map_err(db)?;
         conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, (MAX_FRAME * 2) as i32)
             .map_err(db)?;
         conn.execute_batch(
@@ -83,8 +87,35 @@ impl Store {
             admit: Box::new(|_| Err(Fault::Denied)),
             costs: Costs::default(),
             epochs: Default::default(),
+            wal: Default::default(),
         }))
     }
+    /// A passive checkpoint can be pinned by a snapshot. Bound the next
+    /// append even then. The threshold is a pre-write watermark, not a
+    /// post-commit file limit. Never unlink sidecars or expire live history.
+    pub(super) fn prepare_write(&self) -> Result<()> {
+        (self.admit)(self.policy.reservation())?;
+        let Some(path) = self.wal.get() else {
+            return Ok(());
+        };
+        let bytes = match path.metadata() {
+            Ok(info) => info.len(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => 0,
+            Err(_) => return Err(Fault::Unavailable),
+        };
+        if bytes > (self.policy.mib * MIB / 2).min(4 * MIB) {
+            let busy: i32 = self
+                .conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))
+                .map_err(db)?;
+            if busy != 0 {
+                return Err(Fault::Exhausted);
+            }
+            (self.admit)(self.policy.reservation())?;
+        }
+        Ok(())
+    }
+
     /// Accounting scan intended for qualification or idle use, never the sampling path.
     pub fn layout(&self) -> Result<Layout> {
         let counts = |sql| {

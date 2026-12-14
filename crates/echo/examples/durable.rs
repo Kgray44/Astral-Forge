@@ -215,11 +215,11 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             // At this boundary no raw observation has expired. Count physical pages including
             // indexes and catalog metadata against every sample retained at this moment.
             let layout = db.layout().unwrap();
-            let file = meter::bytes(&path, "");
-            assert_eq!(layout.database_bytes, file);
+            let file = layout.database_bytes;
+            let files = meter::files(&path);
             assert_eq!(layout.frames, expected.frames);
             baseline = Some(
-                json!({"at_second":sec,"file_bytes":file,"samples":expected.samples,
+                json!({"at_second":sec,"file_bytes":file,"files":files,"samples":expected.samples,
                 "file_bytes_per_sample":file as f64/expected.samples as f64,"layout":layout,
                 "source_frame_bytes":expected.input_bytes,"source_catalog_bytes":expected.catalog_bytes}),
             );
@@ -284,9 +284,9 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
     assert_eq!(costs.rejected + inbox.metrics().dropped, 0);
     assert_eq!(inbox.metrics().queue_bytes, 0);
     assert_eq!(layout.frames, expected.retained_frames);
-    assert_eq!(layout.database_bytes, meter::bytes(&path, ""));
     assert!(layout.summaries > 0 && layout.database_bytes <= DB_MIB * MIB);
-    assert_eq!(peaks[2], 0);
+    assert_eq!(layout.synchronous, 2);
+    assert!(peaks.iter().sum::<u64>() < config.policy.reservation());
     assert_eq!(expected.generation_count, 10);
     assert!(
         queries
@@ -295,7 +295,13 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
             .sum::<u64>()
             > 0
     );
+    let closing = Instant::now();
     drop(db);
+    let close_us = closing.elapsed().as_micros() as u64;
+    let closed = meter::files(&path);
+    assert_eq!(layout.database_bytes, closed[0]);
+    assert_eq!(closed[1..], [0, 0, 0]);
+    let through_close = Meter::snapshot().written - before.written;
     let recovery = check::recovery(&path, config, &expected);
     let pressure = if paced {
         check::pressure(&dir.join("pressure.sqlite"))
@@ -318,6 +324,7 @@ fn run(dir: &Path, active: usize, scenario: &str, rep: u64) -> Json {
         "dropped":inbox.metrics().dropped,"rejected":costs.rejected,
         "cpu_us":cpu,"core_equivalents":cpu as f64/(seconds*1e6),"peak_rss":peak,
         "io":{"write_bytes":writes,"wchar":after.wchar-before.wchar,"syscw":after.calls-before.calls,
+            "through_close_bytes":through_close,"close_us":close_us,"closed":closed,
             "writes_per_input_byte":writes as f64/expected.input_bytes as f64},
         "reads":queries,"before_expiry":baseline,"compacted":compacted,
         "rollup_step_us":meter::percentiles(&mut maintenance_us),"maintenance_us":costs.maintenance.total_us,

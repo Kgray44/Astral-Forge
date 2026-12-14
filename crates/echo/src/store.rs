@@ -89,7 +89,7 @@ impl Policy {
         }
         Ok(())
     }
-    /// Database and a full rollback journal including header and page overhead.
+    /// Main file, journal or bounded WAL with checkpoint and header headroom.
     pub fn reservation(&self) -> u64 {
         (3 * self.mib.min(4096) + 8) * MIB
     }
@@ -222,6 +222,7 @@ pub struct Store {
     admit: Box<dyn Fn(u64) -> Result<()> + Send>,
     costs: Costs,
     epochs: catalog::Epochs,
+    wal: std::cell::OnceCell<std::path::PathBuf>,
 }
 
 impl Store {
@@ -312,6 +313,7 @@ impl Store {
             admit,
             costs: Costs::default(),
             epochs: Default::default(),
+            wal: Default::default(),
         })
     }
 
@@ -389,7 +391,7 @@ impl Store {
         cancel: &Cancellation,
     ) -> Result<i64> {
         cancel.check()?;
-        (self.admit)(self.policy.reservation())?;
+        self.prepare_write()?;
 
         let first = &batches[0].stamp;
         let t = Instant::now();
@@ -628,7 +630,7 @@ impl Store {
     pub fn begin(&mut self, id: &str, env: &Environment) -> Result<()> {
         recording_id(id)?;
         env.validate()?;
-        (self.admit)(self.policy.reservation())?;
+        self.prepare_write()?;
         let data = pack(encoded(env)?, self.policy.codec)?;
         self.conn
             .execute(
@@ -675,7 +677,7 @@ impl Recording for Store {
     }
     fn finish(&mut self, id: &str) -> Result<()> {
         recording_id(id)?;
-        (self.admit)(self.policy.reservation())?;
+        self.prepare_write()?;
         let count=self.conn.execute("UPDATE recordings SET finished=1 WHERE id=? AND finished=0 AND EXISTS(SELECT 1 FROM streams WHERE recording=?)",params![id,id]).map_err(db)?;
         if count == 1 {
             Ok(())

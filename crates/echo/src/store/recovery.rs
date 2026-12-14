@@ -130,22 +130,58 @@ fn same_length_json_damage_truncation_and_old_codec() {
 }
 
 #[test]
-fn reader_fails_closed_on_persistent_exclusive_lock_then_resumes() {
+fn wal_reader_survives_exclusive_write_and_pinned_log_stops_writer() {
     let path = std::env::temp_dir().join(format!("echo-lock-{}.sqlite", std::process::id()));
     std::fs::File::create_new(&path).unwrap();
     let policy = Policy {
         mib: 4,
         ..Default::default()
     };
-    let db = open_fixture(&path, policy, |_| Ok(())).unwrap();
+    let mut db = open_fixture(&path, policy, |_| Ok(())).unwrap();
+    assert_eq!(db.layout().unwrap().journal_mode, "delete");
     let reader = db.reader().unwrap();
+    assert_eq!(db.layout().unwrap().journal_mode, "wal");
     db.conn.execute_batch("BEGIN EXCLUSIVE").unwrap();
-    let start = Instant::now();
-    assert!(matches!(reader.streams(0, 1), Err(Fault::Timeout)));
-    assert!(start.elapsed() >= Duration::from_millis(240));
-    assert!(start.elapsed() < Duration::from_secs(2));
-    db.conn.execute_batch("ROLLBACK").unwrap();
+    // A short retry would still fail if the writer excluded readers.
     assert!(reader.streams(0, 1).unwrap().is_empty());
+    db.conn.execute_batch("ROLLBACK").unwrap();
+
+    let pin =
+        Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    pin.execute_batch("BEGIN; SELECT count(*) FROM frames;")
+        .unwrap();
+    let tape = astral_sentinel::sdk::Tape::decode(include_bytes!(
+        "../../../sentinel/tests/fixtures/psapi-process-count.json"
+    ))
+    .unwrap();
+    let mut hub = astral_sentinel::hub::Hub::new(32, MAX_FRAME).unwrap();
+    let stop = Cancellation::default();
+    tape.replay(&mut hub, &stop).unwrap();
+    let (c, b) = hub.evidence(1).unwrap();
+    let mut next = b.clone();
+    let mut refused = false;
+    for sequence in 1..=160 {
+        next.sequence = sequence;
+        match db.append(c, &[next.clone()], Tier::Raw, &stop) {
+            Ok(_) => {}
+            Err(Fault::Exhausted) => {
+                refused = true;
+                break;
+            }
+            other => panic!("unexpected WAL response {other:?}"),
+        }
+    }
+    assert!(refused);
+    let wal = db.wal.get().unwrap();
+    let len = wal.metadata().unwrap().len();
+    assert!(len > 2 * MIB && len < 3 * MIB);
+    assert_eq!(db.layout().unwrap().frames, next.sequence - 1);
+    pin.execute_batch("ROLLBACK").unwrap();
+    drop(pin);
+    let expected = next.sequence;
+    db.append(c, &[next], Tier::Raw, &stop).unwrap();
+    assert_eq!(db.layout().unwrap().frames, expected);
+    assert!(db.wal.get().unwrap().metadata().unwrap().len() < MIB);
     drop(reader);
     drop(db);
     std::fs::remove_file(path).unwrap();

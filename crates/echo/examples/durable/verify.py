@@ -29,13 +29,21 @@ def check(active, rows):
             assert r["catalog_series"] == 18013 and r["epochs"] == 10
             assert r["dropped"] == r["rejected"] == 0
             assert r["compacted"] > 0 and r["layout"]["summaries"] > 0
-            assert r["layout"]["synchronous"] == 2 and r["layout"]["journal_mode"] == "delete"
+            assert r["layout"]["synchronous"] == 2
             assert r["layout"]["cache_size"] == -12288
-            assert r["sampled_peaks"][2:] == [0, 0]
-            assert len(r["growth"]) == 6 and r["growth"][-1][0] == r["layout"]["database_bytes"]
+            assert len(r["growth"]) == 6
+            if "summary_records" in r["layout"]:
+                assert r["layout"]["journal_mode"] == "wal"
+                assert r["sampled_peaks"][2] > 0 and r["sampled_peaks"][3] > 0
+                assert r["io"]["closed"] == [r["layout"]["database_bytes"], 0, 0, 0]
+                assert r["recovery"]["wal_bytes"] > 262144 and r["recovery"]["marker"]
+            else:
+                assert r["layout"]["journal_mode"] == "delete"
+                assert r["sampled_peaks"][2:] == [0, 0]
+                assert r["growth"][-1][0] == r["layout"]["database_bytes"]
+                assert r["recovery"]["hot_journal_bytes"] > 512
             assert r["before_expiry"]["layout"]["summaries"] == 0
             assert r["retained_samples"] == events + 35 * (438 + gpu + 64) + 14 * tasks
-            assert r["recovery"]["hot_journal_bytes"] > 512
             checked = r["recovery"]["verified"]
             assert checked["epoch_checksums"] == 10 and checked["task_epochs"] == 3
             assert checked["reread_samples"] == r["retained_samples"]
