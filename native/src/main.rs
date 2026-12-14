@@ -108,6 +108,8 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         let builder = builder
             .initialization_script(if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
                 include_str!("../../probe/directory_smoke.js")
+            } else if std::env::args().any(|a| a == "--cost-ui") {
+                include_str!("../../probe/hosted_cost.js")
             } else {
                 include_str!("../../probe/smoke.js")
             })
