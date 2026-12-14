@@ -42,7 +42,12 @@ fn subscribe() -> Request {
         ids: vec![EVENT.into()],
     }
 }
-fn fake(_: Config, _: &Cancellation, _: &dyn Fn() -> Stamp) -> Result<Capture, Fault> {
+fn fake(
+    _: Config,
+    _: &Cancellation,
+    _: &dyn Fn() -> Stamp,
+    _: &mut Codes,
+) -> Result<Capture, Fault> {
     Ok(replay(vec![event(50, Data::Ready)], Loss::default()))
 }
 
@@ -250,34 +255,34 @@ fn subscription_failures_and_recovery() {
     let initial = p.generation;
     for (backend, fault, state) in [
         (
-            (|_, _, _| Err(Fault::Denied)) as Record,
+            (|_, _, _, _| Err(Fault::Denied)) as Record,
             Fault::Denied,
             Capability::Denied,
         ),
         (
-            (|_, _, _| Err(Fault::Disconnected)) as Record,
+            (|_, _, _, _| Err(Fault::Disconnected)) as Record,
             Fault::Disconnected,
             Capability::Gone,
         ),
         (
-            (|_, _, _| Err(Fault::Unsupported)) as Record,
+            (|_, _, _, _| Err(Fault::Unsupported)) as Record,
             Fault::Unsupported,
             Capability::Unsupported,
         ),
         (
-            (|_, _, _| Err(Fault::Conflict)) as Record,
+            (|_, _, _, _| Err(Fault::Conflict)) as Record,
             Fault::Conflict,
             Capability::Failed,
         ),
     ] {
-        p.backend = backend;
+        p.backend = Some(backend);
         assert_eq!(p.handle(subscribe(), &token), Err(fault));
         assert_eq!(p.health.state, state);
         assert!(p.capture.is_none());
         p.handle(Request::Recover, &token).unwrap();
     }
     assert!(p.generation > initial);
-    p.backend = fake;
+    p.backend = Some(fake);
     p.handle(subscribe(), &token).unwrap();
     assert_eq!(p.handle(subscribe(), &token), Err(Fault::Conflict));
     let mut wrong = stamp();
@@ -426,7 +431,7 @@ fn t0_hub_admission_and_t4_correlate_on_raw_qpc() {
     let mut p = Diagnostics::new(config, stamp).unwrap();
     p.handle(Request::Initialize, &token).unwrap();
     p.discovery = Discovery::default();
-    p.backend = fake;
+    p.backend = Some(fake);
     let Reply::Catalog(mut catalog) = p.handle(Request::Discover, &token).unwrap() else {
         panic!()
     };
@@ -576,7 +581,7 @@ fn sentinel_runtime_drains_events_and_revokes_expired_capture() {
     }
     let config = Config::default();
     let mut adapter = Diagnostics::new(config, stamp).unwrap();
-    adapter.backend = fake;
+    adapter.backend = Some(fake);
     let mut host = Runtime::new(
         Hub::new(16, 1 << 20).unwrap(),
         Scheduler::new(8).unwrap(),
@@ -621,4 +626,70 @@ fn sentinel_runtime_drains_events_and_revokes_expired_capture() {
     let health = host.hub().health(NAME).unwrap();
     assert_eq!(health.state, Capability::Unavailable);
     assert_eq!(health.last_fault, Some(Fault::Disconnected));
+}
+
+#[test]
+fn one_attempt_needs_explicit_approval_and_cannot_be_rearmed() {
+    use astral_sentinel::admission::{Activity, Conditions};
+    let c = Config::default();
+    let mut cond = Conditions::default();
+    for i in 0..4 {
+        assert!(matches!(
+            Diagnostics::for_session(c, stamp, &cond),
+            Err(Fault::Denied)
+        ));
+        match i {
+            0 => cond.visible_stop = true,
+            1 => cond.watchdog = true,
+            2 => {
+                cond.approved.insert(Activity::Etw);
+            }
+            _ => {
+                cond.approved.insert(Activity::HighFrequency);
+            }
+        }
+    }
+    let request = Diagnostics::for_session(c, stamp, &cond);
+    #[cfg(windows)]
+    {
+        let (worker, budget) = request.unwrap();
+        assert!(worker.backend.is_some());
+        assert_eq!(budget.exclusive, vec![EXCLUSIVE]);
+        assert_eq!(budget.write_bytes, [0, 0]);
+        assert_eq!(budget.activities, cond.approved);
+    }
+    #[cfg(not(windows))]
+    assert!(matches!(request, Err(Fault::Unsupported)));
+
+    let token = Cancellation::default();
+    let mut p = Diagnostics::new(c, stamp).unwrap();
+    p.handle(Request::Initialize, &token).unwrap();
+    assert!(p.backend.is_none());
+    assert!(matches!(
+        p.handle(subscribe(), &token),
+        Err(Fault::Denied | Fault::Unsupported)
+    ));
+    p.handle(Request::Recover, &token).unwrap();
+    p.backend = Some(|_, _, _, codes| {
+        codes.insert("StartTraceW".into(), 0);
+        codes.insert("EnableTraceEx2.Process".into(), 5);
+        codes.insert("ControlTraceW.stop".into(), 0);
+        Err(Fault::Denied)
+    });
+    assert_eq!(p.handle(subscribe(), &token), Err(Fault::Denied));
+    let Reply::Health(h) = p.handle(Request::Health, &token).unwrap() else {
+        panic!()
+    };
+    assert_eq!(h.state, Capability::Denied);
+    assert_eq!(h.diagnostics["EnableTraceEx2.Process"], 5);
+    assert_eq!(h.diagnostics["ControlTraceW.stop"], 0);
+    p.handle(Request::Recover, &token).unwrap();
+    assert!(p.health().diagnostics.is_empty());
+    assert!(p.backend.is_none());
+    p.backend = Some(fake);
+    p.handle(subscribe(), &token).unwrap();
+    p.handle(Request::Unsubscribe, &token).unwrap();
+    p.handle(Request::Initialize, &token).unwrap();
+    assert!(p.backend.is_none());
+    assert!(p.handle(subscribe(), &token).is_err());
 }

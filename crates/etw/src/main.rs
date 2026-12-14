@@ -52,7 +52,7 @@ fn run() -> Result<(), Fault> {
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -67,6 +67,13 @@ fn run() -> Result<(), Fault> {
         println!(
             "{}",
             serde_json::json!({"profile":profile,"system_logger":profile.system(),"discovery":discover(profile)})
+        );
+        return Ok(());
+    }
+    if verb == "permissions" && args.next().is_none() {
+        println!(
+            "{}",
+            serde_json::to_string(&permissions(profile)).map_err(|_| Fault::Failed)?
         );
         return Ok(());
     }
@@ -119,30 +126,38 @@ fn run() -> Result<(), Fault> {
     let conditions = Conditions {
         approved: [Activity::Etw, Activity::HighFrequency].into(),
         visible_stop: true,
-        watchdog: cfg!(windows),
+        watchdog: true,
         ..Default::default()
     };
-    let lease = governor.admit(clock().mono_us, c.budget()?, &conditions)?;
-    let p = Diagnostics::new(c, clock)?;
-    #[cfg(windows)]
-    let p = p.with_watchdog();
-    let mut p = p;
+    let (mut p, budget) = Diagnostics::for_session(c, clock, &conditions)?;
+    let lease = governor.admit(clock().mono_us, budget, &conditions)?;
     p.handle(Request::Initialize, &token)?;
     eprintln!(
         "Collecting {:?} for at most {} ms. Ctrl+C cancels.",
         profile, c.duration_ms
     );
-    p.handle(
+    let result = p.handle(
         Request::Subscribe {
             mode: Mode::Event,
             ids: vec![EVENT.into()],
         },
         &token,
-    )?;
+    );
+    // Subscribe is synchronous. Native handles and the watchdog have been
+    // closed or a cleanup fault has been recorded before releasing the lease.
+    governor.release(lease);
+    if let Err(fault) = result {
+        eprintln!(
+            "{}",
+            serde_json::json!({"profile":profile,"health":p.health()})
+        );
+        p.handle(Request::Shutdown, &token)?;
+        return Err(fault);
+    }
     if !record {
         println!(
             "{}",
-            serde_json::json!({"config":c,"summary":p.summary(),"discovery":p.discovery()})
+            serde_json::json!({"config":c,"summary":p.summary(),"discovery":p.discovery(),"health":p.health()})
         );
     }
     let Reply::Catalog(catalog) = p.handle(Request::Discover, &token)? else {
@@ -173,7 +188,6 @@ fn run() -> Result<(), Fault> {
         }
     }
     p.handle(Request::Shutdown, &token)?;
-    governor.release(lease);
     if let Some(mut t) = tape {
         use std::io::Write;
         t.finish("t5")?;
