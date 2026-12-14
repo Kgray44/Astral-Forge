@@ -1,5 +1,7 @@
 //! The controller never accepts a logger name, handle, provider or mask from a caller.
 //! A single real-time consumer owns the callback context until ProcessTrace returns.
+mod access;
+pub(crate) use access::inspect;
 mod lease;
 use super::*;
 use std::{
@@ -27,7 +29,7 @@ use windows_sys::{
     },
 };
 
-const NAME: &str = "AstralForge.Sentinel.T5";
+const NAME: &str = EXCLUSIVE;
 fn name() -> Vec<u16> {
     NAME.encode_utf16().chain([0]).collect()
 }
@@ -218,14 +220,24 @@ fn check_conflicts() -> Result<(), Fault> {
     Ok(())
 }
 
-struct Owned {
+// Keep the first failure even if Drop succeeds on a later cleanup attempt.
+fn status(codes: &mut Codes, operation: &str, code: u32) -> Result<(), Fault> {
+    let saved = codes.entry(operation.into()).or_default();
+    if *saved == ERROR_SUCCESS {
+        *saved = code;
+    }
+    check(code)
+}
+
+struct Owned<'a> {
+    codes: &'a mut Codes,
     handle: CONTROLTRACE_HANDLE,
     guid: u128,
     active: bool,
 }
 
-impl Owned {
-    fn start(c: Config, lease: Option<&lease::Lease>) -> Result<Self, Fault> {
+impl<'a> Owned<'a> {
+    fn start(c: Config, lease: Option<&lease::Lease>, codes: &'a mut Codes) -> Result<Self, Fault> {
         let mut props = Properties::new();
         let p = &mut props.prop;
         if let Some(l) = lease {
@@ -259,14 +271,15 @@ impl Owned {
             }
         }
         let mut handle = CONTROLTRACE_HANDLE::default();
-        check(unsafe {
+        status(codes, "StartTraceW", unsafe {
             StartTraceW(
                 &mut handle,
                 name().as_ptr(),
                 std::ptr::addr_of_mut!(props).cast(),
             )
         })?;
-        let owned = Self {
+        let mut owned = Self {
+            codes,
             handle,
             guid,
             active: true,
@@ -277,9 +290,9 @@ impl Owned {
         }
         Ok(owned)
     }
-    fn query(&self) -> Result<EVENT_TRACE_PROPERTIES, Fault> {
+    fn query(&mut self) -> Result<EVENT_TRACE_PROPERTIES, Fault> {
         let mut props = Properties::new();
-        check(unsafe {
+        status(self.codes, "ControlTraceW.query", unsafe {
             ControlTraceW(
                 self.handle,
                 null(),
@@ -292,7 +305,7 @@ impl Owned {
         }
         Ok(props.prop)
     }
-    fn enable(&self, source: Source) -> Result<(), Fault> {
+    fn enable(&mut self, source: Source) -> Result<(), Fault> {
         self.query()?;
         let (mask, ids) = source.filter();
         // EVENT_FILTER_EVENT_ID followed by the exact number of USHORTs.
@@ -312,7 +325,7 @@ impl Owned {
             EnableProperty: EVENT_ENABLE_PROPERTY_EXCLUDE_INPRIVATE,
             ..Default::default()
         };
-        check(unsafe {
+        status(self.codes, &format!("EnableTraceEx2.{source:?}"), unsafe {
             EnableTraceEx2(
                 self.handle,
                 &GUID::from_u128(source.guid()),
@@ -328,7 +341,7 @@ impl Owned {
     fn stop(&mut self) -> Result<EVENT_TRACE_PROPERTIES, Fault> {
         self.query()?;
         let mut props = Properties::new();
-        check(unsafe {
+        status(self.codes, "ControlTraceW.stop", unsafe {
             ControlTraceW(
                 self.handle,
                 null(),
@@ -340,7 +353,7 @@ impl Owned {
         Ok(props.prop)
     }
 }
-impl Drop for Owned {
+impl Drop for Owned<'_> {
     fn drop(&mut self) {
         if self.active {
             let _ = self.stop();
@@ -438,19 +451,27 @@ pub(crate) fn guarded_record(
     c: Config,
     cancel: &Cancellation,
     host: &dyn Fn() -> Stamp,
+    codes: &mut Codes,
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
-    let lease = lease::Lease::start(c.duration_ms)?;
-    record_with_lease(c, cancel, host, Some(&lease))
+    access::require_process_identity()?;
+    let mut lease = lease::Lease::start(c.duration_ms)?;
+    let result = record_with_lease(c, cancel, host, codes, Some(&mut lease));
+    let cleanup = lease.finish();
+    codes.insert("watchdog.confirmed".into(), u32::from(cleanup.is_ok()));
+    cleanup?;
+    result
 }
 
-pub(crate) fn record(
+#[cfg(test)]
+fn record(
     c: Config,
     cancel: &Cancellation,
     host: &dyn Fn() -> Stamp,
+    codes: &mut Codes,
 ) -> Result<timeline::Capture, Fault> {
-    record_with_lease(c, cancel, host, None)
+    record_with_lease(c, cancel, host, codes, None)
 }
 
 pub(crate) fn monitor(ms: u32) -> Result<(), Fault> {
@@ -461,7 +482,8 @@ fn record_with_lease(
     c: Config,
     cancel: &Cancellation,
     host: &dyn Fn() -> Stamp,
-    lease: Option<&lease::Lease>,
+    codes: &mut Codes,
+    mut lease: Option<&mut lease::Lease>,
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
@@ -493,8 +515,11 @@ fn record_with_lease(
     let (send, recv) = mpsc::sync_channel(1);
     let started = Instant::now();
     let deadline = started + Duration::from_millis(c.duration_ms.into());
-    let mut owned = Owned::start(c, lease)
-        .inspect_err(|_| eprintln!("ETW controller start or ownership check failed"))?;
+    cancel.check()?;
+    if let Some(worker) = lease.as_deref_mut() {
+        worker.check_start()?;
+    }
+    let mut owned = Owned::start(c, lease.as_deref(), codes)?;
     // The controller keeps the consumer handle. Even on a failed stop we
     // close our own handle. Only the reader ever touches the event buffer.
     let reader = thread::Builder::new()
@@ -518,31 +543,33 @@ fn record_with_lease(
             let handle = unsafe { OpenTraceW(&mut input) };
             if handle.Value == u64::MAX {
                 let code = unsafe { GetLastError() };
-                eprintln!("ETW OpenTraceW returned {code}");
-                let err = check(code).err().unwrap_or(Fault::Failed);
-                let _ = send.send(Err(err));
-                return Err(err);
+                let _ = send.send(Err(code));
+                return Err(Fault::Failed);
             }
             if send.send(Ok(handle)).is_err() {
                 unsafe { CloseTrace(handle) };
                 return Err(Fault::Cancelled);
             }
-            check(unsafe { ProcessTrace(&handle, 1, null(), null()) })?;
-            Ok(ctx.ring)
+            let processed = unsafe { ProcessTrace(&handle, 1, null(), null()) };
+            Ok((ctx.ring, processed))
         })
         .map_err(|_| Fault::Exhausted)?;
-    let handle = recv
+    let opened = recv
         .recv_timeout(Duration::from_secs(1))
-        .map_err(|_| Fault::Timeout)??;
-    let setup = (|| {
+        .map_err(|_| Fault::Timeout)?;
+    status(
+        owned.codes,
+        "OpenTraceW",
+        opened.err().unwrap_or(ERROR_SUCCESS),
+    )?;
+    let handle = opened.map_err(|_| Fault::Failed)?;
+    let mut setup = (|| {
         for &s in c.profile.sources().iter().filter(|s| !s.classic()) {
             cancel.check()?;
             if Instant::now() >= deadline {
                 return Err(Fault::Timeout);
             }
-            owned
-                .enable(s)
-                .inspect_err(|_| eprintln!("ETW EnableTraceEx2 failed for {s:?}"))?;
+            owned.enable(s)?;
         }
         Ok(())
     })();
@@ -554,6 +581,12 @@ fn record_with_lease(
         && !full.load(Ordering::Acquire)
         && !reader.is_finished()
     {
+        if let Some(worker) = lease.as_deref_mut() {
+            if let Err(fault) = worker.alive() {
+                setup = Err(fault);
+                break;
+            }
+        }
         thread::sleep(Duration::from_millis(5));
     }
     let ended = qpc();
@@ -567,15 +600,17 @@ fn record_with_lease(
     }
     let timed_out = !reader.is_finished();
     let closed = unsafe { CloseTrace(handle) };
-    let stats = stopped.inspect_err(|_| eprintln!("ETW ControlTraceW stop failed"))?;
+    let closed = status(owned.codes, "CloseTrace", closed);
+    let stats = stopped?;
     if timed_out {
         return Err(Fault::Timeout);
     }
-    let result = reader.join().map_err(|_| Fault::Failed)?;
-    check(closed)?;
+    let (mut ring, processed) = reader.join().map_err(|_| Fault::Failed)??;
+    let processed = status(owned.codes, "ProcessTrace", processed);
+    closed?;
     setup?;
     cancel.check()?;
-    let mut ring = result.inspect_err(|_| eprintln!("ETW ProcessTrace failed"))?;
+    processed?;
     if early {
         return Err(Fault::Disconnected);
     }
@@ -610,8 +645,12 @@ mod tests {
             duration_ms: 800,
             ..Config::default()
         };
-        let mut owner = Owned::start(config, None).unwrap();
-        assert!(matches!(Owned::start(config, None), Err(Fault::Conflict)));
+        let mut codes = Codes::new();
+        let mut owner = Owned::start(config, None, &mut codes).unwrap();
+        assert!(matches!(
+            Owned::start(config, None, &mut Codes::new()),
+            Err(Fault::Conflict)
+        ));
         lease::recover(owner.guid ^ 1).unwrap();
         assert!(owner.query().is_ok());
         lease::recover(owner.guid).unwrap();
@@ -626,16 +665,42 @@ mod tests {
             thread::sleep(Duration::from_millis(180));
             other.cancel();
         });
-        let result = record(config, &token, &|| Stamp {
-            boot: "local".into(),
-            run: "cancel".into(),
-            mono_us: 0,
-            utc_us: utc(),
-        });
+        let result = record(
+            config,
+            &token,
+            &|| Stamp {
+                boot: "local".into(),
+                run: "cancel".into(),
+                mono_us: 0,
+                utc_us: utc(),
+            },
+            &mut Codes::new(),
+        );
         cancel.join().unwrap();
         assert!(matches!(result, Err(Fault::Cancelled)));
-        Owned::start(config, None).unwrap().stop().unwrap();
+        Owned::start(config, None, &mut Codes::new())
+            .unwrap()
+            .stop()
+            .unwrap();
     }
+    #[test]
+    fn receipt_keeps_creation_and_cleanup_errors_separate() {
+        let mut codes = Codes::new();
+        status(&mut codes, "StartTraceW", ERROR_SUCCESS).unwrap();
+        assert_eq!(
+            status(&mut codes, "EnableTraceEx2.Process", ERROR_ACCESS_DENIED),
+            Err(Fault::Denied)
+        );
+        assert_eq!(
+            status(&mut codes, "ControlTraceW.stop", ERROR_PRIVILEGE_NOT_HELD),
+            Err(Fault::Denied)
+        );
+        status(&mut codes, "ControlTraceW.stop", ERROR_SUCCESS).unwrap();
+        assert_eq!(codes["StartTraceW"], 0);
+        assert_eq!(codes["EnableTraceEx2.Process"], 5);
+        assert_eq!(codes["ControlTraceW.stop"], 1314);
+    }
+
     #[test]
     fn errors_are_actionable() {
         assert!(overlaps(&"af-example".encode_utf16().collect::<Vec<_>>()));
