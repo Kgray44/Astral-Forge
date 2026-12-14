@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 transport = """
 window.__TAURI_INTERNALS__ = {
   invoke: async (method,args) => {
+    if (method==='explorer_manifest') return [];
     if (method==='history') return {damaged:0,truncated:false,points:window.historyRows
       .filter(b=>b.utc>=args.start && b.utc<=args.end).map(b=>({run:b.run,utc:b.utc,seq:b.seq,gap:b.gap,metric:b.metrics[args.id]}))};
     if (method!=='snapshot') throw Error('Unexpected command');
@@ -100,6 +101,7 @@ def run(args):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.add_init_script(transport)
         page.goto(Path("dist/native/index.html").resolve().as_uri())
+        page.wait_for_selector(".native")
         print(ascii(page.locator("header").aria_snapshot()[:540]))
 
         def button(text):

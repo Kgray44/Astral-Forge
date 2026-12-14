@@ -281,12 +281,17 @@ export class Book {
     this.revision++;
     return s;
   }
-  gone(s: Series, us: number) {
-    if (s.state === "Gone") return;
-    s.state = "Gone";
+  gone(s: Series, us: number, retired = false) {
+    if (s.state === "Gone" || s.state === "Retired") return;
+    s.state = retired ? "Retired" : "Gone";
     this.catalog++;
     this.revision++;
-    this.note({ us, key: s.key, title: "Sensor gone", detail: s.name });
+    this.note({
+      us,
+      key: s.key,
+      title: retired ? "Series retired" : "Sensor gone",
+      detail: s.name,
+    });
   }
   add(s: Series, p: Reading, age = 0, now = performance.now()) {
     requireValid(validInt(p.us), "Invalid timestamp");

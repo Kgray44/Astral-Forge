@@ -14,6 +14,7 @@ import {
   ListTree,
   Save,
   Trash2,
+  Workflow,
 } from "lucide-react";
 import { Book, MAX_LANES } from "./model.ts";
 import {
@@ -32,6 +33,7 @@ import {
   Recordings,
   type Recording,
 } from "./Panels";
+import { Directory } from "./DirectoryPane";
 import "./explorer.css";
 
 const tabs = [
@@ -41,8 +43,17 @@ const tabs = [
   "Providers",
   "Recordings",
   "Overhead",
+  "Directory",
 ];
-const icons = [ListTree, ChartSpline, Activity, Database, FolderOpen, Gauge];
+const icons = [
+  ListTree,
+  ChartSpline,
+  Activity,
+  Database,
+  FolderOpen,
+  Gauge,
+  Workflow,
+];
 type Props = {
   session: Session;
   visible: boolean;
@@ -166,7 +177,7 @@ export const Explorer = memo(function Explorer({
             <button
               key={title}
               aria-pressed={tab === i}
-              disabled={!book.live && i === 5}
+              disabled={!book.live && i >= 5}
               onClick={() => {
                 go(i);
                 say("");
@@ -295,6 +306,7 @@ export const Explorer = memo(function Explorer({
         {tab === 4 && (
           <Recordings {...{ files, update, book }} load={switchTo} />
         )}
+        {tab === 6 && <Directory {...{ session, visible }} />}
         {tab === 5 && <Overhead {...{ session, open }} />}
       </div>
     </div>

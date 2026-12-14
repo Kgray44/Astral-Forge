@@ -1,8 +1,10 @@
 #![windows_subsystem = "windows"]
 use astral_forge::{
+    directory::{Directory, Source},
     runtime::{Engine, Snapshot},
     store::{History, Request},
 };
+use astral_sentinel::v1::{Batch, Envelope, Fault};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -33,6 +35,68 @@ async fn history(app: AppHandle, id: String, start: u64, end: u64) -> Result<His
     .await
     .map_err(|_| "History offline")?
 }
+#[tauri::command]
+fn explorer_manifest(dir: tauri::State<'_, Directory>) -> Result<Vec<Source>, Fault> {
+    dir.manifest()
+}
+
+#[tauri::command]
+async fn explorer_catalog(
+    app: AppHandle,
+    provider: String,
+    revision: u64,
+) -> Result<tauri::ipc::Response, Fault> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Directory>()
+            .catalog(&provider, revision)
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|_| Fault::Failed)?
+}
+
+#[tauri::command]
+fn explorer_live(
+    dir: tauri::State<'_, Directory>,
+    provider: String,
+    revision: u64,
+    id: String,
+) -> Result<Option<Envelope<Batch>>, Fault> {
+    dir.latest(&provider, revision, &id)
+}
+
+#[cfg(feature = "smoke")]
+#[tauri::command]
+async fn smoke_directory(app: AppHandle, size: usize) -> Result<(), Fault> {
+    if std::env::var_os("AF_DIRECTORY_OUTPUT").is_none() {
+        return Err(Fault::Denied);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        astral_forge::directory::fixture::populate(&app.state::<Directory>(), size)
+    })
+    .await
+    .map_err(|_| Fault::Failed)?
+}
+
+#[cfg(feature = "smoke")]
+#[tauri::command]
+fn smoke_result(values: std::collections::BTreeMap<String, u64>) -> Result<(), Fault> {
+    let path =
+        std::path::PathBuf::from(std::env::var_os("AF_DIRECTORY_OUTPUT").ok_or(Fault::Denied)?);
+    let size = values.get("size").copied().ok_or(Fault::Invalid)?;
+    if !matches!(size, 20000 | 32768 | 65536 | 100000)
+        || values.len() > 48
+        || values.keys().any(|k| k.len() > 48)
+    {
+        return Err(Fault::Invalid);
+    }
+    std::fs::write(
+        path.join(format!("directory-{size}.json")),
+        serde_json::to_vec(&values).map_err(|_| Fault::Invalid)?,
+    )
+    .map_err(|_| Fault::Failed)
+}
+
 fn show(app: &AppHandle) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("main") {
         w.show()?;
@@ -42,7 +106,11 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
         #[cfg(feature = "smoke")]
         let builder = builder
-            .initialization_script(include_str!("../../probe/smoke.js"))
+            .initialization_script(if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
+                include_str!("../../probe/directory_smoke.js")
+            } else {
+                include_str!("../../probe/smoke.js")
+            })
             .on_document_title_changed(|window, title| {
                 if title.starts_with("AF test ") && title.len() < 64 {
                     let _ = window.set_title(&title);
@@ -82,11 +150,29 @@ fn reopen(app: &AppHandle, diagnostics: bool) {
     });
 }
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default().manage(Directory::default());
+    #[cfg(feature = "smoke")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        snapshot,
+        history,
+        explorer_manifest,
+        explorer_catalog,
+        explorer_live,
+        smoke_directory,
+        smoke_result
+    ]);
+    #[cfg(not(feature = "smoke"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        snapshot,
+        history,
+        explorer_manifest,
+        explorer_catalog,
+        explorer_live
+    ]);
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             reopen(app, false);
         }))
-        .invoke_handler(tauri::generate_handler![snapshot, history])
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("sentinel.sqlite");
             app.manage(Engine::start(path));

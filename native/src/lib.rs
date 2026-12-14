@@ -1,3 +1,4 @@
+pub mod directory;
 pub mod metrics;
 mod nvml;
 mod pdh;
