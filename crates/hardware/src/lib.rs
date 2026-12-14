@@ -47,8 +47,9 @@ impl Source {
     /// Keys for the T0 admission budget, including discovery.
     pub fn resources(self) -> Vec<String> {
         let keys: &[&str] = match self {
-            Self::Hwinfo => &["sensor.low-level"],
-            Self::Libre => &["sensor.low-level", "storage.health"],
+            // SM2 consumption is passive, but the enrolled publisher can already
+            // own drive polling. Don't schedule another health reader alongside it.
+            Self::Hwinfo | Self::Libre => &["sensor.low-level", "storage.health"],
             Self::Storage => &["storage.health"],
             Self::Platform => &[],
         };
@@ -214,6 +215,7 @@ pub struct Hardware {
     gap: bool,
     attempted: Option<Instant>,
     poll: Option<(u64, Instant)>,
+    poll_mono_us: Option<u64>,
 }
 impl Hardware {
     /// Libre requires explicit exclusive admission by the native host.
@@ -242,6 +244,7 @@ impl Hardware {
             last: None,
             attempted: None,
             poll: None,
+            poll_mono_us: None,
             gap: true,
             health: Health {
                 state: Capability::Unavailable,
@@ -310,6 +313,7 @@ impl Hardware {
                 old => {
                     changed |= old.is_some_and(|(t, _)| time < t);
                     self.poll = Some((time, next.observed));
+                    self.poll_mono_us = None;
                 }
             }
         }
@@ -375,6 +379,19 @@ impl Hardware {
                 .utc_us
                 .saturating_sub(t)
                 .max(first.elapsed().as_micros() as u64);
+            // A single publisher tick has a single acquisition instant. Recomputing
+            // it against two clocks on each request can regress T0's live cursor.
+            // Always check the conservative age before stabilizing the projection.
+            if invalid.is_none()
+                && age < s.cadence.stale_us
+                && age <= stamp.mono_us.min(stamp.utc_us)
+            {
+                if self.gap {
+                    self.poll_mono_us = None;
+                }
+                let anchor = *self.poll_mono_us.get_or_insert(stamp.mono_us - age);
+                age = stamp.mono_us.saturating_sub(anchor);
+            }
         }
         if invalid.is_none() && age >= s.cadence.stale_us {
             invalid = Some(Quality::Stale);
@@ -424,6 +441,7 @@ impl Provider for Hardware {
                 self.current = None;
                 self.last = None;
                 self.poll = None;
+                self.poll_mono_us = None;
                 self.health.state = Capability::Gone;
                 Ok(Reply::Stopped)
             }
@@ -437,6 +455,7 @@ impl Provider for Hardware {
                 }
                 self.attempted = None;
                 self.poll = None;
+                self.poll_mono_us = None;
                 self.ready = true;
                 self.gap = true;
                 self.last = None;

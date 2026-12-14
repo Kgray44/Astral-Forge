@@ -2,6 +2,32 @@
 
 2026-12-14 · AF-001, AF-007, AF-010, AF-011, AF-012 · Windows x64 · [Run and integrate](../../crates/hardware/README.md)
 
+## Activation follow-up · 2026-12-14 UTC
+
+**Current disposition** — SM2 `Unavailable`. No identified CPU temperature for admission. The earlier provider matrix below records a separate session with the cooling-pad monitor running.
+
+T2 incorporated main `f9ca5c8` after T0 landed. Phase 1 stopped its trial and T8 reserved the next window. T2 held the cooperating qualification and low-level mutexes. MythCool and HwMonitor64 were absent from the process and service checks. No second dedicated monitoring application was found. OEM GCC, GPU Power Gear, Gproc and AMD platform services remained. Ryzen Master, cpuz165 and HWiNFO_214 drivers were loaded. Loaded drivers alone cannot establish polling or prove exclusive access. No service, driver, protection, cooling policy or tuning was changed.
+
+Signed HWiNFO64 8.48-5990 ran in full mode with System Summary and Active Clock visible. The local setting `SensorsSM=1` was present. No SM2 mutex or readable map appeared. The passive worker returned Unavailable, with no denial. The operator needs to click **Sensors** on the toolbar, leave **Sensor Status** open and verify **Shared Memory Support** in main Settings. [Tray settings](https://www.hwinfo.com/forum/threads/shared-memory-cannot-be-turned-back-on-free-version-file-not-found.7617/) also work in Sensors-only mode. [Non-Pro sharing](https://www.hwinfo.com/licenses/) stops at 12 hours and requires manual re-enablement. No entitlement inferred from the installed build.
+
+| Domain | Good / series exposed | What was verified |
+|---|---:|---|
+| HWiNFO across all domains | 0 / 0 discovered | Zero groups and zero reading IDs accessible. Actual catalog size and capabilities unknown |
+| CPU | 0 SM2 | No Tctl/Tdie, separate die, core, CCD, SoC, effective clock, package or core power, PPT/TDC/EDC, throttling or electrical/thermal limits validated |
+| Motherboard, cooling, memory, platform, GPU and storage | 0 SM2 | No board, DIMM, RPM, GPU hotspot, memory junction or drive mapping. Interface counts below remain inventory only |
+| Windows battery class | 7 / 8 | One pack. All seven earlier values repeated. Temperature still unsupported. The new T0 battery tape replayed exactly |
+| Native NVMe, earlier capture only | 64 / 78 | Two devices including raw mirrors. No direct drive queries for this follow-up |
+
+Across the two independent native captures there are three devices, 86 series and 71 populated series. No new SM2 measurement was obtained. Neither the inventory nor empty discovery implies unsupported silicon. No cross-provider agreement score is justified. The ACPI high precision temperature is a Windows thermal zone in tenths of kelvin converted by Phase 1. During the initial diagnostic brackets it spanned 76.05–84.05 °C while the NVIDIA driver reported 61–62 °C. An ensuing admission check read 87.05 °C and 62 °C respectively. The zone exceeded the 83 °C start threshold. It remains unidentified. These are different domains, with no CPU series to pair. Keep both safeguards.
+
+### Follow-up verification
+
+The [T10 procedure](../../crates/hardware/README.md#t10-handoff-and-private-qualification) specifies exclusive access, private capture and recovery. Local Windows debug formatting, Clippy with warnings denied, 19 tests and all binaries passed. A synthetic local Windows map exercised missing mutex, good, frozen at the 10 s boundary, map loss with surviving mutex, republish in a new generation, shutdown signature and provider stop. A second test replays wall clock jitter through the live hub without moving a repeated tick backwards. An expired session and producer exit can both remove the mapping. Physical loss, reconnection, steady acquisition costs and the real 12-hour expiration remain unverified. Never renew sharing programmatically.
+
+The private diagnostic receipts are `captures/pack2020.json` (battery) and `captures/quiet2023.json` (timing). Use the locked debug binaries and separate Phase 1 `lab.watch` pre/post checks with the machine lease, build check, AC, idle, temperature, power, fault, stop and reserve gates. For each start, time a fresh fixed leaf over Sentinel v1 stdio. Initialize, time Discover through decoding its response, sample all IDs on success, query Health and shut down. The leaf has a five-second watchdog. Use at least two seconds between SM2 attempts and five for battery. Two admitted absent-map requests took 140 and 166 µs for discovery alone, 221.0 and 54.6 ms from launch through health. One admitted battery read took 1.464 ms inside the worker, 2.227 ms with catalog IPC, 159.7 ms from launch through health. These are individual diagnostic observations only. A build interrupted the sequence. Later attempts encountered heat, active work or builds. No paired performance qualification or assertion of live SM2 overhead.
+
+## Original discovery session
+
 **Decision.** Use passive HWiNFO sharing when already available. Keep independent Windows storage and battery providers. Leave CPU thermal admission closed on the AERO X16. This machine returned no source-qualified CPU temperature in this session. Neither an ACPI zone nor an iGPU reading identifies a CPU die.
 
 The T2 scope is a Sentinel v1 integration and local diagnostic. Main at intake was `5b12fe8`. The hardware implementation `1b02228` builds on T0 `0713d28`. Phase 1's millisecond batches, UI, PDH and NVML owners remain unchanged. The shipping collector still needs explicit T0 enrollment and owner acceptance.

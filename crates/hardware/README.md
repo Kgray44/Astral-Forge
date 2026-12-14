@@ -20,6 +20,24 @@ Add `--details` locally for names, units, provider IDs, values, ages and quality
 
 To watch for an identified CPU report, run `.\target\debug\hardware-check.exe --watch-cpu`. This is a bounded 60-second read-only watch. Stop early with Ctrl+C. It retries discovery every two seconds, prints changes and leaves the producer alone. HWiNFO Sensors and Shared Memory Support must already be active. Only use an owner-authorized exclusive sensor session. Do not enable HWiNFO alongside an unqualified engine such as the laptop's active hardware monitor. Never renew sharing automatically. A Tctl/Tdie label is a provider report and cannot authorize a workload.
 
+## T10 handoff and private qualification
+
+Start the owner's installed HWiNFO in Sensors-only mode or click **Sensors** on the main toolbar. Leave **Sensor Status** running. Check **Shared Memory Support** in main Settings (also reachable from the tray icon). The System Summary clock display and saved preference alone do not establish a publisher. Observe all warnings and licensing limits. Never launch a second engine, automate renewal or change hardware access settings to fill gaps.
+
+For physical checks, the outer controller holds `Global\AstralForge.Qualification.v1` from admission through cleanup, as agreed with T8. Require new creation with initial ownership, reject existing or denied handles and release on the owning thread. Coordinate Phase 1 first. Reserve `Global\AstralForge.LowLevel.v1` during external producer observation. T0 reserves `sensor.low-level` and `storage.health` for HWiNFO. Direct storage discovery also checks for an existing SM2 mapping. An absent map cannot exclude other pollers or a running HWiNFO instance. Host preflight and continued clearance remain required. These diagnostic commands assume an admitted controller. They do not acquire the machine lease themselves.
+
+In a guarded private session use exactly one option with `hardware-check.exe`.
+
+| Option | Output |
+|---|---|
+| `--sm2-tape` | HWiNFO only, full Sentinel v1 catalog and one batch of all statistics |
+| `--sm2-series` | Same first batch and five more current batches spaced by at least two seconds. Inspect ages and gaps. Six calls need not yield six publisher updates |
+| `--platform-tape` | One Windows battery batch, no storage or SM2 reads |
+
+Each emits a single UTF-8 T0 Tape to stdout only after checking replay equality and worker shutdown. Check exit status before saving any bytes. Use a binary pipe, cap each recording at 8 MiB, create a new file under ignored local captures and keep hashes private. For example, from this crate after reserve checks and admission, run `python -B -c "import subprocess,pathlib,time; b=subprocess.check_output(['target/debug/hardware-check.exe','--sm2-series'],timeout=60); pathlib.Path('../../captures',str(time.time_ns())+'.json').open('xb').write(b)"` with an existing captures directory. A failure or generation change requires a new recording. Do not join boot IDs across launches. Use a single trusted host boot and run for paired work. Keep the initial gap and exclude missing, stale or repeated publisher ticks from independent comparisons. The ordinary unfiltered inspection includes direct storage and is inappropriate during external monitoring.
+
+Use the catalog's device ID, original reading ID including statistic, original unit, type in the description, provenance and generation together. `[no unit]` represents an empty provider unit. Preserve unknown types. Prefer current over history for display. Require multiple advancing ticks, owner review of the original Sensors labels and a documented measurement location before promoting anything for admission. Keep Phase 1's zone and GPU safeguards independent. On loss, surface the quality, clear current values and retry discovery with bounded backoff. A session that expires requires owner action.
+
 ## Native integration
 
 - Build all four binaries together. Supply the trusted installation directory and host boot ID to `Source::connect`. Each HWiNFO, platform and storage provider has one fixed Sentinel worker with a six-second deadline. The host binds boot-local device anchors. Use the host's normal `Runtime::advance` before manual reads or `tick` for scheduled collection, including fresh conditions and cancellation. Never accept installation paths or provider code from UI or imported data.
