@@ -1,0 +1,488 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    16px "Space Grotesk Variable",
+    sans-serif;
+  color: #f1fbff;
+  color-scheme: dark;
+  --cyan: #78e5ff;
+  --gold: #ffbc62;
+  --dim: #a1b9cb;
+  --mono: "IBM Plex Mono", monospace;
+}
+body {
+  margin: 0;
+}
+main {
+  width: 100%;
+  height: 100dvh;
+  min-height: 420px;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, #0b2638, transparent 58%), #040b16;
+}
+button,
+input,
+select {
+  font: inherit;
+  cursor: pointer;
+  accent-color: var(--cyan);
+}
+button,
+select {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  background: #071522b3;
+  border: 1px solid #a1def02e;
+  color: #e3f4fc;
+  border-radius: 30px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+button:hover,
+button[aria-pressed="true"],
+select:hover {
+  color: white;
+  background: #163143;
+  border-color: #93dff982;
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+}
+header,
+footer {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+header {
+  top: 3%;
+}
+footer {
+  bottom: 3%;
+}
+.brand,
+.badge,
+.kicker,
+.act,
+.service {
+  font: 11px var(--mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.brand,
+.service {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.brand img {
+  width: 29px;
+}
+.badge {
+  margin-left: auto;
+  letter-spacing: 0.1em;
+  color: #ffd497;
+}
+.badge:before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border: 1px solid;
+  transform: rotate(45deg);
+  margin-right: 10px;
+}
+header button,
+footer button:not(.skip, .replay) {
+  padding: 9px;
+  border-color: transparent;
+  background: transparent;
+}
+header button:hover,
+footer button:hover {
+  color: var(--cyan);
+}
+input[type="range"] {
+  width: 80px;
+  height: 4px;
+}
+.act {
+  letter-spacing: 0.1em;
+  min-width: 95px;
+}
+progress {
+  flex: 1;
+  min-width: 5px;
+  height: 2px;
+  border: none;
+}
+progress::-webkit-progress-bar {
+  background: #c2e1ff29;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #1f8eb1, var(--cyan), white);
+}
+.skip,
+.replay {
+  margin-left: auto;
+}
+.viewport,
+.scene,
+.movie,
+.fallback,
+.still,
+.core,
+.galaxy {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.viewport,
+.scene {
+  z-index: -1;
+}
+.scene {
+  opacity: 0.67;
+}
+.fallback,
+.still {
+  display: grid;
+  place-items: center;
+}
+.fallback {
+  z-index: -2;
+}
+.fallback img {
+  width: min(48vw, 64vh);
+  opacity: 0.53;
+}
+.scene:not([hidden]) ~ .fallback,
+main:not(.arrived) .fallback {
+  display: none;
+}
+.still {
+  background: #040b16;
+}
+.still img {
+  width: min(85vw, 70vh);
+  animation: breathe 1.55s both;
+}
+[data-mode="Awakening"] .movie {
+  opacity: min(1, calc(var(--progress) * 6));
+}
+[data-mode="Reconnection"] .still {
+  opacity: calc(1 - var(--progress));
+}
+[data-mode="Reconnection"] .still img {
+  width: min(45vw, 60vh);
+}
+[data-mode="Reduced motion"] .still img {
+  animation: none;
+}
+.paused * {
+  animation-play-state: paused !important;
+}
+.core {
+  pointer-events: auto;
+}
+.galaxy {
+  mix-blend-mode: screen;
+  opacity: 0.55;
+  animation: field 4.8s both;
+  mask-image: radial-gradient(
+    ellipse,
+    transparent 6%,
+    black 35%,
+    transparent 70%
+  );
+}
+.galaxy > div {
+  width: 100%;
+  height: 100% !important;
+}
+.heading {
+  position: absolute;
+  top: 4%;
+  left: 4%;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(22px, 2.6vw, 44px);
+  font-weight: 450;
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-weight: 500;
+  font-size: 23px;
+}
+.kicker {
+  font-size: 11px;
+  color: var(--cyan);
+  letter-spacing: 0.25em;
+}
+.connections {
+  position: absolute;
+  inset: 16% 0 18%;
+}
+.connections > svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0.64;
+  fill: none;
+  stroke: #7c91aa;
+  stroke-dasharray: 3 6;
+}
+path.active,
+path.selected {
+  stroke: var(--cyan);
+  stroke-dasharray: none;
+}
+path.selected {
+  stroke: white;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 5px #27e8ff);
+}
+.entry {
+  pointer-events: none;
+  opacity: var(--entry, 0);
+  clip-path: inset(0 calc(50% - 50% * var(--entry, 0)));
+}
+.entry svg {
+  stroke: #a5eafa;
+  stroke-opacity: 0.82;
+}
+.movie {
+  filter: brightness(calc(1 - var(--entry, 0) * 0.33));
+}
+[data-mode="Awakening"] .movie {
+  filter: brightness(calc(1 - var(--entry, 0) * 0.33));
+}
+.scene {
+  object-fit: contain;
+}
+.motion .scene:not([hidden]) {
+  animation: none;
+}
+.act {
+  white-space: nowrap;
+}
+.node {
+  position: absolute;
+  left: var(--x);
+  top: calc(15% + var(--i) * 23.333%);
+  transform: translate(-50%, -50%);
+  min-width: clamp(154px, 14vw, 232px);
+  border-radius: 18px;
+  text-align: left;
+  justify-content: flex-start;
+  background: linear-gradient(110deg, #102536f5, #08111df0);
+  padding: 14px 20px;
+  gap: 17px;
+  font-size: clamp(14px, 1.2vw, 19px);
+  box-shadow: 0 12px 56px #0006;
+}
+.node svg {
+  color: #98abbe;
+}
+.node.available svg {
+  color: var(--cyan);
+  filter: drop-shadow(0 0 7px #00deff94);
+}
+.node small {
+  display: block;
+  font: 11px var(--mono);
+  color: #b6c8da;
+  margin-top: 3px;
+}
+.node.error small,
+.node.stale small {
+  color: var(--gold);
+}
+.motion .node {
+  animation: emerge 0.5s calc(var(--i) * 0.065s) both;
+  transition:
+    border-color 0.22s,
+    background 0.22s;
+}
+.motion .node:hover {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    #20546a,
+    #0b1826 76%
+  );
+}
+.service {
+  position: absolute;
+  left: 4%;
+  bottom: 12%;
+  letter-spacing: 0.08em;
+}
+.service button {
+  min-height: 29px;
+  font-size: 12px;
+  padding: 6px 12px;
+}
+aside,
+.detail {
+  position: absolute;
+  z-index: 6;
+  background: linear-gradient(145deg, #102434f7, #06101cf7);
+  border: 1px solid #99deee45;
+  box-shadow: 0 16px 70px #010813cc;
+  padding: 24px;
+  border-radius: 20px;
+  width: min(338px, 94%);
+}
+aside {
+  right: 3%;
+  top: calc(3% + 48px);
+}
+.detail {
+  left: 50%;
+  transform: translate(-50%, -50%);
+  top: 56%;
+}
+.detail button {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  border: none;
+  padding: 6px;
+  background: none;
+}
+.detail h2 {
+  margin-top: 12px;
+}
+p {
+  font-size: 14px;
+  color: #bbcfdf;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 8px;
+  margin-top: 16px;
+}
+select {
+  padding: 6px 10px;
+}
+@keyframes field {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  24%,
+  70% {
+    opacity: 0.7;
+  }
+}
+@keyframes emerge {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+@keyframes breathe {
+  0% {
+    opacity: 0.16;
+    transform: scale(0.96);
+  }
+  52% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.68;
+    transform: scale(1.02);
+  }
+}
+@media (max-width: 760px) {
+  header,
+  footer {
+    gap: 5px;
+  }
+  .brand {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    gap: 6px;
+  }
+  .badge,
+  .kicker,
+  .service {
+    font-size: 9px;
+  }
+  .node {
+    padding: 11px;
+    gap: 8px;
+    min-width: min(40vw, 160px);
+    border-radius: 13px;
+    font-size: 13px;
+    left: calc(50% + (var(--x) - 50%) * 0.8);
+  }
+  .node small {
+    font-size: 10px;
+  }
+  .connections {
+    inset: 19% 0 21%;
+  }
+  .act {
+    font-size: 9px;
+    min-width: 0;
+  }
+  input[type="range"] {
+    width: 46px;
+  }
+  .replay,
+  .skip {
+    font-size: 12px;
+    padding: 8px 12px;
+  }
+  .service {
+    bottom: 12%;
+  }
+}
+@media (max-height: 580px) {
+  .node {
+    padding: 6px 12px;
+  }
+  .service {
+    left: 40%;
+    bottom: auto;
+    top: 4%;
+  }
+  .service {
+    font-size: 0;
+  }
+  .connections {
+    inset: 17% 0 15%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
