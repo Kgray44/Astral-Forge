@@ -779,7 +779,11 @@
       "version": "0.1.0",
       "environment": "fixture",
       "target": "FrameTime, QPC, swap chain, drops",
-      "supported": ["D3D9 CPUStartQPC", "Application frame type", "Reported display intervals"],
+      "supported": [
+        "D3D9 CPUStartQPC",
+        "Application frame type",
+        "Reported display intervals"
+      ],
       "dependency": "PresentMon console 2.6.1",
       "privileges": "offline reader or admitted ETW rights",
       "conflicts": [
@@ -1283,16 +1287,18 @@
       "owner": "T10",
       "provider": "Fusion",
       "environment": "fixture",
-      "version": "61ec4d1",
-      "target": "Sentinel subscriber and Echo history projection",
+      "version": "232e516",
+      "target": "Fusion subscription, live-cache expiry, schema 3 restart and Explorer history",
       "supported": [
         "PSAPI",
         "Radeon",
         "MemoryInfo",
         "Windows battery",
-        "SM2 recording"
+        "SM2 recording",
+        "Phase 1 native recordings",
+        "PresentMon recordings"
       ],
-      "dependency": "Pinned production TypeScript reader and Node 24.18.0",
+      "dependency": "Windows native library test build 232e516, schema 3 Echo, T9 TypeScript projections and Node 24.18.0",
       "privileges": "standard user, offline",
       "conflicts": [
         "single active collector",
@@ -1300,15 +1306,17 @@
       ],
       "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
       "state": "recorded-data verification passed",
-      "method": "Six recordings with synthetic transport, malformed page recovery, separate boot, run, provider version, anchor and descriptor checks. Separate hosted Windows gauge through volatile Echo and WebView2.",
+      "method": "T8 replayed three public and eight private inputs through the native tests. Verified restart, nulls, epochs, newly expired numbers and reader reset. Active desktop qualification pending.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",
         "docs/evidence/qualification-t8-fusion.json",
-        "docs/operations/qualification-t10.md"
+        "docs/operations/qualification-t10.md",
+        "docs/evidence/qualification-t8-restart.json"
       ],
       "passed": {
-        "recorded": "docs/evidence/qualification-t8.md"
+        "recorded": "docs/evidence/qualification-t8-restart.json",
+        "synthetic": "docs/evidence/qualification-t8.md"
       }
     }
   ]

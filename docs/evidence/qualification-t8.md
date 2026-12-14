@@ -21,7 +21,7 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
-| T10 | #16 draft | Hosted Windows path at 61ec4d1 through volatile Echo. Packaged desktop gate open. |
+| T10 | #16 draft | Hosted Windows at bb62571, independent disk replay at 232e516. Packaged desktop gate open. |
 
 ### Machine scope
 
@@ -141,6 +141,28 @@ Minimizing retained the WebView. The collector and closed modes were measured in
 The [ba2b677 job](https://github.com/Kgray44/Astral-Forge/actions/runs/49394533109/job/152027430381) independently completed 18 windows using emulated motion in the disposable comparison document. Three Spatial windows averaged 0.304 ± 0.164% normalized CPU and 457.32 ± 13.26 MiB RSS. Flat averaged 0.607 ± 0.038% and 452.75 ± 19.33 MiB. Minimized averaged 1.236 ± 0.172% and 445.66 ± 6.00 MiB. The high minimized CPU merits investigation. Do not pool this with the static job or infer a physical regression from these separate hosts.
 
 The same job's ordinary [WebView journey](https://github.com/Kgray44/Astral-Forge/blob/ba2b677/probe/smoke.js) recorded `display-read` after Dormant and Engineering. T8 checked the actual success branch. The live Directory projection verified sequence and one item. On switching to Standard, a new run was required and the original display sample from the prior run matched Echo by value. This supports scoped T1 production integration for a hosted display snapshot. It does not verify other T1 workers or independent display accuracy.
+
+### Independent Fusion restart and freshness
+
+T8 ran [the native tests](https://github.com/Kgray44/Astral-Forge/blob/232e516/native/src/fusion/tests.rs) and [Explorer projection](https://github.com/Kgray44/Astral-Forge/blob/232e516/probe/fusion_replay.mjs) at 22:01 UTC. An earlier source check stopped before launch when the tests changed. The stable revision matched the owning team's binary digest and the checked-out source inputs. The 232e516 change above bb62571 affected two test files only. See [aggregate receipt](qualification-t8-restart.json) and [reproduction](../../qualification/README.md#offline-fusion-restart).
+
+The 30 regular tests passed. T8 then ran the three opt-in tests separately. Public tapes used memory. Each private input used its own 16 MiB schema 3 Echo store on D and was read again after close. Source digests matched before and after. Each enrolled child exited and its scratch directory was empty after the test. T8 preserved the summary separately. No collector, trace, consent prompt or desktop activation.
+
+| Private inputs | Batches | Samples | Nulls | Final cached IDs across inputs | Newly hidden by silence |
+|---|---:|---:|---:|---:|---:|
+| Phase 1 × 3 | 20 | 1,080 | 155 | 162 | 150 |
+| Battery × 1 | 1 | 8 | 1 | 8 | 7 |
+| SM2 × 2 | 12 | 6,282 | 0 | 2,792 | 698 |
+| PresentMon × 2 | 108 | 3,132 | 434 | 58 | 50 |
+| Total | 141 | 10,502 | 590 | 3,020 | 905 |
+
+Phase 1 A was previously reported aborted. B and C have interruption markers. All three remain excluded from completed comparisons. Their retained frames each crossed two catalog epochs. The separate public recordings added 11 batches, 15 observations and two nulls.
+
+T8 rebuilt the last value per ID using the acquisition time, gap and descriptor horizon. At the last SM2 tick each tape still had 1,396 cached IDs. Only 349 had a current value. After advancing the recording clock past all horizons, T0 and T9 agreed on age, quality and hidden values. The original historical observations remained readable. These checks establish simulated silence handling. Live producer loss and physical thermal response remain open.
+
+The native worker fixture also delivered a valid final batch before requesting rediscovery. The host withdrew that provider, preserved Core and returned a new generation with a gap. The trace reservation test kept the graphics exclusion through cancellation and released it only after owner cleanup. This exercised control flow without starting a trace.
+
+The [separate Windows job at bb62571](https://github.com/Kgray44/Astral-Forge/actions/runs/49400667333/job/152049270416) logged 85 saved in memory, zero dropped and zero faults. T8 recomputed all 18 complete six-second windows. Mean normalized process-tree CPU ± sample standard deviation was 0.087 ± 0.038% for the collector, 0.477 ± 0.135% for emulated Spatial and 0.672 ± 0.328% minimized. Three repetitions per view on hosted Windows leave the minimized difference unresolved. Do not pool with the earlier static run.
 
 ### AERO desktop candidate held
 
@@ -318,4 +340,4 @@ Full load includes catalog serialization, IPC, indexing and display. At 100,000 
 
 The lab is usable independently. Full qualification still needs a reviewed integrated build, current device and permission matrix, real sensor equivalence, ETW and profiling cleanup, restart and long-running stability, and separately admitted quiet trials for every mode. Require fresh identified thermal inputs and independent cancellation. Do not use the unidentified zone as CPU die. No owner UX acceptance, new hardware calibration or unsupported control authorization. Recheck the [admission procedure](../../qualification/README.md) before each run.
 
-Windows PowerShell ReserveGuard checked separate 32,212,254,720-byte floors. Local estimates were 16–64 MiB on C for small operations and up to 512 MiB per bounded single-job offline build or combined staging step, zero on D. Monitoring cannot enforce a quota against external applications, cloud tasks or previously started processes.
+Windows PowerShell ReserveGuard checked separate 32,212,254,720-byte floors. Most local estimates were 16–64 MiB on C for small operations and up to 512 MiB per bounded single-job offline build or combined staging step, zero on D. The separate 22:01 UTC offline replay used a 64 MiB C and 2 GiB D estimate with 32,652,222,464 and 81,182,482,432 bytes available respectively. It did not change the desktop budget. Monitoring cannot enforce a quota against external applications, cloud tasks or previously started processes.

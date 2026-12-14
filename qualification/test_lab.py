@@ -9,6 +9,7 @@ import audit
 import consumers
 import first_light
 import gpu_windows
+import restart
 from review import FIELDS, MODES, consolidated, paired, validate
 
 
@@ -50,6 +51,32 @@ def pairs():
 
 
 class Lab(unittest.TestCase):
+    def test_restart_final_cache_is_not_the_last_frame(self):
+        def batch(t, ident, value, age=0):
+            point = dict(id=ident, value=value, age_us=age)
+            return dict(stamp=dict(mono_us=t), gap=False, samples=[point])
+
+        metrics = [dict(id=k, cadence=dict(stale_us=10)) for k in ("a", "b", "c")]
+        rows = [batch(10, "a", 3, 1), batch(11, "b", 0), batch(19, "c", None)]
+        tape = dict(closed=True, catalog=dict(metrics=metrics), batches=rows)
+
+        def check():
+            return restart.counts(json.dumps(dict(version=1, body=tape)))
+
+        # At the exact stale boundary a is already hidden. Zero remains valid.
+        self.assertEqual(check(), (3, 3, 1, 3, 1))
+        rows[-1]["gap"] = True
+        self.assertEqual(check(), (3, 3, 1, 1, 0))
+        tape["closed"] = False
+        with self.assertRaisesRegex(ValueError, "incomplete tape"):
+            check()
+
+    def test_restart_full_snapshot_retains_nulls(self):
+        frame = json.dumps(dict(metrics={"a": {"value": None}, "b": {"value": 0}}))
+        self.assertEqual(restart.counts(frame, True), (1, 2, 1, 2, 1))
+        with self.assertRaisesRegex(ValueError, "native frame count"):
+            restart.counts("\n".join([frame] * 33), True)
+
     def test_storage_receipt_exclusions(self):
         path = audit.ROOT / "docs/evidence/echo-retention/default.jsonl"
         paced = [
