@@ -21,9 +21,13 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
-| T10 | #16 draft | Hosted Windows at bb62571, independent disk replay at 232e516. Packaged desktop gate open. |
+| T10 | #16 draft | Hosted Windows at ef785aa, independent disk replay at 232e516. Packaged desktop gate open. |
 
 ### Machine scope
+
+The [T10 controller](https://github.com/Kgray44/Astral-Forge/commit/4e214ce), [T4 pair supervisor](https://github.com/Kgray44/Astral-Forge/commit/a7af83a) and First Light now share the same seven-name [sensor inventory](../../probe/sensor_owners.py). T8 ran 39 offline controller tests with those sources together. The imported sensor list was the same object across all three paths. Pair tests simulated final interference, sensor cleanup failure, failed release and an interrupted second manifest. Require the sequence marker for new pairs and reject both results on any exclusion. The two historical captures retain their original evidence. The PR snapshot of T10 contains 4e214ce but lacks the newer T4 pair publication logic. No new tracing.
+
+The previous PowerShell stability wrapper missed HWiNFO, HWiNFO32 and HWMonitor. It could also dispose the process handle without waiting for the child after an error. The [offline tests](../../qualification/test_stability.ps1) now check preflight, mid-window overlap, overlap at exit, a failed inventory, a truncated report and duplicate profile rows. These checks inject the process and inventory. They do not measure responsiveness on a loaded machine.
 
 The standalone First Light lab, cost, display, observer and sensor entry points hold the outer qualification mutex and the inner low-level mutex. The sensor lifecycle reuses the Phase 1 cleanup implementation. It checks for known external engines on entry, before each read and after close. Inventory checks cannot detect every external program or an entire session between checks. Additional inventory work changes the observer cost. Keep older timings separate.
 
@@ -166,7 +170,7 @@ The [separate Windows job at bb62571](https://github.com/Kgray44/Astral-Forge/ac
 
 ### AERO desktop candidate held
 
-At 22:16 UTC T8 verified the [8043907 Standard debug package](https://github.com/Kgray44/Astral-Forge/commit/8043907) with local controller 4e214ce. This source check follows the PR snapshot. The [ef785aa T10 branch](https://github.com/Kgray44/Astral-Forge/commit/ef785aa) contains cddf8a6 from T8. Both PRs remain open against main. Neither the on-disk candidate nor its separate controller receipt implies a merge.
+At 22:16 UTC T8 verified the [8043907 Standard debug package](https://github.com/Kgray44/Astral-Forge/commit/8043907) with controller 4e214ce. The [907bbb1 T10 branch](https://github.com/Kgray44/Astral-Forge/commit/907bbb1) contains 864abc9 from T8. Both PRs remain open against main. Neither the on-disk candidate nor its separate controller receipt implies a merge.
 
 The private desktop manifest SHA-256 is `a0c459d9159339672a67d68ba87dcc76076d2d9225c2b66bd42ca835af7e5b73`. The linked controller receipt SHA-256 is `38afdba8c6a2e38456010e60cc4b1bd3668ff7f87f63132772f00197345540eb`. The overlay changes native_check.py and sensors.py and adds sensor_owners.py. Verified all seven x64 executables against their build outputs and all 17 inputs against 14 Git blobs and three built frontend assets. All 38 controller tests passed in a separate offline slot, including T4's Governor pipe with simulated reserve withdrawal, shared sensor exclusions and conflict at final shutdown. The earlier 8043907 controller passed 37 tests before the owner-list and postflight changes. These checks did not open a sensor or the desktop.
 
@@ -266,7 +270,45 @@ Diagnostic mode made 204 individual commits even though it flushed a queue. Linu
 
 In the [separate Linux comparison at 42c4782](https://github.com/Kgray44/Astral-Forge/actions/runs/49381549632/job/151981260505) all three diagnostic repetitions retained the same 6,404 observations in 204 batches. Individual commits took 547.735, 778.013 and 566.132 ms. Groups of up to eight took 178.122, 142.013 and 150.589 ms for 33 commits. The kernel charged 11,825,152 and 2,174,976 write bytes respectively in every pair. Both reopened stores occupied 143,360 bytes. Commit latency and loss exposure on interruption need separate measurement before changing durability policy.
 
-### Discovery through 100,000 series
+### Immediate loss at the desktop limits
+
+**Four full synthetic catalogs exposed loss before the first read.** [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49406841610/job/152071180839) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49406841610/job/152071179860) at 864abc9 agreed on every pressure row and every retained count. The [receipt](qualification-t8-fanout.json) keeps four ticks per case and separate timing triples in repetition order. Both jobs finished. No physical provider participated.
+
+The [desktop](https://github.com/Kgray44/Astral-Forge/blob/ef785aa/native/src/fusion.rs) uses a 96-batch, 12 MiB Hub and eight scheduled jobs. It calls `record(cursor)` after Runtime returns a vector of commit results. The [Hub](../../crates/sentinel/src/hub.rs) charges the serialized catalog and batch together for each record. At 32,768 descriptors four providers each exposed 8,192 descriptors and subscribed to 16. At 0 and 1 s, four committed together. The first cursor was gone at return both times, despite zero scheduler drops. The subscriber draining after every tick reported exactly those two missing batches. At 0.5 and 1.5 s only two providers were due, with no immediate eviction.
+
+The lab continues after a missing cursor to account for every request. The desktop could stop that dispatch at the first unavailable record. These are counts at the Runtime boundary. The current host permits only PnP and battery platform together on this path. Core and explicit Windows reads retrieve their own records separately. No failure demonstrated on that live set. Recheck aggregate bytes before allowing new simultaneous sources. A per-provider cap and a zero scheduler-drop counter do not establish delivery.
+
+| Descriptors | Jobs | MiB | Dropped before dispatch | Evicted observations | Read immediately | IDs with full cadence | Late reader lost / committed batches |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8,192 | 8 | 12 | 0 | 0 | 192 | 64 | 1 / 4 |
+| 20,000 | 8 | 12 | 0 | 0 | 192 | 64 | 6 / 10 |
+| 32,768 | 8 | 12 | 0 | 32 | 160 | 48 | 9 / 12 |
+| 65,536 | 8 | 12 | 0 | 96 | 96 | 24 | 21 / 24 |
+| 100,000 | 8 | 12 | 49 | 85 | 58 | 0 | 27 / 30 |
+| 100,000 | 8 | 64 | 49 | 0 | 143 | 15 | 10 / 30 |
+| 100,000 | 32 | 12 | 0 | 138 | 54 | 15 | 37 / 40 |
+| 100,000 | 32 | 64 | 0 | 0 | 192 | 64 | 20 / 40 |
+
+Each row requests 192 observations for 64 IDs. Evicted observation counts follow the full-request commit contract. Late reader losses are a second view of history and cannot be added to the other losses. With 100,000 descriptors and the same byte limit, a larger job queue alone delivered **fewer** observations to this reader. No production limit was raised.
+
+#### Independent subscription widths
+
+The [wider lab](../../qualification/README.md#catalog-size-and-subscriptions) used a 64-batch, 64 MiB Hub and 32 jobs. All 45 trials per platform passed the per-ID schedule, exact Echo readback and directory projection. Across all five tiers 16, 64 and 256 subscriptions delivered 48, 192 and 768 observations respectively in two virtual seconds. Half requested 1 Hz and half 2 Hz. At 100,000 the catalog payload stayed at 40,560,899 bytes. Page payloads grew from 11,706 to 27,492 to 87,909 bytes. The late reader retained 20 batches at all three widths, containing 26, 96 and 384 observations spanning 1, 0.5 and 0.5 seconds.
+
+Median milliseconds per 100,000-descriptor trial, three repetitions per host and width. Dispatch covers four ticks. Pipe columns exclude encoding. Directory is frontend model load. The whole recording view remains limited to 8,192. Never add stage medians to estimate end-to-end delay.
+
+| Host | Active | Discovery | Dispatch | Subscribe | Append | Query | Catalog pipe | Page pipe | Directory |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Windows | 16 | 547.302 | 4.276 | 0.026 | 363.049 | 271.669 | 66.028 | 0.392 | 311.396 |
+| Windows | 64 | 543.294 | 4.855 | 0.057 | 372.611 | 277.128 | 62.810 | 0.450 | 309.632 |
+| Windows | 256 | 541.669 | 6.789 | 0.160 | 357.443 | 268.848 | 66.890 | 0.523 | 306.335 |
+| Linux | 16 | 266.591 | 1.384 | 0.015 | 165.812 | 137.367 | 36.015 | 0.350 | 226.283 |
+| Linux | 64 | 262.701 | 1.555 | 0.029 | 168.551 | 137.785 | 36.408 | 0.376 | 214.223 |
+| Linux | 256 | 263.481 | 4.322 | 0.092 | 166.874 | 136.002 | 34.717 | 2.721 | 219.024 |
+
+The separate [hosted Windows desktop at ef785aa](https://github.com/Kgray44/Astral-Forge/actions/runs/49405816347/job/152067589630) completed 18 six-second comparison windows, each with 18 work units. T8 recomputed normalized tree CPU mean ± sample SD. Collector used 0.065 ± 0.065%, Spatial 0.824 ± 0.150%, minimized 1.280 ± 0.488% and closed 0.087 ± 0.099%. Volatile desktop history reported 85 saved, no drops or faults. The elevated minimized mean warrants a separate controlled investigation. Keep the distinct background and Explorer checks outside these 18 windows.
+
+### Earlier discovery through 100,000 series
 
 Raw [Windows](qualification-t8-discovery-windows.json) and [Linux](qualification-t8-discovery-linux.json) results from 5a8890a use [this pinned stack](https://github.com/Kgray44/Astral-Forge/blob/5a8890a/qualification/stack/revisions.json) and the [five-tier design](../../qualification/README.md#catalog-size-and-subscriptions). Each cell below gives the median of three complete hosted synthetic trials in milliseconds. Discovery includes fixture creation, connection and catalog lookup. Dispatch covers four Runtime ticks. Sub is the hot subscriber. Append and query are in-memory Echo with exact readback. Encode and pipe each include catalog plus page traffic. Decode measures JSON.parse in Node. Install includes time to reject catalogs over the old whole-view limit. Apply is unavailable after a rejection. These stages have different boundaries. Do not sum medians into a latency estimate.
 
