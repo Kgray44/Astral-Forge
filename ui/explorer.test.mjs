@@ -660,3 +660,67 @@ test("one exact device anchor can have two unrelated provider channels", () => {
   assert.equal(index.view({ ...initial, group: "device" }).length, 1);
   assert.equal(index.view(initial).total, 4);
 });
+
+test("power transitions follow the subscription cursor and report lost changes", () => {
+  const b = new Book(true),
+    stream = new Stream(b);
+  const page = {
+    version: 1,
+    body: {
+      run: batch().stamp.run,
+      cursor: 1,
+      lost: 0,
+      skipped: 0,
+      dropped: 0,
+      mono_us: batch().stamp.mono_us,
+      providers: [],
+      frames: [{ catalog: catalog(), batch: batch() }],
+      lost_changes: 2,
+      changes: [
+        {
+          cursor: 1,
+          device: "fixture",
+          from: "D3",
+          to: "D0",
+          utc_us: batch().stamp.utc_us,
+        },
+      ],
+    },
+  };
+  stream.consume(page, 0);
+  assert.ok(b.events.some((e) => e.detail === "fixture · D3 → D0"));
+  assert.equal(stream.lostChanges, 2);
+  assert.throws(() =>
+    stream.consume({ ...page, body: { ...page.body, frames: [] } }, 0),
+  );
+});
+
+test("history compares full definitions and clock domains across runs", () => {
+  const book = new Book(),
+    wire = new Sentinel(book);
+  wire.catalog(catalog());
+  wire.batch(batch());
+  const s = book.channels.get(key),
+    older = batch();
+  older.stamp.run = "another-run";
+  const different = catalog();
+  different.metrics[0].description = "Different measurement definition";
+  const output = historical(
+    {
+      truncated: false,
+      epochs: [
+        { catalog: catalog(), batches: [older] },
+        { catalog: different, batches: [batch()] },
+      ],
+    },
+    s,
+  );
+  assert.deepEqual(output.points, []);
+  assert.match(output.message, /excluded/);
+});
+
+test("dashboard compatibility cannot collapse two v1 provider identities", () => {
+  assert.equal(nativeKey("busy"), JSON.stringify(["Phase 1", "busy"]));
+  assert.equal(keyOf("phase1.sentinel", "busy"), nativeKey("busy"));
+  assert.notEqual(keyOf("Phase 1", "busy"), nativeKey("busy"));
+});

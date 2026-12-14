@@ -178,10 +178,15 @@ export class Stream {
 export function historical(page: EpochPage, s: Series) {
   const points: Reading[] = [];
   const raw = s.raw as {
+    provider_version: string;
     descriptor: Catalog["metrics"][number];
     device: Catalog["devices"][number];
   };
   let excluded = 0;
+  const run = s.latest?.run ?? page.epochs.at(-1)?.batches.at(-1)?.stamp.run;
+  const boot =
+    (s.latest?.raw as { stamp?: { boot?: string } } | undefined)?.stamp?.boot ??
+    page.epochs.at(-1)?.batches.at(-1)?.stamp.boot;
   for (const { catalog, batches } of page.epochs) {
     const b = new Book(),
       wire = new Sentinel(b);
@@ -192,22 +197,9 @@ export function historical(page: EpochPage, s: Series) {
     if (
       JSON.stringify(anchor(old.device)) !==
         JSON.stringify(anchor(raw.device)) ||
-      (
-        [
-          "semantics",
-          "class",
-          "taxonomy",
-          "source",
-          "unit",
-          "original_unit",
-          "original_id",
-          "kind",
-        ] as const
-      ).some(
-        (k) =>
-          JSON.stringify(old.descriptor[k]) !==
-          JSON.stringify(raw.descriptor[k]),
-      )
+      old.provider_version !== raw.provider_version ||
+      JSON.stringify(old.descriptor) !== JSON.stringify(raw.descriptor) ||
+      batches.some((b) => b.stamp.run !== run || b.stamp.boot !== boot)
     ) {
       excluded++;
       continue;
