@@ -16,6 +16,17 @@ spec.loader.exec_module(lease)
 
 @unittest.skipUnless(os.name == "nt", "Windows named object")
 class MachineAdmission(unittest.TestCase):
+    def test_stability_guard(self):
+        subprocess.run(
+            [
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+                str(Path(__file__).with_name("test_stability.ps1")),
+            ],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            timeout=15,
+            check=True,
+        )
+
     def test_sensor_exclusion_keeps_outer_owner(self):
         # Use private names for both resources, including the child contender.
         self.assertEqual(lease.LOW_LEVEL_NAME, r"Global\AstralForge.LowLevel.v1")

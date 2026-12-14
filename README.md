@@ -40,7 +40,7 @@ The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts
 
 [T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
 
-[T8 qualification lab](qualification/README.md) exercises Sentinel and pinned provider revisions without starting hardware workloads. See the [independent results](docs/evidence/qualification-t8.md) and [acceptance matrix](qualification/acceptance.json) for measured limits and remaining physical gates. The [T10 procedure](docs/operations/qualification-t10.md) covers exclusive machine admission and full-system validation.
+[T8 qualification lab](qualification/README.md) exercises Sentinel and pinned provider revisions without starting hardware workloads. The [independent results](docs/evidence/qualification-t8.md#immediate-loss-at-the-desktop-limits) separate catalog size, subscriptions and history loss, including an immediate eviction with four full synthetic catalogs. See the [acceptance matrix](qualification/acceptance.json) for physical gates and the [T10 procedure](docs/operations/qualification-t10.md) for exclusive admission and full-system validation.
 
 ## Design principles
 

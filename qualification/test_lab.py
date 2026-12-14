@@ -182,6 +182,51 @@ class Lab(unittest.TestCase):
         with self.assertRaises(ValueError):
             consolidated(data)
 
+    def test_fanout_receipt(self):
+        source = audit.ROOT / "docs/evidence/qualification-t8-fanout.json"
+        data = json.loads(source.read_text(encoding="utf8"))
+        self.assertIs(data["synthetic"], True)
+        sizes = (8192, 20000, 32768, 65536, 100000)
+        self.assertEqual(
+            [(r["series"], r["active"]) for r in data["widths"]],
+            [(n, width) for n in sizes for width in (16, 64, 256)],
+        )
+        for r in data["widths"]:
+            width = r["active"]
+            self.assertEqual((r["hz1"], r["hz2"]), (width // 2, width // 2))
+            self.assertEqual(r["samples"], 3 * width)
+            hot = r["history"]
+            self.assertEqual(hot["batches"] + hot["lost"], r["batches"])
+            self.assertLessEqual(hot["samples"], r["samples"])
+            self.assertEqual(hot["last_us"] - hot["first_us"], hot["span_us"])
+            self.assertLessEqual(hot["charged_bytes"], 64 << 20)
+            for platform in ("windows", "linux"):
+                self.assertEqual(len(r[platform]), 3)
+                for timings in r[platform]:
+                    self.assertEqual(len(timings), len(data["timing_order_us"]))
+                    self.assertTrue(all(type(t) is int and t >= 0 for t in timings))
+        losses = {}
+        for r in data["pressure"]:
+            ticks = r["ticks"]
+            self.assertEqual([t["at_us"] for t in ticks], [0, 500000, 1000000, 1500000])
+            self.assertEqual([t["requested"] for t in ticks], [64, 32, 64, 32])
+            for t in ticks:
+                self.assertEqual(t["read"] + t["dropped"] + t["evicted_ids"], t["requested"])
+                self.assertEqual(t["evicted_batches"] > 0, t["evicted_ids"] > 0)
+            hot = r["history"]
+            self.assertEqual(hot["lost"] + hot["batches"], r["committed_batches"])
+            self.assertLessEqual(hot["charged_bytes"], r["mib"] << 20)
+            key = (r["series"], r["jobs"], r["mib"])
+            self.assertNotIn(key, losses)
+            losses[key] = tuple(sum(t[k] for t in ticks) for k in ("dropped", "evicted_ids"))
+        self.assertEqual(
+            [losses[n, 8, 12] for n in sizes],
+            [(0, 0), (0, 0), (0, 32), (0, 96), (49, 85)],
+        )
+        self.assertEqual(losses[100000, 8, 64], (49, 0))
+        self.assertEqual(losses[100000, 32, 12], (0, 138))
+        self.assertEqual(losses[100000, 32, 64], (0, 0))
+
     def test_discovery_receipts(self):
         for platform in ("windows", "linux"):
             path = (

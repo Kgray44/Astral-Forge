@@ -4,6 +4,7 @@ on:
     paths:
       - 'qualification/**'
       - 'probe/machine_lease.py'
+      - 'probe/sensor_owners.py'
       - 'probe/sensors.py'
       - 'probe/lab.py'
       - 'probe/observe.py'
@@ -21,6 +22,7 @@ on:
     paths:
       - 'qualification/**'
       - 'probe/machine_lease.py'
+      - 'probe/sensor_owners.py'
       - 'probe/sensors.py'
       - 'probe/lab.py'
       - 'probe/observe.py'

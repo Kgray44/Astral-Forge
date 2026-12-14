@@ -9,6 +9,7 @@ from contextlib import closing, contextmanager
 import psutil
 import win32pdh as pdh
 import pynvml as nv
+from sensor_owners import SENSOR_TOOLS
 
 MiB = 1024**2
 
@@ -148,17 +149,8 @@ class Sentinel:
 def check_sensor_owner():
     import win32ts
 
-    engines = {
-        "hwinfo.exe",
-        "hwinfo32.exe",
-        "hwinfo64.exe",
-        "hardware-watch.exe",
-        "hwmonitor.exe",
-        "hwmonitor64.exe",
-        "mythcool.exe",
-    }
     if any(
-        name and name.casefold() in engines
+        name and name.casefold() in SENSOR_TOOLS
         for _, _, name, _ in win32ts.WTSEnumerateProcesses(None, 1, 0)
     ):
         raise InterruptedError("sensor session in use")
