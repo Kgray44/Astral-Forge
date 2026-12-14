@@ -33,7 +33,7 @@ The byte counts in the table precede Echo schema 3. The three original native re
 
 | Failure | Verified scope |
 |---|---|
-| Panic, disconnect, timeout, denial | Injected provider faults kept the Core reservation. A fifth registration recovered with an explicit gap. Missing executable and failed machine exclusion have separate tests. |
+| Panic, disconnect, timeout, denial | Injected provider faults kept the Core reservation. A later registration recovered with an explicit gap. See the extended rediscovery check below. Missing executable and failed machine exclusion have separate tests. |
 | Sensor and device changes | Nulls, replacement epochs, loss of sensor access and invalidation after a scheduling discontinuity have isolated tests. Actual driver reset, physical unplug, SM2 expiration and OS sleep/resume remain open on this desktop. |
 | Backpressure | A filled channel rejects one sample, counts the gap and accepts a later sample. Writer disconnect is distinct. Whole and partial groups account for all rejected records under storage denial. |
 | Restart | A schema 1 test file remained byte-identical. Phase 1 compatibility, interrupted transaction, corrupt chunk and restart cases run alongside the real recording checks. No installed store was modified. |
@@ -88,10 +88,44 @@ All 30 native library tests, 36 frontend tests and 18 controller tests passed on
 
 [The Windows job at 5247828](https://github.com/Kgray44/Astral-Forge/actions/runs/49399260948/job/152044293363) stopped in controller tests before the WebView comparison. Consecutive interrupted attempts received the same clock value, causing the second directory creation to fail. A frozen-clock test reproduced Windows error 183 locally. The controller now creates a unique private directory atomically after outer exclusion and storage admission. Preserve the original binary manifest and use the accompanying updated controller receipt. No application binary changed in this correction.
 
+### Controller correction and hosted comparison
+
+All 21 checks passed at `bb62571`. [The Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49400667333/job/152049270416) passed 30 native library tests, 36 frontend tests, 35 Python tests and the separate public replay. The real display snapshot, memory equality check, ETW denial, policy changes and tray continuity passed. No consent dialog or trace ran. The collector reported 27 saved with zero drops. The desktop had 85 saved, zero dropped and zero faults at the open-window checkpoint.
+
+Public debug build with smoke hooks and bounded memory Echo. The disposable timing WebView emulated a no-reduction preference. The ordinary journey used Windows preferences. Each mode used three six-second windows with matching process membership. Mean ± sample standard deviation. CPU sums the process tree and normalizes by logical processors. RSS sums the endpoint working sets. The baseline has no target process. The last two columns describe the fixed host compilation work.
+
+| Mode | Valid | CPU % | RSS MiB | Median compile ms | Units / active s |
+|---|---:|---:|---:|---:|---:|
+| baseline | 3 / 3 | 0.000 ± 0.000 | 0.00 ± 0.00 | 1.689 ± 0.019 | 547.6 ± 30.8 |
+| collector | 3 / 3 | 0.087 ± 0.038 | 20.39 ± 0.22 | 1.705 ± 0.012 | 566.4 ± 29.1 |
+| spatial | 3 / 3 | 0.477 ± 0.135 | 455.37 ± 13.12 | 1.758 ± 0.118 | 546.6 ± 33.8 |
+| flat | 3 / 3 | 0.759 ± 0.038 | 453.25 ± 20.94 | 1.634 ± 0.073 | 609.8 ± 30.3 |
+| minimized | 3 / 3 | 0.672 ± 0.328 | 446.73 ± 8.52 | 1.613 ± 0.100 | 588.7 ± 26.8 |
+| closed | 3 / 3 | 0.108 ± 0.099 | 46.45 ± 0.08 | 1.629 ± 0.011 | 597.3 ± 25.0 |
+
+The separate visible Explorer observations averaged 1.107 ± 0.298% normalized CPU and 424.85 ± 0.75 MiB across three two-second windows. Both visible cost modes returned 64 callbacks/s and 15.7 ms p95. These measurements exclude durable storage, physical display timing and licensed assets. The higher minimized CPU in some runs remains a physical investigation item.
+
+### Expiry and rediscovery
+
+The test-only revision `232e516` ran all 30 native tests and the three opt-in paths again. In addition to the ten closed inputs in the original table, one closed T2 Windows battery snapshot passed through the same Sentinel, Echo reopen and Explorer checks. It added one batch with eight samples including one null. The eight private inputs now account for **141 batches, 10,502 samples and 590 nulls**. Each used a separate disposable database. The three public tapes used memory.
+
+We then advanced the replay clock beyond the longest stale interval in each final catalog and compared T0's live view with T9's displayed value, quality and age. We kept the display status live to test the age rule alone. This simulated producer silence without changing a recorded stamp, altering the host clock or opening a hardware reader. The following totals count the final cached series for each recording. An earlier observation can already have expired by the last batch.
+
+| Closed inputs | Final cached series | Newly hidden values |
+|---|---:|---:|
+| Three Phase 1 runs | 162 | 150 |
+| Two SM2 tapes | 2,792 | 698 |
+| One Windows battery tape | 8 | 7 |
+| Two PresentMon tapes | 58 | 50 |
+| Three public tapes | 5 | 4 |
+| **Total** | **3,025** | **909** |
+
+Every cached series agreed. The original observations remained available to history. Resetting the subscriber cleared the old run, cursor, channels and known generations. In a separate injected worker test, the fifth registration delivered a valid final batch and then requested rediscovery through health. The host preserved that batch, withdrew the live reading and Directory entry, kept Core and reported a 30-second retry. Generation six returned with a gap. Invalidating it revoked the old Directory revision. The physical expiration, driver reset and sleep trials remain open.
+
 ## Exclusions and next gate
 
 The early Rust projection build at `bf9cf41` failed during initialization and was corrected at `beee11c`. The initial Explorer fixture reused a canonical task anchor. T9 corrected that input at `0c5bf37`. Reconciliation with T7 required the native lockfile update at `e173764`. The comparison at `e173764` lost its debugging connection. [The follow-up at `1e02c81`](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) timed out waiting for the first view. Both reported 0 saved and 14 dropped in collector mode with disk admission suspended. Neither contributes to the comparisons. The separate WebView and tray step at `1e02c81` succeeded.
 
-The pins in the matrix are deliberate. Later T2 semantics, T3 cost work, Phase 1 controlled motion tests, T8 review and T9 workflow updates require separate reconciliation. The two performance tables above predate [T5's temporary diagnostics](https://github.com/Kgray44/Astral-Forge/pull/17) and the schema 3 upgrade. No private media, trace contents, host identifiers or vendor packages are included.
+The pins in the matrix are deliberate. Later T2 semantics, T3 cost work, Phase 1 controlled motion tests, T8 review and T9 workflow updates require separate reconciliation. The first two performance tables above predate [T5's temporary diagnostics](https://github.com/Kgray44/Astral-Forge/pull/17) and the schema 3 upgrade. No private media, trace contents, host identifiers or vendor packages are included.
 
 No T10 AERO session was admitted. Before any physical trial, repeat the independent checks for ownership, active collectors, storage on both drives, confirmed thermal sources and watchdog readiness. An unidentified temperature cannot clear a workload. T8 still needs independent review of the frozen package, source-by-source accuracy and loss checks, durable Echo reopen through the real desktop, controlled fault and recovery trials, matched overhead by profile, energy, wake behavior, presented frames, stability, accessibility and display evidence. The live low-level hardware paths and attended diagnostics remain unqualified. No profile authorizes hardware tuning or elevation.
