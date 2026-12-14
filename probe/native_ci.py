@@ -74,8 +74,12 @@ def smoke():
             if not win32gui.IsWindowVisible(hwnd):
                 return
             kind = win32gui.GetClassName(hwnd)
-            # Tao 0.38 sets WS_VISIBLE for event dispatch on its layered target.
-            if kind == "Tao Thread Event Target" and (
+            # Tao 0.38 and single-instance 2.5.5 set WS_VISIBLE on their
+            # layered event targets even when no observatory exists.
+            if kind in {
+                "Tao Thread Event Target",
+                "com.astralforge.observatory-sic",
+            } and (
                 win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
                 & win32con.WS_EX_LAYERED
             ):
