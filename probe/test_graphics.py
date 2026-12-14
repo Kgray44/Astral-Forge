@@ -13,6 +13,29 @@ import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_export_needs_completion_and_never_replaces_existing_file(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g, "reserve"),
+            patch.object(g, "encode_tape", return_value=b"verified") as encode,
+        ):
+            run = "e" * 32
+            folder = Path(tmp) / run
+            folder.mkdir()
+            g.write(folder / "start.json", dict(run=run, complete=False))
+            with self.assertRaises(FileNotFoundError):
+                g.export_tape(run)
+            encode.assert_not_called()
+            g.write(folder / "complete.json", dict(run=run, complete=True))
+            result = g.export_tape(run)
+            self.assertEqual(g.export_tape(run), result)
+            self.assertEqual(result["sha256"], g.digest(folder / "explorer.json"))
+            encode.return_value = b"different"
+            with self.assertRaisesRegex(ValueError, "differs"):
+                g.export_tape(run)
+            self.assertEqual((folder / "explorer.json").read_bytes(), b"verified")
+
     def test_no_rows_preserve_api_proof_and_release_lease(self):
         target = Mock(pid=42, ticks="1")
         target.name = "test.exe"

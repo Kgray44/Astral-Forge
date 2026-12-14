@@ -12,6 +12,7 @@ import signal
 import site
 import subprocess as sp
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -547,25 +548,71 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
         target.close()
 
 
+def completed(run):
+    if len(run) != 32 or uuid.UUID(hex=run).hex != run:
+        raise ValueError("Invalid run")
+    folder = CAPTURES / run
+    file = folder / "complete.json"
+    if file.stat().st_size > 65536:
+        raise ValueError("Invalid manifest")
+    meta = json.loads(file.read_text(encoding="utf8"))
+    if meta["run"] != run or meta["complete"] is not True:
+        raise ValueError("Mismatched or incomplete run")
+    if "surfaceSha256" in meta and meta["surfaceSha256"] != digest(
+        folder / "surface.json", 16384
+    ):
+        raise ValueError("Corrupt surface report")
+    return folder, meta
+
+
+def encode_tape(folder, meta):
+    replay(folder, meta)  # Require a verified source and matching task lifetime.
+    raw = sp.check_output(
+        [
+            str(WORKER),
+            "tape",
+            str(meta["qpcHz"]),
+            str(meta["conditions"]["refreshHz"] or "-"),
+            str(folder / "events.jsonl"),
+            meta["run"],
+        ],
+        timeout=30,
+    )
+    if (
+        not 0 < len(raw) <= 8 * 1024**2
+        or digest(folder / "events.jsonl") != meta["sha256"]
+    ):
+        raise ValueError("Invalid export or source changed")
+    return raw
+
+
+def export_tape(run):
+    folder, meta = completed(run)
+    reserve(16 * 1024**2)
+    raw = encode_tape(folder, meta)
+    dest = folder / "explorer.json"
+    sha = hashlib.sha256(raw).hexdigest()
+    if not dest.exists():
+        # Publish the finished file atomically without replacing existing evidence.
+        with tempfile.TemporaryDirectory(dir=folder) as staging:
+            path = Path(staging) / "tape"
+            with path.open("xb") as out:
+                out.write(raw)
+                out.flush()
+                os.fsync(out.fileno())
+            os.link(path, dest)
+    if digest(dest, 8 * 1024**2) != sha:
+        raise ValueError("Existing export differs")
+    return dict(run=run, file=dest.name, sha256=sha, bytes=len(raw))
+
+
 def compare(runs):
     first = None
     results = []
     if not 1 <= len(runs) <= 16:
         raise ValueError("Expected 1 to 16 runs")
     for run in runs:
-        if len(run) != 32 or uuid.UUID(hex=run).hex != run:
-            raise ValueError("Invalid run")
-        folder = CAPTURES / run
-        file = folder / "complete.json"
-        if file.stat().st_size > 65536:
-            raise ValueError("Invalid manifest")
-        meta = json.loads(file.read_text(encoding="utf8"))
-        if meta["run"] != run:
-            raise ValueError("Mismatched run")
-        if "surfaceSha256" in meta and meta["surfaceSha256"] != digest(
-            folder / "surface.json", 16384
-        ):
-            raise ValueError("Corrupt surface report")
+        folder, meta = completed(run)
         match = {
             k: meta[k]
             for k in (
@@ -627,6 +674,7 @@ def main():
     record.add_argument("--render-adapter")
     record.add_argument("--v2", action="store_true")
     sub.add_parser("compare").add_argument("runs", nargs="+")
+    sub.add_parser("export-tape").add_argument("run")
     args = parser.parse_args()
     if args.action == "discover":
         targets = []
@@ -646,6 +694,8 @@ def main():
         ):
             raise ValueError("Invalid label")
         result = capture(args)
+    elif args.action == "export-tape":
+        result = export_tape(args.run)
     else:
         result = compare(args.runs)
     print(json.dumps(result, indent=2))

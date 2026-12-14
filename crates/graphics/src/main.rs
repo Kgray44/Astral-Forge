@@ -1,5 +1,6 @@
 //! Private worker. Read the owned console pipe or a bounded Sentinel recording.
 use astral_graphics::{analysis::Analysis, *};
+use astral_sentinel::sdk::Tape;
 use astral_sentinel::v1::*;
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
@@ -86,7 +87,11 @@ fn open<T: DeserializeOwned>(s: &str) -> Result<T, Fault> {
         .open()
 }
 
-fn replay(path: &str, stats: &mut Analysis) -> Result<(), Fault> {
+fn replay(
+    path: &str,
+    stats: &mut Analysis,
+    export: Option<&str>,
+) -> Result<Option<Vec<u8>>, Fault> {
     let file = File::open(path).map_err(io_fault)?;
     if file.metadata().map_err(io_fault)?.len() > CAP as u64 {
         return Err(Fault::Exhausted);
@@ -106,6 +111,7 @@ fn replay(path: &str, stats: &mut Analysis) -> Result<(), Fault> {
         .filter(|m| m.state == Capability::Available)
         .map(|m| (&m.id, &m.kind))
         .collect();
+    let mut tape = export.map(|id| Tape::new(id, cat.clone())).transpose()?;
     let mut seq = 0;
     while let Some(s) = line(&mut r, MAX_RECORD)? {
         let batch: Batch = open(&s)?;
@@ -131,8 +137,20 @@ fn replay(path: &str, stats: &mut Analysis) -> Result<(), Fault> {
             }
         }
         stats.push(&batch)?;
+        if let (Some(t), Some(id)) = (&mut tape, export) {
+            if batch.stamp.run != id {
+                return Err(Fault::Conflict);
+            }
+            t.record(id, &cat, &batch)?;
+        }
     }
-    Ok(())
+    if let (Some(mut t), Some(id)) = (tape, export) {
+        t.finish(id)?;
+        let bytes = t.encode()?;
+        Tape::decode(&bytes)?;
+        return Ok(Some(bytes));
+    }
+    Ok(None)
 }
 
 #[cfg(windows)]
@@ -239,7 +257,14 @@ fn run() -> Result<(), Fault> {
     match mode.as_str() {
         "record" => record(rest, &mut stats, freq, Verification::Observed)?,
         "recorded-fixture" => record(rest, &mut stats, freq, Verification::Recorded)?,
-        "replay" if rest.len() == 1 => replay(&rest[0], &mut stats)?,
+        "replay" if rest.len() == 1 => {
+            replay(&rest[0], &mut stats, None)?;
+        }
+        "tape" if rest.len() == 2 => {
+            let bytes = replay(&rest[0], &mut stats, Some(&rest[1]))?.ok_or(Fault::Invalid)?;
+            stats.finish()?;
+            return io::stdout().lock().write_all(&bytes).map_err(io_fault);
+        }
         _ => return Err(Fault::Invalid),
     }
     serde_json::to_writer(io::stdout().lock(), &stats.finish()?).map_err(|_| Fault::Failed)
@@ -326,7 +351,23 @@ mod tests {
         assert_eq!(cap.append(&cat), Err(Fault::Exhausted));
         drop(cap);
         let mut stats = Analysis::new(None, 1_000_000).unwrap();
-        replay(path, &mut stats).unwrap();
+        let tape = replay(path, &mut stats, Some("test")).unwrap().unwrap();
+        let mut offline = astral_sentinel::hub::Hub::new(32, 8 << 20).unwrap();
+        assert_eq!(
+            Tape::decode(&tape)
+                .unwrap()
+                .replay(&mut offline, &cancel)
+                .unwrap(),
+            5
+        );
+        assert_eq!(
+            replay(
+                path,
+                &mut Analysis::new(None, 1_000_000).unwrap(),
+                Some("wrong")
+            ),
+            Err(Fault::Conflict)
+        );
         assert_eq!(
             serde_json::to_value(live.finish().unwrap()).unwrap(),
             serde_json::to_value(stats.finish().unwrap()).unwrap()
@@ -335,7 +376,7 @@ mod tests {
         bytes.pop();
         std::fs::write(&file, &bytes).unwrap();
         assert_eq!(
-            replay(path, &mut Analysis::new(None, 1).unwrap()),
+            replay(path, &mut Analysis::new(None, 1).unwrap(), None),
             Err(Fault::Disconnected)
         );
         std::fs::remove_file(file).unwrap();
