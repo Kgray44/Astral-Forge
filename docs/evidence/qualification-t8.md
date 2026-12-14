@@ -21,11 +21,11 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
-| T10 | #16 draft | Hosted Windows at ef785aa, independent disk replay at 232e516. Packaged desktop gate open. |
+| T10 | #16 draft | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Packaged desktop gate open. |
 
 ### Machine scope
 
-The [T10 controller](https://github.com/Kgray44/Astral-Forge/commit/4e214ce), [T4 pair supervisor](https://github.com/Kgray44/Astral-Forge/commit/a7af83a) and First Light now share the same seven-name [sensor inventory](../../probe/sensor_owners.py). T8 ran 39 offline controller tests with those sources together. The imported sensor list was the same object across all three paths. Pair tests simulated final interference, sensor cleanup failure, failed release and an interrupted second manifest. Require the sequence marker for new pairs and reject both results on any exclusion. The two historical captures retain their original evidence. The PR snapshot of T10 contains 4e214ce but lacks the newer T4 pair publication logic. No new tracing.
+The [T10 controller](https://github.com/Kgray44/Astral-Forge/commit/4e214ce), [T4 pair supervisor](https://github.com/Kgray44/Astral-Forge/commit/a7af83a) and First Light share the same seven-name [sensor inventory](../../probe/sensor_owners.py). T8 ran 39 offline controller tests with those sources together. The imported sensor list was the same object across all three paths. Pair tests simulated final interference, sensor cleanup failure, failed release and an interrupted second manifest. Require the sequence marker for new pairs and reject both results on any exclusion. The two historical captures retain their original evidence. The subsequent 5e141f6 T10 snapshot includes the newer T4 publication logic and the correction to native release ordering below. No new tracing.
 
 The previous PowerShell stability wrapper missed HWiNFO, HWiNFO32 and HWMonitor. It could also dispose the process handle without waiting for the child after an error. The [offline tests](../../qualification/test_stability.ps1) now check preflight, mid-window overlap, overlap at exit, a failed inventory, a truncated report and duplicate profile rows. These checks inject the process and inventory. They do not measure responsiveness on a loaded machine.
 
@@ -169,6 +169,31 @@ The native worker fixture also delivered a valid final batch before requesting r
 The [separate Windows job at bb62571](https://github.com/Kgray44/Astral-Forge/actions/runs/49400667333/job/152049270416) logged 85 saved in memory, zero dropped and zero faults. T8 recomputed all 18 complete six-second windows. Mean normalized process-tree CPU ± sample standard deviation was 0.087 ± 0.038% for the collector, 0.477 ± 0.135% for emulated Spatial and 0.672 ± 0.328% minimized. Three repetitions per view on hosted Windows leave the minimized difference unresolved. Do not pool with the earlier static run.
 
 ### AERO desktop candidate held
+
+**Frozen candidate.** At 22:30 UTC T8 independently matched the 8043907 desktop to [controller 6695135](https://github.com/Kgray44/Astral-Forge/commit/6695135), now included in [5e141f6](https://github.com/Kgray44/Astral-Forge/commit/5e141f6) with T8 d43e53d. Use only the full replacement controller receipt SHA-256 `bd704d931a833fef174eba9e29df70f9f981e351b1eccbe3c7f270395b4998aa` with manifest `a0c459d9159339672a67d68ba87dcc76076d2d9225c2b66bd42ca835af7e5b73`. All seven x64 files and 17 inputs matched. Only native_check.py changed among the eight controller inputs. All 40 controller tests passed offline. ReserveGuard again denied the 768 MiB C and 256 MiB D desktop estimate at 22:40:22 UTC with 32,630,280,192 and 81,104,527,360 bytes free. The desktop stayed closed.
+
+**Release ordering.** T8 reproduced early completion at 4e214ce. The offline reader already considered a matched fixture complete before release of the outer lease. The [independent test](../../qualification/test_publication.py) now passes a valid numerical match through both the frozen controller and replay reader. It checks eligibility inside both release paths and before final rename. The synthetic results below do not qualify any private attempt.
+
+| Outcome | Files at exit | Reader sees completed comparison |
+|---|---|---|
+| Cancellation, sensor close failure, final conflict or inner release failure | interrupted.txt | No |
+| Outer release failure or failed final rename | pending.txt and interrupted.txt | No |
+| Clean release and rename | complete.txt | Yes |
+
+All three earlier Phase 1 recordings lacked a completion marker. One also lacked the reference recording. None contributes to completed benchmark results.
+
+**Combined hosted rerun.** The [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49409501145/job/152080595934) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49409501145/job/152080596594) qualification jobs on 5e141f6 matched the [pressure and retention receipt](qualification-t8-fanout.json) across all eight pressure checks and 45 subscription trials per host. The [desktop job](https://github.com/Kgray44/Astral-Forge/actions/runs/49409501194/job/152080596623) passed display read, ETW denial, reconnection and tray checks with volatile history reporting 85 saved, zero drops and zero faults. T8 recomputed mean ± sample SD over three six-second windows per mode. All 18 completed 18 work units each. Spatial used emulated rendering. Summed RSS can count shared pages more than once. Keep these results separate from earlier jobs and from the three additional groups of Explorer checks.
+
+| Mode | Normalized tree CPU % | Summed RSS MiB |
+|---|---:|---:|
+| Baseline | 0.000 ± 0.000 | 0.000 ± 0.000 |
+| Collector | 0.022 ± 0.038 | 20.301 ± 0.241 |
+| Spatial | 0.152 ± 0.099 | 452.836 ± 11.438 |
+| Flat | 0.282 ± 0.321 | 448.272 ± 19.132 |
+| Minimized | 0.217 ± 0.075 | 445.686 ± 8.454 |
+| Closed | 0.043 ± 0.038 | 46.383 ± 0.539 |
+
+#### Superseded 4e214ce controller
 
 At 22:16 UTC T8 verified the [8043907 Standard debug package](https://github.com/Kgray44/Astral-Forge/commit/8043907) with controller 4e214ce. The [907bbb1 T10 branch](https://github.com/Kgray44/Astral-Forge/commit/907bbb1) contains 864abc9 from T8. Both PRs remain open against main. Neither the on-disk candidate nor its separate controller receipt implies a merge.
 
