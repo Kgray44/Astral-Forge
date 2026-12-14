@@ -7,7 +7,7 @@ from io import StringIO
 from probe import Worker
 from unittest.mock import patch
 
-from cost import POWER, main, eligible, result, states, window
+from cost import FIRST_LIGHT, POWER, active_only, first_light, main, eligible, result, states, window
 
 GPU = "pci.4318.0.1.0.0"
 AMD = "pci.4098.0.2.0.0"
@@ -127,3 +127,74 @@ class Qualification(unittest.TestCase):
             with patch.object(worker, "call", return_value={"Batch": batch}):
                 with self.assertRaisesRegex(RuntimeError, "discontinuous"):
                     worker.sample()
+
+    def test_first_light_requires_stable_active_nvidia_and_no_wake_arm(self):
+        compile(FIRST_LIGHT, "first-light-child", "exec")
+        for source in ["pnp", "nvml", "engines", "dxgi"]:
+            self.assertFalse(active_only(source, GPU, IDLE))
+            self.assertFalse(active_only(source, None, IDLE))
+            self.assertFalse(active_only(source, None, {AMD: "D0"}))
+            self.assertFalse(active_only(source, None, {GPU: "D0", AMD: "D2"}))
+            self.assertTrue(active_only(source, None, ON))
+        self.assertFalse(active_only("nvml-handle", None, ON))
+
+    def test_first_light_fails_closed_and_releases_slot(self):
+        with (patch("cost.t8_module") as module, patch("cost.reject_shared_producer") as reject,
+              patch("cost.subprocess.run") as submit, patch("cost.record")):
+            lease = module.return_value._acquire.return_value
+            reject.side_effect = RuntimeError("mapping")
+            with self.assertRaisesRegex(RuntimeError, "mapping"):
+                first_light(None, None, "preflight", 0)
+            submit.assert_not_called()
+            lease.__exit__.assert_called_once()
+            reject.side_effect = None
+            submit.return_value.returncode = 0
+            submit.return_value.stdout = b'{"reason":"thermal hold","values":{}}'
+            with self.assertRaisesRegex(RuntimeError, "thermal hold"):
+                first_light(None, None, "preflight", 0)
+            self.assertEqual(lease.__exit__.call_count, 2)
+
+    def test_stop_blocks_first_worker(self):
+        from unittest.mock import MagicMock
+        stop = MagicMock()
+        stop.exists.return_value = True
+        with patch("cost.Worker") as worker, self.assertRaises(InterruptedError):
+            window("pnp", None, None, stop)
+        worker.assert_not_called()
+
+    def test_active_diagnostic_brackets_candidate_and_never_uses_sleeping_display(self):
+        from unittest.mock import MagicMock
+        for display, preflight_error in [(ON, False), (ON, True), (IDLE, False)]:
+            with self.subTest(display=display, held=preflight_error):
+                events = []
+                frame = dict(samples=[dict(id=k, quality="Good", value=dict(Enumeration=v))
+                                      for k, v in display.items()], stamp=dict(utc_us=0))
+                ref, candidate = MagicMock(), MagicMock()
+                ref.__enter__.return_value = ref
+                candidate.__enter__.return_value = candidate
+                candidate.__exit__.side_effect = lambda *_: events.append("closed")
+                ref.catalog = dict(metrics=[dict(id=k, device=k, original_id=POWER) for k in display],
+                                   devices=[dict(local_id=k) for k in display])
+
+                def timed(worker, operation):
+                    if worker is candidate:
+                        events.append(operation)
+                    return frame
+
+                def safety(when, _last):
+                    events.append(when)
+                    if preflight_error:
+                        raise RuntimeError("thermal hold")
+
+                with (patch("cost.Worker", side_effect=[ref, candidate]), patch("cost.admission"),
+                      patch("cost.timed", side_effect=timed),
+                      patch("cost.time.monotonic", side_effect=range(100)),
+                      patch("builtins.print")):
+                    if display == IDLE or preflight_error:
+                        with self.assertRaises(RuntimeError):
+                            window("nvml", None, safety)
+                        self.assertEqual(events, ["preflight"] if preflight_error else [])
+                    else:
+                        window("nvml", None, safety)
+                        self.assertEqual(events, ["preflight", "discover", "sample", "sample",
+                                                  "sample", "closed", "postflight"])

@@ -7,6 +7,7 @@ import ctypes
 import importlib.util
 import json
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -32,8 +33,12 @@ def record(event, **fields):
                           monotonic_ns=time.perf_counter_ns(), **fields)), flush=True)
 
 
-def identity():
+def identity(first_light_root=None, t8_root=None):
     paths = [EXE, ROOT / "Cargo.lock", ROOT / "cost.py", ROOT / "probe.py"]
+    if first_light_root:
+        paths.extend(first_light_root / "probe" / f for f in ["lab.py", "sensors.py"])
+    if t8_root:
+        paths.append(t8_root / "probe" / "machine_lease.py")
     hashes = {}
     for path in paths:
         digest = hashlib.sha256()
@@ -44,7 +49,7 @@ def identity():
     return hashes
 
 
-def machine_lease(root):
+def t8_module(root):
     # No search-path fallback or copied implementation. Use a reviewed T8 checkout.
     path = root.resolve(strict=True) / "probe" / "machine_lease.py"
     spec = importlib.util.spec_from_file_location("machine_lease", path)
@@ -52,7 +57,73 @@ def machine_lease(root):
     spec.loader.exec_module(module)
     if module.NAME != r"Global\AstralForge.Qualification.v1":
         raise RuntimeError("incompatible T8 slot")
-    return module.qualification_lease()
+    return module
+
+
+def machine_lease(root):
+    return t8_module(root).qualification_lease()
+
+
+# This child is always awaited before entering the next provider. Its NVML
+# handles are private to the short-lived process. It never runs lab.run().
+FIRST_LIGHT = r"""
+import json, pathlib, sys, time
+root = pathlib.Path.cwd()
+sys.path.insert(0, str(root / "probe"))
+import lab
+if lab.stop.exists() or time.perf_counter_ns() - int(sys.argv[1]) >= 2_000_000_000:
+    raise RuntimeError("expired admission")
+if not lab.psutil.sensors_battery().power_plugged:
+    raise RuntimeError("AC required")
+if any((p.info["name"] or "").lower().startswith(("hwinfo", "librehardware", "hardware-"))
+       for p in lab.psutil.process_iter(["name"])):
+    raise RuntimeError("sensor contention")
+if time.perf_counter_ns() - int(sys.argv[1]) >= 2_000_000_000:
+    raise RuntimeError("stale state")
+if (lab.win32api.GetTickCount()-lab.win32api.GetLastInputInfo()) % 2**32 < 5000:
+    raise RuntimeError("user return")
+sensor = lab.Sentinel()
+time.sleep(.55)
+d = sensor.sample()
+reason = lab.watch(d, False)
+fields = ("ac","age","zone","limit","throttle","temp","ceiling","power","apuW","gpu","reasons","busy","free")
+print(json.dumps(dict(reason=reason, values={k:d.get(k) for k in fields}),allow_nan=False))
+"""
+
+
+def reject_shared_producer():
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    mapping = api.OpenFileMappingW
+    mapping.argtypes = ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p
+    mapping.restype = ctypes.c_void_p
+    handle = mapping(4, False, r"Global\HWiNFO_SENS_SM2")
+    if handle:
+        api.CloseHandle(ctypes.c_void_p(handle))
+        raise RuntimeError("HWiNFO shared map present")
+    if ctypes.get_last_error() != 2:  # Only ERROR_FILE_NOT_FOUND permits continuing.
+        raise RuntimeError("cannot exclude HWiNFO ownership")
+
+
+def first_light(root, t8_root, when, last_power):
+    # Reserve T2's low-level slot inside the existing outer qualification lease.
+    with t8_module(t8_root)._acquire(r"Global\AstralForge.LowLevel.v1"):
+        reject_shared_producer()
+        run = subprocess.run([sys.executable, "-I", "-B", "-c", FIRST_LIGHT, str(last_power)],
+                             cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=4, check=False)
+    if run.returncode or len(run.stdout) > 4096:
+        raise RuntimeError("First Light check failed")
+    receipt = json.loads(run.stdout)
+    record("first-light", phase=when, **receipt)
+    if receipt["reason"] is not None:
+        raise RuntimeError("First Light held " + receipt["reason"])
+
+
+def active_only(source, target, before):
+    displays = [value for key, value in before.items() if key.startswith("pci.")]
+    return (source in SOURCES and target is None and bool(displays)
+            and all(value == "D0" for value in displays)
+            and any(key.startswith("pci.4318.") for key in before))
 
 
 def admission(owned, deadline):
@@ -154,12 +225,14 @@ def timed(worker, operation):
     return answer
 
 
-def window(source, target):
+def window(source, target, safety=None, stop=None):
     last_power = None
     owned = set()
     deadline = time.monotonic() + 40
 
     def check():
+        if stop is not None and stop.exists():
+            raise InterruptedError("manual stop")
         admission(owned, deadline)
 
     def fresh():
@@ -197,6 +270,17 @@ def window(source, target):
         if not eligible(source, history, target):
             raise RuntimeError("no eligible stable baseline")
         before = history[-1]
+
+        def watch(when):
+            fresh()
+            if not active_only(source, target, before) or any(v != before for v in history):
+                raise RuntimeError("First Light requires continuous D0 display observations")
+            safety(when, last_power)
+            if observe() != before:
+                raise RuntimeError("power changed across First Light check")
+
+        if safety:
+            watch("preflight")
         if source == "pnp":
             observe()
         elif source in STAGES:
@@ -229,9 +313,12 @@ def window(source, target):
                         if observe() != before:
                             raise RuntimeError("transition during sampling")
             owned.remove(candidate.child.pid)
+        if safety:
+            watch("postflight")
         for _ in range(4):
             wait()
-            observe()
+            if observe() != before and safety:
+                raise RuntimeError("power changed during cooldown")
         outcome = result(before, history[3:])
     owned.clear()
     check()
@@ -245,16 +332,25 @@ def main():
                         help="separate authorization and quiet window confirmed")
     parser.add_argument("--sleeping-target", help="specific PCI key, separately approved wake-risk trial only")
     parser.add_argument("--t8-root", type=Path, default=ROOT.parents[1])
+    parser.add_argument("--first-light-root", type=Path,
+                        help="trusted First Light checkout with existing Python dependencies, D0 diagnostics only")
     args = parser.parse_args()
+    if args.first_light_root and (args.sleeping_target is not None or args.source in STAGES):
+        parser.error("First Light checks initialize NVML and cannot qualify wake behavior")
     if args.sleeping_target is not None and not args.sleeping_target.strip():
         parser.error("empty target")
     record("requested", source=args.source, sleeping_target=args.sleeping_target)
     try:
         with machine_lease(args.t8_root):
-            build = identity()
+            build = identity(args.first_light_root, args.t8_root)
             record("locked", source=args.source, sha256=build)
-            outcome = window(args.source, args.sleeping_target)
-            if build != identity():
+            safety = None
+            if args.first_light_root:
+                def safety(when, last_power):
+                    first_light(args.first_light_root, args.t8_root, when, last_power)
+            stop = args.first_light_root / "captures" / "STOP" if args.first_light_root else None
+            outcome = window(args.source, args.sleeping_target, safety, stop)
+            if build != identity(args.first_light_root, args.t8_root):
                 raise RuntimeError("build changed during trial")
     except (Exception, KeyboardInterrupt) as error:
         record("end", source=args.source, incomplete=True, error=type(error).__name__,
