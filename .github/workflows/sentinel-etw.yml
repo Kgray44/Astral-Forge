@@ -1,0 +1,28 @@
+name: Sentinel ETW
+on:
+  pull_request:
+    paths: ['crates/etw/**', 'crates/sentinel/**', '.github/workflows/sentinel-etw.yml']
+  push:
+    branches: [main]
+    paths: ['crates/etw/**', 'crates/sentinel/**', '.github/workflows/sentinel-etw.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: crates/etw
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets
+      - run: cargo build --locked --release
+      - run: cargo run --locked --release -- discover MemoryInfo

@@ -19,6 +19,13 @@
     "evidence": "docs/evidence/echo-t7.md",
     "integration": "Live Phase 1 adoption, physical calibration and owner review pending"
   },
+  "etwDiagnostics": {
+    "package": "T5",
+    "status": "IMPLEMENTED",
+    "scope": "Isolated Sentinel v1 adapter and bounded CLI. Memory tracing and recovery locally verified.",
+    "evidence": "docs/evidence/etw-t5.md",
+    "integration": "Privileged provider validation, shared T4 acquisition and independent T8 qualification pending"
+  },
   "sentinelProfiling": {
     "package": "T6",
     "status": "LOCALLY_VERIFIED",
