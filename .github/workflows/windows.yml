@@ -30,6 +30,20 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
+      - name: Ensure the hosted worker has WebView2
+        shell: pwsh
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          if (-not (Test-Path $runtime)) {
+            $bootstrap = Join-Path $env:RUNNER_TEMP 'WebView2Bootstrap.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+            $signature = Get-AuthenticodeSignature -FilePath $bootstrap
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+              throw 'Cannot verify Microsoft bootstrapper'
+            }
+            $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
+            if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
+          }
       - name: Exercise WebView2 and tray with public assets
         run: python probe/native_ci.py
         timeout-minutes: 2

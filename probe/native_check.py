@@ -234,7 +234,7 @@ def tray(p, label):
 
 
 def connect(play, port):
-    for _ in range(50):
+    for _ in range(120):
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.1):
                 break
@@ -263,11 +263,15 @@ def launch(folder, prefix):
         f"--remote-debugging-port={port} --disk-cache-size=8388608"
     )
     env["WEBVIEW2_USER_DATA_FOLDER"] = str((prefix / "webview").resolve())
-    p = psutil.Popen([folder / "astral-forge.exe"], env=env)
+    p = psutil.Popen([folder / "astral-forge.exe"], env=env, stderr=subprocess.PIPE)
     return p, port
 
 
 def finish(p):
+    if p.poll() is not None:
+        print("Shell exited", p.returncode, flush=True)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(p.stderr.read(1024).decode(errors="replace"))
     if p.poll() is None:
         try:
             tray(p, "Exit Astral Forge")
