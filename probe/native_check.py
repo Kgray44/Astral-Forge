@@ -814,7 +814,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["compare", "journey", "cost"])
     parser.add_argument("folder", type=Path)
-    args = parser.parse_args()
+    supervised(parser.parse_args(), exercise)
+
+
+def supervised(args, run):
     # No path creation, preflight, sensor initialization or second owner if
     # the machine slot is held. Denied outer attempts leave a console receipt.
     prefix = None
@@ -823,13 +826,14 @@ def main():
             reserve_receipt()
             out.mkdir(exist_ok=True)
             # Windows can return the same clock tick for consecutive attempts.
-            prefix = Path(tempfile.mkdtemp(prefix="native-", dir=out))
+            label = "design-" if args.mode == "design" else "native-"
+            prefix = Path(tempfile.mkdtemp(prefix=label, dir=out))
             print(prefix, flush=True)
             ready()
             with low_level_lease():
                 monitor = Monitor()
                 try:
-                    exercise(args, prefix, monitor)
+                    run(args, prefix, monitor)
                 finally:
                     monitor.sensor.close()
                 # Check the last watchdog interval before releasing either lease.

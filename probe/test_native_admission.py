@@ -244,6 +244,43 @@ class Admission(unittest.TestCase):
             proof = json.loads((Path(tmp) / "admission.jsonl").read_text())
             self.assertEqual(proof["reasons"], {"desktop memory": 4, "ready": 4})
 
+    def test_design_viewer_uses_separate_bounded_worker(self):
+        import native_display
+
+        with tempfile.TemporaryDirectory() as tmp:
+            captures = Path(tmp) / "captures"
+            captures.mkdir()
+            source = captures / "private file.jsonl"
+            source.write_text('{"version":1}\n')
+            with (
+                patch.object(native, "out", captures),
+                patch.object(native, "reserve_receipt"),
+                patch.object(native, "ready"),
+                patch.object(native, "check_sensor_owner"),
+                patch.object(native, "Monitor") as monitor,
+                patch.object(native_display, "enrolled_collector") as enroll,
+                patch("sys.argv", ["native_display.py", str(source), "--film"]),
+                patch("os.getcwd", return_value=tmp),
+            ):
+                child = enroll.return_value.__enter__.return_value
+                child.wait.return_value = 0
+                native_display.main()
+                command = enroll.call_args.args[0]
+                self.assertEqual(command[-3:-1], [str(source), "1"])
+                self.assertTrue(enroll.call_args.kwargs["walkthrough"])
+                attempt = Path(command[-1])
+                self.assertTrue(attempt.name.startswith("design-"))
+                self.assertEqual((attempt / "complete.txt").read_text(), "design")
+                child.wait.assert_called_once_with(timeout=155)
+                monitor.return_value.end.assert_called_once()
+                child.wait.return_value = 1
+                with self.assertRaisesRegex(InterruptedError, "did not finish"):
+                    native_display.main()
+                self.assertEqual(len(list(captures.glob("design-*/complete.txt"))), 1)
+                self.assertEqual(
+                    len(list(captures.glob("design-*/interrupted.txt"))), 1
+                )
+
     def test_webview_waits_for_page_and_committed_navigation(self):
         context, page = Mock(), Mock(url="about:blank")
         browser = Mock(contexts=[context])
