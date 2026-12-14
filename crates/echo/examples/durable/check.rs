@@ -93,10 +93,23 @@ impl Expected {
         let mut frames = 0;
         let mut anchors = BTreeMap::new();
         let mut checked_summary = false;
+        let mut summary_crc = Crc::new();
+        let mut summary_count = 0;
+        let audit = std::env::var_os("ECHO_AUDIT_ROLLUPS").is_some();
         for stream in streams {
             let c = db.catalog(stream.id).unwrap();
             let expected = &self.streams[&(c.provider.clone(), c.generation)];
             assert_eq!(crc(&c), expected.catalog);
+            if audit {
+                for d in &c.metrics {
+                    for width in [TEN, MINUTE] {
+                        let rows = db.summaries(stream.id, &d.id, width, 0, END, 128).unwrap();
+                        summary_count += rows.len() as u64;
+                        let key = (&c.provider, c.generation, &d.id, width, rows);
+                        summary_crc.update(&serde_json::to_vec(&key).unwrap());
+                    }
+                }
+            }
             if matches!(c.devices[0].kind, DeviceKind::Process | DeviceKind::Thread) {
                 let entry = anchors
                     .entry(c.provider.clone())
@@ -150,7 +163,11 @@ impl Expected {
             (self.retained_samples, self.retained_frames)
         );
         assert!(checked_summary && anchors.len() == 2 && anchors.values().all(|s| s.len() == 3));
-        json!({"reread_samples":total,"reread_frames":frames,"epoch_checksums":self.streams.len(),"task_epochs":3,"core_summary_counts_checked":true})
+        if audit {
+            assert_eq!(db.layout().unwrap().summaries, summary_count);
+        }
+        json!({"reread_samples":total,"reread_frames":frames,"epoch_checksums":self.streams.len(),"task_epochs":3,"core_summary_counts_checked":true,
+            "summary_audit":audit.then(|| json!({"count":summary_count,"crc":summary_crc.sum()}))})
     }
 }
 
@@ -159,12 +176,15 @@ pub fn crash(path: &Path) -> ! {
         rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
             .unwrap();
     db.execute_batch(
-        "PRAGMA synchronous=FULL; PRAGMA cache_size=2; BEGIN IMMEDIATE;
+        "PRAGMA synchronous=FULL; PRAGMA wal_autocheckpoint=0; PRAGMA cache_size=2;
+      INSERT INTO recordings(id) VALUES('commit-marker');
+      BEGIN IMMEDIATE;
+      DELETE FROM recordings WHERE id='commit-marker';
       UPDATE frames SET payload=zeroblob(262144) WHERE cursor=(SELECT min(cursor) FROM frames);",
     )
     .unwrap();
     assert_eq!(db.changes(), 1);
-    // Exit with a hot journal. No rollback, destructors or graceful close.
+    // Exit with a committed marker and a subsequent interrupted transaction.
     std::process::exit(23)
 }
 
@@ -176,13 +196,18 @@ pub fn recovery(path: &Path, budget: StorageBudget, expected: &Expected) -> Json
         .unwrap();
     assert_eq!(status.code(), Some(23));
     let journal = bytes(path, "-journal");
-    assert!(journal > 512);
+    let wal = bytes(path, "-wal");
+    assert!(journal > 512 || wal > 262144);
     let start = Instant::now();
     let db = budget.open(path, super::lease).unwrap();
     let open_us = start.elapsed().as_micros() as u64;
     assert_eq!(bytes(path, "-journal"), 0);
+    assert_eq!(bytes(path, "-wal"), 0);
+    let (metadata, finished) = db.recording("commit-marker").unwrap();
+    assert!(metadata.is_none() && !finished);
     let verified = expected.verify(db);
-    json!({"exit":23,"hot_journal_bytes":journal,"open_and_quick_check_us":open_us,"verified":verified})
+    json!({"exit":23,"hot_journal_bytes":journal,"wal_bytes":wal,"marker":true,
+        "open_and_quick_check_us":open_us,"verified":verified})
 }
 
 pub fn pressure(path: &Path) -> Json {
