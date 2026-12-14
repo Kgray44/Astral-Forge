@@ -427,24 +427,30 @@
     {
       "owner": "T2",
       "provider": "hardware.hwinfo",
-      "version": "0.1.0",
-      "environment": "fixture",
+      "version": "0.1.0/SM2.1",
+      "environment": "aero",
       "target": "sensor inventory",
-      "supported": [],
-      "dependency": "HWiNFO64 8.48-5990 installed. SM2 unavailable during T2 watch",
+      "supported": [
+        "CPU (Tctl/Tdie)",
+        "CPU SOC"
+      ],
+      "dependency": "HWiNFO64 8.48-5990, HWiNFO_SENS_SM2",
       "privileges": "standard reader, device access conditional",
       "conflicts": [
         "sensor.low-level",
         "storage.health"
       ],
-      "criterion": "Detect expired data, preserve source units and prevent simultaneous engines.",
-      "state": "implemented",
-      "method": "T0 lease conflict tests and T2 SM2 fixtures. No live CPU field.",
+      "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
+      "state": "recorded-data verification passed",
+      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "Recorded transport and source semantics only. No per-field accuracy or thermal authorization."
     },
     {
       "owner": "T2",
@@ -773,20 +779,27 @@
       "version": "0.1.0",
       "environment": "fixture",
       "target": "FrameTime, QPC, swap chain, drops",
-      "supported": [],
+      "supported": [
+        "D3D9 CPUStartQPC",
+        "Application frame type",
+        "Reported display intervals"
+      ],
       "dependency": "PresentMon console 2.6.1",
       "privileges": "offline reader or admitted ETW rights",
       "conflicts": [
         "windows.etw"
       ],
       "criterion": "Match task and timebase, reject wrong PID, separate displayed, generated and dropped frames. Validate statistics and stutters with captured rows.",
-      "state": "implemented",
-      "method": "synthetic frame, attribution, loss, expiry and statistics tests plus Echo roundtrip. Matched five interrupted event streams. No completion.",
+      "state": "recorded-data verification passed",
+      "method": "Synthetic attribution, loss, expiry, statistics and Echo. Two completed D3D9 tapes verified against raw rows and independent API brackets, five interrupted streams excluded.",
       "date": "2026-12-14",
       "evidence": [
-        "docs/evidence/qualification-t8.md"
+        "docs/evidence/qualification-t8.md",
+        "qualification/partial_frames.mjs"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      }
     },
     {
       "owner": "T5",
@@ -1058,7 +1071,7 @@
       "conflicts": [],
       "criterion": "Reproduce seeded trials, reject invalid evidence, enforce resource bounds and reconcile all open gates.",
       "state": "implemented",
-      "method": "Offline fault and replay checks, hosted synthetic tiers and Windows cross-process exclusion",
+      "method": "Offline fault and replay checks, hosted synthetic tiers, Windows process exclusion for both resources and independent comparison timeline checks",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",
@@ -1070,7 +1083,7 @@
     {
       "owner": "T9",
       "provider": "Explorer",
-      "version": "d48d4a5",
+      "version": "0c5bf37",
       "environment": "aero",
       "target": "recording reader, provenance and navigation",
       "supported": [
@@ -1079,9 +1092,10 @@
         "MemoryInfo",
         "First Light",
         "native Phase 1",
-        "Partial T4 event envelopes"
+        "Partial T4 event envelopes",
+        "SM2 recording"
       ],
-      "dependency": "Explorer TypeScript at d48d4a5, Node 24.18.0",
+      "dependency": "Explorer TypeScript at 0c5bf37, Node 24.18.0",
       "privileges": "standard user, offline read",
       "conflicts": [],
       "criterion": "Verify live and replay journeys, 1500 series, stale masks, keyboard, contrast, DPI, motion, hidden suspension and owner review.",
@@ -1273,29 +1287,37 @@
       "owner": "T10",
       "provider": "Fusion",
       "environment": "fixture",
-      "version": "bf9cf41",
-      "target": "Sentinel subscriber and Echo history projection",
+      "version": "232e516",
+      "target": "Fusion subscription, live-cache expiry, schema 3 restart and Explorer history",
       "supported": [
         "PSAPI",
         "Radeon",
         "MemoryInfo",
-        "Windows battery"
+        "Windows battery",
+        "SM2 recording",
+        "Phase 1 native recordings",
+        "PresentMon recordings"
       ],
-      "dependency": "Pinned production TypeScript reader and Node 24.18.0",
+      "dependency": "Windows native library test build 232e516, schema 3 Echo, T9 TypeScript projections and Node 24.18.0",
       "privileges": "standard user, offline",
       "conflicts": [
         "single active collector",
         "duplicate worker domains"
       ],
       "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
-      "state": "implemented",
-      "method": "Four recorded tapes with synthetic transport. No physical desktop claim.",
+      "state": "recorded-data verification passed",
+      "method": "T8 replayed three public and eight private inputs through the native tests. Verified restart, nulls, epochs, newly expired numbers and reader reset. Active desktop qualification pending.",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md",
-        "docs/operations/qualification-t10.md"
+        "docs/evidence/qualification-t8-fusion.json",
+        "docs/operations/qualification-t10.md",
+        "docs/evidence/qualification-t8-restart.json"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8-restart.json",
+        "synthetic": "docs/evidence/qualification-t8.md"
+      }
     }
   ]
 }

@@ -1,0 +1,97 @@
+{
+  "revision": "232e5163ffd938813fbf4f859d97dc6fef74f1dd",
+  "test_binary_sha256": "1bc7de7da98611cecb1126dc63e92763c9e1b249cbe96376ea4f6dc96e046289",
+  "private_summary_sha256": "69719e5be869edf1d61d23e27239a2c095db972130775e5921b9a27fb112c581",
+  "started": "2026-12-14T22:01:25.182+00:00",
+  "finished": "2026-12-14T22:01:28.857+00:00",
+  "scope": "Offline replay only. All three original Phase 1 trials excluded.",
+  "physical": false,
+  "private": [
+    {
+      "case": "phase1-a",
+      "sha256": "7bb3c2d1992f4e6ce0699b569b6de4b3179cba27c1214ee832cc0d06307ade6c",
+      "batches": 6,
+      "samples": 324,
+      "nulls": 49,
+      "cached": 54,
+      "newly_hidden": 50,
+      "cleanup": true,
+      "epochs": 2,
+      "closed_bytes": 77824
+    },
+    {
+      "case": "phase1-b",
+      "sha256": "a4197cc6b4fb12f77003f3a195d627e0a2e4191c7ff8752809c20f76e2ba5bd6",
+      "batches": 2,
+      "samples": 108,
+      "nulls": 33,
+      "cached": 54,
+      "newly_hidden": 50,
+      "cleanup": true,
+      "epochs": 2,
+      "closed_bytes": 69632
+    },
+    {
+      "case": "phase1-c",
+      "sha256": "73494926647d734e73688f043f392f3f4c521563cc719e09ed8a972e28d37361",
+      "batches": 12,
+      "samples": 648,
+      "nulls": 73,
+      "cached": 54,
+      "newly_hidden": 50,
+      "cleanup": true,
+      "epochs": 2,
+      "closed_bytes": 81920
+    },
+    {
+      "case": "battery",
+      "sha256": "6b22f1287d92ad365d5c2af6dd047e1694ee9e0d1c1a900796d25c8e4488f899",
+      "batches": 1,
+      "samples": 8,
+      "nulls": 1,
+      "cached": 8,
+      "newly_hidden": 7,
+      "cleanup": true
+    },
+    {
+      "case": "sm2-a",
+      "sha256": "a9f7aebd9ae783cc9dd1db394b38872164f8dca3008a16c2ef0e97a082705073",
+      "batches": 6,
+      "samples": 3141,
+      "nulls": 0,
+      "cached": 1396,
+      "newly_hidden": 349,
+      "cleanup": true
+    },
+    {
+      "case": "sm2-b",
+      "sha256": "7ab167870e0eb1d306209d2c64210c3381221bb46e42c346c3f09e5fde1861a1",
+      "batches": 6,
+      "samples": 3141,
+      "nulls": 0,
+      "cached": 1396,
+      "newly_hidden": 349,
+      "cleanup": true
+    },
+    {
+      "case": "present-a",
+      "sha256": "982dddab8d2d17057936b103f692d74a26506b2ced462ee5c37a2b1f4e03aa4e",
+      "batches": 53,
+      "samples": 1537,
+      "nulls": 213,
+      "cached": 29,
+      "newly_hidden": 25,
+      "cleanup": true
+    },
+    {
+      "case": "present-b",
+      "sha256": "7beea23564cfaaf6470899d92babd75e8e3c3f9146f032f8fe88748b75ceae6c",
+      "batches": 55,
+      "samples": 1595,
+      "nulls": 221,
+      "cached": 29,
+      "newly_hidden": 25,
+      "cleanup": true
+    }
+  ]
+}
