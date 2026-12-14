@@ -84,6 +84,34 @@ window.addEventListener("DOMContentLoaded", async () => {
         document.querySelectorAll(".signal").length === 1 &&
         el(".signal").textContent.includes("Unsupported"),
     );
+    const tab = (name) =>
+      Array.from(document.querySelectorAll(".workspace button"))
+        .find((b) => b.textContent.startsWith(name))
+        .click();
+    tab("Dashboard");
+    await wait("dashboard", () => el(".comparison .lane"));
+    Array.from(document.querySelectorAll(".comparison button"))
+      .find((b) => b.textContent.trim() === "History")
+      .click();
+    await wait("echo", () =>
+      Array.from(document.querySelectorAll(".lane")).some((l) =>
+        /[1-9][0-9]* samples/.test(l.textContent),
+      ),
+    );
+    tab("Observation");
+    await wait(
+      "provider",
+      () =>
+        el(".provider-state") &&
+        Array.from(document.querySelectorAll(".provider-state")).some(
+          (r) =>
+            r.textContent.includes("phase1.sentinel") &&
+            r.textContent.includes("Active"),
+        ),
+    );
+    tab("Catalog");
+    step("explorer-cost");
+    await new Promise((r) => setTimeout(r, 8500));
     click("nav button:nth-child(4)");
     await wait("history", () => el(".archive"));
     click("nav button:first-child");

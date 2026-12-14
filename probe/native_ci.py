@@ -1,6 +1,7 @@
 """Hosted Windows user-path check. Only the smoke binary reports DOM stages in its title."""
 
 import os
+import statistics
 from pathlib import Path
 import time
 from native_check import finish, tray, environment, psutil
@@ -14,10 +15,38 @@ def smoke():
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     exe = Path("native/target/debug/astral-forge.exe")
     env = environment()
+    env["AF_SMOKE_MEMORY"]="1"
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(
         Path(os.environ["RUNNER_TEMP"]) / "af-webview"
     )
     p = psutil.Popen([exe, "--background"], env=env, stderr=subprocess.PIPE)
+
+    def sample_tree(mode):
+        # Repeated short observations on this hosted job only. Discard a
+        # window if membership changes. Never export process identifiers.
+        def snapshot():
+            result={}
+            for proc in [p,*p.children(recursive=True)]:
+                try:
+                    cpu=proc.cpu_times()
+                    result[(proc.pid,proc.create_time())]=(cpu.user+cpu.system,proc.memory_info().rss)
+                except psutil.NoSuchProcess:
+                    return {}
+            return result
+        windows=[]
+        for _ in range(3):
+            a=snapshot()
+            start=time.monotonic()
+            time.sleep(2)
+            b=snapshot()
+            elapsed=time.monotonic()-start
+            if a and a.keys()==b.keys():
+                windows.append((100*sum(b[k][0]-a[k][0] for k in a)/elapsed/psutil.cpu_count(),
+                    sum(x[1] for x in b.values())/1048576))
+        print("T10 hosted",mode,len(windows),"complete windows",flush=True)
+        for label,values in zip(["normalized CPU percent","tree RSS MiB"],zip(*windows)):
+            print(label,[round(x,3) for x in values],"mean",round(statistics.mean(values),3),
+                "SD",round(statistics.stdev(values),3) if len(values)>1 else None,flush=True)
 
     def stage(label, counters=False):
         last = ""
@@ -64,7 +93,8 @@ def smoke():
         win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
 
     try:
-        time.sleep(7)
+        time.sleep(2)
+        sample_tree("background")
         assert p.poll() is None
         windows = []
         win32gui.EnumWindows(
@@ -80,9 +110,12 @@ def smoke():
         opened_at = time.monotonic()
         tray(p, "Open observatory")
         hide_show(opened_at)
+        stage("explorer-cost")
+        sample_tree("visible Explorer")
         hwnd = stage("minimize")
         win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
-        time.sleep(4)
+        time.sleep(1)
+        sample_tree("minimized")
         assert win32gui.IsIconic(hwnd)
         win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
         stage("pause")

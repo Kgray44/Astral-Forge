@@ -25,6 +25,13 @@ jobs:
       - run: cargo fmt --manifest-path native/Cargo.toml --check
       - run: cargo test --locked --manifest-path native/Cargo.toml
       - run: cargo build --locked --manifest-path native/Cargo.toml
+      - name: Build fixed optional workers beside the native desktop
+        shell: pwsh
+        run: |
+          foreach ($crate in "windows-native","hardware","gpu") {
+            cargo build --locked --manifest-path "crates/$crate/Cargo.toml" --bins --target-dir native/target
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - run: npm run check
       - uses: actions/setup-python@v5
@@ -51,7 +58,7 @@ jobs:
           }
       - name: Exercise WebView2 and tray with public assets
         run: python probe/native_ci.py
-        timeout-minutes: 2
+        timeout-minutes: 4
       - name: Measure the synthetic provider directory in WebView2
         run: python probe/directory_ci.py
         timeout-minutes: 4
