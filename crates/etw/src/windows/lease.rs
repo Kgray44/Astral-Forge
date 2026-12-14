@@ -7,12 +7,38 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
+const MAGIC: &[u8; 8] = b"T5lease1";
+const START_LIMIT: Duration = Duration::from_secs(1);
+
+fn handshake(mut input: impl Read + Send + 'static, limit: Duration) -> Result<GUID, Fault> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    thread::Builder::new()
+        .spawn(move || {
+            let mut prefix = [0; 8];
+            let mut nonce = [0; 16];
+            if input.read_exact(&mut prefix).is_ok()
+                && &prefix == MAGIC
+                && input.read_exact(&mut nonce).is_ok()
+            {
+                let _ = tx.send(u128::from_le_bytes(nonce));
+            }
+        })
+        .map_err(|_| Fault::Exhausted)?;
+    match rx.recv_timeout(limit) {
+        Ok(0) | Err(mpsc::RecvTimeoutError::Disconnected) => Err(Fault::Dependency),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(Fault::Timeout),
+        Ok(nonce) => Ok(GUID::from_u128(nonce)),
+    }
+}
+
 pub(super) struct Lease {
     pub guid: GUID,
     child: Child,
+    start_by: Instant,
 }
 impl Lease {
     pub fn start(duration_ms: u32) -> Result<Self, Fault> {
+        let start_by = Instant::now() + START_LIMIT;
         let mut child = Command::new(std::env::current_exe().map_err(|_| Fault::Dependency)?)
             .args(["--etw-lease", &duration_ms.to_string()])
             .creation_flags(CREATE_NO_WINDOW)
@@ -20,33 +46,47 @@ impl Lease {
             .stdout(Stdio::piped())
             .spawn()
             .map_err(|_| Fault::Dependency)?;
-        let mut nonce = [0; 16];
-        child
-            .stdout
-            .take()
-            .ok_or(Fault::Failed)?
-            .read_exact(&mut nonce)
-            .map_err(|_| Fault::Dependency)?;
-        let guid = GUID::from_u128(u128::from_le_bytes(nonce));
-        if number(guid) == 0 || child.try_wait().map_err(|_| Fault::Failed)?.is_some() {
+        let guid = handshake(
+            child.stdout.take().ok_or(Fault::Failed)?,
+            start_by.saturating_duration_since(Instant::now()),
+        )?;
+        Ok(Self {
+            guid,
+            child,
+            start_by,
+        })
+    }
+    pub fn check_start(&mut self) -> Result<(), Fault> {
+        if Instant::now() >= self.start_by {
+            return Err(Fault::Timeout);
+        }
+        self.alive()
+    }
+    pub fn alive(&mut self) -> Result<(), Fault> {
+        if self.child.try_wait().map_err(|_| Fault::Failed)?.is_some() {
             return Err(Fault::Dependency);
         }
-        Ok(Self { guid, child })
+        Ok(())
     }
-}
-impl Drop for Lease {
-    fn drop(&mut self) {
+    pub fn finish(&mut self) -> Result<(), Fault> {
         // Normal return or unwinding closes the pipe. Process death also closes it.
         drop(self.child.stdin.take());
         let until = Instant::now() + Duration::from_millis(500);
         while Instant::now() < until {
             match self.child.try_wait() {
                 Ok(None) => thread::sleep(Duration::from_millis(5)),
-                Ok(Some(s)) if s.success() => return,
-                _ => break,
+                Ok(Some(s)) if s.success() => return Ok(()),
+                _ => return Err(Fault::Failed),
             }
         }
-        eprintln!("ETW recovery helper exit unconfirmed");
+        Err(Fault::Timeout)
+    }
+}
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if self.child.stdin.is_some() {
+            let _ = self.finish();
+        }
     }
 }
 
@@ -67,7 +107,8 @@ pub(crate) fn monitor(duration_ms: u32) -> Result<(), Fault> {
         })
         .map_err(|_| Fault::Exhausted)?;
     let mut out = std::io::stdout().lock();
-    out.write_all(&nonce.to_le_bytes())
+    out.write_all(MAGIC)
+        .and_then(|_| out.write_all(&nonce.to_le_bytes()))
         .and_then(|_| out.flush())
         .map_err(|_| Fault::Failed)?;
     drop(out);
@@ -101,10 +142,32 @@ pub(super) fn recover(nonce: u128) -> Result<(), Fault> {
         return Err(Fault::Disconnected);
     }
     let mut orphan = Owned {
+        codes: &mut Codes::new(),
         guid: nonce,
         handle,
         active: true,
     };
     orphan.stop()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn rejects_incomplete_wrong_and_zero_handshakes() {
+        let bytes = |id: u128| [MAGIC.as_slice(), &id.to_le_bytes()].concat();
+        for bad in [vec![], vec![2; 24], bytes(0), bytes(1)[..23].to_vec()] {
+            assert!(matches!(
+                handshake(Cursor::new(bad), START_LIMIT),
+                Err(Fault::Dependency)
+            ));
+        }
+        assert_eq!(
+            number(handshake(Cursor::new(bytes(42)), START_LIMIT).unwrap()),
+            42
+        );
+    }
 }
