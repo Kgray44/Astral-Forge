@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "baselineVersion": "1.0",
+  "asOf": "2026-12-14",
+  "implementationStarted": false,
+  "phases": [
+    {
+      "id": 0,
+      "name": "First Light",
+      "status": "PLANNED"
+    },
+    {
+      "id": 1,
+      "name": "Ignite the Core",
+      "status": "PLANNED"
+    },
+    {
+      "id": 2,
+      "name": "Enter the Crucible",
+      "status": "PLANNED"
+    },
+    {
+      "id": 3,
+      "name": "Read the Spectrum",
+      "status": "PLANNED"
+    },
+    {
+      "id": 4,
+      "name": "Harness the Sun",
+      "status": "PLANNED"
+    },
+    {
+      "id": 5,
+      "name": "Awaken the Nexus",
+      "status": "PLANNED"
+    },
+    {
+      "id": 6,
+      "name": "Consult the Oracle",
+      "status": "PLANNED"
+    },
+    {
+      "id": 7,
+      "name": "Echoes of the Machine",
+      "status": "PLANNED"
+    },
+    {
+      "id": 8,
+      "name": "Beyond the Horizon",
+      "status": "PLANNED"
+    }
+  ],
+  "externalGates": [
+    "Connected cooling tray calibration",
+    "Home external OLED characterization",
+    "Home router/network characterization",
+    "Verified OpenAI API entitlement and authorized live test",
+    "Licensed React Bits Pro access verification"
+  ]
+}

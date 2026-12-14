@@ -1,0 +1,22 @@
+# Local runtime and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+credentials/
+data/
+telemetry/
+captures/
+exports/
+benchmarks/raw/
+restricted-assets/
+node_modules/
+dist/
+target/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.etl
+*.log
