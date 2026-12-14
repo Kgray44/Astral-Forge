@@ -48,7 +48,11 @@ def run():
 
     for _ in range(3):
         measure("baseline")
-    sampler = enrolled_process([folder / "hosted_collector.exe"], environment())
+    # Both modes ingest real samples into bounded in-memory Echo. Ordinary
+    # builds retain their full disk checks. Never write history as a fallback.
+    env = environment()
+    env["AF_SMOKE_MEMORY"] = "1"
+    sampler = enrolled_process([folder / "hosted_collector.exe"], env)
     try:
         for _ in range(3):
             measure("collector", sampler)
@@ -59,7 +63,6 @@ def run():
             sampler.wait()
         sampler.controller_job.Close()
 
-    env = environment()
     env["AF_COST_OUTPUT"] = "1"
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(prefix / "webview")
     p = enrolled_process([folder / "astral-forge.exe"], env)
@@ -87,7 +90,11 @@ def run():
         raise RuntimeError("Unconfirmed cost window " + label)
 
     try:
-        modes = ("spatial", "flat", "minimized")
+        _, policy = stage("policy")
+        spatial = policy.split()[-1]
+        assert spatial in ("spatial", "static")
+        print("Hosted render policy", spatial, flush=True)
+        modes = (spatial, "flat", "minimized")
         arm = 0
         for shift in range(3):
             for mode in modes[shift:] + modes[:shift]:
@@ -104,7 +111,7 @@ def run():
         main, receipt = stage("counts")
         saved, dropped, faults = map(int, receipt.split()[-3:])
         print("Hosted desktop saved dropped faults", saved, dropped, faults, flush=True)
-        assert faults == 0 and saved + dropped > 0
+        assert faults == dropped == 0 and saved > 0
         win32gui.PostMessage(main, win32con.WM_CLOSE, 0, 0)
         time.sleep(3)
         for _ in range(3):

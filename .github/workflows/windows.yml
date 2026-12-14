@@ -24,6 +24,8 @@ jobs:
       - run: node build.mjs --native --plain
       - run: cargo fmt --manifest-path native/Cargo.toml --check
       - run: cargo test --locked --manifest-path native/Cargo.toml
+      - name: Replay closed public Sentinel tapes through Echo and Explorer
+        run: cargo test --locked --manifest-path native/Cargo.toml --lib public_recordings -- --ignored --nocapture
       - run: cargo build --locked --manifest-path native/Cargo.toml
       - name: Build fixed optional workers beside the native desktop
         shell: pwsh
@@ -58,7 +60,7 @@ jobs:
             $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
-      - run: cargo build --locked --manifest-path native/Cargo.toml --example hosted_collector
+      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --example hosted_collector
       - run: Copy-Item -LiteralPath native/target/debug/examples/hosted_collector.exe -Destination native/target/debug/hosted_collector.exe
       - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
         id: instrument
