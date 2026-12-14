@@ -85,6 +85,7 @@ def prepare():
         "stack/tests/stack.rs",
         "stack/examples/native.rs",
         "stack/examples/pipeline.rs",
+        "stack/examples/discovery.rs",
     ]:
         dst = root / "qualification" / rel
         dst.parent.mkdir(exist_ok=True, parents=True)
