@@ -18,9 +18,35 @@ The public binaries from [Windows build 49368747317](https://github.com/Kgray44/
 | AF-011/012 overhead and offline | Embedded frontend, local collection, no account, no OS startup entry | Six matched modes, observer throughput and frame evidence remain open |
 | AF-014 peripherals | No inference from machine identities or empty channels | Actual OLED, cooling tray and router required |
 
-## Partial First Light comparison
+## Completed AERO comparisons on December 14
 
-Two later AERO attempts preserved both streams before cancellation. The native adapters match `8e1c5e4` through the current candidate. Exact executable hashes for these two attempts were not retained. The overlap stop in `captures/native-1797277212076307600` left just one eligible pair. Kept it separate. In `captures/native-1797277649338587800` the reference hold tripped when the **unidentified Windows thermal zone** reached the stop threshold. The last reference row was unpaired. Neither attempt finished. Both returned `comparison_completed=false` in offline replay.
+Reconciled main through `04ecb5c` including T7 retention. Adopted the T10 controller release ordering at `5e141f6` with T8's shared sensor list, retaining the Phase 1 Signals and History path. The controller creates an exclusive directory and publishes completion only after both mutex releases. Both comparisons below passed [offline replay](../../probe/native_pairs.py) with no interruption marker. No competing worker or occupied lease was found at the final checks.
+
+| Private directory under captures | Native / First Light | Unique matches below 500 ms | Largest offset | Median absolute CPU difference | Median absolute receive / transmit difference |
+|---|---:|---:|---:|---:|---:|
+| native-0pg762j9 · controller c9110b8, previous collector | 16 / 16 | 8 | 494.07 ms | 1.4735 pp | 0.0230 / 0.0137 MiB/s |
+| native-wci2bd60 · d9b3b54 | 16 / 17 | 6 | 243.32 ms | 2.1065 pp | 0.0012 / 0.0013 MiB/s |
+
+Each recording has 864 observations including 89 nulls, 16 logical processors and one initial gap. The revised recording had a first interval of 844 ms and subsequent intervals of 1,000–1,016 ms. Median absolute differences were 0.0658 percentage points for memory, 0 for GPU load and temperature, 0.008 W for GPU power and 0.1165 MiB/s for disk writes. The largest disk write difference was 3.514 MiB/s. Clocks, interval boundaries and traffic differed between recordings. These are aggregate differences for short functional checks. They establish neither independent sensor calibration nor general parity.
+
+**Network correction.** A separate six-second read-only comparison used the same Windows table and psutil per-interface byte counters. Eleven active filter rows contributed 117,860 received and 30,740 sent bytes. The other active non-loopback interfaces contributed 23,572 and 6,148 bytes, exactly matching psutil totals. The previous sum included six copies of the observed traffic. Exclude FilterInterface (bit 1 in the Windows SDK status byte) as well as loopback. Keep virtual adapters and report the changed scope in the source field. Independent virtual links can still carry overlapping traffic. No interface names, addresses or packet content retained.
+
+**SQLite.** Both runs closed, reopened and checked the 16 CPU values and timestamps in each of six disposable database trials, ordered plain, compressed, compressed, plain, plain, compressed. On d9b3b54 the three medians per codec were as follows.
+
+| Encoding | File bytes | Write ms | Reopen ms | Range query ms |
+|---|---:|---:|---:|---:|
+| Plain | 135,168 | 20.326 | 1.328 | 2.889 |
+| zlib | 28,672 | 22.740 | 1.092 | 3.740 |
+
+Files were 78.8% smaller with compression. This debug-build result covers one short history window. It does not measure long-term wear or guarantee recovery from power loss.
+
+The private `licensed-d9b3b54-1797290576577722800/receipt.json` under the Ignite build directory pins both executables and all six frontend assets. Local Rust tests passed 16/16. Earlier build checks failed cleanup on a compiler helper. The completed retry confined the helper to the private Windows job, closed it after Cargo exited and verified no surviving worker. The public hosted build is separate.
+
+**Walkthrough attempts.** An initial comparison timed out on thermal hold. Stopped the subsequent preflight after 30 consecutive thermal holds with the unidentified zone at 99.05–100.05 °C. It is not a CPU die reading. Retried only after fresh checks. The licensed WebView connected but the walkthrough stopped at 6,101 MiB free. Later attempts stopped at 57.01% total CPU or 6,032 MiB free. The watchdog closed the owned desktop and all attempts remain excluded. A further controller revision reserves 768 MiB above the running RAM floor before desktop startup, waits for committed WebView navigation, journals frame timing and verifies unsupported CPU die display. Local Python tests passed 26/26, including simulated memory and navigation checks. No live walkthrough, performance or owner acceptance credit for these changes.
+
+## Earlier partial First Light comparison
+
+Two earlier AERO attempts preserved both streams before cancellation. Those recordings predate the network correction above. Exact executable hashes for these two attempts were not retained. The overlap stop in `captures/native-1797277212076307600` left just one eligible pair. Kept it separate. In `captures/native-1797277649338587800` the reference hold tripped when the **unidentified Windows thermal zone** reached the stop threshold. The last reference row was unpaired. Neither attempt finished. Both returned `comparison_completed=false` in offline replay.
 
 The second recording has 12 batches and 12 reference rows. SHA-256 for native is `73494926647d734e73688f043f392f3f4c521563cc719e09ed8a972e28d37361` and reference is `6dd6a4005143b6279e8dca21af6251d51cbc7e12702df1c1329ef5813f53b721`. The [offline comparison](../../probe/native_pairs.py) excludes first samples, sequence gaps, ambiguous pairing, unavailable readings and offsets ≥500 ms. Eleven pairs survived with at most 25.43 ms between recorded UTC stamps. Native timestamps precede acquisition and reference timestamps follow it. These offsets do not imply identical integration windows.
 
@@ -93,7 +119,7 @@ After T8 released the offline build hold, rebuilt the licensed Windows debug exe
 
 ## Integration with parallel telemetry work
 
-Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `c5b8ab5` incorporates T0, T5, T6 and T7, including the [T5 permission matrix](etw-access-t5.md) and [Echo durability results](echo-durable.md). No trace is started by the desktop. The other branches have independent evidence and integration gates.
+Interface checkpoint reviewed against the Phase T0–T10 assignments and active worktrees. Main through `04ecb5c` incorporates T0, T5, T6 and T7, including the [T5 permission matrix](etw-access-t5.md) and [Echo durability results](echo-durable.md). No trace is started by the desktop. The other branches have independent evidence and integration gates.
 
 Offline replay using `crates/sentinel/examples/verify_ignite.rs` and T0 from `ec56e67` on the six native frames above preserved 324 observations including 49 nulls, one gap and two catalog generations. Checked identifiers, names, devices, sources, values, units, quality mapping, recorded provenance, sequence, epoch, run, UTC, monotonic and interval conversion. Three unoptimized local runs took 2,611 / 2,600 / 2,584 µs for adapter decode, validation and catalog comparison per six-frame stream. File IO and independent parity assertions excluded. This does not measure live provider overhead.
 
@@ -113,7 +139,7 @@ Adopted T8's second lease at `c44e442` and the corresponding T10 controller chan
 
 [Hosted Windows at f46c4f1](https://github.com/Kgray44/Astral-Forge/actions/runs/49386144635) passed the strengthened lifecycle test. After seven seconds of background startup there was no user-facing window or WebView2 child. The test excludes the two layered event windows belonging to Tao and the single-instance plugin. Opened through the native tray, exercised the public UI including snapshot failure, minimize and pause, then destroyed the window. After checking destruction and waiting six more seconds, a second launch reopened the same process. Run identity matched, monotonic time advanced and the sequence increased by at least three samples beyond the allowance for opening the window. This establishes continued sampling on that worker. It does not measure AERO collector cost, durable closed-window writes, hardware frame presentation or audio suspension.
 
-The latest AERO comparison, walkthrough and cost attempts timed out before admission. Preserved interruption records privately. Held further physical checks for T2 and T4. Adopted the exact shared Python lease from T8 `bb082cb` in the native trial controller. Eight local Python tests passed, including private-name Windows contention and release, an existing unowned mutex, simulated access denial with an interruption receipt, and competing observer detection before sensor construction and before the first read. These tests use no production slot or live sensor. A successful test does not qualify a physical run.
+Earlier AERO comparison, walkthrough and cost attempts timed out before admission. Preserved interruption records privately. Held further physical checks for T2 and T4. Adopted the exact shared Python lease from T8 `bb082cb` in the native trial controller. Eight local Python tests passed, including private-name Windows contention and release, an existing unowned mutex, simulated access denial with an interruption receipt, and competing observer detection before sensor construction and before the first read. These tests use no production slot or live sensor. A successful test does not qualify a physical run.
 
 [Windows CI on bfea0cb](https://github.com/Kgray44/Astral-Forge/actions/runs/49373200415) passed 13 Rust tests, both public frontend builds, native link, TypeScript and three Node checks. Its actual hosted WebView2 reached Core, Atlas, Flat, Signals, unsupported search and History. It observed suspended rendering on minimize and recovery on restore, tray pause and resume, window close with the process alive, single-instance reopen and tray exit. The earlier minimize failure at `99bb13c` led to checking native window state as well as subscribing to events. See PR checks for subsequent revisions. A hosted run does not qualify local AERO performance. Local Python safety tests passed 3/3. The public executable used for the original AERO smoke predates the reopen and minimize changes.
 

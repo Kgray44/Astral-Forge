@@ -7,6 +7,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import socket
 import statistics
 import subprocess
@@ -93,13 +94,13 @@ class Monitor:
             self.delivered = sample["t"]
             return sample.copy()
 
-    def begin(self, prefix=None):
+    def begin(self, prefix=None, *, desktop=False):
         # Summarize only checked samples. Never save the whole First Light row,
         # process identities, or individual input timestamps during admission.
         reasons = Counter()
         ranges = {
             key: []
-            for key in ("zone", "temp", "ceiling", "apuW", "power", "busy", "gpu")
+            for key in ("zone", "temp", "ceiling", "apuW", "power", "busy", "gpu", "free")
         }
         longest = 0
         reason = None
@@ -110,6 +111,10 @@ class Monitor:
             started = clock()
             d = self.sensor.sample()
             reason = watch(d, False) or ("overlapping work" if competing() else None)
+            # The AERO lost 520 MiB during WebView startup. Reserve 768 MiB
+            # before launch and keep First Light's full running floor.
+            if desktop and not reason and d["free"] < 6144 + 768:
+                reason = "desktop memory"
             quiet = 0 if reason else quiet + 1
             reasons[reason or "ready"] += 1
             longest = max(longest, quiet)
@@ -350,17 +355,26 @@ def connect(play, port):
         except OSError:
             time.sleep(0.1)
     browser = play.chromium.connect_over_cdp(f"http://127.0.0.1:{port}", timeout=7000)
-    for _ in range(50):
-        for ctx in browser.contexts:
-            for page in ctx.pages:
-                if page.url.startswith(
-                    ("http://tauri.localhost/", "https://tauri.localhost/")
-                ):
-                    page.set_default_timeout(5000)
-                    page.wait_for_selector(".ignition, .native")
-                    return page
-        time.sleep(0.1)
-    raise RuntimeError("No observatory WebView")
+    return await_observatory(browser)
+
+
+def await_observatory(browser):
+    # The dedicated profile owns one window. Playwright's sync event loop
+    # must run for the initial about:blank target to commit navigation.
+    if len(browser.contexts) != 1:
+        raise RuntimeError("Unexpected WebView context count")
+    context = browser.contexts[0]
+    pages = context.pages
+    if len(pages) > 1:
+        raise RuntimeError("Ambiguous WebView target")
+    page = pages[0] if pages else context.wait_for_event("page", timeout=7000)
+    origin = re.compile(r"^https?://tauri\.localhost/")
+    page.wait_for_url(origin, wait_until="commit", timeout=12000)
+    if not origin.match(page.url):
+        raise RuntimeError("Unexpected WebView origin")
+    page.set_default_timeout(5000)
+    page.wait_for_selector(".ignition, .native", timeout=12000)
+    return page
 
 
 CONTROLLER_JOB = r"Global\AstralForge.NativeController.v1"
@@ -383,8 +397,8 @@ def controller_job(walkthrough):
     win32job.SetInformationJobObject(job, kind, limits)
     if not walkthrough:
         return job
-    # JobObjectCpuRateControlInformation, ENABLE | HARD_CAP, 12% of the host.
-    rate = (ctypes.c_uint32 * 2)(1 | 4, 1200)
+    # JobObjectCpuRateControlInformation, ENABLE | HARD_CAP, 8% of the host.
+    rate = (ctypes.c_uint32 * 2)(1 | 4, 800)
     if not ctypes.windll.kernel32.SetInformationJobObject(
         ctypes.c_void_p(int(job)), 15, ctypes.byref(rate), ctypes.sizeof(rate)
     ):
@@ -517,16 +531,16 @@ def check(page, prefix, p, folder, port):
         nonlocal size
         cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
         timestamp = event["metadata"]["timestamp"]
-        if (
-            (frames and timestamp - frames[-1][0] < 1 / 25)
-            or size > 128 * 1024**2
-            or len(frames) >= 800
-        ):
+        if (frames and timestamp - frames[-1][0] < 1 / 25) or len(frames) >= 800:
             return
         raw = base64.b64decode(event["data"])
+        if size + len(raw) > 128 * 1024**2:
+            return
         size += len(raw)
         name = f"motion-{len(frames):04d}.jpg"
         (prefix / name).write_bytes(raw)
+        with (prefix / "frames.jsonl").open("a", encoding="ascii") as log:
+            print(json.dumps([timestamp, name]), file=log)
         frames.append((timestamp, name))
 
     cdp.on("Page.screencastFrame", record)
@@ -555,9 +569,9 @@ def check(page, prefix, p, folder, port):
         )
 
     print("Connected to native observatory", flush=True)
-    if page.locator(".ignition").count():
-        page.screenshot(path=prefix / "opening.png")
-    page.wait_for_selector(".status .on", timeout=24000)
+    # The screencast already records the opening. A simultaneous full-size
+    # PNG capture competes with renderer initialization on the laptop.
+    page.wait_for_selector(".status .on", timeout=34000)
     page.wait_for_selector(".approachVeil", state="detached")
     print(
         "Handoff",
@@ -575,6 +589,10 @@ def check(page, prefix, p, folder, port):
                 disk.click()
                 capture(f"disk-{index}")
     button(page, "Signals").click()
+    page.get_by_label("Search metrics").fill("Unsupported")
+    die = page.locator(".signal").filter(has_text="CPU die temperature")
+    assert "—" in die.locator("b").inner_text()
+    capture("unsupported")
     page.get_by_label("Search metrics").fill("NVML")
     assert page.locator(".signal").count() >= 5
     capture("signals")
@@ -837,7 +855,7 @@ def main():
 
 
 def exercise(args, prefix, monitor):
-    monitor.begin(prefix)
+    monitor.begin(prefix, desktop=args.mode in ("journey", "cost"))
     try:
         if args.mode == "compare":
             compare(args.folder, prefix, monitor)
