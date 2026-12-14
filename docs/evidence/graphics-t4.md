@@ -1,6 +1,6 @@
 # Graphics performance and frame observability · T4.01–07
 
-2026-12-14 · T4 code b6ec966 on merged Sentinel v1 and main f9ca5c8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
+2026-12-14 · T4 controller e012292 and provider 0de0388 on Sentinel v1 and main f9ca5c8. Windows build 26300, Rust 1.99.1, Python 3.12.10, Node 24.18.0. See [capture, boundaries and definitions](../../crates/graphics/README.md). This is an isolated diagnostic tool and reusable provider. It does not mark a product phase complete.
 
 | Scope | Evidence |
 |---|---|
@@ -74,5 +74,24 @@ Across five interrupted v2 traces that delivered events, private files under `ca
 | ca2aa13 | 4 | 37 | 30 | User return |
 | b6ec966 | 2 | 37 | 30 | User return |
 | b6ec966 | 2 | 59 | 52 | Build or benchmark detected |
+
+## Coordinated capture and T10 readiness
+
+The earlier traces predate independent per-call timestamps. On reinspection all 257 retained v2 rows had positive FrameTime, DisplayedTime and DisplayLatency values, with distinct CPUStartQPC values within each run. The longest partial stream spanned 3.772 s between CPU start timestamps. Raw rows remain private. No uninterrupted benchmark statistics were derived from these files.
+
+The account had Performance Log Users membership and ran without administrator elevation. The 2.6.1 console signature was valid and its digest matched the release. A separate PresentMon-named session was present. It was left alone. The v2 events show that collection worked for this process and presentation mode. They do not identify why the earlier default capture had no rows. A general process-visibility warning cannot establish access denial. Future failures retain only scoped metadata, error categories, console exit status when available and an independent surface report when the worker exits cleanly.
+
+T4 uses the identical Python lease implementation from T8 bb082cb. A local Windows cross-process test with a disposable test name refused an independent controller and same-thread recursion, then admitted a new controller after release. The production name was never used for this test. T8 must clear the exclusive window separately. Coordinate low-level monitoring with T2, keep the First Light guard thresholds and require no competing sensor poller. Never treat an expired time estimate or unlocked mutex as clearance.
+
+The [T10 host path](../../crates/graphics/README.md#t10-native-runtime-handoff) was exercised through the real T0 Runtime with synthetic input. The additional Rust test covers pre-launch denial, pending discovery, schema binding, Event admission and quiet-window revocation during silence. Thirteen ordinary Rust tests passed on Windows and Ubuntu CI at 0de0388. Fifteen local Python tests passed at e012292, including loss of the expected session, incorrect API timing, a simulated empty trace and preservation of independent production data. No native desktop acceptance follows.
+
+For a functional trial, use two separately admitted invocations of `python probe/graphics_smoke.py --start --seconds 2 --v2 --wait 30` with identical settings. Never start two at once. Cross-check both completed identifiers with `python probe/graphics.py compare <first> <second>`. The two-second scope tests the path only. It cannot establish tail performance or observer overhead.
+
+Before starting, require the following for a successful functional recording.
+
+* The exact randomized AF name appears in the read-only session inventory and no AF or T5 trace remains at cleanup. The private manifest reports presence of another PresentMon-named session as a boolean only.
+* A separate child brackets each D3D9 Present returning D3D_OK with QueryPerformanceCounter. Keep the pairs and PID in a private, digest-bound surface.json. Require ordered nonoverlapping calls, no other status, matching task, one chain, known mode, D3D9 Application frames, no gap and at least two positive display intervals.
+* Require at least two increasing source timestamps within the call window spanning at least half the requested trace. The comparison uses CPUStartQPC in v2 and TimeInQPC in default mode. These describe different events. This check verifies overlap only. It cannot pair each API return to scanout.
+* Reject an early exit, missing header, missing independent report or failed replay. Inspect incomplete.json and surface.json locally for diagnostics. Only a matching replay and production check issue complete.json.
 
 Storage checks used Windows PowerShell ReserveGuard before local writes, up to 768 MiB on C and zero on D for a build step, with separate 30 GiB floors. This is a monitoring rule. It cannot stop other applications, independent jobs or cloud tasks. Keep all raw captures, private assets, tool binaries and external test data out of Git.

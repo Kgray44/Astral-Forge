@@ -11,6 +11,11 @@ from observe import launch, sync_playwright, Sentinel
 
 
 def profile(args):
+    with graphics.qualification_slot():
+        _profile_in_slot(args)
+
+
+def _profile_in_slot(args):
     graphics.reserve(512 * 1024**2)
     sensor = Sentinel()
     with sync_playwright() as play:
@@ -56,7 +61,7 @@ def profile(args):
                     if started is not None:
                         print(json.dumps(page.evaluate("window.forgeProfile()")))
 
-                result = graphics.capture(args, service, stop_profile)
+                result = graphics.capture_in_slot(args, service, stop_profile)
                 print(json.dumps(result))
             else:
                 service()
@@ -79,5 +84,7 @@ if __name__ == "__main__":
     parser.add_argument("--v2", action="store_true")
     try:
         profile(parser.parse_args())
+    except BlockingIOError:
+        sys.exit("Qualification slot occupied")
     except (RuntimeError, InterruptedError) as exc:
         sys.exit(str(exc) or "Cancelled")

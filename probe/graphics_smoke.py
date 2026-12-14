@@ -3,6 +3,7 @@
 import argparse
 import ctypes as ct
 import json
+import os
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -51,6 +52,14 @@ def surface():
         if hr < 0:
             raise RuntimeError("D3D9 failed")
 
+    counter = ct.windll.kernel32.QueryPerformanceCounter
+
+    def qpc():
+        ticks = ct.c_longlong()
+        if not counter(ct.byref(ticks)):
+            raise RuntimeError("QPC unavailable")
+        return str(ticks.value)
+
     if sys.stdin.buffer.read(1) != b"G":
         return
     stop = threading.Event()
@@ -94,7 +103,7 @@ def surface():
         present = method(device, 17, P, P, P, P)
         gui.ShowWindow(hwnd, w.SW_SHOWNOACTIVATE)
         start = time.monotonic()
-        accepted = 0
+        calls = []
         other_status = 0
         for i in range(160):
             if (
@@ -105,10 +114,12 @@ def surface():
             ):
                 break
             check(clear(device, 0, None, 1, 0xFF122030 + (i % 32), 1.0, 0))
+            before = qpc()
             status = present(device, None, None, None, None)
+            after = qpc()
             check(status)
             if status == 0:
-                accepted += 1
+                calls.append([before, after])
             else:
                 other_status += 1
             time.sleep(max(0.005, start + (i + 1) / 30 - time.monotonic()))
@@ -116,12 +127,13 @@ def surface():
         print(
             json.dumps(
                 dict(
-                    d3d9PresentOk=accepted,
+                    pid=os.getpid(),
+                    d3d9PresentOk=len(calls),
+                    qpcIntervals=calls,
                     otherStatus=other_status,
                     loopMs=round((time.monotonic() - start) * 1000, 2),
                 )
             ),
-            file=sys.stderr,
             flush=True,
         )
     finally:
@@ -169,7 +181,84 @@ def await_admission(read, deadline):
         time.sleep(min(1.0, remaining))
 
 
+def verify_production(folder, meta):
+    """Require a sustained overlap on the same QPC clock, never optical proof."""
+    path = folder / "surface.json"
+    if graphics.digest(path, 16384) != meta["surfaceSha256"]:
+        raise ValueError("Surface report mismatch")
+    report = json.loads(path.read_bytes())
+    calls = [(int(a), int(b)) for a, b in report["qpcIntervals"]]
+    if (
+        report["pid"] != meta["pid"]
+        or report["otherStatus"] != 0
+        or not 2 <= len(calls) <= 160
+        or report["d3d9PresentOk"] != len(calls)
+        or any(a <= 0 or a > b for a, b in calls)
+        or any(a <= b for (_, b), (a, _) in zip(calls, calls[1:]))
+    ):
+        raise ValueError("No valid D3D9 production")
+    clock = "CPUStartQPC" if meta["conditions"]["v2"] else "TimeInQPC"
+    display = "DisplayedTime" if meta["conditions"]["v2"] else "MsBetweenDisplayChange"
+    displayed_intervals = 0
+    modes = set()
+    chain = None
+    times = []
+    with (folder / "events.jsonl").open("rb") as stream:
+        stream.readline(65536)  # Catalog and task lifetime validated by replay.
+        while line := stream.readline(65536):
+            batch = json.loads(line)["body"]
+            row = {
+                s["id"]: s["value"]["Enumeration"]
+                for s in batch["samples"]
+                if s["quality"] == "Good" and "Enumeration" in s["value"]
+            }
+            chain = chain or row.get("SwapChainAddress")
+            if (
+                batch["gap"]
+                or not chain
+                or row.get("SwapChainAddress") != chain
+                or row.get("ProcessID") != str(meta["pid"])
+                or row.get("FrameType") != "Application"
+                or row.get("PresentRuntime") != "D3D9"
+                or not row.get("PresentMode")
+                or not row.get(clock)
+                or len(times) >= len(calls)
+            ):
+                raise ValueError("Unexpected surface stream")
+            times.append(int(row[clock]))
+            if any(
+                s["id"] == display
+                and s["quality"] == "Good"
+                and s["value"]["Gauge"] > 0
+                for s in batch["samples"]
+            ):
+                displayed_intervals += 1
+            modes.add(row["PresentMode"])
+    inside = [t for t in times if calls[0][0] <= t <= calls[-1][1]]
+    if (
+        displayed_intervals < 2
+        or len(inside) < 2
+        or any(a >= b for a, b in zip(times, times[1:]))
+        or (inside[-1] - inside[0]) * 2 < meta["qpcHz"] * meta["conditions"]["seconds"]
+    ):
+        raise ValueError("Insufficient production overlap")
+    return dict(
+        d3d9PresentOk=len(calls),
+        rows=len(times),
+        clock=clock,
+        rowsInProductionWindow=len(inside),
+        positiveDisplayIntervals=displayed_intervals,
+        modes=sorted(modes),
+        overlapUs=(inside[-1] - inside[0]) * 1_000_000 // meta["qpcHz"],
+    )
+
+
 def smoke(args):
+    with graphics.qualification_slot():
+        _smoke_in_slot(args)
+
+
+def _smoke_in_slot(args):
     import lab
 
     graphics.reserve(192 * 1024**2)
@@ -192,15 +281,27 @@ def smoke(args):
     child = sp.Popen(
         [sys.executable, "-B", str(Path(__file__).resolve()), "--surface"],
         stdin=sp.PIPE,
+        stdout=sp.PIPE,
     )
 
     def cleanup():
-        if not child.stdin.closed:
-            child.stdin.close()
+        if child.stdout.closed:
+            return
         try:
-            child.wait(1)
+            data, _ = child.communicate(timeout=1)
         except sp.TimeoutExpired:
             graphics.terminate(child)
+            child.communicate(timeout=1)
+            return
+        if child.returncode == 0 and data and len(data) <= 16384:
+            report = json.loads(data)
+            print("D3D9 successful calls", report["d3d9PresentOk"], file=sys.stderr)
+            return report
+
+    def verify(folder, meta):
+        if "surfaceSha256" not in meta:
+            raise RuntimeError("Missing surface report")
+        return verify_production(folder, meta)
 
     try:
         args.pid = child.pid
@@ -223,7 +324,9 @@ def smoke(args):
             if now - started > 6 or child.poll() is not None:
                 raise InterruptedError("Surface deadline or exit")
 
-        result = graphics.capture(args, service, cleanup, before_start=preflight)
+        result = graphics.capture_in_slot(
+            args, service, cleanup, before_start=preflight, verify=verify
+        )
         print(json.dumps(result))
     finally:
         cleanup()
@@ -256,5 +359,7 @@ if __name__ == "__main__":
     else:
         try:
             smoke(opts)
-        except (InterruptedError, RuntimeError) as exc:
+        except BlockingIOError:
+            sys.exit("Qualification slot occupied")
+        except (InterruptedError, RuntimeError, ValueError) as exc:
             sys.exit(str(exc))

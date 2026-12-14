@@ -26,6 +26,88 @@ fn anchor() -> Anchor {
     }
 }
 #[test]
+fn admit_before_launch_then_discover_real_columns_and_revoke_while_idle() {
+    use astral_sentinel::{
+        admission::{Activity, Conditions, RESERVE},
+        hub::Hub,
+        runtime::Runtime,
+        schedule::Scheduler,
+    };
+    let mut runtime = Runtime::new(
+        Hub::new(32, 8 << 20).unwrap(),
+        Scheduler::new(32).unwrap(),
+        stamp(0),
+    )
+    .unwrap();
+    let mut budget = capture_budget(2, 0).unwrap();
+    budget.activities.insert(Activity::Benchmark);
+    let mut env = Conditions {
+        approved: budget.activities.clone(),
+        free: Some([RESERVE + 512 * 1024 * 1024; 2]),
+        ac: true,
+        quiet: true,
+        visible_stop: true,
+        watchdog: true,
+        ..Conditions::default()
+    };
+    let cancel = Cancellation::default();
+    let (denied, pipe) = PresentMon::pending(anchor()).unwrap().split();
+    assert_eq!(
+        runtime.connect(NAME, denied, budget.clone(), &env, &cancel),
+        Err(Fault::Denied)
+    );
+    assert!(!pipe.is_attached());
+    env.fresh_safe_sensors = true;
+    let (provider, input) = PresentMon::pending(anchor()).unwrap().split();
+    let mut csv = V2.lines();
+    let header = csv.next().unwrap();
+    assert_eq!(input.bind_header(header), Err(Fault::Conflict));
+    runtime
+        .connect(NAME, provider, budget, &env, &cancel)
+        .unwrap();
+    assert!(input.is_attached());
+    let pending = runtime.hub().discover(NAME).unwrap();
+    assert_eq!(pending.privileges["ETW.realtime"], Capability::Unavailable);
+    assert!(pending
+        .metrics
+        .iter()
+        .all(|d| d.state == Capability::Unavailable));
+    let subscribe = Request::Subscribe {
+        mode: Mode::Event,
+        ids: vec!["FrameTime".into()],
+    };
+    assert_eq!(
+        runtime.manage(NAME, subscribe.clone(), &cancel),
+        Err(Fault::Unavailable)
+    );
+    assert_eq!(input.bind_header("unexpected"), Err(Fault::Incompatible));
+    input.bind_header(header).unwrap();
+    assert_eq!(input.bind_header(header), Err(Fault::Conflict));
+    let Reply::Catalog(c) = runtime.manage(NAME, Request::Discover, &cancel).unwrap() else {
+        panic!()
+    };
+    assert_eq!(c.generation, 2);
+    assert_eq!(c.privileges["ETW.realtime"], Capability::Available);
+    let row = csv.next().unwrap();
+    assert_eq!(input.ingest(row, 10), Err(Fault::Conflict));
+    runtime.manage(NAME, subscribe, &cancel).unwrap();
+    input.ingest(row, 10).unwrap();
+    runtime.advance(stamp(1000), &env).unwrap();
+    let Reply::Batch(b) = runtime
+        .manage(NAME, Request::Next { stamp: stamp(1000) }, &cancel)
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(b.samples[0].age_us, 990);
+    assert_eq!(b.generation, 2);
+    env.quiet = false;
+    assert_eq!(runtime.advance(stamp(1100), &env).unwrap(), [NAME]);
+    assert!(!input.is_attached());
+    assert_eq!(input.bind_header(header), Err(Fault::Disconnected));
+}
+
+#[test]
 fn host_owns_lifetime_and_expires_at_boundary() {
     use astral_sentinel::{
         admission::{Conditions, RESERVE},
