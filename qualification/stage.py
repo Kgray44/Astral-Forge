@@ -17,7 +17,13 @@ def git(*args):
 
 def prepare():
     pins = json.loads((HERE / "stack/revisions.json").read_text())
-    if set(pins) != {
+    extra = {
+        "phase1": ["native/Cargo.lock", "package-lock.json"],
+        "explorer": [
+            f"ui/explorer/{part}.ts" for part in ("model", "sentinel", "recordings")
+        ],
+    }
+    if set(pins) != set(extra) | {
         "sentinel",
         "windows-native",
         "hardware",
@@ -33,7 +39,10 @@ def prepare():
         if not re.fullmatch("[0-9a-f]{40}", revision):
             raise ValueError("full revision required")
         tree = f"crates/{name}/"
-        files = git("ls-tree", "-rl", revision, "--", tree).decode().splitlines()
+        paths = extra.get(name, [tree])
+        files = git("ls-tree", "-rl", revision, "--", *paths).decode().splitlines()
+        if name in extra and len(files) != len(paths):
+            raise ValueError("missing pinned inputs")
         total = 0
         if not 1 <= len(files) <= 200:
             raise ValueError("unexpected source count")
@@ -44,7 +53,7 @@ def prepare():
                 mode not in ("100644", "100755")
                 or kind != "blob"
                 or total > 4 << 20
-                or not path.startswith(tree)
+                or not (path in paths if name in extra else path.startswith(tree))
                 or not re.fullmatch(r"[a-zA-Z0-9_./-]+", path)
                 or ".." in Path(path).parts
                 or ".git" in Path(path).parts
@@ -64,6 +73,7 @@ def prepare():
         dst.parent.mkdir(exist_ok=True, parents=True)
         with dst.open("xb") as stream:
             stream.write((HERE / "stack" / rel).read_bytes())
+    (root / "ui/package.json").write_text('{"type":"module"}', encoding="utf8")
     return root
 
 

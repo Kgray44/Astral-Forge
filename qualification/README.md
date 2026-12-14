@@ -4,11 +4,11 @@ T8 independently exercises [Sentinel v1](../docs/design/sentinel-v1.md). [Result
 
 ## Reproduce from the repository root
 
-Use Python 3.12+, Rust MSVC on Windows and already provisioned locked dependencies. The portable checks also run on Linux. On AERO, check free bytes on C and D before writers. This example reserves 1 GiB on C for a clean local debug build of both suites with cached dependencies and no D writes. Adjust for placement, reject unknown costs and recheck before each build and at least every five minutes during longer writes. Stop on denial. Keep private inputs in ignored storage.
+Use Python 3.12+, Node 24 for Explorer, Rust MSVC on Windows and already provisioned locked dependencies. The portable checks also run on Linux. On AERO, check free bytes on C and D before writers. This example budgets 2 GiB on C for clean local debug builds including separately staged provider tests with cached dependencies and no D writes. Adjust for placement, reject unknown costs and recheck before each build and at least every five minutes during longer writes. Stop on denial. Keep private inputs in ignored storage.
 
 ```powershell
 function Confirm-LabSpace {
-    & powershell.exe -NoProfile -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 1073741824 -EstimatedDBytes 0
+    & powershell.exe -NoProfile -File "$env:LOCALAPPDATA\AeroStorageWatch\ReserveGuard.ps1" -EstimatedCBytes 2147483648 -EstimatedDBytes 0
     if ($LASTEXITCODE) { throw 'Storage reserve denied' }
 }
 Confirm-LabSpace
@@ -28,23 +28,28 @@ $lab = '.\qualification\target\debug\lab.exe'
 & $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
 ```
 
-Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The Windows-only combined check extracts just the eight crate trees into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
+Use a trusted full Git checkout containing the [pinned revisions](stack/revisions.json). The Windows-only combined check extracts the eight crate trees, the Phase 1 native and npm lockfiles and Explorer’s three recording modules into a new ignored directory. Review revisions and build scripts before compiling. No provider checkout changes. If a referenced Git object is missing, obtain the corresponding branch through the repository workflow after checking its size. CI uses full history. Run the T8 tests against the current checkout and the combined test against its pinned input set. Refresh pins and rerun after integration.
 
 ```powershell
 Confirm-LabSpace
 $stage = python -B qualification/stage.py
 if ($LASTEXITCODE) { throw 'No combined source' }
+python -B qualification/audit.py $stage
+if ($LASTEXITCODE) { throw 'Review dependencies' }
+node qualification/explorer.mjs $stage
+if ($LASTEXITCODE) { throw 'Recording mismatch' }
 $manifest = Join-Path $stage 'qualification\stack\Cargo.toml'
 cargo test --manifest-path $manifest --locked -- --nocapture --test-threads=1
 Confirm-LabSpace
 cargo test --manifest-path "$stage\crates\echo\Cargo.toml" --locked --lib --test storage -- --test-threads=1
 # Optional private evidence on the machine that owns the recordings
 python -B qualification/first_light.py $captures
+node qualification/explorer.mjs $stage (Join-Path $captures 'lab-1797272672569182200.jsonl') $phase1Jsonl
 Confirm-LabSpace
 cargo run --locked --manifest-path $manifest --example native -- $phase1Jsonl
 ```
 
-Set `$captures` to the First Light captures folder and `$phase1Jsonl` to a private native recording. The former checks two pinned SHA-256 digests, order, completeness, valid timing and double replay. The latter accepts at most 64 native batches and 1 MiB, checks each catalog epoch, compares every stored sample and stamp, and verifies restored Echo pages. No production database is opened. Interrupted source runs remain incomplete even if their retained batches replay correctly.
+Set `$captures` to the First Light captures folder and `$phase1Jsonl` to a private native recording. The First Light script checks two pinned SHA-256 digests, order, completeness, valid timing and double replay. The Node check reads the three sanitized Sentinel tapes using the actual Explorer file reader. With both private arguments it also verifies the exact First Light and native hashes and compares recorded observations. Run private checks only against reviewed code. The native Rust example accepts at most 64 native batches and 1 MiB, checks each catalog epoch, compares every stored sample and stamp, and verifies restored Echo pages. No production database is opened. Interrupted source runs remain incomplete even if their retained batches replay correctly.
 
 ### Provider checks on the staged sources
 
@@ -55,7 +60,7 @@ Use the test selections below with the manifest in the staged crate directory. F
 | windows-native | `--test replay` |
 | hardware | `--lib replay_redacted_battery_observation` |
 | gpu | `--lib replay_sanitized_radeon_with_shared_sdk_and_expire` and `--lib private_columns_excluded_and_ambiguous_reports_rejected` separately |
-| graphics | `--test replay` |
+| graphics | `--test replay --test attribution` |
 | etw | `--lib sanitized_windows_recording_replays_on_the_t0_port` |
 | profiling | `--test replay --test imports` |
 | echo | `--test analysis --test host` |

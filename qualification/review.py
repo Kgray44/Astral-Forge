@@ -27,6 +27,16 @@ FIELDS = (
     "db_query_p95_us",
     "db_bytes",
 )
+STATES = {
+    "planned",
+    "implemented",
+    "synthetic verification passed",
+    "recorded-data verification passed",
+    "physical verification passed",
+    "qualified",
+    "unsupported",
+    "blocked",
+}
 GATES = {
     "synthetic",
     "recorded",
@@ -40,13 +50,21 @@ GATES = {
 
 
 def evidence(path):
+    if (
+        not isinstance(path, str)
+        or Path(path).is_absolute()
+        or ".." in Path(path).parts
+    ):
+        raise ValueError("invalid evidence path")
     f = (ROOT / path).resolve()
     if not f.is_relative_to(ROOT) or not f.is_file() or not f.stat().st_size:
         raise ValueError("missing local evidence")
 
 
 def validate(data):
-    if set(data["gates"]) != GATES:
+    if set(data["states"]) != STATES or len(data["states"]) != len(STATES):
+        raise ValueError("unknown acceptance states")
+    if set(data["gates"]) != GATES or not all(data["gates"].values()):
         raise ValueError("incomplete gates")
     seen = set()
     owners = set()
@@ -57,7 +75,8 @@ def validate(data):
         if key in seen or r["state"] not in data["states"]:
             raise ValueError("duplicate or unknown record")
         seen.add(key)
-        date.fromisoformat(r["date"])
+        if date.fromisoformat(r["date"]) > date.fromisoformat(data["asOf"]):
+            raise ValueError("verification after registry date")
         if not all(
             r[k]
             for k in (
@@ -94,11 +113,16 @@ def validate(data):
                 env["hardware"]
                 and env["os"]
                 and env["firmware"]
+                and env["drivers"]
+                and all(env["drivers"].values())
+                and env["driverEvidence"]
                 and r["supported"]
                 and r["version"]
                 and path.startswith("docs/evidence/")
             ):
                 raise ValueError("physical evidence needs a device-specific receipt")
+            if gate == "physical":
+                evidence(env["driverEvidence"])
     if not {f"T{i}" for i in range(10)} <= owners:
         raise ValueError("missing workstream")
     return len(seen)

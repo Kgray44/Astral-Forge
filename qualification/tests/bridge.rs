@@ -18,6 +18,7 @@ fn first_network_delta_preserves_reset_boundary() {
             assert_eq!(h.register(c.clone()), Err(Fault::Conflict));
             (c, b) = phase1::decode(&raw, "fixture", 2).unwrap();
         }
+        assert_eq!(b.gap, i == 0, "decoder preserves the original gap");
         h.register(c).unwrap();
         h.ingest(b).unwrap();
     }

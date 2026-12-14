@@ -36,7 +36,7 @@
   "telemetryQualification": {
     "package": "T8",
     "status": "IN_PROGRESS",
-    "scope": "Independent lab, pinned T0-T7 checks, recorded replay and Windows OS comparison",
+    "scope": "Independent lab, pinned T0-T7 checks, Explorer and Phase 1 replay, Windows OS comparison",
     "evidence": "docs/evidence/qualification-t8.md",
     "matrix": "qualification/registry.json",
     "integration": "Integrated physical trials, stability, licensing and owner acceptance remain open"

@@ -51,6 +51,21 @@ class Lab(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "physical"):
             validate(data)
 
+    def test_reject_invented_state_or_missing_driver(self):
+        data = json.loads(
+            Path(__file__).with_name("registry.json").read_text(encoding="utf8")
+        )
+        r = data["records"][0]
+        r["state"] = "physical verification passed"
+        r["passed"]["physical"] = "docs/evidence/qualification-t8.md"
+        data["environments"][r["environment"]]["drivers"] = {}
+        with self.assertRaisesRegex(ValueError, "physical"):
+            validate(data)
+        data["states"].append("approved")
+        r["state"] = "approved"
+        with self.assertRaisesRegex(ValueError, "states"):
+            validate(data)
+
     def test_paired_deltas(self):
         r = paired(pairs())
         self.assertAlmostEqual(r["cpu_percent"]["mean_delta"], 0.2)

@@ -2,23 +2,28 @@
 
 from pathlib import Path
 import json
+import sys
 import tomllib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-LOCKS = [
-    "qualification/Cargo.lock",
-    "qualification/stack/Cargo.lock",
-    "crates/sentinel/Cargo.lock",
-    "crates/echo/Cargo.lock",
-    "crates/etw/Cargo.lock",
-    "crates/profiling/Cargo.lock",
-]
 
 
-def locked():
-    for name in LOCKS:
-        for pkg in tomllib.loads((ROOT / name).read_text(encoding="utf8"))["package"]:
+def locked(root, *, staged=False):
+    pins = json.loads((HERE / "stack/revisions.json").read_text(encoding="utf8"))
+    crates = set(pins) - {"explorer", "phase1"}
+    paths = [root / "qualification/stack/Cargo.lock"]
+    if staged:
+        paths.extend(
+            root / "crates" / member / "Cargo.lock" for member in sorted(crates)
+        )
+    else:
+        paths.append(HERE / "Cargo.lock")
+        paths.extend(sorted((root / "crates").glob("*/Cargo.lock")))
+    if staged or (root / "native/Cargo.toml").exists():
+        paths.append(root / "native/Cargo.lock")
+    for name in paths:
+        for pkg in tomllib.loads(name.read_text(encoding="utf8"))["package"]:
             if "source" in pkg:
                 if (
                     pkg["source"]
@@ -28,7 +33,7 @@ def locked():
                 yield "cargo", pkg["name"], pkg["version"], pkg["checksum"]
             elif not pkg["name"].startswith("astral-"):
                 raise ValueError("unreviewed local package")
-    npm = json.loads((ROOT / "package-lock.json").read_text(encoding="utf8"))
+    npm = json.loads((root / "package-lock.json").read_text(encoding="utf8"))
     for path, pkg in npm["packages"].items():
         if path:
             yield (
@@ -37,12 +42,14 @@ def locked():
                 pkg["version"],
                 pkg["integrity"],
             )
-    for line in (ROOT / "requirements.txt").read_text().splitlines():
+    if staged:
+        return
+    for line in (root / "requirements.txt").read_text().splitlines():
         name, version = line.split("==")
         yield "python", name, version, None
 
 
-def check():
+def check(stage=None):
     inventory = json.loads((HERE / "licenses.json").read_text(encoding="utf8"))
     licenses = inventory["licenses"]
     covered = {}
@@ -52,13 +59,16 @@ def check():
         if key in covered or expression not in licenses:
             raise ValueError("unknown license or duplicate entry")
         covered[key] = expression
-    if set(locked()) - covered.keys():
+    observed = set(locked(ROOT))
+    if stage is not None:
+        observed.update(locked(Path(stage), staged=True))
+    if observed - covered.keys():
         raise ValueError("dependency change requires license review")
     return len(covered)
 
 
 if __name__ == "__main__":
     print(
-        check(),
+        check(*sys.argv[1:]),
         "reviewed package identities. Distribution requires separate clearance.",
     )

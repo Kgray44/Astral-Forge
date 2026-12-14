@@ -759,7 +759,7 @@
       ],
       "criterion": "Match task and timebase, reject wrong PID, separate displayed, generated and dropped frames. Validate statistics and stutters with captured rows.",
       "state": "implemented",
-      "method": "synthetic frame, loss, expiry and statistics tests plus Echo roundtrip",
+      "method": "synthetic frame, attribution, loss, expiry and statistics tests plus Echo roundtrip",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -1046,21 +1046,30 @@
     {
       "owner": "T9",
       "provider": "Explorer",
-      "version": null,
-      "environment": "fixture",
-      "target": "navigation, provenance and observer cost",
-      "supported": [],
-      "dependency": "owning release unresolved",
-      "privileges": "standard user unless separately admitted",
+      "version": "ce9b3d8",
+      "environment": "aero",
+      "target": "recording reader, provenance and navigation",
+      "supported": [
+        "Sentinel PSAPI",
+        "Radeon",
+        "MemoryInfo",
+        "First Light",
+        "native Phase 1"
+      ],
+      "dependency": "Explorer TypeScript at ce9b3d8, Node 24.18.0",
+      "privileges": "standard user, offline read",
       "conflicts": [],
       "criterion": "Verify live and replay journeys, 1500 series, stale masks, keyboard, contrast, DPI, motion, hidden suspension and owner review.",
-      "state": "planned",
-      "method": "coverage review only",
+      "state": "recorded-data verification passed",
+      "method": "dispatch and compare three SDK fixtures, First Light and six native batches",
       "date": "2026-12-14",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
-      "passed": {}
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "offline file reader only"
     },
     {
       "owner": "P1",
