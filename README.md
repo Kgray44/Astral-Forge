@@ -32,6 +32,8 @@ The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts
 
 The [T3 graphics providers](crates/gpu/README.md) add opt-in GPU and NPU observation. The [capability matrix](docs/evidence/gpu-t3.md) lists actual laptop readings, unsupported fields, synthetic Intel coverage and measured polling costs.
 
+[T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
+
 ## Design principles
 
 - Real measurements, never fabricated telemetry.
