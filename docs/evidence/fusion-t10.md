@@ -137,13 +137,19 @@ We retained both earlier stages. The new private Standard package is a public-as
 | Manifest | `a0c459d9159339672a67d68ba87dcc76076d2d9225c2b66bd42ca835af7e5b73` |
 | Desktop | `d040e9390d8196bbd43149e1506ba51198e3a2f49faf13d0c95c2cbc56e3650c` |
 
-### Final controller overlay
+### Shared controller exclusions
 
-Pair the `8043907` stage with the `4e214ce` controller receipt (SHA-256 `38afdba8c6a2e38456010e60cc4b1bd3668ff7f87f63132772f00197345540eb`). The desktop and workers retain their original digests. The new receipt supersedes `probe/native_check.py` and `probe/sensors.py` and adds the [shared exclusion list](../../probe/sensor_owners.py). We verified all seven executable names and the seventeen combined inputs against the staged files and committed sources.
+The first `8043907` overlay was the `4e214ce` controller receipt (SHA-256 `38afdba8c6a2e38456010e60cc4b1bd3668ff7f87f63132772f00197345540eb`). The desktop and workers retain their original digests. The new receipt supersedes `probe/native_check.py` and `probe/sensors.py` and adds the [shared exclusion list](../../probe/sensor_owners.py). We verified all seven executable names and the seventeen combined inputs against the staged files and committed sources.
 
 With simulated process inventories, the previous native controller missed HWMonitor, HWMonitor64 and MythCool. The T4 controller missed two names covered by First Light. The native controller also accepted a late competitor at completion. The new tests reproduced these cases before correction. All three now use the same seven known names. The native controller checks again after sensor shutdown while it still holds both leases. A late conflict preserves the interruption and suppresses completion. All 38 local probe tests, 23 T8 checks and the eleven-input restart verifier passed. Process inventories are snapshots. They cannot establish absence of every reader, a short-lived overlap or safety clearance.
 
 T8 [independently verified](qualification-t8.md) the overlay and repeated all 38 probe tests.
+
+### Final controller overlay
+
+Use the `8043907` manifest and **only the `6695135` controller overlay** (SHA-256 `bd704d931a833fef174eba9e29df70f9f981e351b1eccbe3c7f270395b4998aa`). The latter replaces the full earlier overlay. Only the native controller changed among its eight files. We rechecked all seven staged executables and seventeen combined inputs. The desktop and frontend are unchanged.
+
+A simulated outer lease release failure exposed a premature success marker. The controller now stages a pending file after owned cleanup and publishes completion by renaming it only after successful outer release. Pending or interrupted attempts are ineligible. Both release outcomes, the [T4 sequence checks](graphics-t4.md#post-capture-cleanup-review) and simulated storage revocation passed in the 40-test probe suite. All 25 T8 Python tests and the independent replay verifier also passed. The earlier T4 recordings predate sequence receipts. The closed replay evidence remains historical. Require full sequence verification before accepting new functional recordings.
 
 ### Hosted motion checks on the updated desktop
 
