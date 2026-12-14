@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 pub const EXCLUSIVE: &str = "AstralForge.Sentinel.T5";
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Privilege {
     Absent,
     Disabled,

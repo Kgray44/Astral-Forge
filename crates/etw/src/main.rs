@@ -36,15 +36,11 @@ fn run() -> Result<(), Fault> {
     let mut args = std::env::args().skip(1);
     let verb = args.next().unwrap_or_default();
     #[cfg(windows)]
-    if verb == "--etw-lease" {
-        return run_lease(
-            args.next()
-                .and_then(|s| s.parse().ok())
-                .ok_or(Fault::Invalid)?,
-        );
+    if let Some(result) = diagnostic::worker_entry(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        return result;
     }
     #[cfg(windows)]
-    let _qualification = matches!(verb.as_str(), "capture" | "--idle")
+    let _qualification = matches!(verb.as_str(), "capture" | "elevated" | "--idle")
         .then(astral_sentinel::admission::machine::QualificationLease::acquire)
         .transpose()?;
     if verb == "--idle" && args.next().is_none() {
@@ -52,7 +48,7 @@ fn run() -> Result<(), Fault> {
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -75,6 +71,37 @@ fn run() -> Result<(), Fault> {
             "{}",
             serde_json::to_string(&permissions(profile)).map_err(|_| Fault::Failed)?
         );
+        return Ok(());
+    }
+    #[cfg(windows)]
+    if verb == "elevated" && args.next().is_none() {
+        let cancel = Cancellation::default();
+        ctrl_c(&cancel)?;
+        let mut governor = Governor::default();
+        let mut lease = None;
+        let mut conditions = Conditions::default();
+        diagnostic::authorize(&mut conditions);
+        let origin = Instant::now();
+        eprintln!("Requesting a single 2 s {profile:?} trace. Ctrl+C cancels.");
+        let result = diagnostic::request(profile, &cancel, |config| {
+            lease = Some(governor.admit(
+                origin.elapsed().as_micros() as u64,
+                config.budget()?,
+                &conditions,
+            )?);
+            Ok(())
+        });
+        if let Some(id) = lease {
+            governor.release(id);
+        }
+        let report = result?;
+        println!(
+            "{}",
+            serde_json::json!({"outcome":report.outcome(),"report":report})
+        );
+        if report.outcome() != "Observed" {
+            return Err(report.fault.unwrap_or(Fault::Unavailable));
+        }
         return Ok(());
     }
     if verb != "capture" {

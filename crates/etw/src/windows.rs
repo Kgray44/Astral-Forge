@@ -1,6 +1,7 @@
 //! The controller never accepts a logger name, handle, provider or mask from a caller.
 //! A single real-time consumer owns the callback context until ProcessTrace returns.
 mod access;
+pub(crate) mod elevated;
 pub(crate) use access::inspect;
 mod lease;
 use super::*;
@@ -191,7 +192,7 @@ fn overlaps(name: &[u16]) -> bool {
     prefix("AF-") || prefix(NAME)
 }
 
-fn check_conflicts() -> Result<(), Fault> {
+pub(crate) fn check_conflicts() -> Result<(), Fault> {
     let mut slots: Vec<_> = (0..128)
         .map(|_| {
             let mut props = Properties::new();
