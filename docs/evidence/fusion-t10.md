@@ -137,6 +137,12 @@ We retained both earlier stages. The new private Standard package is a public-as
 | Manifest | `a0c459d9159339672a67d68ba87dcc76076d2d9225c2b66bd42ca835af7e5b73` |
 | Desktop | `d040e9390d8196bbd43149e1506ba51198e3a2f49faf13d0c95c2cbc56e3650c` |
 
+### Final controller overlay
+
+Pair the `8043907` stage with the `4e214ce` controller receipt (SHA-256 `38afdba8c6a2e38456010e60cc4b1bd3668ff7f87f63132772f00197345540eb`). The desktop and workers retain their original digests. The new receipt supersedes `probe/native_check.py` and `probe/sensors.py` and adds the [shared exclusion list](../../probe/sensor_owners.py). We verified all seven executable names and the seventeen combined inputs against the staged files and committed sources.
+
+With simulated process inventories, the previous native controller missed HWMonitor, HWMonitor64 and MythCool. The T4 controller missed two names covered by First Light. The native controller also accepted a late competitor at completion. The new tests reproduced these cases before correction. All three now use the same seven known names. The native controller checks again after sensor shutdown while it still holds both leases. A late conflict preserves the interruption and suppresses completion. All 38 local probe tests, 23 T8 checks and the eleven-input restart verifier passed. Process inventories are snapshots. They cannot establish absence of every reader, a short-lived overlap or safety clearance.
+
 ## Exclusions and next gate
 
 The early Rust projection build at `bf9cf41` failed during initialization and was corrected at `beee11c`. The initial Explorer fixture reused a canonical task anchor. T9 corrected that input at `0c5bf37`. Reconciliation with T7 required the native lockfile update at `e173764`. The comparison at `e173764` lost its debugging connection. [The follow-up at `1e02c81`](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) timed out waiting for the first view. Both reported 0 saved and 14 dropped in collector mode with disk admission suspended. Neither contributes to the comparisons. The separate WebView and tray step at `1e02c81` succeeded.
