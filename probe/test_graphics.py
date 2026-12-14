@@ -7,9 +7,58 @@ import unittest
 from unittest.mock import Mock, patch
 
 import graphics as g
+import graphics_smoke as smoke
 
 
 class Supervisor(unittest.TestCase):
+    def test_session_exclusion_and_incomplete_run(self):
+        with patch.object(g.sp, "check_output") as sessions:
+            for name in (b"AF-abcdef", b" AstralForge.Sentinel.T5"):
+                sessions.return_value = name + b"    Trace   Running\r\n"
+                with self.assertRaisesRegex(RuntimeError, "Conflict"):
+                    g.check_trace_conflicts()
+            sessions.return_value = b"AnotherSession    Trace   Running\r\n"
+            g.check_trace_conflicts()
+            sessions.side_effect = OSError("Query unavailable")
+            with self.assertRaises(OSError):
+                g.check_trace_conflicts()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(g, "replay") as replay,
+        ):
+            run = "a" * 32
+            folder = Path(tmp) / run
+            folder.mkdir()
+            g.write(folder / "start.json", dict(run=run, complete=False))
+            (folder / "events.jsonl").write_bytes(b"partial")
+            with self.assertRaises(FileNotFoundError):
+                g.compare([run])
+            replay.assert_not_called()
+
+    def test_preflight_wait_is_bounded_and_fails_closed(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(g, "CAPTURES", Path(tmp)),
+            patch.object(smoke, "check_idle"),
+            patch.object(smoke.time, "monotonic", return_value=10),
+            patch.object(smoke.time, "sleep") as sleep,
+        ):
+            smoke.await_admission(
+                Mock(side_effect=["interactive", "thermal hold", None]), 12
+            )
+            self.assertEqual(sleep.call_count, 2)
+            with self.assertRaisesRegex(InterruptedError, "contention"):
+                smoke.await_admission(lambda: "contention", 10)
+            with self.assertRaisesRegex(InterruptedError, "sensor loss"):
+                smoke.await_admission(
+                    Mock(side_effect=InterruptedError("sensor loss")), 20
+                )
+            (Path(tmp) / "STOP").touch()
+            with self.assertRaisesRegex(InterruptedError, "Cancelled"):
+                smoke.await_admission(lambda: None, 20)
+            self.assertEqual(sleep.call_count, 2)
+
     def test_target_and_session_flags(self):
         args = g.flags(73, "AF-example", 4, False)
         self.assertEqual(args[args.index("--process_id") + 1], "73")

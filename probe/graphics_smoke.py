@@ -94,6 +94,8 @@ def surface():
         present = method(device, 17, P, P, P, P)
         gui.ShowWindow(hwnd, w.SW_SHOWNOACTIVATE)
         start = time.monotonic()
+        accepted = 0
+        other_status = 0
         for i in range(160):
             if (
                 stop.is_set()
@@ -103,8 +105,25 @@ def surface():
             ):
                 break
             check(clear(device, 0, None, 1, 0xFF122030 + (i % 32), 1.0, 0))
-            check(present(device, None, None, None, None))
+            status = present(device, None, None, None, None)
+            check(status)
+            if status == 0:
+                accepted += 1
+            else:
+                other_status += 1
             time.sleep(max(0.005, start + (i + 1) / 30 - time.monotonic()))
+        # D3D_OK is an API result. It cannot verify display or scanout.
+        print(
+            json.dumps(
+                dict(
+                    d3d9PresentOk=accepted,
+                    otherStatus=other_status,
+                    loopMs=round((time.monotonic() - start) * 1000, 2),
+                )
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
     finally:
         if device.value:
             method(device, 2)(device)
@@ -132,6 +151,24 @@ def check_idle():
         raise InterruptedError("Other build or benchmark")
 
 
+def await_admission(read, deadline):
+    """Only wait on reversible preflight holds. Running checks never wait."""
+    while True:
+        if (graphics.CAPTURES / "STOP").exists():
+            raise InterruptedError("Cancelled")
+        check_idle()
+        reason = read()
+        if not reason:
+            return
+        remaining = deadline - time.monotonic()
+        if (
+            reason not in ("interactive", "thermal hold", "contention", "power hold")
+            or remaining <= 0
+        ):
+            raise InterruptedError(reason)
+        time.sleep(min(1.0, remaining))
+
+
 def smoke(args):
     import lab
 
@@ -139,6 +176,10 @@ def smoke(args):
     check_idle()
     sensor = lab.Sentinel()
     time.sleep(1)
+    deadline = time.monotonic() + args.wait
+
+    def preflight():
+        await_admission(lambda: lab.watch(sensor.sample(), False), deadline)
 
     def check(running):
         check_idle()
@@ -146,7 +187,7 @@ def smoke(args):
         if reason:
             raise InterruptedError(reason)
 
-    check(False)
+    preflight()
     # Child waits for admission after discovery. The supervisor owns its lifetime.
     child = sp.Popen(
         [sys.executable, "-B", str(Path(__file__).resolve()), "--surface"],
@@ -183,7 +224,7 @@ def smoke(args):
             if now - started > 6 or child.poll() is not None:
                 raise InterruptedError("Surface deadline or exit")
 
-        result = graphics.capture(args, service, cleanup)
+        result = graphics.capture(args, service, cleanup, before_start=preflight)
         print(json.dumps(result))
     finally:
         cleanup()
@@ -195,6 +236,14 @@ if __name__ == "__main__":
     mode.add_argument("--start", action="store_true")
     mode.add_argument("--surface", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--v2", action="store_true")
+    parser.add_argument(
+        "--wait",
+        type=int,
+        choices=range(91),
+        metavar="0..90",
+        default=0,
+        help="Seconds to wait for preflight eligibility before launching the trace",
+    )
     opts = parser.parse_args()
     if opts.surface:
         surface()

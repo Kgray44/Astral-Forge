@@ -352,11 +352,7 @@ def write(path, data):
         os.fsync(f.fileno())
 
 
-def capture(args, service=None, cleanup=None):
-    if not 1 <= args.seconds <= 60:
-        raise ValueError("Invalid duration")
-    if sys.platform != "win32":
-        raise RuntimeError("Unsupported")
+def check_trace_conflicts():
     # Leave other ETW owners untouched. AF sessions use a random suffix.
     running = sp.check_output(["logman.exe", "query", "-ets"], timeout=5)
     if any(
@@ -364,6 +360,14 @@ def capture(args, service=None, cleanup=None):
         for row in running.splitlines()
     ):
         raise RuntimeError("Conflict")
+
+
+def capture(args, service=None, cleanup=None, before_start=None):
+    if not 1 <= args.seconds <= 60:
+        raise ValueError("Invalid duration")
+    if sys.platform != "win32":
+        raise RuntimeError("Unsupported")
+    check_trace_conflicts()
     if digest(CONSOLE, 980320) != SHA:
         raise ValueError("Incompatible console")
     if not WORKER.is_file():
@@ -384,6 +388,11 @@ def capture(args, service=None, cleanup=None):
     folder = CAPTURES / run
     if (CAPTURES / "STOP").exists():
         raise InterruptedError("Cancelled")
+    if before_start is not None:
+        # Inventory can outlast a quiet window. Gate again before opening ETW
+        # or writing even the start manifest, then verify ownership is still clear.
+        before_start()
+        check_trace_conflicts()
     target = Target(args.pid)
     try:
         folder.mkdir(parents=True, exist_ok=False)
