@@ -5,6 +5,29 @@ use astral_sentinel::{v1::Fault, worker};
 fn main() -> Result<(), Fault> {
     let mut args = std::env::args().skip(1);
     let name = args.next().ok_or(Fault::Invalid)?;
+    // Only the separately admitted diagnostic harness uses these one-shot boundaries.
+    #[cfg(all(debug_assertions, windows, target_arch = "x86_64", target_env = "msvc"))]
+    if name == "--qualification-nvml" {
+        extern "C" {
+            fn qualification_nvml(stage: i32) -> i32;
+        }
+        let stage = match args.next().as_deref() {
+            Some("nvml-load") => 0,
+            Some("nvml-init") => 1,
+            Some("nvml-count") => 2,
+            Some("nvml-handle") => 3,
+            _ => return Err(Fault::Invalid),
+        };
+        if args.next().is_some() {
+            return Err(Fault::Invalid);
+        }
+        // SAFETY: bounded stage number only. The C++ function handles exceptions and owns all handles.
+        let rc = unsafe { qualification_nvml(stage) };
+        if rc != 0 {
+            std::process::exit(rc);
+        }
+        return Ok(());
+    }
     let source = SOURCES
         .into_iter()
         .find(|s| s.name() == name)

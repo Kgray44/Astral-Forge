@@ -2,6 +2,8 @@
 
 **LOCALLY_VERIFIED for the standalone Windows paths listed below.** T3.01–08, AF-001/010/011/012. Code `cc2fcea`, Sentinel v1 `0713d28`, verified against merged T0 main `ec56e67`. No Phase 1 reader, settings, storage or UI changes. [Build and worker instructions](../../crates/gpu/README.md).
 
+See the [power-aware T3 addendum](gpu-power-t3.md) for current policy, new fields and outstanding tests. Results below describe the baseline revision only.
+
 ## Capability matrix
 
 2026-12-14 · AERO X16, Ryzen AI 7 350, Windows x64, portable AC, ordinary user, no induced graphics or inference workload. The numbers are examples from separate queries. Series counts include nulls, vary with clients and describe this host only.
