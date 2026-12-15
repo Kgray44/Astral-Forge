@@ -16,12 +16,38 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T2 | #7 draft | SM2 exit and restart, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
 | T4 | #11 open, #19 draft targeting #16 | Two completed AERO functional captures. No presentation or performance pass. |
-| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle, Disk and Network observed. Six other restricted outcomes remain open. |
+| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only, #24 draft | Memory events and [access review](etw-access-t5.md). Lifecycle, Disk, Network and aggregate File observed. Five other restricted outcomes and duration enforcement open. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1, earlier conflict resolved | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
 | T10 | #16 draft, #21 and #23 drafts on #16 | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Two interrupted Standard development attempts. Packaged desktop gate open. |
+
+### Attended aggregate diagnostic and duration audit
+
+The December 15 04:11:32 UTC repository check covered 22 PRs. Main remained `04ecb5c`. [#24](https://github.com/Kgray44/Astral-Forge/pull/24) was a draft targeting #16. Its tested [worker at bb48e3a](https://github.com/Kgray44/Astral-Forge/commit/bb48e3a) counts selected events in the authorized interval. The later `e1bc677` change added tests only. This profile differs from the earlier File timeline. The authorized aggregate session filtered for File read and write, omitting operation ends. It returns counts without a retained event timeline.
+
+At 23:10 Eastern on December 14 a fresh supervised attempt matched 35 visible session names at admission. T8 verified the executable, controller and closed result and status files. File had one ordered check, activation and end. The two v1 headers and decoded totals agreed exactly. There were 1,388 reads and 255 writes, 1,643 decoded events and 1,644 callbacks. The extra callback is not a decoded event. The owned flush succeeded at 252,577 µs. Neither the early target nor the cap was reached. The result had no reported losses, successful stop and close, restoration, watchdog confirmation and session clearance. The active interval exceeded the requested two seconds. Keep the counts as observed functional evidence. This does not qualify timing, duration enforcement, raw File retention, attribution or physical overhead.
+
+Scheduling then returned NoReport. The strict postapproval sample held on thermal conditions before dispatch. No subsequent profile started. The controller exited 1, released the outer gate and confirmed clean shutdown. T8 independently found no remaining gates, visible conflicting sessions or T5 workers at 23:10:59. The interrupted sequence stays excluded. The six-profile attempt does not replace any prior receipt. Scheduling and Interrupts still lack complete results. Faults, FrameContext and DiskRequests still lack a dispatch. None of these sessions grants ongoing elevation.
+
+T8 rechecked the individual observed results across the four attended attempts, including counts, positive activation, end, all reported loss fields and cleanup. Signed differences use the provider's active interval and a 2,000,000 µs request. They exclude external controller and teardown time.
+
+| Profile | Evidence | Active µs | Difference µs |
+|---|---|---:|---:|
+| Lifecycle | 259 retained | 2,004,098 | +4,098 |
+| Disk | 296 retained | 2,001,778 | +1,778 |
+| Network | 29 retained | 1,999,554 | −446 |
+| File | 1,643 decoded, counts only | 2,004,547 | +4,547 |
+
+The [active loop](https://github.com/Kgray44/Astral-Forge/blob/bb48e3a/crates/etw/src/windows.rs#L633-L669) checks the deadline before a fixed 5 ms sleep. That can overshoot the deadline. The receipts establish the overruns but do not isolate their cause. Keep duration conformance open and require independent review before further activation. Do not round the observations down, increase the admitted duration or pool any of these reports into a benchmark.
+
+| Private input | SHA-256 |
+|---|---|
+| Aggregate worker | `f9ebe79744da5aefd6d9c20b0f41dda701ec453a4f6b6b46cb1356b5aff52a9f` |
+| Supervisor | `3d8e501a4cffc3bfeee7e84e83e42fd633e2a8cccfa72ab15842f39365ff003d` |
+| Result | `f57690b28bd55e9fdb362ba0e740f78f225e1f3d62f6ff031d2f4dcc7be3a35b` |
+| Status | `465631646ee520e2f2d43563cac638841caac2b068e5974d793a8a60b0b9344f` |
 
 ### Hosted suspension and writer review
 
@@ -56,7 +82,7 @@ T8 verified SHA-256 `c9b58345773662a80e2db0cd26d882101d337cf6516dc06b0b6960bbd48
 | Interrupts | — | — | — | — | Cancelled on a session conflict following approval and before an indexed active signal |
 | Faults, FrameContext, DiskRequests | — | — | — | — | No dispatch |
 
-All four reports showed successful stop and close, watchdog confirmation, restoration and session clearance. Interrupts also reported successful trace start. The conflict's identity is unresolved. Never infer a foreign session or assume an owned session from timing alone. The controller exited 1 after the cancellation and released its gate. Supervision reported clean and T8 rechecked the machine objects, workers and trace inventory at 23:00:24 Eastern. No competing session was visible. Across the nine originally restricted profiles, three have individually observed results (Lifecycle, Disk, Network). The other six require fresh evidence. No completed multi-profile plan, performance comparison or unrestricted-access claim.
+All four reports showed successful stop and close, watchdog confirmation, restoration and session clearance. Interrupts also reported successful trace start. The conflict's identity is unresolved. Never infer a foreign session or assume an owned session from timing alone. The controller exited 1 after the cancellation and released its gate. Supervision reported clean and T8 rechecked the machine objects, workers and trace inventory at 23:00:24 Eastern. No competing session was visible. At this earlier checkpoint, three of the nine originally restricted profiles had individually observed results (Lifecycle, Disk, Network). The later File aggregate is separate. No completed multi-profile plan, performance comparison or unrestricted-access claim.
 
 **Queued restart.** T8 independently repeated the [38569f4 child and parent tests](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/fusion/tests.rs) with test binary SHA-256 `9ac31fb9678b258fb39122f8bd2384ec060f3f72f65272fc9a40367a0ac10962`. For each of the first three [private receipt inputs](qualification-t8-restart.json), a child submitted batches through the [bounded native writer](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/runtime/tests.rs). A zero permit refused a write. A query saw no uncommitted sample, then returned it after flush. Drain revoked the permit. After successful child exit the parent reopened history through the series channel and checked Explorer. All 20 batches and 1,080 readings including 155 nulls matched. Original hashes remained unchanged and scratch closed empty. This covers orderly process exit with those three inputs. It leaves sustained contention, abnormal exit and a full desktop journey open. Original interruptions remain excluded.
 

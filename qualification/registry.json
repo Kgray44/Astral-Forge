@@ -820,7 +820,7 @@
       ],
       "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
       "state": "recorded-data verification passed",
-      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Separate attended reports retained 259 Lifecycle, 296 Disk and 29 Network events. File and Scheduling lost data, Interrupts was cancelled and three profiles were not dispatched.",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Separate attended reports retained 259 Lifecycle, 296 Disk and 29 Network events. Earlier File and Scheduling lost data. File later returned 1643 decoded events as counts only. Scheduling and Interrupts remain incomplete and three profiles did not run.",
       "date": "2026-12-15",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -828,7 +828,7 @@
       "passed": {
         "recorded": "docs/evidence/qualification-t8.md"
       },
-      "verificationScope": "MemoryInfo tape only for recorded replay. Separate attended reports and loss counters cannot establish raw event replay, unrestricted access or performance."
+      "verificationScope": "MemoryInfo tape only for recorded replay. Separate attended reports and loss counters cannot establish raw event replay, unrestricted access or performance. Lifecycle, Disk and File exceeded the requested active duration."
     },
     {
       "owner": "T6",
