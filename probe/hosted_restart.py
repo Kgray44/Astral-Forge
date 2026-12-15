@@ -53,6 +53,8 @@ def closed(db):
 
 
 def launch(arm, db, env):
+    import psutil
+    import win32con
     import win32gui
     import win32process
     from native_check import close_job, enrolled_process, qualification_lease, tray
@@ -64,6 +66,7 @@ def launch(arm, db, env):
             identity = (p.pid, p.create_time())
             deadline = time.monotonic() + 45
             digest = None
+            owned = None
             while time.monotonic() < deadline:
                 require(p.poll() is None, "unexpected desktop exit")
                 results = []
@@ -73,28 +76,55 @@ def launch(arm, db, env):
                             and win32gui.IsWindowVisible(hwnd)):
                         title = win32gui.GetWindowText(hwnd)
                         if title.startswith("AF test "):
-                            results.append(title)
+                            results.append((hwnd, title))
 
                 win32gui.EnumWindows(inspect, results)
                 require(len(results) <= 1, "ambiguous dashboard")
                 if results:
-                    require(not results[0].startswith("AF test failed"), "dashboard failure")
-                    match = re.fullmatch("AF test " + arm + r" ([A-Za-z0-9+/]{43}=)", results[0])
+                    owned, title = results[0]
+                    require(not title.startswith("AF test failed"), "dashboard failure")
+                    match = re.fullmatch("AF test " + arm + r" ([A-Za-z0-9+/]{43}=)", title)
                     if match:
                         digest = match[1]
                         break
                 time.sleep(0.1)
             require(digest, "missing dashboard result")
+            print(arm, "Dashboard assertion complete", flush=True)
             time.sleep(2)
+            require(win32process.GetWindowThreadProcessId(owned)[1] == p.pid,
+                    "lost main window")
+            win32gui.PostMessage(owned, win32con.WM_CLOSE, 0, 0)
+            for _ in range(80):
+                try:
+                    if not win32gui.IsWindow(owned) and not any(
+                        child.name().lower() == "msedgewebview2.exe"
+                        for child in p.children(recursive=True)
+                    ):
+                        break
+                except psutil.NoSuchProcess:
+                    require(p.poll() is None, "unexpected shutdown during drain")
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("window did not drain to tray")
+            time.sleep(1)
         finally:
             try:
                 require(p.poll() is None, "premature shutdown")
-                tray(p, "Exit Astral Forge")
+                try:
+                    tray(p, "Exit Astral Forge")
+                except RuntimeError as error:
+                    # No command was dispatched if the owned popup failed to
+                    # open. On this disposable machine allow one more lookup.
+                    if str(error) != "Missing native window #32768" or p.poll() is not None:
+                        raise
+                    time.sleep(1)
+                    tray(p, "Exit Astral Forge")
                 require(p.wait(timeout=8) == 0, "shutdown failure")
             finally:
                 close_job(p)
     require(capacity(), "lost postflight capacity")
     closed(db)
+    print(arm, "process exited, job empty and closed Echo integrity verified", flush=True)
     return identity, digest
 
 

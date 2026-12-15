@@ -6,6 +6,13 @@ on:
       - 'probe/hosted_restart.py'
       - 'probe/smoke.js'
       - 'native/src/archive.rs'
+      - 'native/src/main.rs'
+      - 'native/src/runtime.rs'
+      - 'native/src/store.rs'
+      - 'crates/echo/src/**'
+      - 'ui/explorer/Charts.tsx'
+      - 'ui/explorer/stream.ts'
+      - 'ui/explorer/model.ts'
       - 'ui/explorer/replay.ts'
 permissions:
   contents: read
@@ -14,11 +21,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   cold:
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.image }}
+    # windows-latest is covered separately in windows.yml.
+    runs-on: windows-2022
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -35,8 +39,11 @@ jobs:
           @'
           import os
           from probe.hosted_restart import capacity
+          eligible = capacity()
+          if not eligible:
+              print("::notice::HELD before staging, no disk restart result")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              print("eligible=" + str(capacity()).lower(), file=out)
+              print("eligible=" + str(eligible).lower(), file=out)
           '@ | python -B -
       - uses: actions/setup-node@v4
         if: steps.admit.outputs.eligible == 'true'
