@@ -54,6 +54,12 @@ export interface Snapshot {
   acquisition_us?: number | null;
   saved: number;
   dropped: number;
+  losses?: {
+    queue_full: number;
+    writer_closed: number;
+    append_failed: number;
+    failed_ticks: number;
+  };
   days: number;
   mib: number;
 }

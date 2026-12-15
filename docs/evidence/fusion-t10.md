@@ -178,9 +178,17 @@ The desktop recorded 85 saved, zero drops and zero faults. The standalone contro
 | 65,536 | 192 | 0 | 96 | 96 | 24 / 64 |
 | 100,000 | 192 | 49 | 85 | 58 | 0 / 64 |
 
-At 32,768, four catalogs of 8,192 descriptors each were due together. The Hub charges catalog bytes against each retained batch. The fourth commit displaced the first before the host could read it at two ticks. No scheduler drop signaled those evictions. T8 kept counting after a missing cursor. The desktop would stop the affected dispatch and report a fault, so these counts cannot predict its exact delivery rate.
+At 32,768, four catalogs of 8,192 descriptors each were due together. The Hub charges catalog bytes against each retained batch. The fourth commit displaced the first before the host could read it at two ticks. No scheduler drop signaled those evictions. T8 kept counting after a missing cursor. The desktop at `90be3f7` would stop the affected dispatch and report a fault, so these counts cannot predict its exact delivery rate.
 
 The [desktop allowlist](../../native/src/fusion.rs) admits at most two scheduled workers. PnP is capped at 64 descriptors and Windows battery discovery at 128 interfaces with eight fixed gauges each. Each worker activates at most 64 available metrics. Core publication and explicit T1 snapshots use separate calls. This large synthetic case is outside those limits. Keep both the allowlist and current memory limits. Before any expansion, bound the sum of charged catalogs and payloads for all workers due together, check the job count and prove immediate cursor delivery with the [T8 pressure test](../../qualification/README.md). A per-provider series limit alone cannot ensure that outcome.
+
+### Preserve scheduled commits for Echo
+
+[Follow-up #23](https://github.com/Kgray44/Astral-Forge/pull/23) combines the frozen [#21](https://github.com/Kgray44/Astral-Forge/pull/21) source with #22 and adds immediate capture at the Sentinel commit boundary. The desktop receives the Hub-normalized batch and an immutable catalog reference even if a subsequent job evicts its cursor before dispatch returns. Only a successful dispatch offers the record to the bounded writer queue. No additional poll or synchronous database I/O occurs. The original cursor-only API and pressure results above still apply to readers using that API.
+
+Run `cargo test --locked --manifest-path native/Cargo.toml --lib bounded_dispatch` on a prepared Windows checkout. The two-worker fixture constrains the ring to one record or 4,096 bytes, rejects both records with a one-byte limit, limits scheduling to one job, and supplies timeout, panic and denied responses independently. Each case checks the original committed stamp, the normalized gap, no duplicate at the same timestamp, live subscription loss, scheduler counts and per-provider readback through in-memory Echo. Separate writer tests exercise admission refusal, a full channel and a disconnected receiver. The [operating guide](../operations/fusion-t10.md#dependency-and-ownership-matrix) explains the different counters.
+
+These tests use injected workers. They cannot establish installed write performance, physical sensor continuity or independent acceptance. The frozen `90be3f7` package and the earlier physical attempts predate this change.
 
 ## Attended Standard walkthrough
 

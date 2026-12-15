@@ -84,6 +84,7 @@ export class Stream {
   providers: Lifecycle[] = [];
   skipped = 0;
   dropped = 0;
+  missedBatches = 0;
   lostChanges = 0;
   constructor(book: Book) {
     this.wire = new Sentinel(book);
@@ -107,6 +108,9 @@ export class Stream {
     for (const p of b.providers.keys())
       if (p !== "Astral Forge UI") b.providers.delete(p);
     this.providers = [];
+    this.missedBatches = 0;
+    this.skipped = 0;
+    this.dropped = 0;
     this.lostChanges = 0;
     this.run = "";
     this.wire = new Sentinel(b);
@@ -203,6 +207,8 @@ export class Stream {
           diagnostics: {},
         };
     }
+    // The loss field is a cursor delta. Scheduler counts are totals.
+    this.missedBatches += u.lost;
     this.skipped = u.skipped;
     this.dropped = u.dropped;
     this.providers = u.providers;

@@ -641,10 +641,27 @@ test("production page preserves stale age, cursor loss, health and restarted gen
     run: "a",
     after: 1,
   });
-  stream.consume(page("a", 4, 2, 2, null, "Denied"), 0);
+  const behind = page("a", 4, 2, 2, null, "Denied");
+  behind.body.skipped = 7;
+  behind.body.dropped = 3;
+  stream.consume(behind, 0);
+  assert.equal(stream.missedBatches, 2);
+  assert.equal(stream.skipped, 7);
+  assert.equal(stream.dropped, 3);
+  assert.throws(() => stream.consume(behind, 0));
+  assert.equal(stream.missedBatches, 2);
   assert.equal(s.latest.gap, true);
   assert.equal(book.providers.get("fixture").health.state, "Denied");
+  const later = page("a", 6, 1, 3, null);
+  later.body.skipped = 7;
+  later.body.dropped = 3;
+  stream.consume(later, 0);
+  assert.equal(stream.missedBatches, 3);
+  assert.equal(stream.skipped, 7);
+  assert.equal(stream.dropped, 3);
   stream.consume(page("b", 1, 0, 1, catalog()), 0);
+  assert.equal(stream.missedBatches, 0);
+  assert.equal(stream.skipped + stream.dropped, 0);
   assert.equal(book.channels.get(key).latest.run, "b");
   assert.throws(() => stream.consume(page("b", 4, 0, 2, null), 0));
 });

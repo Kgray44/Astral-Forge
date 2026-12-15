@@ -48,12 +48,23 @@ enum Control {
     Wake,
     Stop,
 }
+/// Per-process counts. Keep the original aggregate for older clients and
+/// pressure adaptation. A missed collector tick is not a lost stored batch.
+#[derive(Serialize, Clone, Default)]
+pub struct Losses {
+    pub queue_full: u64,
+    pub writer_closed: u64,
+    pub append_failed: u64,
+    pub failed_ticks: u64,
+}
+
 #[derive(Serialize, Clone, Default)]
 pub struct Snapshot {
     pub minimized: bool,
     pub latest: Option<Batch>,
     pub paused: bool,
     pub dropped: u64,
+    pub losses: Losses,
     pub saved: u64,
     pub storage: String,
     pub faults: u64,
@@ -103,10 +114,12 @@ fn enqueue(
             state.dropped += 1;
             match error {
                 mpsc::TrySendError::Full(_) => {
+                    state.losses.queue_full += 1;
                     state.storage = "Echo queue saturated".into();
                     Fault::Exhausted
                 }
                 mpsc::TrySendError::Disconnected(_) => {
+                    state.losses.writer_closed += 1;
                     state.storage = "Echo writer unavailable".into();
                     Fault::Unavailable
                 }
@@ -183,7 +196,9 @@ fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, perm
                 Ok(()) => saved += n as u64,
                 Err(e) => {
                     failure = Some(e);
-                    state.lock().unwrap().dropped += n as u64;
+                    let mut s = state.lock().unwrap();
+                    s.losses.append_failed += n as u64;
+                    s.dropped += n as u64;
                 }
             }
             pending.drain(..n);
@@ -281,6 +296,7 @@ fn sampler(
                 }
                 let mut s = state.lock().unwrap();
                 s.faults += 1;
+                s.losses.failed_ticks += 1;
                 s.dropped += 1;
             }
             // GetTickCount64 can be slightly coarser than the wait timer. The

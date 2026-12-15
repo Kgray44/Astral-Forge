@@ -174,11 +174,27 @@ export function Observation({ session }: { session: Session }) {
             : "No diagnostic sessions permitted"}
         </p>
         <p>
-          {snap.storage} · {snap.saved} batches saved · {snap.dropped} dropped
+          {snap.storage} · {snap.saved} batches saved
+          {!snap.losses && " · " + snap.dropped + " dropped"}
         </p>
+        {snap.losses && (
+          <>
+            <label>Since startup</label>
+            <p>
+              {snap.losses.failed_ticks} failed collection cycles
+              <br />
+              Unsaved batches · {snap.losses.queue_full} queue full ·{" "}
+              {snap.losses.writer_closed} writer offline ·{" "}
+              {snap.losses.append_failed} write rejected
+            </p>
+          </>
+        )}
+        <label>Current subscription</label>
         <p>
-          {session.stream.skipped} skipped periods · {session.stream.dropped}{" "}
-          scheduler drops
+          {session.stream.missedBatches} live batches missed
+          <br />
+          Scheduler · {session.stream.skipped} periods skipped ·{" "}
+          {session.stream.dropped} readings dropped
         </p>
       </div>
       <div>

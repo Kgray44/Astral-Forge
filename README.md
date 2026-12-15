@@ -8,7 +8,7 @@ Astral Forge is a Windows-first, local-first workstation intelligence platform d
 
 > **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
 
-**T10 · Universal Telemetry Fusion** connects the desktop to Sentinel v1 and Echo. Open **Signals → Observation** for profiles and provider health. [Setup and capability matrix](docs/operations/fusion-t10.md) · [Integration evidence](docs/evidence/fusion-t10.md) · [Independent qualification](docs/operations/qualification-t10.md). Physical qualification and owner acceptance remain open.
+**T10 · Universal Telemetry Fusion** connects the desktop to Sentinel v1 and Echo. Open **Signals → Observation** for ten observation profiles, actual cadence, provider health and delivery counters. **Signals → Recordings → Open frame sequence** verifies a completed T4 capture group without starting a trace. [Setup and capability matrix](docs/operations/fusion-t10.md) · [Integration evidence](docs/evidence/fusion-t10.md) · [Independent qualification](docs/operations/qualification-t10.md). Physical qualification and owner acceptance remain open.
 
 ## First Ignition
 
@@ -100,7 +100,7 @@ Skip the licensed command for the public fallback. The build automatically uses 
 
 ## Native Windows instrumentation
 
-The [T1 guide](crates/windows-native/README.md) covers read-only Sentinel v1 workers, private counter discovery and targeted capture. See the [Windows evidence](docs/evidence/windows-native.md) for observed coverage, access limits and cost. The [T10 registration guide](crates/windows-native/T10.md) and [manifest](crates/windows-native/registration.json) separate discovery from opt-in sampling. Desktop adoption remains pending.
+The [T1 guide](crates/windows-native/README.md) covers read-only Sentinel v1 workers, private counter discovery and targeted capture. See the [Windows evidence](docs/evidence/windows-native.md) for observed coverage, access limits and cost. The [T10 registration guide](crates/windows-native/T10.md) and [manifest](crates/windows-native/registration.json) separate discovery from opt-in sampling. T10 provides explicit display, audio and event snapshots in eligible profiles. Phase 1 retains ownership of overlapping system counters.
 
 ## Repository scope
 

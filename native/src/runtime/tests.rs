@@ -34,6 +34,11 @@ fn pressure_counts_whole_and_partial_chunks() {
     );
     let s = state.lock().unwrap();
     assert_eq!(s.dropped, 6);
+    assert_eq!(s.losses.append_failed, 6);
+    assert_eq!(
+        s.losses.queue_full + s.losses.writer_closed + s.losses.failed_ticks,
+        0
+    );
     assert_eq!(s.saved, 0);
     assert!(s.storage.contains("suspended"));
 }
@@ -227,10 +232,15 @@ fn saturated_writer_recovers_and_distinguishes_disconnect() {
     enqueue(&tx, &mut state, record(), 5).unwrap();
     assert!(matches!(rx.try_recv(), Ok(Event::Sample(_, 5))));
     assert_eq!(state.dropped, 1);
+    assert_eq!(state.losses.queue_full, 1);
+    assert_eq!(state.losses.writer_closed, 0);
     drop(rx);
     assert_eq!(
         enqueue(&tx, &mut state, record(), 5),
         Err(Fault::Unavailable)
     );
     assert_eq!(state.dropped, 2);
+    assert_eq!(state.losses.queue_full, 1);
+    assert_eq!(state.losses.writer_closed, 1);
+    assert_eq!(state.losses.append_failed + state.losses.failed_ticks, 0);
 }
