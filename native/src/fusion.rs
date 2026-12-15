@@ -310,10 +310,7 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
         );
     }
     if policy.diagnostics.contains(&"Profiling") {
-        out[2].dependency = match astral_profiling::windows::sources() {
-            Ok(v) => format!("{} Windows PMU sources reported", v.len()),
-            Err(f) => format!("PMU source query · {f:?}"),
-        };
+        out[2].dependency = profile_inventory(astral_profiling::windows::sources());
     }
     for src in astral_gpu::SOURCES {
         if src != astral_gpu::Source::Power {
@@ -326,6 +323,15 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
     }
     out
 }
+
+fn profile_inventory(sources: Result<Vec<astral_profiling::windows::Source>, Fault>) -> String {
+    // HAL inventory can include software sources such as Timer. It cannot establish PMU access.
+    match sources {
+        Ok(v) => format!("Windows profile sources · {}", v.len()),
+        Err(f) => format!("Windows profile source query · {f:?}"),
+    }
+}
+
 impl Fusion {
     pub fn new(
         directory: Directory,
