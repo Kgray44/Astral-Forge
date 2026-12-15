@@ -66,6 +66,7 @@ def _admission(d, running, *, faults_only):
     )
     if (
         any(type(d.get(k)) not in (int, float) or not math.isfinite(d[k]) for k in required)
+        or (faults_only and not 0 <= d["busy"] <= 100)
         or d["collection_seconds"] < 0
         or d["age"] != d["collection_seconds"]
     ):

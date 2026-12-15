@@ -121,6 +121,10 @@ class AdmissionTest(unittest.TestCase):
                 (dict(throttle=1), "hardware limit"),
                 (dict(age=0.8), "sensor loss"),
                 (dict(busy=None), "sensor loss"),
+                (dict(busy=False), "sensor loss"),
+                (dict(busy=float("nan")), "sensor loss"),
+                (dict(busy=-0.01), "sensor loss"),
+                (dict(busy=101), "sensor loss"),
             ]:
                 self.assertEqual(read(1, **change), reason)
             guard.advance("active", 1, 2)
