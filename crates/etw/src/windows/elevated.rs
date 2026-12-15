@@ -77,7 +77,98 @@ fn info(t: &OwnedHandle, class: TOKEN_INFORMATION_CLASS, dst: &mut [u64]) -> Res
     Ok(())
 }
 
-fn verify_controller(pid: u32) -> Result<OwnedHandle, Fault> {
+// Only categorical bootstrap failures may cross via the child exit code.
+// No diagnostics file or trace is opened before the controller is verified.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+enum Startup {
+    Identity = 20,
+    PipeOpen,
+    ServerPid,
+    PipeMode,
+    ControllerOpen,
+    ImageQuery,
+    ImageMismatch,
+    ControllerToken,
+    WorkerToken,
+    SessionQuery,
+    SessionMismatch,
+    UserQuery,
+    UserMismatch,
+    ElevationQuery,
+    NotElevated,
+    MachineLease,
+    Handshake,
+}
+
+impl Startup {
+    fn from_exit(code: u32) -> Option<Self> {
+        use Startup::*;
+        [
+            Identity,
+            PipeOpen,
+            ServerPid,
+            PipeMode,
+            ControllerOpen,
+            ImageQuery,
+            ImageMismatch,
+            ControllerToken,
+            WorkerToken,
+            SessionQuery,
+            SessionMismatch,
+            UserQuery,
+            UserMismatch,
+            ElevationQuery,
+            NotElevated,
+            MachineLease,
+            Handshake,
+        ]
+        .into_iter()
+        .find(|s| *s as u32 == code)
+    }
+    fn stage(self) -> &'static str {
+        match self {
+            Self::Identity => "worker_process_identity",
+            Self::PipeOpen => "worker_pipe_open",
+            Self::ServerPid => "worker_server_pid",
+            Self::PipeMode => "worker_pipe_mode",
+            Self::ControllerOpen => "controller_open",
+            Self::ImageQuery => "controller_image_query",
+            Self::ImageMismatch => "controller_image_mismatch",
+            Self::ControllerToken => "controller_token",
+            Self::WorkerToken => "worker_token",
+            Self::SessionQuery => "session_query",
+            Self::SessionMismatch => "session_mismatch",
+            Self::UserQuery => "account_query",
+            Self::UserMismatch => "account_mismatch",
+            Self::ElevationQuery => "elevation_query",
+            Self::NotElevated => "worker_not_elevated",
+            Self::MachineLease => "worker_machine_lease",
+            Self::Handshake => "worker_ready",
+        }
+    }
+}
+
+fn token_dword(t: &OwnedHandle, class: TOKEN_INFORMATION_CLASS) -> Result<u32, Fault> {
+    let (mut value, mut len) = (0u32, 0u32);
+    let size = size_of::<u32>() as u32;
+    if unsafe {
+        GetTokenInformation(
+            t.as_raw_handle(),
+            class,
+            std::ptr::addr_of_mut!(value).cast(),
+            size,
+            &mut len,
+        )
+    } == 0
+        || len != size
+    {
+        return Err(Fault::Denied);
+    }
+    Ok(value)
+}
+
+fn verify_controller(pid: u32) -> Result<OwnedHandle, Startup> {
     // The pipe is local and must belong to this executable under the same
     // interactive user and session. Alternate administrator accounts fail closed.
     unsafe {
@@ -85,43 +176,42 @@ fn verify_controller(pid: u32) -> Result<OwnedHandle, Fault> {
             PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZATION_SYNCHRONIZE,
             0,
             pid,
-        ))?;
+        ))
+        .map_err(|_| Startup::ControllerOpen)?;
         let image = |process| {
             let mut path = vec![0u16; 32768];
             let mut len = path.len() as u32;
             if QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut len)
                 == 0
             {
-                return Err(Fault::Denied);
+                return Err(Startup::ImageQuery);
             }
             path.truncate(len as usize);
             Ok(path)
         };
         if image(peer.as_raw_handle())? != image(GetCurrentProcess())? {
-            return Err(Fault::Denied);
+            return Err(Startup::ImageMismatch);
         }
-        let a = token(peer.as_raw_handle(), TOKEN_QUERY)?;
-        let b = token(GetCurrentProcess(), TOKEN_QUERY)?;
-        let (mut sa, mut sb) = ([0u64; 1], [0u64; 1]);
-        info(&a, TokenSessionId, &mut sa)?;
-        info(&b, TokenSessionId, &mut sb)?;
-        if sa != sb || sa[0] == 0 {
-            return Err(Fault::Denied);
+        let a = token(peer.as_raw_handle(), TOKEN_QUERY).map_err(|_| Startup::ControllerToken)?;
+        let b = token(GetCurrentProcess(), TOKEN_QUERY).map_err(|_| Startup::WorkerToken)?;
+        let sa = token_dword(&a, TokenSessionId).map_err(|_| Startup::SessionQuery)?;
+        let sb = token_dword(&b, TokenSessionId).map_err(|_| Startup::SessionQuery)?;
+        if sa != sb || sa == 0 {
+            return Err(Startup::SessionMismatch);
         }
         let (mut ua, mut ub) = ([0u64; 64], [0u64; 64]);
-        info(&a, TokenUser, &mut ua)?;
-        info(&b, TokenUser, &mut ub)?;
+        info(&a, TokenUser, &mut ua).map_err(|_| Startup::UserQuery)?;
+        info(&b, TokenUser, &mut ub).map_err(|_| Startup::UserQuery)?;
         // Both TOKEN_USER buffers and their embedded SIDs are still live.
         if EqualSid(
             (*ua.as_ptr().cast::<TOKEN_USER>()).User.Sid,
             (*ub.as_ptr().cast::<TOKEN_USER>()).User.Sid,
         ) == 0
         {
-            return Err(Fault::Denied);
+            return Err(Startup::UserMismatch);
         }
-        info(&b, TokenElevation, &mut sb)?;
-        if sb[0] != 1 {
-            return Err(Fault::Denied);
+        if token_dword(&b, TokenElevation).map_err(|_| Startup::ElevationQuery)? == 0 {
+            return Err(Startup::NotElevated);
         }
         Ok(peer)
     }
@@ -155,8 +245,7 @@ impl Pipe {
             .map(Self)
         }
     }
-    fn client(id: &str) -> Result<(Self, OwnedHandle), Fault> {
-        let name = address(id)?;
+    fn client(name: &[u16]) -> Result<(Self, OwnedHandle), Startup> {
         unsafe {
             // Never lend a privileged impersonation context to a pipe server.
             let h = own(CreateFileW(
@@ -167,13 +256,15 @@ impl Pipe {
                 OPEN_EXISTING,
                 SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                 null_mut(),
-            ))?;
+            ))
+            .map_err(|_| Startup::PipeOpen)?;
             let mut pid = 0;
             let mode = PIPE_READMODE_MESSAGE | PIPE_NOWAIT;
-            if GetNamedPipeServerProcessId(h.as_raw_handle(), &mut pid) == 0
-                || SetNamedPipeHandleState(h.as_raw_handle(), &mode, null(), null()) == 0
-            {
-                return Err(Fault::Denied);
+            if GetNamedPipeServerProcessId(h.as_raw_handle(), &mut pid) == 0 || pid == 0 {
+                return Err(Startup::ServerPid);
+            }
+            if SetNamedPipeHandleState(h.as_raw_handle(), &mode, null(), null()) == 0 {
+                return Err(Startup::PipeMode);
             }
             Ok((Self(h), verify_controller(pid)?))
         }
@@ -196,11 +287,18 @@ impl Pipe {
             if unsafe { GetNamedPipeClientProcessId(self.0.as_raw_handle(), &mut pid) } != 0
                 && pid != 0
             {
-                return if pid == wanted {
-                    Ok(())
-                } else {
-                    Err(Fault::Denied)
-                };
+                if pid != wanted {
+                    return Err(Fault::Denied);
+                }
+                // A pipe connection precedes the worker's own identity checks.
+                // Do not admit or dispatch until it has pinned the machine gate.
+                if let Some(message) = self.poll()? {
+                    return if message == b"ready" {
+                        Ok(())
+                    } else {
+                        Err(Fault::Invalid)
+                    };
+                }
             }
             thread::sleep(STEP);
         }
@@ -376,6 +474,12 @@ pub fn request_with_signal<A>(
     if let Err(mut failure) = started {
         drop(pipe);
         failure.worker_exit = wait_for_worker(&process);
+        if failure.stage == "worker_identity" && failure.fault == Fault::Disconnected {
+            if let Some(stage) = failure.worker_exit.and_then(Startup::from_exit) {
+                failure.stage = stage.stage();
+                failure.fault = Fault::Denied;
+            }
+        }
         return Err(failure);
     }
     let deadline = Instant::now() + LIFETIME;
@@ -444,27 +548,63 @@ pub fn request_with_signal<A>(
 /// Explicit dispatch before Tauri, single-instance forwarding or CLI setup.
 /// No request is taken from the command line. Only a random pipe suffix is valid.
 pub fn worker_entry(args: &[String]) -> Option<Result<(), Fault>> {
+    dispatch(args).map(|r| r.map_err(|e| e.fault))
+}
+
+/// Preserve a redacted bootstrap exit code in both native executables.
+pub fn worker_exit(args: &[String]) -> Option<u8> {
+    dispatch(args).map(|r| match r {
+        Ok(()) => 0,
+        Err(error) => error.exit,
+    })
+}
+
+struct WorkerError {
+    fault: Fault,
+    exit: u8,
+}
+impl From<Fault> for WorkerError {
+    fn from(fault: Fault) -> Self {
+        Self { fault, exit: 1 }
+    }
+}
+impl From<Startup> for WorkerError {
+    fn from(stage: Startup) -> Self {
+        Self {
+            fault: Fault::Denied,
+            exit: stage as u8,
+        }
+    }
+}
+
+fn dispatch(args: &[String]) -> Option<Result<(), WorkerError>> {
     match args.first()?.as_str() {
         VERB => Some(match args {
-            [_, id] => serve(id),
-            _ => Err(Fault::Invalid),
+            [_, id] => bootstrap(id),
+            _ => Err(Fault::Invalid.into()),
         }),
         "--etw-lease" => Some(match args {
             [_, ms] => ms
                 .parse::<u32>()
                 .map_err(|_| Fault::Invalid)
-                .and_then(monitor),
-            _ => Err(Fault::Invalid),
+                .and_then(monitor)
+                .map_err(Into::into),
+            _ => Err(Fault::Invalid.into()),
         }),
         _ => None,
     }
 }
 
-fn serve(id: &str) -> Result<(), Fault> {
-    access::require_process_identity()?;
-    let (pipe, parent) = Pipe::client(id)?;
-    let pipe = Arc::new(pipe);
-    let _outer = gate()?;
+fn bootstrap(id: &str) -> Result<(), WorkerError> {
+    let name = address(id)?;
+    access::require_process_identity().map_err(|_| Startup::Identity)?;
+    let (pipe, parent) = Pipe::client(&name)?;
+    let _outer = gate().map_err(|_| Startup::MachineLease)?;
+    pipe.write(b"ready").map_err(|_| Startup::Handshake)?;
+    serve(Arc::new(pipe), parent).map_err(Into::into)
+}
+
+fn serve(pipe: Arc<Pipe>, parent: OwnedHandle) -> Result<(), Fault> {
     let start = Instant::now();
     let profile = loop {
         if start.elapsed() >= START {
@@ -720,6 +860,37 @@ mod tests {
             request(Profile::Memory, &Cancellation::default(), |_| Ok(())),
             Err(Fault::Denied)
         ));
+    }
+    #[test]
+    fn worker_startup_matches_the_live_local_token_without_any_elevation_request() {
+        let t = token(unsafe { GetCurrentProcess() }, TOKEN_QUERY).unwrap();
+        let session = token_dword(&t, TokenSessionId).unwrap();
+        let elevated = token_dword(&t, TokenElevation).unwrap();
+        let id = nonce().unwrap();
+        let _server = Pipe::server(&id).unwrap();
+        let peer = Pipe::client(&address(&id).unwrap());
+        let failure = peer.err();
+        assert_eq!(
+            failure,
+            if session == 0 {
+                Some(Startup::SessionMismatch)
+            } else if elevated == 0 {
+                Some(Startup::NotElevated)
+            } else {
+                None
+            }
+        );
+        assert_eq!(worker_exit(&[VERB.into(), "x".into()]), Some(1));
+        assert_eq!(
+            worker_exit(&[VERB.into(), nonce().unwrap()]),
+            Some(Startup::PipeOpen as u8)
+        );
+        for code in Startup::Identity as u32..=Startup::Handshake as u32 {
+            let stage = Startup::from_exit(code).unwrap();
+            assert_eq!(stage as u32, code);
+            assert!(!stage.stage().is_empty());
+        }
+        assert!(Startup::from_exit(1).is_none());
     }
     #[test]
     fn private_pipe_is_bounded_and_single_instance() {
