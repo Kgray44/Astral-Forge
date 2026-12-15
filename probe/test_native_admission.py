@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 import uuid
 
 import native_check as native
+import native_display
 import machine_lease
 import win32event
 
@@ -21,6 +22,117 @@ class Admission(unittest.TestCase):
         self.enterContext(
             patch.object(machine_lease, "LOW_LEVEL_NAME", self.slot + ".Sensors")
         )
+
+    def test_design_viewer_uses_separate_bounded_worker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            captures = Path(tmp) / "captures"
+            captures.mkdir()
+            source = captures / "private file.jsonl"
+            source.write_text('{"version":1,"metrics":{"free":{}}}\n')
+            with (
+                patch.object(native_display, "out", captures),
+                patch.object(native_display, "reserve_receipt"),
+                patch.object(native_display, "ready"),
+                patch.object(native, "check_sensor_owner"),
+                patch.object(native, "Monitor") as live,
+                patch.object(native, "low_level_lease") as sensor_slot,
+                patch.object(native_display, "DesignMonitor") as monitor,
+                patch.object(native_display, "enrolled_collector") as enroll,
+                patch("sys.argv", ["native_display.py", str(source), "--film"]),
+                patch("os.getcwd", return_value=tmp),
+            ):
+                child = enroll.return_value.__enter__.return_value
+                child.wait.side_effect = [native.psutil.TimeoutExpired(0.7), 0]
+                native_display.main()
+                child.wait.side_effect = None
+                command = enroll.call_args.args[0]
+                self.assertEqual(command[-3:-1], [str(source), "1"])
+                self.assertTrue(enroll.call_args.kwargs["walkthrough"])
+                attempt = Path(command[-1])
+                self.assertTrue(attempt.name.startswith("design-"))
+                self.assertEqual((attempt / "complete.txt").read_text(), "design")
+                self.assertEqual(child.wait.call_count, 2)
+                child.wait.assert_called_with(timeout=0.7)
+                live.assert_not_called()
+                sensor_slot.assert_not_called()
+                self.assertGreaterEqual(monitor.return_value.verify.call_count, 3)
+                child.wait.return_value = 1
+                with self.assertRaisesRegex(InterruptedError, "did not finish"):
+                    native_display.main()
+                self.assertEqual(len(list(captures.glob("design-*/complete.txt"))), 1)
+
+    def test_offline_denial_never_allocates_or_publishes_a_success(self):
+        @contextmanager
+        def failed_release():
+            yield
+            raise InterruptedError("release")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "captures"
+            root.mkdir()
+            with (
+                patch.object(native_display, "out", root),
+                patch.object(native_display, "recording"),
+                patch.object(native_display, "qualification_lease") as lease,
+                patch.object(native_display, "reserve_receipt") as reserve,
+                patch.object(native_display, "ready"),
+                patch.object(native_display, "DesignMonitor"),
+                patch.object(native_display, "exercise") as worker,
+                patch("sys.argv", ["native_display.py", "unused.jsonl"]),
+            ):
+                lease.side_effect = BlockingIOError("busy")
+                with self.assertRaises(BlockingIOError):
+                    native_display.main()
+                self.assertEqual(list(root.iterdir()), [])
+                reserve.assert_not_called()
+                worker.assert_not_called()
+                lease.side_effect = failed_release
+                with self.assertRaisesRegex(InterruptedError, "release"):
+                    native_display.main()
+                worker.assert_called_once()
+                self.assertEqual(len(list(root.glob("design-*"))), 1)
+                self.assertFalse(list(root.glob("design-*/complete.txt")))
+
+    def test_design_rejects_unknown_or_external_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("os.getcwd", return_value=tmp):
+            root = Path(tmp) / "captures"
+            root.mkdir()
+            source = root / "test.jsonl"
+            for value in [[], {"version": 2}, {"version": 1, "metrics": {}}]:
+                source.write_text(json.dumps(value))
+                with self.assertRaises(ValueError):
+                    native_display.recording(source)
+            outside = root.parent / "test.jsonl"
+            outside.write_text('{"version":1,"metrics":{"free":{}}}')
+            with self.assertRaisesRegex(ValueError, "private recording"):
+                native_display.recording(outside)
+
+    def test_design_monitor_uses_system_protections_without_thermal_zone(self):
+        with (
+            patch.object(native_display, "check_host") as host,
+            patch.object(native_display, "competing", return_value=False),
+            patch.object(native.psutil, "sensors_battery") as battery,
+            patch.object(native.psutil, "virtual_memory") as ram,
+            patch.object(native, "Sentinel") as sensors,
+        ):
+            monitor = native_display.DesignMonitor()
+            ram.return_value.available = 8192 << 20
+            battery.return_value.power_plugged = True
+            monitor.verify()
+            battery.return_value.power_plugged = False
+            with self.assertRaisesRegex(InterruptedError, "power"):
+                monitor.verify()
+            battery.return_value.percent = 20
+            with self.assertRaisesRegex(InterruptedError, "battery"):
+                native_display.DesignMonitor().verify()
+            battery.return_value.power_plugged = True
+            ram.return_value.available = 6143 << 20
+            with self.assertRaisesRegex(InterruptedError, "memory"):
+                monitor.verify()
+            host.side_effect = InterruptedError("hardware event")
+            with self.assertRaisesRegex(InterruptedError, "hardware event"):
+                monitor.verify()
+            sensors.assert_not_called()
 
     def enter(self):
         with native.qualification_lease():
