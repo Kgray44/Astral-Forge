@@ -28,13 +28,15 @@ Astral Forge distinguishes an application merely being open from active foregrou
 
 ## Echo history and analysis
 
-Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay, failure recovery and a 2,048-series storage comparison. The reader runs independently of the desktop collector.
+The [T7 retention follow-up](docs/evidence/echo-retention.md) compares snapshot reads and compressed rollups with the previous storage format, including interruption and storage pressure tests.
+
+Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay and failure recovery. The [durable history study](docs/evidence/echo-durable.md) measures 1,000–10,000 active synthetic series with simultaneous readers and retention. The [T10 handoff](docs/design/echo-t7.md#t10-storage-handoff) describes one Echo writer, read-only queries and owner-configured reserves.
 
 ## Sentinel v1
 
 The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
 
-[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis.
+[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis. The [permission matrix](docs/evidence/etw-access-t5.md) covers all 11 profiles and single-session admission for T10.
 
 [T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
 

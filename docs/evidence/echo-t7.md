@@ -2,6 +2,8 @@
 
 **LOCALLY_VERIFIED** for the Rust library and offline command, 2026-12-14. Source `97d1e3fa54135796d701406a5dc79e42b14b5ef1`, Sentinel v1 from main `ec56e67`. This record covers T7.01–T7.12 and contributes to AF-001, AF-005, AF-010, AF-011 and AF-013. The desktop and roadmap phase exits have separate acceptance criteria. [Usage and integration](../design/echo-t7.md).
 
+The [durable history addendum](echo-durable.md) measures file-backed mixed-rate workloads with concurrent readers, provider turnover, maintenance and process interruption. The original in-memory comparison below remains a separate baseline.
+
 ## T7.01, T7.02 and T7.12
 
 Keep T0's bounded in-process Hub for live reads. Use SQLite with indexed time bounds, full synchronous rollback transactions, one stored catalog per stream and zlib level 3 for payloads of at least 256 bytes. The plain codec remains available. Both retain the same typed values. A hot ring is fast but loses its contents on exit. Compared with plain SQLite, compression traded write throughput for much smaller storage on the repeated synthetic gauge schema. The [First Light experiment](../decisions/0001-first-light.md) separately measured small durable transactions. None of these measurements establish sustained disk throughput for Echo.
