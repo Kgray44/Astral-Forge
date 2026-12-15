@@ -1,10 +1,26 @@
 import unittest
+from hosted_restart import ALLOWANCE, ECHO, MIB, margin
 from hosted_collector_window import (
-    ORDER, checked_pair_deltas, idle_window, read_close, system_busy,
+    ORDER, checked_pair_deltas, cycle_delta, idle_window, is_companion, read_close, system_busy,
 )
 
 
 class CollectorWindow(unittest.TestCase):
+    def test_staging_and_trial_capacity(self):
+        floor = ECHO + ALLOWANCE
+        self.assertEqual(margin(floor), 0)
+        self.assertEqual(margin(floor + 1), 1)
+        self.assertLess(margin(floor + 1, True), 0)
+        self.assertEqual(margin(floor + 8192 * MIB, True), 0)
+        self.assertEqual(margin(floor + 8192 * MIB + 1, True), 1)
+
+    def test_companions(self):
+        for name in ("Gpu-pnp.exe", "hardware-storage.exe", "SENTINEL-REFERENCE.EXE",
+                     "sentinel-check.exe", "astral-gpu.exe", "hosted_collector.exe"):
+            self.assertTrue(is_companion(name))
+        for name in ("cargo.exe", "shell.exe", None):
+            self.assertFalse(is_companion(name))
+
     def test_clock_and_idle_census(self):
         seen = []
         times = iter(range(0, 31_000_000, 250_000))
@@ -14,6 +30,13 @@ class CollectorWindow(unittest.TestCase):
             ticks = iter((0, step))
             with self.assertRaises(ValueError):
                 idle_window(lambda: None, lambda: next(ticks), lambda _: None)
+
+    def test_cycles_remain_integer_counts_even_when_cpu_time_is_unresolved(self):
+        start = 2 ** 53
+        self.assertEqual(cycle_delta([start] * 40 + [start + 1]), 1)
+        for readings in ([3] * 41, [3] * 40 + [2, 4], [5, 7], [3] * 40 + [True]):
+            with self.assertRaises(ValueError):
+                cycle_delta(readings)
 
     def test_cpu_kernel_includes_idle(self):
         self.assertEqual(system_busy((1, 1, 1), (8, 9, 3)), 30)
@@ -32,7 +55,7 @@ class CollectorWindow(unittest.TestCase):
 
     def test_order_and_sign(self):
         rows = [dict(mode=m, cpu_percent=i, rss_bytes=i, handles=i,
-                     write_bytes=i, system_busy_percent=i) for i, m in enumerate(ORDER)]
+                     write_bytes=i, system_busy_percent=i, process_cycles=i) for i, m in enumerate(ORDER)]
         cpu = dict(checked_pair_deltas(rows))["cpu_percent"]
         self.assertEqual(cpu["deltas"], [1, -1, 1])
         self.assertAlmostEqual(cpu["mean"], 1 / 3)

@@ -41,6 +41,11 @@ fn complete(points: &[(u64, u64, bool)], ready: u64) -> bool {
 }
 
 fn verify_file(path: &Path, saved: u64) -> u64 {
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let mut file = path.as_os_str().to_owned();
+        file.push(suffix);
+        assert!(!Path::new(&file).try_exists().unwrap());
+    }
     let bytes = fs::metadata(path).unwrap().len();
     assert!((1..=(128 << 20)).contains(&bytes));
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
@@ -98,6 +103,8 @@ pub fn run() {
             points.push((b.sequence, b.stamp.mono_us, b.gap));
         }
     }
+    let origin = points.first().expect("Missing initial sample");
+    assert_eq!((origin.0, origin.1), (first.seq, first.mono * 1000));
     engine.shutdown();
     let end = engine.snapshot();
     assert!(healthy(&end) && complete(&points, ready * 1000));

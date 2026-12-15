@@ -29,6 +29,22 @@ def system_ticks():
     return idle.value, kernel.value, user.value
 
 
+def cycle_count(handle):
+    value = ctypes.c_ulonglong()
+    if not ctypes.windll.kernel32.QueryProcessCycleTime(
+        ctypes.c_void_p(int(handle)), ctypes.byref(value)
+    ):
+        raise ctypes.WinError()
+    return value.value
+
+
+def cycle_delta(readings):
+    require(len(readings) >= 41 and all(type(c) is int and 0 <= c < 2**64 for c in readings)
+            and all(a <= b for a, b in zip(readings, readings[1:])), "bad process cycles")
+    require(readings[-1] > readings[0], "no process cycles resolved")
+    return readings[-1] - readings[0]
+
+
 def system_busy(start, end):
     idle, kernel, user = (b - a for a, b in zip(start, end, strict=True))
     total = kernel + user
@@ -71,27 +87,36 @@ def read_close(data, pid, ready):
 def checked_pair_deltas(rows):
     require(tuple(row["mode"] for row in rows) == ORDER, "incomplete or reordered pairs")
     pairs = [(rows[1], rows[0]), (rows[2], rows[3]), (rows[5], rows[4])]
-    for key in ("cpu_percent", "rss_bytes", "handles", "write_bytes", "system_busy_percent"):
+    for key in ("cpu_percent", "rss_bytes", "handles", "write_bytes", "system_busy_percent", "process_cycles"):
         values = [active[key] - idle[key] for active, idle in pairs]
         yield key, dict(deltas=values, mean=statistics.mean(values), sd=statistics.stdev(values))
+
+
+def is_companion(name):
+    image = (name or "").casefold()
+    return image.startswith(("astral-", "sentinel-", "hardware-", "gpu-")) or image in {
+        "hosted_collector.exe", "echo-report.exe", "xrt-report.exe", "lab.exe", "fault_leaf.exe",
+    }
 
 
 def check_processes(expected):
     import win32ts
 
-    targets = {"sentinel-check.exe", "astral-forge.exe", "hosted_collector.exe"}
     observed = {pid for _, pid, name, _ in win32ts.WTSEnumerateProcesses(None, 1, 0)
-                if name and (name.casefold() in targets or name.casefold().startswith("astral-"))}
+                if is_companion(name)}
     require(observed == expected, "unexpected collector or desktop")
 
 
 def measure(arm, cpus, deadline, process=None):
     times = {}
+    cycles = {}
 
     def clock():
+        count = cycle_count(handle) if process is not None else 0
         ticks = system_ticks()
         now = clock_us()
         times[now] = ticks
+        cycles[now] = count
         return now
 
     def verify():
@@ -101,8 +126,9 @@ def measure(arm, cpus, deadline, process=None):
 
     if process is None:
         start, end = idle_window(verify, clock)
-        result = dict(cpu_percent=0, rss_bytes=0, handles=0, write_bytes=0)
+        result = dict(cpu_percent=0, rss_bytes=0, handles=0, write_bytes=0, process_cycles=0)
     else:
+        import win32api
         import win32gui
         import win32process
         from hosted_tray import members
@@ -118,8 +144,13 @@ def measure(arm, cpus, deadline, process=None):
             win32gui.EnumWindows(window, None)
             return arm, "collector", "none", None, False
 
-        obs = observe(arm, "collector", process, cpus, verify, state, clock=clock)
+        handle = win32api.OpenProcess(0x1000, False, process.pid)  # query limited information
+        try:
+            obs = observe(arm, "collector", process, cpus, verify, state, clock=clock)
+        finally:
+            handle.Close()
         result = summarize(obs)
+        result["process_cycles"] = cycle_delta([cycles[p[0]] for p in obs["points"]])
         start, end = obs["points"][0][0], obs["points"][-1][0]
     require(20_000_000 <= end - start < 20_500_000, "duration")
     return dict(result, wall_us=end - start, system_busy_percent=system_busy(times[start], times[end]))
@@ -199,6 +230,7 @@ def run():
         require(time.monotonic() - start < 115, "pair deadline")
     deltas = dict(checked_pair_deltas(rows))
     print("Hosted Standard Core, disk Echo, no optional workers", cpus, digest)
+    print("Zero collector CPU time means no counter advance resolved. Cycles are separate.")
     for row in rows:
         print("Hosted disk window", json.dumps(row, allow_nan=False))
     print("Hosted collector minus absent", json.dumps(deltas, allow_nan=False))
