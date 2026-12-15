@@ -83,7 +83,15 @@ The attended `bb48e3a` File request used the aggregate path. It reported 1,644 c
 
 The active interval was 2,004,547 µs. File exceeded the nominal request by 4,547 µs, Lifecycle by 4,098 µs and Disk by 1,778 µs. None establishes timing conformance. New workers limit the final sleep by remaining time and report any overrun independently of functional delivery. The next Scheduling dispatch was held at an unidentified thermal zone reading of 85.05 °C and 41.225% processor use. It returned no trace report. Preserve the interrupted `counts-ninth` receipt separately. No service was installed for these observations.
 
-### Short Faults diagnostic under review
+### Faults on the installed worker
+
+The [attended policy](https://github.com/Kgray44/Astral-Forge/pull/42) permits up to 45% CPU use before activation for a single Faults request. The normal threshold remains 35%. The general running ceiling remains 55%. In the attended attempt using the corresponding private supervisor, CPU use after approval was 21.619%, within both pre-activation thresholds.
+
+The previous worker recorded 12,058 decoded events during a 256,551 µs active window. Across setup, capture and drain it received 173,586 callbacks against a stop threshold of 131,072. The consumer reported 397 drops. Windows reported zero event and buffer losses. These counters measure different stages. The run remains incomplete. The service stopped and the independent inventory found no remaining session.
+
+### Short Faults diagnostic
+
+The [short window](https://github.com/Kgray44/Astral-Forge/pull/43) and the [one-time approval path](https://github.com/Kgray44/Astral-Forge/pull/44) passed hosted tests. The latter accepts only a supervised, singleton Faults verification. A failed or declined request cannot fall back to the installed service. The user personally confirms the native prompt and the Windows elevation dialog.
 
 This source change applies only to aggregate Faults. It keeps the Process provider, all three [kernel memory flags](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/ns-evntrace-event_trace_properties), opcode filters and required decoded `fault.*` family. A virtual allocation or paging read alone cannot pass. Ordinary Sentinel subscriptions and all other profiles keep their existing timing.
 

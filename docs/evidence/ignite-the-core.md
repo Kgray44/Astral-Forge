@@ -2,15 +2,38 @@
 
 **IN_PROGRESS** · [Desktop integration #32](https://github.com/Kgray44/Astral-Forge/pull/32) landed on `main` at `c85ca8d`. The initial [Phase 1 draft](https://github.com/Kgray44/Astral-Forge/pull/3) and [Phase 0 evidence](first-light.md) document earlier milestones. Owner visual acceptance is recorded separately from hardware performance and recovery.
 
+## What survived a restart · 2026-12-15
+
+The [Windows Server 2022 test](https://github.com/Kgray44/Astral-Forge/actions/runs/49613201712/job/152787886833) in [#41](https://github.com/Kgray44/Astral-Forge/pull/41) followed a single **Available** memory reading from Live to Prior session. The second process had a new start time and a different collection run. The test checked the visible local time, microsecond remainder, quality, value and unit against the selected reading. It also checked the original typed sample and source identity. Both processes shut down, both process groups emptied and both closed Echo files passed SQLite integrity checks.
+
+This public test used a disk-backed store and a test-only exit handler. It did not independently decode the row in both closed files. The [separate Windows smoke test](https://github.com/Kgray44/Astral-Forge/actions/runs/49613201712/job/152787940988) exercised tray behavior and in-memory replay. Its disk check stopped before launch because the system drive lacked space.
+
+On the reference laptop the licensed Standard desktop at `1b5154c` displayed an **Available** reading in Signals → Dashboard. The verifier froze its identity and queried a one-microsecond window ending at the original receipt timestamp. It waited only on a nontruncated empty result. The eighth read matched. After a normal tray exit and independent cleanup, two readers found exactly one matching sample in the closed copy. They checked the database identity, integrity and record checksum, then compared the provider, device, descriptor, generation, sequence, timestamps, gap, quality and value. No screenshots, video or raw readings are published.
+
+Earlier attempts stopped during startup on contention or returned an unexpected history result. Those attempts remain excluded. The successful run kept the original thresholds and required two additional quiet observations after the automation driver started. This change separates the startup intervals. It cannot identify which process caused the earlier CPU excursions.
+
+The first two replay attempts with verified inputs stopped during startup on CPU contention. Both ended before a prior-session reading could be compared. A later run waited 2.5 seconds before connecting the automation client. A distinct process and run displayed the same original reading in Prior session and a new reading in Live. The app exited normally through the tray and its process group emptied. An external Windows inventory command then failed. An independent follow-up inventory was clear. The run remains interrupted.
+
+A separate data-only audit verified the original point in the first immutable copy and both points in a later immutable copy. Independent review confirmed the displayed prior reading and the two stored records. This establishes persistence across restart on the reference laptop. The audit leaves the interrupted status unchanged. A subsequent supervised check stopped on user activity before launch. A complete uninterrupted run still needs verification.
+
+## How to read the performance checks
+
+| Question | Result | Scope |
+|---|---|---|
+| What does tray collection cost? | [Three paired trials](https://github.com/Kgray44/Astral-Forge/actions/runs/49595774291/job/152725221344) measured an average increase of 0.0644 percentage points of normalized CPU while collecting compared with pausing. The sample standard deviation was 0.0294 points. | Public Standard Core on a hosted Windows worker. The window was closed, Echo ran in memory and the optional PnP worker was absent. The earlier full-package run failed the process stability check. |
+| Can we time renderer submissions? | [Two Edge fixtures](https://github.com/Kgray44/Astral-Forge/actions/runs/49606465099/job/152763641659) recorded 1,200 and 791 submissions in separate 20-second windows. | Different workloads. The clock mapping assumes a common rate. These counts establish submission tracking only. They cannot tell us when a frame reached the display. |
+| Can we isolate battery cost? | The [offline analysis](qualification-t8-sessions.md#analysing-a-separately-approved-discharge-study) checks the source identity, units, timing and uncertainty of paired discharge records. | Synthetic tests exercise the calculations. A physical comparison still needs matched conditions and an independent reference. |
+| Does observing a sleeping GPU wake it? | Both GPUs stayed awake during the six [active trials](gpu-power-t3.md). | An [independent observer that leaves the GPU asleep](gpu-d3-safety-t3.md) is needed to verify residency and wake behavior. |
+
 ## Spatial materials · 2026-12-15
 
 [Revision 1b5154c](https://github.com/Kgray44/Astral-Forge/pull/35) draws the instrument plane and optical bezel in WebGL 2. A separate pass bakes a spherical texture for the ocean world. The globe rotates independently and slows its idle animation in compact mode. This revision leaves the telemetry sources, storage and dependency locks unchanged from the licensed 5023814 build.
 
-The [hosted software rendering job](https://github.com/Kgray44/Astral-Forge/actions/runs/49595237155/job/152723293509) used synthetic Graphics data in the plain frontend. Both centerpieces rendered at 1440 × 900. Dragging the globe left the deck draw count unchanged. The resized scene rendered at 1152 × 720. Simulated context loss restored the vector instruments and the globe grid, and the globe stopped issuing draw calls. These checks do not measure physical presentation, battery drain or driver wake behavior. Earlier visual acceptance applies to the previous presentation.
+The [hosted software rendering job](https://github.com/Kgray44/Astral-Forge/actions/runs/49595237155/job/152723293509) used synthetic Graphics data in the plain frontend. Both centerpieces rendered at 1440 × 900. Dragging the globe left the deck draw count unchanged. The resized scene rendered at 1152 × 720. Simulated context loss restored the vector instruments and the globe grid, and the globe stopped issuing draw calls. These checks do not measure physical presentation, battery drain or driver wake behavior. Owner visual review and hardware qualification are tracked separately.
 
 The private desktop passed an independent comparison of all nine executable images, 85 package inputs, 13 controller inputs and nine embedded web assets. Only JavaScript and CSS changed in the licensed web payload. The internal notice archive now references the new manifest and preserves the 5023814 dependency inventory. All eight companion images were identical, all nine image import tables matched and the x64 static WebView2 loader matched the reviewed SDK. The scope remains private use.
 
-The [public Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49595237320/job/152723357455) passed 60 frontend tests. The isolated deck pixels stayed stable at both sampled times for three pointer positions in each of the two modes. The Graphics fixture passed resize and History checks. The same-process prior-session check passed, and the cost run reported 85 desktop saves with no drops or faults. A separate restart harness passed mocked control-flow checks. The two-process on-disk comparison is still pending.
+The [public Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49595237320/job/152723357455) passed 60 frontend tests. The isolated deck pixels stayed stable at both sampled times for three pointer positions in each of the two modes. The Graphics fixture passed resize and History checks. The same-process prior-session check passed, and the cost run reported 85 desktop saves with no drops or faults. A separate restart harness passed mocked control-flow checks. The later on-disk comparison is recorded above.
 
 ## Integrated desktop review · 2026-12-15
 
@@ -31,7 +54,7 @@ The [T8 inventory](https://github.com/Kgray44/Astral-Forge/blob/ef7d7aa/qualific
 
 For the private `5023814` desktop, a local notice archive covers the conservative build inventory of 246 Rust and 32 npm dependencies, both font notices and the corresponding MPL source packages. The static x64 WebView2 loader matched [Microsoft.Web.WebView2 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47). Its license and notices are in the private archive. This inventory applies to that build only.
 
-### Open acceptance checks
+### Acceptance checks at the 5023814 milestone
 
 1. Compare an exact on-screen Live Available point against the closed store and an explicit prior-session render in a different process and run. Keep the recorded identity and both clocks. Verify interrupted recovery independently.
 2. Eight of nine event profiles have functional observations. Faults overflowed the callback budget. Subsequent preflight holds provided no trace. Require a clean isolated observation before accepting that profile.
