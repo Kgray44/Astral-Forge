@@ -134,8 +134,9 @@ impl Report {
             && d.contains_key("faults.drain_us")
             && arrivals.is_some_and(bounded)
             && selected.is_some_and(bounded)
-            && d.get("ProcessTrace").is_none_or(|rc| *rc == 0)
-            && d.get("CloseTrace").is_none_or(|rc| *rc == 0)
+            && d.get("OpenTraceW") == Some(&0)
+            && d.get("ProcessTrace") == Some(&0)
+            && d.get("CloseTrace") == Some(&0)
             && !d.contains_key("ControlTraceW.flush")
     }
     fn complete_counts(&self) -> bool {
@@ -321,6 +322,9 @@ mod tests {
             ("watchdog.confirmed", 1),
             ("ControlTraceW.stop", 0),
             ("StartTraceW", 0),
+            ("OpenTraceW", 0),
+            ("ProcessTrace", 0),
+            ("CloseTrace", 0),
             ("aggregate.headers", 2048),
             ("aggregate.decoded", 2048),
             ("aggregate.callbacks", 131071),
@@ -354,6 +358,7 @@ mod tests {
             ("faults.elapsed_us", 520_002),
             ("faults.other_source", 131068),
             ("faults.other_id", u32::MAX),
+            ("OpenTraceW", 1),
             ("ProcessTrace", 1),
             ("CloseTrace", 1),
             ("faults.after_end", 131071),
@@ -363,6 +368,11 @@ mod tests {
             failed.diagnostics.insert(key.into(), value);
             assert_eq!(failed.outcome(), "Incomplete");
         }
+        for key in ["OpenTraceW", "ProcessTrace", "CloseTrace"] {
+            let mut missing = r.clone();
+            missing.diagnostics.remove(key);
+            assert_eq!(missing.outcome(), "Incomplete");
+        }
         for us in [0, 100_001] {
             r.active_us = Some(us);
             assert_eq!(r.outcome(), "Incomplete");
@@ -371,8 +381,6 @@ mod tests {
         r.diagnostics.insert("faults.elapsed_us".into(), 505_001);
         r.diagnostics.insert("faults.after_end".into(), 131061);
         r.diagnostics.insert("faults.other_source".into(), 129020);
-        r.diagnostics.insert("ProcessTrace".into(), 0);
-        r.diagnostics.insert("CloseTrace".into(), 0);
         r.diagnostics.insert("aggregate.target_stop".into(), 1);
         assert_eq!(r.outcome(), "Observed");
         r.loss.as_mut().unwrap().dropped = 1;
