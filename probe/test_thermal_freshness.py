@@ -143,6 +143,14 @@ class TimingVeto(unittest.TestCase):
         self.assertEqual(self.send(7, 5 * SECOND, generation=2, gap=True), "hold")
         self.assertEqual(self.send(8, generation=2), "warming")
 
+    def test_three_second_poll_step_is_fresh_but_restarts_continuity(self):
+        self.send(1, 2 * SECOND)
+        self.send(2, 2 * SECOND)
+        self.assertEqual(self.clock.advances, 1)
+        self.assertEqual(self.send(3, SECOND), "warming")
+        self.assertEqual(self.clock.advances, 0)
+        self.assertEqual(self.feed.value, 72)
+
     def test_reject_rollback_and_replayed_poll_on_rebind(self):
         self.send(1, 0)
         self.feed = Publisher(CPU, 2 * SECOND, 10 * SECOND)

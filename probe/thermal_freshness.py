@@ -110,8 +110,9 @@ class CpuContinuity:
             raise
         if self.epoch != feed.epoch:
             self.invalidate()
-            if (not batch["gap"] or (self.epoch and (
-                    feed.epoch[:2] != self.epoch[:2] or feed.epoch[2] <= self.epoch[2]))):
+            changed_clock = self.epoch and feed.epoch[:2] != self.epoch[:2]
+            retired = self.epoch and feed.epoch[2] <= self.epoch[2]
+            if not batch["gap"] or changed_clock or retired:
                 raise ValueError("Expected a new catalog in the same clock domain")
             self.epoch = feed.epoch
         if batch["gap"] or self.sequence is None or seq != self.sequence + 1:
@@ -124,12 +125,16 @@ class CpuContinuity:
         poll = utc - (mono - anchor)
         if self.anchor == anchor:
             # The UTC projection can jitter slightly for an identical poll.
+            if abs(poll - self.poll) > SECOND // 2:
+                self.invalidate()
             return self.inspect(now_us)
         if (poll % SECOND or (self.anchor is not None
                               and (anchor < self.anchor or poll <= self.poll))):
             self.invalidate()
             return "hold"
-        if self.poll is not None and poll - self.poll > feed.period_us + SECOND:
+        # The clock allowance applies to age at delivery. Continuity requires
+        # consecutive publisher ticks, as in T2's thermal::Shadow.
+        if self.poll is not None and poll - self.poll > feed.period_us:
             self.invalidate()
         self.anchor, self.poll = anchor, poll
         # A prompt read of an old poll still fails. A repeated poll above
