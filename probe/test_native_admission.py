@@ -244,6 +244,20 @@ class Admission(unittest.TestCase):
             proof = json.loads((Path(tmp) / "admission.jsonl").read_text())
             self.assertEqual(proof["reasons"], {"desktop memory": 4, "ready": 4})
 
+    def test_explorer_dashboard_includes_only_the_pinned_lane_count(self):
+        page = Mock()
+        native.dashboard(page)
+        page.get_by_role.assert_called_once_with(
+            "group", name="Telemetry explorer", exact=True
+        )
+        call = page.get_by_role.return_value.get_by_role.call_args
+        self.assertEqual(call.args, ("button",))
+        match = call.kwargs["name"].fullmatch
+        for text in ("Dashboard 4", "Dashboard0", "Dashboard 6"):
+            self.assertIsNotNone(match(text))
+        for text in ("Dashboard", "Saved Dashboard 4", "Dashboard 40", "Dashboard 7"):
+            self.assertIsNone(match(text))
+
     def test_webview_waits_for_page_and_committed_navigation(self):
         context, page = Mock(), Mock(url="about:blank")
         browser = Mock(contexts=[context])

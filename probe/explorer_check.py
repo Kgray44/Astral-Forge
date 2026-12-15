@@ -201,7 +201,13 @@ def run(args):
             page.emulate_media(reduced_motion="no-preference")
             page.wait_for_timeout(1900)
             capture("catalog")
-            page.locator(".workspace button").nth(1).click()
+            if args.hosted:
+                # Exercise the same accessible selector used on the AERO.
+                from native_check import dashboard
+
+                dashboard(page).click()
+            else:
+                page.locator(".workspace button").nth(1).click()
             page.get_by_label("Dashboard name").fill("Bench")
             click("Save")
             page.get_by_label("Chart style").select_option("Dots")

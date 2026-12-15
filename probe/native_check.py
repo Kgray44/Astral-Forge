@@ -520,6 +520,14 @@ def button(page, name):
     return page.get_by_role("button", name=name, exact=True).first
 
 
+def dashboard(page):
+    # The accessible name includes the current count of pinned lanes.
+    # Match the workspace only, never a saved dashboard or a metric action.
+    return page.get_by_role("group", name="Telemetry explorer", exact=True).get_by_role(
+        "button", name=re.compile(r"^Dashboard\s*[0-6]$")
+    )
+
+
 def check(page, prefix, p, folder, port):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -594,7 +602,7 @@ def check(page, prefix, p, folder, port):
     page.get_by_label("Search metrics").fill("GlobalMemoryStatusEx")
     page.get_by_role("button", name="Pin Available", exact=True).click()
     capture("signals")
-    button(page, "Dashboard").click()
+    dashboard(page).click()
     page.locator(".comparison").get_by_role("button", name="History", exact=True).click()
     page.wait_for_function(
         r"""() => Array.from(document.querySelectorAll(".comparison .lane"))
