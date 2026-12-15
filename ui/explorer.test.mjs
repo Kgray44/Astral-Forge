@@ -724,3 +724,76 @@ test("dashboard compatibility cannot collapse two v1 provider identities", () =>
   assert.equal(keyOf("phase1.sentinel", "busy"), nativeKey("busy"));
   assert.notEqual(keyOf("Phase 1", "busy"), nativeKey("busy"));
 });
+
+test("visible Explorer catches up on retained pages without extra polls or unbounded reads", async () => {
+  const session = new Session();
+  session.live.snapshot = { observation: {}, paused: false };
+  session.active = true;
+  const seen = [];
+  const original = globalThis.window;
+  let end = 3,
+    hide = false;
+  try {
+    globalThis.window = {
+      __TAURI_INTERNALS__: {
+        invoke: async (name, req) => {
+          seen.push([name, req.after]);
+          const seq = req.after + 1;
+          if (hide) session.active = false;
+          return {
+            version: 1,
+            body: {
+              run: "r",
+              cursor: seq,
+              more: seq < end,
+              mono_us: seq * 1e6,
+              lost: 0,
+              skipped: 0,
+              dropped: 0,
+              providers: [],
+              frames: [
+                { catalog: req.after ? null : catalog(), batch: batch(seq) },
+              ],
+            },
+          };
+        },
+      },
+    };
+    await Promise.all([session.pull(), session.pull()]);
+    assert.deepEqual(seen, [
+      ["telemetry", 0],
+      ["telemetry", 1],
+      ["telemetry", 2],
+    ]);
+    assert.equal(session.stream.request().after, 3);
+    end = 20;
+    await session.pull();
+    assert.equal(session.stream.request().after, 9);
+    assert.equal(seen.length, 9);
+    hide = true;
+    await session.pull();
+    assert.equal(session.stream.request().after, 9);
+    await session.pull();
+    assert.equal(seen.length, 10);
+    assert.equal(session.pending, false);
+    assert.equal(session.error, "");
+    const broken = {
+      version: 1,
+      body: {
+        run: "r",
+        cursor: 9,
+        more: true,
+        mono_us: 1e7,
+        lost: 0,
+        dropped: 0,
+        skipped: 0,
+        providers: [],
+        frames: [],
+      },
+    };
+    assert.throws(() => session.stream.consume(broken, 0));
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});

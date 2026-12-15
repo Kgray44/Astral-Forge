@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const REVISION: &str = concat!("ignite-f46c4f1+fusion-", env!("CARGO_PKG_VERSION"));
+const REVISION: &str = concat!("ignite-d9b3b54+fusion-", env!("CARGO_PKG_VERSION"));
 const TTL: u64 = 300 * SECOND;
 
 fn reserve_ok(c: &Conditions) -> bool {
@@ -50,6 +50,7 @@ pub struct Update {
     pub run: String,
     pub mono_us: u64,
     pub cursor: u64,
+    pub more: bool,
     pub lost: u64,
     pub frames: Vec<Frame>,
     pub changes: Vec<Transition>,
@@ -877,6 +878,9 @@ impl Fusion {
             run: self.stamp.run.clone(),
             mono_us: metrics::ticks() * 1000,
             cursor,
+            // A page can stop on the byte budget before reaching 16 batches.
+            // Check for another committed cursor without scheduling any work.
+            more: hub.evidence(cursor + 1).is_some(),
             lost: page.lost,
             frames,
             changes: self

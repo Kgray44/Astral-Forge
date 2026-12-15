@@ -10,6 +10,7 @@ export class Session {
   monitor = new Monitor(this.live);
   stream = new Stream(this.live);
   pending = false;
+  private activation = 0;
   async pull() {
     if (
       this.pending ||
@@ -20,19 +21,35 @@ export class Session {
     )
       return;
     this.pending = true;
-    const t = performance.now();
+    const activation = this.activation;
+    const visible = () =>
+      activation === this.activation &&
+      this.active &&
+      this.book.live &&
+      !this.live.snapshot?.paused &&
+      !!this.live.snapshot?.observation;
     try {
-      const frame = await invoke<Update>("telemetry", this.stream.request());
-      if (!this.active || !this.book.live || this.live.snapshot?.paused) return;
-      const received = performance.now();
-      this.stream.consume(frame, received - t);
-      if (frame.body.frames.length) {
-        this.monitor.arrival = received;
-        this.monitor.observe("ingest", performance.now() - received);
+      // Reopening Signals can expose up to 96 already committed batches.
+      // Yield between bounded IPC pages. Never wait for a new sensor poll
+      // to read the next page, or request more once the view has closed.
+      for (let page = 0; page < 6; page++) {
+        if (page) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (!visible()) return;
+        const t = performance.now();
+        const frame = await invoke<Update>("telemetry", this.stream.request());
+        if (!visible()) return;
+        const received = performance.now();
+        this.stream.consume(frame, received - t);
+        if (frame.body.frames.length) {
+          this.monitor.arrival = received;
+          this.monitor.observe("ingest", performance.now() - received);
+        }
+        this.live.status = "Live";
+        this.error = "";
+        if (!frame.body.more) break;
       }
-      this.live.status = "Live";
-      this.error = "";
     } catch {
+      if (!visible()) return;
       this.stream.reset();
       this.fail("Subscription unavailable · retrying");
     } finally {
@@ -133,6 +150,7 @@ export class Session {
     const timer = setInterval(publish, 125);
     return () => {
       this.active = false;
+      this.activation++;
       clearInterval(timer);
     };
   }

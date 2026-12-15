@@ -23,6 +23,7 @@ export type Update = {
     run: string;
     mono_us: number;
     cursor: number;
+    more?: boolean;
     lost: number;
     skipped: number;
     dropped: number;
@@ -90,6 +91,9 @@ export class Stream {
         [u.mono_us, u.cursor, u.lost, u.dropped, u.skipped].every(validInt) &&
         Array.isArray(u.frames) &&
         u.frames.length <= 16 &&
+        (u.more === undefined ||
+          u.more === false ||
+          (u.more === true && u.frames.length > 0)) &&
         Array.isArray(u.providers) &&
         u.providers.length <= 64,
       "Invalid subscription",

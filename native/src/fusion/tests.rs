@@ -629,6 +629,7 @@ fn recorded_tape(data: &[u8], persist: bool) {
             .unwrap();
         assert_eq!(update.body.lost, 0);
         assert!(update.body.cursor > cursor);
+        assert_eq!(update.body.more, update.body.cursor < n as u64);
         for frame in &update.body.frames {
             if let Some(c) = &frame.catalog {
                 known.insert(c.provider.clone(), c.generation);
