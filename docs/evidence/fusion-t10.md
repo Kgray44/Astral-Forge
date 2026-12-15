@@ -1,6 +1,6 @@
 # Universal Telemetry Fusion · engineering evidence
 
-**IN_PROGRESS** · 14 December 2026 · [Draft #16](https://github.com/Kgray44/Astral-Forge/pull/16) · [Inputs, policies and reproduction](../operations/fusion-t10.md) · [Independent acceptance procedure](../operations/qualification-t10.md)
+**IN_PROGRESS** · 14 December 2026 · [Draft #16](https://github.com/Kgray44/Astral-Forge/pull/16) · [Follow-up #21](https://github.com/Kgray44/Astral-Forge/pull/21) · [Inputs, policies and reproduction](../operations/fusion-t10.md) · [Independent acceptance procedure](../operations/qualification-t10.md)
 
 The integrated target is the existing Windows desktop. Independent T8 physical acceptance, licensing review and owner visual acceptance remain open. This report distinguishes retained recordings, injected failures, measurements on disposable hosted Windows and the physical AERO.
 
@@ -124,7 +124,7 @@ Every cached series agreed. The original observations remained available to hist
 
 [T8 independently checked the replay](qualification-t8-restart.json) at `232e516`. The private subset alone had 3,020 final cached rows and 905 newly hidden values. The [independent counter](../../qualification/restart.py) agreed on all eleven originals. No orphan or database sidecar remained after the independent run.
 
-### Current development package
+### Staged development package
 
 `8043907` preserves the native collector and Explorer from the preceding test revision. It includes the Phase 1 memoized chart and fixes a motion leak in activity bars. The old still selector missed the CSS pseudo-elements. The new selector covers them in Flat, when motion is paused and when Windows requests reduced motion. The ordinary WebView smoke checks all eight bars in Flat and checks the Windows preference when active. Each controlled Flat cost window also checks the computed style. The hosted measurements above describe earlier versions.
 
@@ -147,7 +147,7 @@ T8 [independently verified](qualification-t8.md) the overlay and repeated all 38
 
 ### Final controller overlay
 
-Use the `8043907` manifest and **only the `6695135` controller overlay** (SHA-256 `bd704d931a833fef174eba9e29df70f9f981e351b1eccbe3c7f270395b4998aa`). The latter replaces the full earlier overlay. Only the native controller changed among its eight files. We rechecked all seven staged executables and seventeen combined inputs. The desktop and frontend are unchanged.
+The frozen comparison procedure pairs the `8043907` manifest and **only the `6695135` controller overlay** (SHA-256 `bd704d931a833fef174eba9e29df70f9f981e351b1eccbe3c7f270395b4998aa`). The latter replaces the full earlier overlay. Only the native controller changed among its eight files. We rechecked all seven staged executables and seventeen combined inputs. The desktop and frontend are unchanged.
 
 A simulated outer lease release failure exposed a premature success marker. The controller now stages a pending file after owned cleanup and publishes completion by renaming it only after successful outer release. Pending or interrupted attempts are ineligible. Both release outcomes, the [T4 sequence checks](graphics-t4.md#post-capture-cleanup-review) and simulated storage revocation passed in the 40-test probe suite. All 25 T8 Python tests and the independent replay verifier also passed. The earlier T4 recordings predate sequence receipts. The closed replay evidence remains historical. Require full sequence verification before accepting new functional recordings.
 
@@ -182,10 +182,57 @@ At 32,768, four catalogs of 8,192 descriptors each were due together. The Hub ch
 
 The [desktop allowlist](../../native/src/fusion.rs) admits at most two scheduled workers. PnP is capped at 64 descriptors and Windows battery discovery at 128 interfaces with eight fixed gauges each. Each worker activates at most 64 available metrics. Core publication and explicit T1 snapshots use separate calls. This large synthetic case is outside those limits. Keep both the allowlist and current memory limits. Before any expansion, bound the sum of charged catalogs and payloads for all workers due together, check the job count and prove immediate cursor delivery with the [T8 pressure test](../../qualification/README.md). A per-provider series limit alone cannot ensure that outcome.
 
+## Attended Standard walkthrough
+
+Two attempts on 14 December local time used the regular `8043907` public debug stage. The [journey controller](https://github.com/Kgray44/Astral-Forge/blob/7cbce2f/probe/native_check.py) changed only `native_check.py` in the eight-file controller overlay. Its receipt SHA-256 is `be2ccfd0995f8048995895863aeffedc4f5b704a61565bbff346eedd914a9161`. T8 independently verified all seven x64 executables and seventeen inputs. Both attempts are **interrupted**. The existing approval was for a bounded foreground walkthrough only. The controller used a below-normal priority Windows job with an 8% host CPU cap and captured only the owned application. A separate reserve check covered 1,280 MiB on C and 256 MiB on D before the controller’s own 768/256 MiB check.
+
+| Attempt, UTC on 15 December | Result |
+|---|---|
+| 00:13:02–00:15:13 | No launch. Of 120 checks, 113 reported recent input, five a thermal hold and two ready. The longest ready streak was two. |
+| 00:17:11–00:18:03 | One thermal hold followed by four ready checks. Standard opened, then Core, CPU, storage, two disk views, GPU, integrated graphics and Signals were visible. The controller pinned Available. A five-second exact-name lookup missed **Dashboard 4**. The owned tray shutdown completed and postflight showed no remaining worker, gate, sensor engine or conflicting trace. |
+
+The second attempt retained 354 application JPEGs and eight PNGs privately. The Signals still showed sequence 29 marked Stale at 4.2 s with the current value suppressed. The last frame showed sequence 37 marked Good, with 23 chart samples. A read-only check after shutdown found 38 Core batches numbered 1–38 and four `graphics.pnp` batches across three stored epochs. Two Core batches carried gap flags. All three displayed Windows memory readings on sequence 37 agreed with the stored values at six significant digits. The source was `GlobalMemoryStatusEx`. This is evidence of actual Windows data in Sentinel, durable Echo and the native Explorer. It does not establish continuous sampling or the unexecuted Dashboard history assertion.
+
+To reproduce the cross-check with the private, unchanged database, first require the desktop to be closed and no journals or sidecars to be present. Preserve all files if a sidecar exists. Under a fresh offline slot and storage guard, hash the database before and after inspection. Open it read-only and immutable, verify SQLite quick check, application ID 1162037327 and schema 3. For the attempt window join frames to streams by stream ID in cursor order. Check [each payload](../../crates/echo/src/store.rs) for its version, length and CRC before decoding, including catalogs. Match provider version, generation, boot and run, then compare the timestamp, sequence, source, quality, units and values for `free`, `memory` and `total` against the application frame. The 114,688-byte store had no sidecars and its digest was unchanged. Never open a live or changing file as immutable.
+
+### Follow-up changes
+
+- The selector now matches only the Dashboard control and its bounded lane count in the Telemetry explorer group. The hosted UI test reuses the selector. Twenty-four Windows Python controller tests passed at `f6c25c2`.
+- The visible subscriber can read up to six consecutive retained pages per pass. It yields between pages, keeps a single outstanding request and stops on hide, pause, offline replay or exhaustion. A byte-limited short page uses an explicit continuation flag. Age and gap checks still apply. Captured application images cannot establish presented frame pacing. Validate the reported visual skipping separately without the walkthrough’s CPU cap and screenshot overhead.
+- The later Core revision excludes NDIS filter copies. Exclude earlier network throughput readings from acceptance. T5 #20 updates the attended broker handshake. The T4 reader from #19 imports an entire sequence and keeps detached historical tapes available for inspection. Neither change was in the physical package.
+- [First hosted attempt](https://github.com/Kgray44/Astral-Forge/actions/runs/49448346122/job/152215251944) passed the native tests but stopped before synthetic pair import because PowerShell and Rust disagreed on the temporary directory. The follow-up sets both temporary environment variables to the same job directory and keeps the direct-child checks.
+
+### Scheduling in the interrupted run
+
+T8 independently reproduced the three displayed values, the earlier stale state, 2,080 stored samples including 481 nulls, and the following observations. The 38 Core batches had a median interval of 1.031 s. The two gap flags were on the first batch and on sequence two at the transition from catalog generation one to two. Four consecutive PnP batches each carried seven Good readings. The three intervals were 11.297, 10.625 and 10.547 s. These short observations do not qualify sustained delivery at the five-second default.
+
+The PnP batches shared their monotonic stamps with Core 6, 17, 27 and 37. CPU busy was above the 15% idle threshold and physical memory use below 90% at all four dispatches. Idle adaptation does not explain their spacing. The [Echo scheduler policy](../../crates/echo/src/runtime.rs) also applies a floor of 50 times the measured cost, bounded by provider limits. The desktop supplied connection and discovery time as that cost. A target is dispatched on the first eligible controller tick after its deadline.
+
+The last Core ticks before those three jobs were 10.265, 9.609 and 9.515 s after the preceding PnP stamp. Assuming a stable target, a scheduling opportunity on every such tick and no other delays, a target above 10.265 s through 10.547 s fits all three observations. A setup cost above 205.30 ms through 210.94 ms would suffice. The original receipt lacks the scheduler's chosen target and the setup cost, so this is a hypothesis. The updated Observation panel shows policy, actual scheduled range, spacing between consecutive committed batches and optional worker setup time. A test with a 208 ms synthetic setup exercises the 10.4 s floor. This change neither increases polling nor loosens admission.
+
+The follow-up incorporates the shared Phase 1 sky, opening cadence and fixed camera pivot from [3da4de3](https://github.com/Kgray44/Astral-Forge/commit/3da4de3) and adapts the cloud motion checks from 7770d5c. GPU temperature remains unavailable while NVML is inactive. A Windows thermal zone cannot stand in for that sensor. No change was made to First Light thermal protection.
+
+### Hosted follow-up
+
+[Windows at 41e5e2d](https://github.com/Kgray44/Astral-Forge/actions/runs/49448821459/job/152216857074) passed 31 native library tests, two importer unit tests, the collector test, 39 frontend and ignition tests, 44 Python tests, three public recordings and an explicitly generated T4 pair. The native importer and T9 decoder preserved both runs in order and all 54 synthetic observations. The hosted Explorer exercise also passed with the corrected Dashboard selector. The native picker itself was not automated.
+
+Using the same public debug methodology as the earlier hosted comparison, the collector saved 27 with zero drops. The desktop saved 85 with zero drops or faults. The six-second samples below report mean ± sample standard deviation. CPU is normalized across logical processors for the process tree. Summed working sets can double count shared memory. Echo was in memory on a disposable Windows VM.
+
+| Mode | Completed | CPU % | RSS MiB | Median compile ms | Units / active second |
+|---|---:|---:|---:|---:|---:|
+| baseline | 3 / 3 | 0.000 ± 0.000 | 0.00 ± 0.00 | 1.346 ± 0.015 | 711.0 ± 52.8 |
+| collector | 3 / 3 | 0.087 ± 0.075 | 20.37 ± 0.17 | 1.325 ± 0.021 | 755.2 ± 13.0 |
+| spatial | 3 / 3 | 0.347 ± 0.199 | 453.41 ± 14.85 | 1.506 ± 0.067 | 651.2 ± 33.2 |
+| flat | 3 / 3 | 0.239 ± 0.164 | 448.47 ± 20.58 | 1.356 ± 0.041 | 740.6 ± 21.3 |
+| minimized | 3 / 3 | 0.239 ± 0.164 | 443.85 ± 7.38 | 1.319 ± 0.015 | 728.5 ± 44.2 |
+| closed | 3 / 3 | 0.065 ± 0.113 | 45.82 ± 1.05 | 1.253 ± 0.176 | 794.5 ± 104.9 |
+
+Both visible modes returned 64 callbacks per second and 15.7 ms p95. These are browser callbacks. This revision predates the later Starforge motion and cadence display changes. No AERO cost, frame presentation, energy or sustained performance conclusions follow.
+
 ## Exclusions and next gate
 
 The early Rust projection build at `bf9cf41` failed during initialization and was corrected at `beee11c`. The initial Explorer fixture reused a canonical task anchor. T9 corrected that input at `0c5bf37`. Reconciliation with T7 required the native lockfile update at `e173764`. The comparison at `e173764` lost its debugging connection. [The follow-up at `1e02c81`](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) timed out waiting for the first view. Both reported 0 saved and 14 dropped in collector mode with disk admission suspended. Neither contributes to the comparisons. The separate WebView and tray step at `1e02c81` succeeded.
 
 The pins in the matrix are deliberate. Later T2 semantics, T3 cost work and upstream harness and workflow updates remain separate from this staged package. The first two performance tables above predate [T5's temporary diagnostics](https://github.com/Kgray44/Astral-Forge/pull/17) and the schema 3 upgrade. No private media, trace contents, host identifiers or vendor packages are included.
 
-No T10 AERO session was admitted. Before any physical trial, repeat the independent checks for ownership, active collectors, storage on both drives, confirmed thermal sources and watchdog readiness. An unidentified temperature cannot clear a workload. T8 still needs installed application trials, source-by-source accuracy and loss checks, durable Echo reopen through the real desktop, controlled fault and recovery trials, matched overhead by profile, energy, wake behavior, presented frames, stability, accessibility and display evidence. The live low-level hardware paths and attended diagnostics remain unqualified. No profile authorizes hardware tuning or elevation.
+Neither T10 AERO walkthrough completed. Before any further physical trial, repeat the independent checks for ownership, active collectors, storage on both drives, confirmed thermal sources and watchdog readiness. An unidentified temperature cannot clear a workload. T8 still needs installed application trials, source-by-source accuracy and loss checks, durable Echo reopen through the real desktop, controlled fault and recovery trials, matched overhead by profile, energy, wake behavior, presented frames, stability, accessibility and display evidence. The live low-level hardware paths and attended diagnostics remain unqualified. No profile authorizes hardware tuning or elevation.
