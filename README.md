@@ -109,9 +109,9 @@ npm run build -- --plain
 
 The command above selects the public visuals. Licensed users can run `npm run licensed` with `REACTBITS_LICENSE_KEY` supplied privately, then `npm run build`. Keep the key, `dist`, `restricted-assets` and all captures private.
 
-## Verify and reproduce
-
 These commands describe the original First Light setup. Keep live collection and physical tests separate from the native desktop. Review the [safety and privacy requirements](docs/governance/safety.md) and confirm current hardware, storage and stop conditions before any live run.
+
+## Verify and reproduce
 
 - `python -m unittest discover -s probe` runs the isolated safety tests. `python probe/observe.py journey` captures the live walkthrough under output/playwright. `python probe/display_check.py` checks high DPI and a labeled missing-sensor fixture. `python probe/cost.py` compares observer modes.
 - Run `probe/inventory.ps1` locally for capability checks. Inspect the [evidence and bounds](docs/evidence/first-light.md) before testing. The lab assumes this reference laptop, AC, checkout on C, writable D and the local ReserveGuard. Keep the terminal visible. Stop with Ctrl+C or create `captures/STOP`. Input cancels the current case and subsequent cases wait for idle.
