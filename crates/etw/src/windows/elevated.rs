@@ -2,6 +2,7 @@
 //! The parent owns the machine lease and the T0 budget. A fresh, single-instance
 //! pipe authenticated in both directions is required even for a direct invocation.
 mod confirmation;
+pub(crate) mod service;
 use super::*;
 use crate::diagnostic::{self, Report};
 use astral_sentinel::admission::{machine::QUALIFICATION_NAME, Conditions};
@@ -246,6 +247,12 @@ impl Pipe {
         }
     }
     fn client(name: &[u16]) -> Result<(Self, OwnedHandle), Startup> {
+        Self::connect(name, verify_controller)
+    }
+    fn connect(
+        name: &[u16],
+        check: impl FnOnce(u32) -> Result<OwnedHandle, Startup>,
+    ) -> Result<(Self, OwnedHandle), Startup> {
         unsafe {
             // Never lend a privileged impersonation context to a pipe server.
             let h = own(CreateFileW(
@@ -266,23 +273,25 @@ impl Pipe {
             if SetNamedPipeHandleState(h.as_raw_handle(), &mode, null(), null()) == 0 {
                 return Err(Startup::PipeMode);
             }
-            Ok((Self(h), verify_controller(pid)?))
+            Ok((Self(h), check(pid)?))
         }
     }
-    fn accept(&self, child: &OwnedHandle, cancel: &Cancellation) -> Result<(), Fault> {
+    fn accept(&self, child: &service::Worker, cancel: &Cancellation) -> Result<(), Fault> {
         let start = Instant::now();
-        let wanted = unsafe { GetProcessId(child.as_raw_handle()) };
-        if wanted == 0 {
-            return Err(Fault::Denied);
-        }
+        let limit = if matches!(child, service::Worker::Review(_)) {
+            Duration::from_secs(90)
+        } else {
+            START
+        };
         loop {
             cancel.check()?;
-            if start.elapsed() >= START {
+            if start.elapsed() >= limit {
                 return Err(Fault::Timeout);
             }
-            if unsafe { WaitForSingleObject(child.as_raw_handle(), 0) } != WAIT_TIMEOUT {
-                return Err(Fault::Disconnected);
-            }
+            let Some(wanted) = child.pid()? else {
+                thread::sleep(STEP);
+                continue;
+            };
             let mut pid = 0;
             if unsafe { GetNamedPipeClientProcessId(self.0.as_raw_handle(), &mut pid) } != 0
                 && pid != 0
@@ -446,6 +455,16 @@ pub fn request_with_signal<A>(
     admit: impl FnOnce(Config) -> Result<A, Fault>,
     ready: impl FnOnce() -> Result<(), Fault>,
 ) -> Result<Report, AttemptFailure> {
+    request_inner(profile, cancel, admit, ready, false)
+}
+
+fn request_inner<A>(
+    profile: Profile,
+    cancel: &Cancellation,
+    admit: impl FnOnce(Config) -> Result<A, Fault>,
+    ready: impl FnOnce() -> Result<(), Fault>,
+    direct: bool,
+) -> Result<Report, AttemptFailure> {
     let c = diagnostic::config(profile).map_err(at("profile"))?;
     cancel.check().map_err(at("preflight"))?;
     access::require_process_identity().map_err(at("identity"))?;
@@ -454,7 +473,7 @@ pub fn request_with_signal<A>(
     let id = nonce().map_err(at("nonce"))?;
     let pipe = Pipe::server(&id).map_err(at("pipe"))?;
     let start = Instant::now();
-    let process = launch(&id, profile, cancel)?;
+    let process = service::Worker::start(&id, profile, cancel, direct)?;
     let mut lease = None;
     let started = (|| {
         pipe.accept(&process, cancel)
@@ -473,7 +492,7 @@ pub fn request_with_signal<A>(
     let _lease = lease;
     if let Err(mut failure) = started {
         drop(pipe);
-        failure.worker_exit = wait_for_worker(&process);
+        failure.worker_exit = process.wait();
         if failure.stage == "worker_identity" && failure.fault == Fault::Disconnected {
             if let Some(stage) = failure.worker_exit.and_then(Startup::from_exit) {
                 failure.stage = stage.stage();
@@ -518,7 +537,9 @@ pub fn request_with_signal<A>(
     })();
     drop(pipe);
     // Closing the pipe signals cancellation. Never target a process by name.
-    let code = wait_for_worker(&process).ok_or_else(|| at("worker_exit")(Fault::Timeout))?;
+    let code = process
+        .wait()
+        .ok_or_else(|| at("worker_exit")(Fault::Timeout))?;
     let mut r = result.map_err(|fault| AttemptFailure {
         worker_exit: Some(code),
         ..at(if ready.is_some() {
@@ -579,6 +600,14 @@ impl From<Startup> for WorkerError {
 
 fn dispatch(args: &[String]) -> Option<Result<(), WorkerError>> {
     match args.first()?.as_str() {
+        "--diagnostics-service" => Some(match args {
+            [_, owner] => service::run(owner),
+            _ => Err(Fault::Invalid.into()),
+        }),
+        "--review-diagnostic" => Some(match args {
+            [_, nonce, p] => service::review(nonce, p),
+            _ => Err(Fault::Invalid.into()),
+        }),
         VERB => Some(match args {
             [_, id] => bootstrap(id),
             _ => Err(Fault::Invalid.into()),
@@ -781,6 +810,13 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
                     .collect();
                 report.loss = Some(summary.loss);
                 report.active_us = Some(summary.active_us);
+                let excess = summary
+                    .active_us
+                    .saturating_sub(u64::from(c.duration_ms) * 1000);
+                report.diagnostics.insert(
+                    "duration.overrun_us".into(),
+                    excess.min(u64::from(u32::MAX)) as u32,
+                );
                 report.limit_reached = summary.limit_reached;
             }
             p.handle(Request::Shutdown, cancel)?;

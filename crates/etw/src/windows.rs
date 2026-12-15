@@ -660,7 +660,11 @@ fn record_with_lease(
                 break;
             }
         }
-        thread::sleep(Duration::from_millis(5));
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left <= Duration::from_millis(2) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(5).min(left - Duration::from_millis(2)));
     }
     let ended = qpc();
     let early_target = full.load(Ordering::Acquire) && Instant::now() < deadline;
