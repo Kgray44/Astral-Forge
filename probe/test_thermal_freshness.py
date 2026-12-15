@@ -212,6 +212,7 @@ class ThermalFreshness(unittest.TestCase):
             self.assertEqual((valid["scope"], valid["cpu_current"], valid["gpu_current"]),
                              ("catalog", 1, 1))
             for v, bad in ((True, body), (1, dict(body, id=" ")), (1, dict(body, id="a"*513)),
+                           (1, dict(body, id="a\x00b")), (1, dict(body, id="a\x7fb")),
                            (1, dict(body, closed=False)), (1, dict(body, batches=[])),
                            (1, dict(body, batches=[{}]*4097))):
                 with self.assertRaises(ValueError):

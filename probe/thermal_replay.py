@@ -120,6 +120,7 @@ def _replay(path):
         tape_id = body.get("id")
         if (type(tape["version"]) is not int or tape["version"] != 1
                 or not isinstance(tape_id, str) or not tape_id.strip()
+                or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in tape_id)
                 or len(tape_id.encode("utf-8")) > 512
                 or body["closed"] is not True or not isinstance(body["catalog"], dict)
                 or type(body["catalog"]["generation"]) is not int
