@@ -23,8 +23,29 @@ def optional(read):
 class Sentinel:
     def __init__(self):
         self.gpu = None
+        self.nvml_started = False
+        self.query = None
+        try:
+            self._open()
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        query, self.query = self.query, None
+        self.gpu = None
+        try:
+            if query is not None:
+                pdh.CloseQuery(query)
+        finally:
+            if self.nvml_started:
+                self.nvml_started = False
+                nv.nvmlShutdown()
+
+    def _open(self):
         try:
             nv.nvmlInit()
+            self.nvml_started = True
             self.gpu = nv.nvmlDeviceGetHandleByIndex(0)
         except nv.NVMLError:
             pass
@@ -76,7 +97,7 @@ class Sentinel:
             net.bytes_sent,
         ]
 
-    def sample(self):
+    def sample(self, *, identify_gpu=False):
         start = time.monotonic()
         pdh.CollectQueryData(self.query)
         d = {
@@ -89,6 +110,10 @@ class Sentinel:
             d["zone"] = round(d["zone"] / 10 - 273.15, 2)
         h = self.gpu
         if h:
+            if identify_gpu:
+                # Same handle, same freshness budget as the temperature.
+                # A failed query or unexpected model stops the UI trial.
+                d["nvml_device"] = nv.nvmlDeviceGetName(h)
             d.update(
                 gpu=optional(lambda: nv.nvmlDeviceGetUtilizationRates(h).gpu),
                 temp=optional(lambda: nv.nvmlDeviceGetTemperature(h, 0)),

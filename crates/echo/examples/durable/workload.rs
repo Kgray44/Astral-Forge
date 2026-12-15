@@ -178,7 +178,7 @@ fn catalog(f: Family, generation: u64) -> Catalog {
 impl Source {
     pub fn tick(&mut self, second: u64) -> Vec<Batch> {
         let f = self.family;
-        if f.task() && (second == 21 || second == 41) {
+        if f.task() && second > 1 && (second - 1).is_multiple_of(20) {
             self.catalog = Arc::new(catalog(f, self.catalog.generation + 1));
             self.sequence = 0;
         }

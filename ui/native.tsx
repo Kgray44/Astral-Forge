@@ -32,7 +32,7 @@ import {
   type Metric,
   type Snapshot,
 } from "./contract";
-import { Topology as Scene, Trace, nodes as layout, fmt } from "./scene";
+import { Topology as Scene, Trace, nativeNodes as layout, fmt } from "./scene";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
@@ -79,7 +79,7 @@ const icons = [Orbit, Layers, Activity, History];
 const notes: Record<string, string> = {
   busy: "Reported frequency is a Windows counter. Effective clocks and die temperature are unavailable.",
   read: "Windows physical disk numbers can change after reconnecting a drive. Rates include cached activity.",
-  zone: "Unmapped thermal zone. CPU die temperature and fan speed are unavailable.",
+  temp: "NVIDIA GPU sensor. CPU die temperature is unavailable. The unidentified Windows zone is listed separately in Signals.",
   rx: "Non-loopback adapters, including virtual interfaces. Arrows show receive and transmit activity.",
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
   igpu: "No verified engine mapping. The generic GPU power channel remains unassigned.",
@@ -304,8 +304,8 @@ function App() {
         focus === "read"
           ? "Physical disks"
           : m?.device.split(".").slice(0, 2).join(" ") + " · " + m?.name,
-      rx: "All non-loopback interfaces",
-      zone: m?.device,
+      rx: "Adapters excluding loopback and filters",
+      temp: b?.gpu,
       memory: "Physical memory",
       igpu: "Integrated graphics",
       npuW: "Neural processor",
@@ -360,6 +360,7 @@ function App() {
       className={
         "app native " +
         (page === 2 ? "explorer-page " : "") +
+        (compact ? "compact " : "") +
         (animate ? "" : "still")
       }
       data-render={animate && page < 2 ? "spatial" : "suspended"}
@@ -443,8 +444,6 @@ function App() {
                     frame={film.plate}
                     active={animate}
                     compact={compact}
-                    focus={n.key}
-                    atlas={atlas}
                   />
                 }
                 capabilities={capabilities}

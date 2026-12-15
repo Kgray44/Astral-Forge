@@ -38,6 +38,16 @@
       el(skip)?.click();
       await wait(() => el(".status .on"), "live");
       await sleep(4000);
+      const clouds = () => getComputedStyle(el(".camera"), "::before");
+      const frozen = () =>
+        clouds().animationName === "none" &&
+        getComputedStyle(el(".camera"), "::after").animationName === "none";
+      if (!el('.node[data-channel="temp"]') || el('.node[data-channel="zone"]'))
+        throw Error("temperature identity");
+      const first = clouds().transform;
+      await sleep(350);
+      if (clouds().animationName !== "cloudDrift" || clouds().transform === first)
+        throw Error("cloud motion stalled");
       const views = ["spatial", "flat", "minimized"];
       let index = 0;
       for (let i = 0; i < views.length; i++) {
@@ -52,12 +62,21 @@
               (mode === "flat" ? "suspended" : "spatial") &&
             el(".status .on");
           await wait(ready, mode);
+          if (mode === "flat") {
+            if (!frozen()) throw Error("flat cloud animation");
+            const style = getComputedStyle(el(".node i"), "::after");
+            if (
+              style.transitionDuration !== "0s" ||
+              style.animationName !== "none"
+            )
+              throw Error("flat activity animation");
+          }
           if (mode === "minimized") {
             let hidden = false;
             const observer = new MutationObserver(() => {
               if (
                 el('.native[data-visible="false"][data-render="suspended"]') &&
-                !el("canvas")
+                !el("canvas") && frozen()
               )
                 hidden = true;
             });

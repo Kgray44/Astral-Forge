@@ -3,6 +3,22 @@ import assert from "node:assert/strict";
 import { families, device, createPort } from "./integration.mjs";
 import { startup, cue, arrival, reveal, hits, modes } from "./choreography.mjs";
 import { parts, run } from "../../branding/source/paths.mjs";
+import { presentationCadence } from "./cadence.mjs";
+
+test("native pacing uses even refresh steps, recovers from stalls and resets on resume", () => {
+  for (const [hz, stride] of [[60, 1], [120, 2], [144, 2], [165, 3], [240, 4]]) {
+    const due = presentationCadence();
+    const draws = [];
+    for (let i = 0; i < hz * 2; i++) {
+      if (due(1000 / hz + (i % 2 ? 0.3 : -0.3)) && i >= 18) draws.push(i);
+    }
+    assert.ok(draws.length >= 90);
+    assert.ok(draws.slice(1).every((f, i) => f - draws[i] === stride));
+    assert.equal(due(91), true);
+    assert.equal(due(0), true);
+    assert.equal(due(16.67), true);
+  }
+});
 const event = {
   boot: "one",
   kind: "gpu",

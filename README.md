@@ -6,7 +6,7 @@
 
 Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
 
-> **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
+> **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. Two AERO comparisons completed. The second verified the revised network counters against First Light over a short window. Live visual and performance qualification remain open. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
 
 In the native candidate, open **Signals → Telemetry Explorer** for searchable hardware, synchronized live and historical dashboards, local recording comparison and interface overhead. [T9 walkthrough, measurements and limits](docs/evidence/telemetry-explorer.md)
 
@@ -36,6 +36,8 @@ Astral Forge distinguishes an application merely being open from active foregrou
 | Horizon | Longitudinal performance intelligence |
 
 ## Echo history and analysis
+
+The [T7 retention follow-up](docs/evidence/echo-retention.md) compares snapshot reads and compressed rollups with the previous storage format, including interruption and storage pressure tests.
 
 Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay and failure recovery. The [durable history study](docs/evidence/echo-durable.md) measures 1,000–10,000 active synthetic series with simultaneous readers and retention. The [T10 handoff](docs/design/echo-t7.md#t10-storage-handoff) describes one Echo writer, read-only queries and owner-configured reserves.
 

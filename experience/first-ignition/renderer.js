@@ -12,6 +12,7 @@ export function studio(
   master = false,
   baked = null,
   abbreviated = false,
+  native = false,
 ) {
   const start = performance.now();
   const renderer = new T.WebGLRenderer({
@@ -56,7 +57,7 @@ export function studio(
   const camera = new T.PerspectiveCamera(42, width / height, 8, 8500),
     flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const haze = pass(cloud),
-    background = pass(sky),
+    background = pass(native ? "#define NATIVE_SKY\n" + sky : sky),
     post = pass(finish);
   const fog = new T.WebGLRenderTarget(
     master ? 3840 : 1536,

@@ -307,13 +307,11 @@ export function useIgnition(data, visible, reduced, home) {
 }
 
 const Field = memo(Galaxy);
-/** @type {import("react").ComponentType<{frame:HTMLCanvasElement|null,active:boolean,compact:boolean,focus:string,atlas:boolean}>} */
+/** @type {import("react").ComponentType<{frame:HTMLCanvasElement|null,active:boolean,compact:boolean}>} */
 export const Arrival = memo(function Arrival({
   frame,
   active,
   compact,
-  focus,
-  atlas,
 }) {
   const holder = useRef(),
     [burst, setBurst] = useState(false);
@@ -373,18 +371,23 @@ export const Arrival = memo(function Arrival({
     };
   }, [frame, active]);
   useEffect(() => {
-    if (!active || compact || !licensed) {
+    // Only a completed handoff gets a burst. Changing Atlas targets must
+    // never allocate another field or restart the effect.
+    if (!active || compact || !licensed || !frame || !delay.current) {
       setBurst(false);
       return;
     }
     const wait = Math.max(0, delay.current - performance.now());
-    const start = setTimeout(() => setBurst(true), wait);
+    const start = setTimeout(() => {
+      delay.current = 0;
+      setBurst(true);
+    }, wait);
     const end = setTimeout(() => setBurst(false), wait + 2100);
     return () => {
       clearTimeout(start);
       clearTimeout(end);
     };
-  }, [active, compact, focus, atlas]);
+  }, [active, compact, frame]);
   return (
     <>
       <div className="arrival" ref={holder}>

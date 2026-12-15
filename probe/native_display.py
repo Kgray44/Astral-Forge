@@ -3,26 +3,57 @@
 from pathlib import Path
 import argparse
 import json
+import sys
+import subprocess
 import time
 
-from native_check import ready, button, sync_playwright, walkthrough_job, stop
+from native_check import button, enrolled_collector, supervised, sync_playwright, stop
 from observe import launch
-import win32api
-import win32job
 
 
-def review(source, film):
-    ready()
-    assert source.resolve().is_relative_to(Path("captures").resolve())
-    assert source.stat().st_size <= 2 << 20
-    rows = [json.loads(line) for line in source.read_bytes().splitlines()]
-    assert 1 <= len(rows) <= 32
-    assert all(b["version"] == 1 for b in rows)
-    prefix = Path("captures") / ("design-" + str(time.time_ns()))
-    prefix.mkdir()
-    print(prefix, flush=True)
-    job = walkthrough_job()
-    win32job.AssignProcessToJobObject(job, win32api.GetCurrentProcess())
+def recording(source):
+    source = source.resolve(strict=True)
+    if not source.is_relative_to(Path("captures").resolve()) or not source.is_file():
+        raise ValueError("Expected a private recording under captures")
+    with source.open("rb") as stream:
+        data = stream.read((2 << 20) + 1)
+    if len(data) > 2 << 20:
+        raise ValueError("Recording exceeds 2 MiB")
+    rows = [json.loads(line) for line in data.splitlines()]
+    if not 1 <= len(rows) <= 32 or any(b["version"] != 1 for b in rows):
+        raise ValueError("Expected 1 to 32 version 1 snapshots")
+    return rows
+
+
+def exercise(args, prefix, monitor):
+    # Keep the parent and its watchdog outside the kill-on-close job.
+    command = [
+        sys.executable,
+        "-B",
+        "-c",
+        "import sys; from pathlib import Path; sys.path.insert(0, 'probe'); "
+        "from native_display import review; "
+        "review(Path(sys.argv[1]), sys.argv[2] == '1', Path(sys.argv[3]))",
+        str(args.recording),
+        str(int(args.film)),
+        str(prefix),
+    ]
+    deadline = time.monotonic() + 155
+    with enrolled_collector(command, monitor, walkthrough=True, stderr=None) as child:
+        while time.monotonic() < deadline:
+            monitor.verify()
+            try:
+                result = child.wait(timeout=0.7)
+            except subprocess.TimeoutExpired:
+                continue
+            if result != 0:
+                raise InterruptedError("Design replay did not finish")
+            return
+        raise InterruptedError("Design replay timed out")
+
+
+def review(source, film, prefix):
+    rows = recording(source)
     with sync_playwright() as pw:
         browser = launch(pw)
         size = dict(width=1440, height=900)
@@ -41,7 +72,7 @@ def review(source, film):
             + json.dumps("First Ignition" if film else "Instant")
             + """);
           const batches="""
-            + json.dumps(rows)
+            + json.dumps(rows, allow_nan=False)
             + """;
           const last=batches.at(-1);
           Date.now=()=>last.utc;
@@ -136,9 +167,15 @@ def review(source, film):
     assert not errors, errors
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("recording", type=Path)
     parser.add_argument("--film", action="store_true")
     args = parser.parse_args()
-    review(args.recording, args.film)
+    recording(args.recording)
+    args.mode = "design"
+    supervised(args, exercise)
+
+
+if __name__ == "__main__":
+    main()

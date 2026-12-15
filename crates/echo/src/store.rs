@@ -29,6 +29,7 @@ pub const SECOND: u64 = 1_000_000;
 pub const DAY: u64 = 86_400 * SECOND;
 const MIB: u64 = 1 << 20;
 const APP: i32 = 1162037327;
+const SCHEMA: i32 = 3;
 type Result<T> = std::result::Result<T, Fault>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -88,7 +89,7 @@ impl Policy {
         }
         Ok(())
     }
-    /// Database and a full rollback journal including header and page overhead.
+    /// Main file, journal or bounded WAL with checkpoint and header headroom.
     pub fn reservation(&self) -> u64 {
         (3 * self.mib.min(4096) + 8) * MIB
     }
@@ -221,6 +222,7 @@ pub struct Store {
     admit: Box<dyn Fn(u64) -> Result<()> + Send>,
     costs: Costs,
     epochs: catalog::Epochs,
+    wal: std::cell::OnceCell<std::path::PathBuf>,
 }
 
 impl Store {
@@ -273,7 +275,7 @@ impl Store {
             {
                 return Err(Fault::Incompatible);
             }
-        } else if app != APP || !(1..=2).contains(&version) {
+        } else if app != APP || !(1..=SCHEMA).contains(&version) {
             return Err(Fault::Incompatible);
         }
         let check: String = conn
@@ -301,6 +303,9 @@ impl Store {
         if version < 2 {
             tx.execute_batch(include_str!("rollup.sql")).map_err(db)?;
         }
+        if version < 3 {
+            tx.execute_batch(include_str!("blocks.sql")).map_err(db)?;
+        }
         tx.commit().map_err(db)?;
         Ok(Self {
             conn,
@@ -308,6 +313,7 @@ impl Store {
             admit,
             costs: Costs::default(),
             epochs: Default::default(),
+            wal: Default::default(),
         })
     }
 
@@ -385,7 +391,7 @@ impl Store {
         cancel: &Cancellation,
     ) -> Result<i64> {
         cancel.check()?;
-        (self.admit)(self.policy.reservation())?;
+        self.prepare_write()?;
 
         let first = &batches[0].stamp;
         let t = Instant::now();
@@ -459,7 +465,7 @@ impl Store {
             let mut lo = mono;
             for s in &mut b.samples {
                 lo = lo.min(mono - s.age_us);
-                if s.value.is_some() && s.age_us >= epoch.stale[s.id.as_str()] {
+                if s.value.is_some() && s.age_us >= epoch.fields[s.id.as_str()].stale_us {
                     s.expire(Quality::Stale)
                 }
             }
@@ -624,7 +630,7 @@ impl Store {
     pub fn begin(&mut self, id: &str, env: &Environment) -> Result<()> {
         recording_id(id)?;
         env.validate()?;
-        (self.admit)(self.policy.reservation())?;
+        self.prepare_write()?;
         let data = pack(encoded(env)?, self.policy.codec)?;
         self.conn
             .execute(
@@ -671,7 +677,7 @@ impl Recording for Store {
     }
     fn finish(&mut self, id: &str) -> Result<()> {
         recording_id(id)?;
-        (self.admit)(self.policy.reservation())?;
+        self.prepare_write()?;
         let count=self.conn.execute("UPDATE recordings SET finished=1 WHERE id=? AND finished=0 AND EXISTS(SELECT 1 FROM streams WHERE recording=?)",params![id,id]).map_err(db)?;
         if count == 1 {
             Ok(())
