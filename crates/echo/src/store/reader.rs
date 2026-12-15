@@ -178,6 +178,18 @@ impl HistoryReader {
     pub fn history(&mut self, id: i64, w: &Window, cancel: &Cancellation) -> Result<Page> {
         self.0.history(id, w, cancel)
     }
+    /// Project one dashboard lane from committed raw frames. The active
+    /// frames statement pins the same SQLite snapshot for its catalog lookups.
+    pub fn series_utc(
+        &mut self,
+        provider: &str,
+        metric: &str,
+        start: u64,
+        end: u64,
+        cancel: &Cancellation,
+    ) -> Result<SeriesPage> {
+        self.0.series_utc(provider, metric, start, end, cancel)
+    }
     pub fn summaries(
         &mut self,
         id: i64,
@@ -189,8 +201,8 @@ impl HistoryReader {
     ) -> Result<Vec<(u64, Summary)>> {
         self.0.summaries(id, metric, width, from, through, limit)
     }
-    /// Consistent snapshot across pages. Bound the window, as a long snapshot can
-    /// delay the single rollback-journal writer.
+    /// Consistent snapshot across pages. Bound the window because a long
+    /// snapshot can delay WAL checkpoints.
     pub fn track(
         &mut self,
         id: i64,
