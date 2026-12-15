@@ -52,6 +52,7 @@ import {
 } from "./ignition";
 import "./starforge.css";
 import "./appearance.css";
+import "./finish.css";
 import { useParallax } from "./parallax";
 
 type Node = {

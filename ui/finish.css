@@ -1,0 +1,65 @@
+/* Spatial only. A fixed cool key from the upper left, warm grazing
+   reflection on the opposing bevel. Never move lighting with the cursor. */
+.platform > svg, .platform > canvas, .native .globeGrip .world {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.platform > canvas[data-ready] + svg { opacity: 0; }
+.native.spatial-ui .space .shell:has(.world[data-ready]) :is(.meridian,.star,.corona) {
+  opacity: 0;
+}
+.native.spatial-ui .space .sun.shell:has(.world[data-ready]) {
+  background: radial-gradient(circle, #1878c452 54%, #1e7fff1a 62%, transparent 71%);
+}
+.native.spatial-ui .space .shell:has(.world[data-ready]) .ring { opacity: .13; }
+.native.spatial-ui .space .sun:not(.shell) .corona {
+  background: radial-gradient(circle, #071427 26%, #142737a3 60%, #060b12 66%, #bbd5ed 67%, transparent 68%),
+    conic-gradient(from 12deg, #13212f, #ffcf8d, #090f14 30%, #75adcf 57%, #121d27 75%, #e9f6ff 90%, #13212f);
+  box-shadow: inset 0 -4px 8px #000a, 0 7px 26px #020509b3;
+}
+.native.spatial-ui {
+  --machined: linear-gradient(114deg, #d9f5ff26, #798eb60a 19%, #0813210a 55%, #dae8ff0f 86%, #ffcb7709);
+  --glass: linear-gradient(161deg, #0d1b2dda, #030913a3 51%, #0c1c2fde);
+  --inlay: inset 0 1px #e0f2ff70, inset 0 2px #030910, inset 0 -1px #b8c8d940, inset 1px 0 #dce8ff21;
+}
+.native.spatial-ui .space:not(.flat) .node i, .native.spatial-ui .name i {
+  border: 2px solid transparent;
+  background:
+    radial-gradient(circle at 50% 74%, color-mix(in srgb, var(--c) 16%, #101921), #050a11 75%) padding-box,
+    conic-gradient(from -68deg, #455565, #d4e5ed 8%, #293139 22%, #060b10 44%, #b3b1a6 64%, #1d252e 79%, #455565) border-box;
+  box-shadow: inset 0 2px 5px #000, inset 0 -1px #fff5, 0 0 0 1px #02050a, 0 6px 13px #000a;
+}
+.native.spatial-ui .space:not(.flat) .node[aria-pressed=true] i {
+  outline: 1px solid color-mix(in srgb, var(--c) 82%, transparent);
+  outline-offset: 2px;
+  box-shadow: inset 0 -2px 7px color-mix(in srgb, var(--c) 35%, transparent), 0 2px 6px #000a;
+}
+.native.spatial-ui .space:not(.flat) .node {
+  background: radial-gradient(ellipse closest-side at 46% 52%, #010712 20%, #010712cc 66%, transparent 109%);
+}
+.native.spatial-ui header, .native.spatial-ui footer {
+  background: var(--machined), linear-gradient(180deg, #101e2bf7, #050a11fa);
+  box-shadow: inset 0 1px #fff3, inset 0 -1px #87949e52, 0 5px 16px #02060e9c;
+}
+.native.spatial-ui nav {
+  background: var(--machined), linear-gradient(#030812ee, #122132ba);
+  box-shadow: var(--inlay), 0 2px #101c27, 0 3px #718697, 0 6px #060b12, 0 10px 17px #0009;
+}
+.native.spatial-ui aside {
+  background: var(--machined), var(--glass);
+  border-left-color: #a1b9c4;
+  box-shadow: var(--inlay), -2px 2px #05080f, -5px 4px #314251, -6px 4px #8a9ba9, -8px 5px #0a0e15, -12px 12px 24px #01040a94;
+}
+.native.spatial-ui .strip > button {
+  background: radial-gradient(ellipse at 40% 100%, color-mix(in srgb, var(--c) 13%, transparent), transparent 73%),
+    var(--machined), var(--glass);
+  box-shadow: var(--inlay), 0 2px #050913, 0 4px #263440, 0 5px #738492, 0 11px 18px #0009;
+}
+.native.spatial-ui .strip > button:is(:hover,:focus-visible) {
+  background-color: color-mix(in srgb, var(--c) 35%, #18293a);
+}
+.native.spatial-ui .strip > button[aria-pressed=true] {
+  box-shadow: var(--inlay), 0 1px var(--c), 0 4px #293b4b, 0 5px #7b92a6, 0 12px 24px #000a;
+}
