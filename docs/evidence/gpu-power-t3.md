@@ -1,6 +1,6 @@
 # T3 power-aware graphics handoff to T10
 
-**IMPLEMENTED · physical qualification pending.** The [baseline matrix](gpu-t3.md) records the earlier AERO X16 observations. The addendum at `a34f31b`, hardened in `bd04b4b`, was checked against main `f8d3b26` on 2026-12-14. The desktop host remains separately owned. No hardware, power policy, clocks or display routes changed.
+**IMPLEMENTED Â· physical qualification pending.** The [baseline matrix](gpu-t3.md) records the earlier AERO X16 observations. The addendum at `a34f31b`, hardened in `bd04b4b`, was checked against main `f8d3b26` on 2026-12-14. The desktop host remains separately owned. No hardware, power policy, clocks or display routes changed.
 
 ## Recommended starting policy
 
@@ -8,9 +8,9 @@ Intervals below are seconds per **source**, including all devices it enumerates.
 
 | T10 profile | PnP | DXCore graphics engines | DXGI, KMT and paths | Full DXCore | Client scan | Direct vendor |
 |---|---:|---:|---:|---:|---:|---|
-| Passive, default | 5 | — | — | — | — | — |
-| Standard | 2 | 2 | 60 | — | — | — |
-| Gaming | 1 | 1 | 60 | — | — | One of NVML, ADL2 or IGCL every 5 s if separately cleared |
+| Passive, default | 5 | â€” | â€” | â€” | â€” | â€” |
+| Standard | 2 | 2 | 60 | â€” | â€” | â€” |
+| Gaming | 1 | 1 | 60 | â€” | â€” | One of NVML, ADL2 or IGCL every 5 s if separately cleared |
 | Engineering | 1 | 1 | 30 | 1 instead of graphics engines | 10 on request | One of the same every 5 s or public NVAPI every 30 s |
 
 Dormant stops all T3 workers. Keep passive on battery, when ownership is uncertain or until the new paths qualify. Default engineering to T2 when a sensor producer exists. Vendor activation remains optional even in gaming. Full DXCore and clients require ready compute devices too. The graphics-only source restricts the requested list to D3D12 graphics, with no guarantee that creating the factory itself is inert. Leave XRT on demand and separate from polling. Do not start T3 diagnostics during performance, trace, benchmark or other qualification windows.
@@ -76,13 +76,13 @@ Windows MSVC x64, Rust 1.99.1, Python 3.12.10. The [Windows and Ubuntu checks](h
 
 After T2, T4 and T8 coordination and HWiNFO exit, each attempt used a fresh storage check and the T8 machine mutex. The PnP reference, receipt budget and each additional reader went through the same Governor. The [active-only controller](../../crates/gpu/cost.py) admits the First Light checks separately under the low-level mutex. They initialize NVML and can affect timing and power. Exclude these diagnostics from performance comparisons and wake attribution. A D0 report is a cached Windows observation. A transition between two observations can go undetected.
 
-At 21:12:44 UTC, three PnP observations reported the Radeon and NVIDIA GPUs in D0 and the NPU in D3. First Light held the run at an unidentified ACPI zone reading of 84.05 �C against the 83 �C start gate. The NVIDIA GPU read 60 �C. The zone cannot be assigned to the CPU die. No candidate launched. The interrupted receipt has SHA-256 `d78ce87804a7a9ee0324f2b84c16fce2f6eb2b3354ab1ab0bd76d1cbe2eb2e3a`. All owned processes and leases were released.
+At 21:12:44 UTC, three PnP observations reported the Radeon and NVIDIA GPUs in D0 and the NPU in D3. First Light held the run at an unidentified ACPI zone reading of 84.05 °C against the 83 °C start gate. The NVIDIA GPU read 60 °C. The zone cannot be assigned to the CPU die. No candidate launched. The interrupted receipt has SHA-256 `d78ce87804a7a9ee0324f2b84c16fce2f6eb2b3354ab1ab0bd76d1cbe2eb2e3a`. All owned processes and leases were released.
 
 After natural cooldown, the PnP baseline closed at 21:20:53 UTC. The graphics-only DXCore engines and DXGI windows closed at 21:21:32 and 21:21:51. The first NVML attempt then stopped on postflight contention at 21:22:07. First Light reported 38.73% busy against the 35% admission gate. All four candidate calls in that attempt are excluded. The receipt has SHA-256 `1fd52303de34beb260e0208e757d9352264813e0117196a480ab6d4d489e1bf1`. T3 immediately released the slot.
 
 After T10 released its build slot, the separate NVML run closed at 21:24:32 UTC. NVAPI preflight at 21:24:40 then reported 54.271% busy. Neither NVAPI nor ADL started in that slot. The excluded receipt has SHA-256 `0c7e6a2bcbeda7fc5270aed67807a2f4509c79e3d5ff4124665681bd97cc14d3`.
 
-After T5 released its build slot, NVAPI and ADL completed separately at 21:26:01 and 21:26:20 UTC. All six completed windows passed First Light before and after the candidate interval, with cleanup confirmed. All 90 PnP observations in those windows reported both GPUs in D0 and the NPU in D3. The unidentified zone ranged from 71.05 to 82.05 �C across the twelve safety checks. GPU readings ranged from 58 to 61 �C. No state changes were requested.
+After T5 released its build slot, NVAPI and ADL completed separately at 21:26:01 and 21:26:20 UTC. All six completed windows passed First Light before and after the candidate interval, with cleanup confirmed. All 90 PnP observations in those windows reported both GPUs in D0 and the NPU in D3. The unidentified zone ranged from 71.05 to 82.05 °C across the twelve safety checks. GPU readings ranged from 58 to 61 °C. No state changes were requested.
 
 Each row describes a single completed diagnostic window on the debug worker. Discovery and samples are separate. Times are microseconds. Read sample columns as mean / sample standard deviation / maximum within that window. The worker reports its own acquisition time. The parent clock also includes request handling, transport and decoding. Working set is the largest post-call snapshot in bytes. The handle column sums within-sample changes and excludes discovery. These short observations cannot establish steady-state overhead, leaks or the cost of a production profile.
 
@@ -115,5 +115,7 @@ adl     d118b8e3343c2cbfa3e37844d1e3db21ed79f179d7046daccce8d28ef3514c17
 The launcher now requires T8's public low-level lease and checks the same sensor exclusions in the controller and First Light child. It rejects duplicate or aged PnP samples and incomplete safety evidence. The Windows offline lock check verified that an occupied low-level slot prevented child submission and the slot was reusable after release. The six physical results above remain tied to their original hashes. No later launcher revision inherits those hardware observations as its own.
 
 ### Remaining qualification
+
+See the [independent GPU safety feed review](gpu-d3-safety-t3.md) for the field comparison, supporting evidence and conditions for reopening the sleeping-adapter trials.
 
 Follow the [separate-window protocol](../../crates/gpu/README.md) for further work. Keep full DXCore and process scans off while the NPU reports D3. Intel hardware was unavailable. First Light requires an already active NVIDIA adapter. T8 found no independently approved D3 safety channel on this configuration. A natural dGPU D3 baseline, paired repetitions with independent safety monitoring and independent electrical measurements remain necessary to assess wake risk and energy impact. Keep power settings, clocks, display connections, cooling and safeguards unchanged.
