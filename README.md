@@ -9,7 +9,7 @@
 
 **Astral Forge is a local-first system monitor for Windows.** Watch your PC respond as you work, play or render. Select a component, trace a reading back to its source and rewind to the moment something changed.
 
-**[Windows preview source](https://github.com/Kgray44/Astral-Forge/tree/c85ca8d81c96ded9fa40eb33ab175146d8598d3b)** · [Get started](#get-started) · [What’s ready](#whats-ready) · [Roadmap](docs/roadmap/phase-plan.md)
+**[Windows preview source](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a)** · [Get started](#get-started) · [What’s ready](#whats-ready) · [Roadmap](docs/roadmap/phase-plan.md)
 
 > **Phase 1 · Ignite the Core** is in development. The Windows desktop is now on `main`. You can build the public preview from source and explore live signals and saved sessions. The licensed presentation stays private.
 
@@ -35,14 +35,16 @@ The Windows build steps are unchanged. Emberwild starts at Balanced with audio o
 
 ## Make the view yours
 
-Open **Startup settings** in the header. Mix either centerpiece with either layout. Choose Globe in 2D or keep Starforge over the 3D deck.
+Open **Startup settings** in the header. Mix either centerpiece with either layout.
 
 | Setting | Version 1 · Default | Version 2 |
 |---|---|---|
 | Centerpiece | **Starforge** at the center of the orbital map | **Globe** you can drag and release |
 | Interface depth | **2D** with the instruments on a single plane | **3D Spatial** with raised instruments, an angled inspector and a wraparound console that responds to pointer movement |
 
-In the licensed presentation, the globe coasts after you release it, falling beads fill the usage meters and an optional score accompanies the **First Ignition** opening. The public build uses a wireframe globe, static meters and a silent opening. Skip the opening with **Esc**, choose **Instant** for future launches, or switch the map to **Flat** for a simple list. Pausing motion leaves collection running.
+Try **3D Spatial + Globe**. Tug the planet to one side, spin it across the night side and let go to watch it coast. The atmosphere catches the sunlight while the cloud layer drifts over oceans and mountain ranges. Choose **Starforge** to put the emblem behind an optical lens. Select a reading to light its cable and socket on the metal deck. These effects use WebGL 2 and fall back to vector artwork when unavailable. The planet is artwork. Its weather and lights don’t represent PC readings.
+
+The licensed presentation adds the detailed 2D globe, falling beads in the usage meters and a score for **First Ignition**. The public preview uses a wireframe in 2D, static meters and a silent opening. Skip the opening with **Esc**, choose **Instant** for future launches, or switch the map to **Flat** for a simple list. Pausing motion leaves collection running.
 
 ## Choose what to observe
 
@@ -70,7 +72,7 @@ Your readings stay on your PC. **[Sentinel](docs/design/sentinel-v1.md)** collec
 |---|---|
 | **Foundations on main** | First Light, the Sentinel telemetry contract, Echo replay and retention, opt-in Windows tracing, and on-demand profiling tools. |
 | **Desktop on main** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. |
-| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and sleep recovery, verifying readings across restarts, and reducing sample loss in very large inventories. The visual design is accepted. Hardware checks and installer distribution remain open. |
+| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and sleep recovery, verifying readings across restarts, and reducing sample loss in very large inventories. The earlier visual design was accepted. The new Spatial materials are available for review. Hardware checks and installer distribution remain open. |
 | **Next · Phase 2** | Crucible will add repeatable workload recipes and controlled performance comparisons. Automatic tuning is a later goal. Observation profiles leave hardware settings unchanged. |
 
 ## Get started

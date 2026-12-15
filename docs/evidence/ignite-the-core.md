@@ -2,6 +2,16 @@
 
 **IN_PROGRESS** · [Desktop integration #32](https://github.com/Kgray44/Astral-Forge/pull/32) landed on `main` at `c85ca8d`. The initial [Phase 1 draft](https://github.com/Kgray44/Astral-Forge/pull/3) and [Phase 0 evidence](first-light.md) document earlier milestones. Owner visual acceptance is recorded separately from hardware performance and recovery.
 
+## Spatial materials · 2026-12-15
+
+[Revision 1b5154c](https://github.com/Kgray44/Astral-Forge/pull/35) draws the instrument plane and optical bezel in WebGL 2. A separate pass bakes a spherical texture for the ocean world. The globe rotates independently and slows its idle animation in compact mode. This revision leaves the telemetry sources, storage and dependency locks unchanged from the licensed 5023814 build.
+
+The [hosted software rendering job](https://github.com/Kgray44/Astral-Forge/actions/runs/49595237155/job/152723293509) used synthetic Graphics data in the plain frontend. Both centerpieces rendered at 1440 × 900. Dragging the globe left the deck draw count unchanged. The resized scene rendered at 1152 × 720. Simulated context loss restored the vector instruments and the globe grid, and the globe stopped issuing draw calls. These checks do not measure physical presentation, battery drain or driver wake behavior. Earlier visual acceptance applies to the previous presentation.
+
+The private desktop passed an independent comparison of all nine executable images, 85 package inputs, 13 controller inputs and nine embedded web assets. Only JavaScript and CSS changed in the licensed web payload. The internal notice archive now references the new manifest and preserves the 5023814 dependency inventory. All eight companion images were identical, all nine image import tables matched and the x64 static WebView2 loader matched the reviewed SDK. The scope remains private use.
+
+The [public Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49595237320/job/152723357455) passed 60 frontend tests. The isolated deck pixels stayed stable at both sampled times for three pointer positions in each of the two modes. The Graphics fixture passed resize and History checks. The same-process prior-session check passed, and the cost run reported 85 desktop saves with no drops or faults. A separate restart harness passed mocked control-flow checks. The two-process on-disk comparison is still pending.
+
 ## Integrated desktop review · 2026-12-15
 
 **IN_PROGRESS** · Desktop source [5023814](https://github.com/Kgray44/Astral-Forge/commit/50238140961d43bb3d7f6f1bb777a551bb3ee45e) combines #16, #23, #28 and the #30 offline frame reducer. The integrated review keeps the published #31 product guide. The source preview and the private licensed Windows package have separate receipts. No restricted adapters, binaries, owner samples or access tokens belong in this review.
