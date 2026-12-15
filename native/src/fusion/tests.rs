@@ -98,6 +98,21 @@ fn host_projection_and_replacement() {
     assert_eq!(u.cursor, 2);
     assert_eq!(u.frames[0].catalog.as_ref().unwrap().generation, 1);
     assert_eq!(u.frames[1].catalog.as_ref().unwrap().generation, 2);
+    let core = u.providers.iter().find(|p| p.provider == CORE).unwrap();
+    assert_eq!(core.policy_us, Some(SECOND));
+    assert_eq!(core.spacing_us, None);
+    let previous = &u.frames[1].batch;
+    let mut next = previous.clone();
+    next.sequence += 1;
+    next.stamp.mono_us += 1_031_000;
+    next.stamp.utc_us += 1_031_000;
+    next.gap = false;
+    assert_eq!(spacing_us(previous, &next), Some(1_031_000));
+    next.gap = true;
+    assert_eq!(spacing_us(previous, &next), None);
+    next.gap = false;
+    next.stamp.run.push('x');
+    assert_eq!(spacing_us(previous, &next), None);
 }
 
 /// Only an explicit, privately supplied recording is opened. Preserve the
@@ -461,6 +476,11 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
         f.dispatch(&c, |_, _| panic!("double read on discovery"))
             .unwrap();
         assert!(f.active.contains_key(&src));
+        let providers = f.providers();
+        let state = providers.iter().find(|p| p.provider == id).unwrap();
+        assert_eq!(state.scheduled_us, Some([SECOND; 2]));
+        assert_eq!(state.setup_us, Some(0));
+        assert_eq!(state.spacing_us, None);
         f.stamp.mono_us += SECOND;
         f.stamp.utc_us += SECOND;
         f.dispatch(&c, |_, r| {
@@ -477,6 +497,9 @@ fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
             let page = f.read(Subscription::default()).unwrap().body;
             let state = page.providers.iter().find(|p| p.provider == id).unwrap();
             assert!(state.health.is_none() && state.retry_ms == Some(30_000));
+            assert_eq!(state.scheduled_us, None);
+            assert_eq!(state.setup_us, None);
+            assert_eq!(state.spacing_us, None);
             assert_eq!(page.frames.len(), usize::from(rediscover));
             if rediscover {
                 assert!(page.frames[0].batch == delivered[0]);
@@ -747,4 +770,38 @@ fn tape_restart() {
     let mut data = vec![];
     input.take(2 << 20).read_to_end(&mut data).unwrap();
     recorded_tape(&data, true);
+}
+
+#[test]
+fn standard_respects_the_setup_cost_floor_without_reading_a_worker() {
+    use astral_sentinel::schedule::Adaptive;
+    let (mut f, _) = fixture();
+    let mut b = f.clock.next(f.stamp.utc_us / 1000, f.stamp.mono_us / 1000);
+    b.put("example", "Example", "cpu", "%", "fixture", Ok(20.));
+    let (mut cat, _) = phase1::decode(&serde_json::to_vec(&b).unwrap(), "fixture", 1).unwrap();
+    cat.provider = Source::Pnp.id().into();
+    cat.modes = vec![Mode::Poll];
+    cat.metrics[0].cadence = Cadence {
+        min_us: SECOND,
+        default_us: 5 * SECOND,
+        max_us: 300 * SECOND,
+        stale_us: 15 * SECOND,
+    };
+    let id = cat.metrics[0].id.as_str();
+    let mut policy = Sampling::default();
+    policy.context = Selection::default().context(true, false);
+    for (ms, expected) in [(1, 5_000_000), (208, 10_400_000)] {
+        policy
+            .configure(
+                &cat,
+                id,
+                5 * SECOND,
+                5 * SECOND,
+                Duration::from_millis(ms),
+                false,
+            )
+            .unwrap();
+        assert_eq!(policy.period(&cat.provider, id, 5 * SECOND, 0), expected);
+    }
+    assert_eq!(policy.period(&cat.provider, id, 5 * SECOND, 1), 20 * SECOND);
 }

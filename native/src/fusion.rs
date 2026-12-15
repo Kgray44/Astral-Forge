@@ -42,6 +42,10 @@ pub struct ProviderState {
     pub dependency: String,
     pub status: String,
     pub retry_ms: Option<u64>,
+    pub policy_us: Option<u64>,
+    pub scheduled_us: Option<[u64; 2]>,
+    pub spacing_us: Option<u64>,
+    pub setup_us: Option<u64>,
     pub metrics: usize,
     pub health: Option<Health>,
 }
@@ -102,7 +106,28 @@ struct Active {
 #[derive(Default)]
 struct Projection {
     directory: Directory,
-    current: BTreeMap<String, (u64, Arc<Mutex<Batch>>)>,
+    current: BTreeMap<String, Projected>,
+}
+struct Projected {
+    generation: u64,
+    batch: Arc<Mutex<Batch>>,
+    spacing_us: Option<u64>,
+}
+
+fn spacing_us(last: &Batch, next: &Batch) -> Option<u64> {
+    // Batch receipt spacing, independent of any individual counter's integration interval.
+    if next.gap
+        || last.sequence.checked_add(1) != Some(next.sequence)
+        || last.generation != next.generation
+        || last.stamp.boot != next.stamp.boot
+        || last.stamp.run != next.stamp.run
+    {
+        return None;
+    }
+    next.stamp
+        .mono_us
+        .checked_sub(last.stamp.mono_us)
+        .filter(|us| *us > 0)
 }
 impl Projection {
     fn forget(&mut self, id: &str) {
@@ -114,9 +139,11 @@ impl Projection {
         if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
             return Ok(());
         }
-        if let Some((generation, slot)) = self.current.get(&c.provider) {
-            if *generation == c.generation {
-                *slot.lock().map_err(|_| Fault::Failed)? = b.clone();
+        if let Some(previous) = self.current.get_mut(&c.provider) {
+            if previous.generation == c.generation {
+                let mut prior = previous.batch.lock().map_err(|_| Fault::Failed)?;
+                previous.spacing_us = spacing_us(&prior, b);
+                *prior = b.clone();
                 return Ok(());
             }
         }
@@ -153,8 +180,14 @@ impl Projection {
                 samples: vec![v],
             }))
         })?;
-        self.current
-            .insert(c.provider.clone(), (c.generation, slot));
+        self.current.insert(
+            c.provider.clone(),
+            Projected {
+                generation: c.generation,
+                batch: slot,
+                spacing_us: None,
+            },
+        );
         Ok(())
     }
 }
@@ -202,6 +235,7 @@ pub struct Fusion {
     cancel: Cancellation,
     adaptive: Sampling,
     core_due: u64,
+    core_period_us: Option<u64>,
     diagnostics: Vec<ProviderState>,
     last_attempt: u64,
 }
@@ -211,6 +245,10 @@ fn row(name: &str, dep: &str, status: &str) -> ProviderState {
         dependency: dep.into(),
         status: status.into(),
         retry_ms: None,
+        policy_us: None,
+        scheduled_us: None,
+        spacing_us: None,
+        setup_us: None,
         metrics: 0,
         health: None,
     }
@@ -333,6 +371,7 @@ impl Fusion {
             cancel,
             adaptive: Sampling::default(),
             core_due: 0,
+            core_period_us: None,
             last_attempt: 0,
         })
     }
@@ -385,6 +424,7 @@ impl Fusion {
         self.graphics.invalidate()?;
         self.sensor = None;
         self.core_due = 0;
+        self.core_period_us = None;
         for src in self.active.keys().copied().collect::<Vec<_>>() {
             self.retire(src, Fault::Disconnected);
         }
@@ -703,6 +743,7 @@ impl Fusion {
                     .core_seconds
                     .max(if context.resource_pressure { 2 } else { 1 })
                     * SECOND;
+            self.core_period_us = Some(self.core_due - t);
             self.adaptive.context = context;
             deliver(Some(raw), self.record(cursor)?);
         }
@@ -813,6 +854,18 @@ impl Fusion {
                 || src.is_some_and(|s| self.active.contains_key(s))
             {
                 r.status = "Active".into();
+                r.spacing_us = self.projection.current.get(name).and_then(|p| p.spacing_us);
+                if let Some(s) = src {
+                    r.policy_us = Some(s.period() * SECOND);
+                    r.scheduled_us = self.host.scheduler().periods_us(name);
+                    r.setup_us = self
+                        .active
+                        .get(s)
+                        .map(|a| a.cost.as_micros().min(MAX_SAFE_INTEGER as u128) as u64);
+                } else {
+                    r.policy_us = Some(self.policy.core_seconds * SECOND);
+                    r.scheduled_us = self.core_period_us.map(|us| [us; 2]);
+                }
                 r.health = self.host.hub().health(name).ok().cloned();
                 r.metrics = self
                     .host

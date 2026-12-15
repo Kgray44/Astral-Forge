@@ -15,8 +15,40 @@ export type Lifecycle = {
   status: string;
   metrics: number;
   retry_ms: number | null;
+  policy_us?: number | null;
+  scheduled_us?: [number, number] | null;
+  spacing_us?: number | null;
+  setup_us?: number | null;
   health: ProviderInfo["health"] | null;
 };
+const seconds = (us: number) => Number((us / 1e6).toFixed(3)) + " s";
+export function cadenceLabel(p: Lifecycle) {
+  if (p.status !== "Active" || !p.policy_us || !validInt(p.policy_us))
+    return "";
+  const [low, high] = p.scheduled_us ?? [];
+  const target =
+    low && high && validInt(low) && validInt(high) && high >= low
+      ? low === high
+        ? seconds(low)
+        : seconds(low) + "–" + seconds(high)
+      : "—";
+  const gap =
+    p.spacing_us && validInt(p.spacing_us) ? seconds(p.spacing_us) : "—";
+  const setup =
+    p.setup_us != null && validInt(p.setup_us)
+      ? " · Setup " + Number((p.setup_us / 1000).toFixed(2)) + " ms"
+      : "";
+  return (
+    "Policy " +
+    seconds(p.policy_us) +
+    " · Scheduled " +
+    target +
+    " · Last interval " +
+    gap +
+    setup
+  );
+}
+
 export type Update = {
   version: number;
   body: {

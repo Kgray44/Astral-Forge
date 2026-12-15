@@ -582,7 +582,30 @@ test("raw T4 events preserve partial status, gaps and explicit provider loss", a
   await assert.rejects(parse([...events, raw({ ...batch(4), generation: 2 })]));
 });
 
-import { Stream, historical } from "./explorer/stream.ts";
+import { Stream, historical, cadenceLabel } from "./explorer/stream.ts";
+test("cadence reports distinct configured, scheduled and observed periods", () => {
+  const p = {
+    status: "Active",
+    policy_us: 5e6,
+    scheduled_us: [10e6, 10e6],
+    spacing_us: 10547000,
+    setup_us: 210000,
+  };
+  assert.equal(
+    cadenceLabel(p),
+    "Policy 5 s · Scheduled 10 s · Last interval 10.547 s · Setup 210 ms",
+  );
+  assert.equal(cadenceLabel({ ...p, status: "Unavailable" }), "");
+  assert.equal(
+    cadenceLabel({
+      ...p,
+      scheduled_us: [5e6, 10e6],
+      spacing_us: null,
+      setup_us: null,
+    }),
+    "Policy 5 s · Scheduled 5 s–10 s · Last interval —",
+  );
+});
 test("production page preserves stale age, cursor loss, health and restarted generations", () => {
   const book = new Book(true),
     stream = new Stream(book);

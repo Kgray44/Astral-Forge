@@ -1,3 +1,4 @@
+import { cadenceLabel } from "./stream.ts";
 import { useState } from "react";
 import { EtwDiagnostic } from "./EtwDiagnostic";
 import { invoke } from "@tauri-apps/api/core";
@@ -196,6 +197,7 @@ export function Observation({ session }: { session: Session }) {
               {p.dependency}
               {p.metrics ? " · " + p.metrics + " signals" : ""}
             </small>
+            {p.policy_us != null && <small>{cadenceLabel(p)}</small>}
           </div>
         ))}
       </div>
