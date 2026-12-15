@@ -1,0 +1,269 @@
+"""Production shell under a labelled synthetic transport on hosted workers.
+On Windows, wrap recorded replays in the project's bounded design controller.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from playwright.sync_api import sync_playwright
+from explorer_check import transport
+
+fixture = (
+    transport
+    + """
+const original=window.__TAURI_INTERNALS__.invoke;
+window.__TAURI_INTERNALS__.invoke=async(method,args)=>{
+  const r=await original(method,args);
+  if(method==='snapshot'&&r.latest){
+    const add=(id,name,device,unit,value)=>r.latest.metrics[id]={name,device,unit,value,quality:"Measured",source:"Synthetic"};
+    add("rx","Receive","link","MiB/s",1.2);
+    add("tx","Send","link","MiB/s",.05);
+    add("read","Read","disk","MiB/s",3.25);
+    add("write","Write","disk","MiB/s",.5);
+    add("igpu","Integrated","adapter","%",22);
+    add("temp","GPU temperature","gpu.test","°C",49);
+    add("charge","Charge","battery","%",93);
+    add("npuW","NPU meter","neural","W",null);
+  }
+  return r;
+}
+"""
+)
+playback = """
+const batches=RECORDING;
+let i=0;
+Date.now=()=>batches.at(-1).utc;
+window.__TAURI_INTERNALS__={invoke:async (cmd,arg)=>{
+  if(cmd==="snapshot")return {latest:batches[Math.min(i++,batches.length-1)],age:0,
+    paused:false,days:1,mib:16,faults:0,storage:"Recorded · simulated IPC",saved:batches.length,dropped:0};
+  if(cmd==="history")return {points:batches.filter(b=>b.utc>=arg.start&&b.utc<=arg.end)
+    .map(b=>({...b,metric:b.metrics[arg.id]})),damaged:0,truncated:false};
+  if(cmd==="explorer_manifest")return [];
+  throw Error("Unexpected command");
+}};
+"""
+
+
+def review(args):
+    out = args.folder
+    if args.hosted:
+        assert os.getenv("GITHUB_ACTIONS") == "true" and not args.recording
+        ipc, badge = fixture, "SYNTHETIC  /  SIMULATED IPC"
+    else:
+        import pywin32_bootstrap  # noqa: F401
+        from native_display import recording
+
+        ipc = playback.replace(
+            "RECORDING", json.dumps(recording(args.recording), allow_nan=False)
+        )
+        badge = "RECORDING  /  SIMULATED IPC"
+    with sync_playwright() as pw:
+        if args.hosted:
+            browser = pw.chromium.launch(headless=True)
+        else:
+            from observe import launch
+
+            browser = launch(pw)
+        size = {"width": 1440, "height": 900}
+        ctx = browser.new_context(
+            viewport=size,
+            offline=True,
+            **(dict(record_video_dir=out, record_video_size=size) if args.film else {}),
+        )
+        page = ctx.new_page()
+        page.set_default_timeout(18000)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on(
+            "console",
+            lambda m: print(m.text[:1400], flush=True) if m.type == "error" else None,
+        )
+        page.add_init_script(
+            ipc
+            + """
+          localStorage.setItem('ignition.preference','Instant');
+          window.addEventListener('DOMContentLoaded',()=>{
+            const tag=document.createElement('div');tag.innerText='BADGE';
+            tag.style='position:fixed;left:0;top:0;background:#f9cf86;color:#111;padding:1px 6px;z-index:100;pointer-events:none;font:10px monospace';
+            document.body.append(tag);
+          });
+        """.replace("BADGE", badge)
+        )
+        page.goto(Path("dist/native/index.html").resolve().as_uri())
+        page.wait_for_selector(".status .on")
+
+        def capture(name, delay=260):
+            page.wait_for_timeout(delay)
+            page.screenshot(path=out / (name + ".jpg"), quality=90)
+            overflow = page.evaluate("document.documentElement.scrollWidth-innerWidth")
+            print(name, "overflow", overflow, flush=True)
+            if overflow > 1:
+                errors.append(name + " overflow")
+
+        def button(name):
+            return page.get_by_role("button", name=name, exact=True)
+
+        def select(universe):
+            button("Presentation universe").click()
+            page.locator('[data-universe-option="' + universe + '"]').click()
+
+        def rendered():
+            page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
+            if page.locator(".ew-failure").count():
+                capture("failure")
+                raise AssertionError(page.locator(".ew-failure").inner_text())
+
+        capture("astral")
+        button("Presentation universe").click()
+        capture("gallery")
+        page.locator('[data-universe-option="emberwild"]').click()
+        rendered()
+        capture("sanctuary", 860)
+        if args.quick:
+            ctx.close()
+            browser.close()
+            return
+        page.locator('[aria-label="Inspect artifact"]').select_option("busy")
+        capture("inspection", 1600)
+        page.keyboard.press("Escape")
+        button("Archive").click()
+        capture("archive", 1400)
+        button("River").click()
+        capture("river", 1100)
+        page.get_by_role("button", name="Dashboard", exact=True).first.click()
+        select("astral")
+        assert (
+            page.locator(".explorer").count() and not page.locator(".ew-canvas").count()
+        )
+        select("emberwild")
+        rendered()
+        capture("dashboard", 1200)
+        button("Chronicle").click()
+        capture("chronicle", 1000)
+        page.get_by_label("Time range").select_option("120000")
+        select("astral")
+        assert page.get_by_label("Time range").input_value() == "120000"
+        select("emberwild")
+        rendered()
+        button("Workshop").click()
+        capture("workshop", 1100)
+        button("Sanctuary").click()
+        page.emulate_media(reduced_motion="reduce")
+        page.wait_for_selector('[data-lifecycle="on demand"]')
+        capture("still")
+        for name, hour, season, rain in [
+            ("midday", "Midday", "Green", False),
+            ("sunset", "Sunset", "Green", False),
+            ("rain", "Sunset", "Autumn", True),
+            ("autumn", "Dawn", "Autumn", False),
+            ("night", "Night", "Green", False),
+            ("winter", "Midday", "Winter", False),
+        ]:
+            button("Workshop").click()
+            page.locator(".ew-shop select").nth(0).select_option(hour)
+            page.locator(".ew-shop select").nth(1).select_option(season)
+            page.get_by_label("Simulated rain").set_checked(rain)
+            button("Sanctuary").click()
+            capture(name, 500)
+        for quality in ["Eco", "Immersive", "Showcase", "Gaming"]:
+            page.get_by_label("Quality", exact=True).select_option(quality)
+            page.wait_for_function(
+                "p=>document.querySelector('.native').dataset.profile===p", arg=quality
+            )
+            rendered()
+            capture(quality.lower())
+        page.reload()
+        rendered()
+        assert page.get_by_label("Quality", exact=True).input_value() == "Gaming"
+        for width in [1100, 680]:
+            page.set_viewport_size({"width": width, "height": 700})
+            capture("width" + str(width))
+        page.set_viewport_size(size)
+        page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+        page.wait_for_selector('[data-lifecycle="suspended"]', timeout=3000)
+        page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+        page.wait_for_selector('[data-lifecycle="on demand"]')
+        for _ in range(3):
+            old = page.locator(".ew-canvas canvas").element_handle()
+            select("astral")
+            assert old.evaluate(
+                "el=>!el.isConnected && el.dataset.lifecycle==='released'"
+            )
+            select("emberwild")
+            rendered()
+        page.locator(".ew-canvas canvas").evaluate(
+            "el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
+        )
+        page.wait_for_selector(".ew-failure")
+        assert page.locator(".ew-index button").count()
+        capture("fallback")
+        button("Retry woodland").click()
+        page.wait_for_selector(".ew-canvas canvas[data-frame]")
+        button("Folio").click()
+        capture("folio")
+        ctx.close()
+        browser.close()
+        assert not errors, errors
+
+
+def arguments():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--recording", type=Path)
+    parser.add_argument("--hosted", action="store_true")
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--film", action="store_true")
+    parser.add_argument("--folder", type=Path, required=True)
+    args = parser.parse_args()
+    if not args.folder.resolve().is_relative_to(Path("captures").resolve()):
+        raise ValueError("Private capture directory required")
+    return args
+
+
+def main():
+    args = arguments()
+    if args.hosted:
+        args.folder.mkdir(exist_ok=False, parents=True)
+        review(args)
+        return
+    import pywin32_bootstrap  # noqa: F401
+    from native_display import (
+        DesignMonitor,
+        qualification_lease,
+        reserve_receipt,
+        enrolled_collector,
+    )
+
+    with qualification_lease():
+        monitor = DesignMonitor()
+        monitor.verify()
+        reserve_receipt()
+        args.folder.mkdir(exist_ok=False, parents=True)
+        import psutil
+
+        cmd = [
+            sys.executable,
+            "-B",
+            "-c",
+            "import sys; sys.path.insert(0,'probe'); from emberwild_review import review,arguments; review(arguments())",
+            *sys.argv[1:],
+        ]
+        deadline = time.monotonic() + 165
+        with enrolled_collector(cmd, monitor, walkthrough=True, stderr=None) as child:
+            while time.monotonic() < deadline:
+                monitor.verify()
+                try:
+                    if child.wait(timeout=0.6):
+                        raise InterruptedError("Replay incomplete")
+                    return
+                except (subprocess.TimeoutExpired, psutil.TimeoutExpired):
+                    continue
+            raise InterruptedError("Replay time limit")
+
+
+if __name__ == "__main__":
+    main()

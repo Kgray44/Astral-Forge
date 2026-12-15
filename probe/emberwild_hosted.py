@@ -1,0 +1,133 @@
+"""Short, real WebView2 observations on a disposable GitHub runner only."""
+
+import json
+import os
+from pathlib import Path
+import time
+
+import win32con
+import win32gui
+import win32process
+
+from hosted_cost import suspend, window_title
+from machine_lease import qualification_lease
+from native_check import environment, enrolled_process, finish, observe_cost
+
+
+def run():
+    if (
+        os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("ASTRAL_RUNNER_KIND") != "github-hosted"
+    ):
+        raise RuntimeError("Requires a disposable hosted Windows runner")
+    folder = Path(os.environ["RUNNER_TEMP"]) / "af-emberwild"
+    folder.mkdir()
+    env = environment()
+    env.update(
+        AF_EMBERWILD_OUTPUT="1",
+        AF_SMOKE_MEMORY="1",
+        WEBVIEW2_USER_DATA_FOLDER=str(folder / "webview"),
+    )
+    started = time.monotonic()
+    app = enrolled_process([Path("native/target/debug/astral-forge.exe")], env)
+
+    def check():
+        if app.poll() is not None or time.monotonic() - started > 210:
+            raise InterruptedError("Hosted time limit or desktop stopped")
+
+    def stage(label):
+        expected = "AF test " + label
+        deadline = time.monotonic() + 48
+        while time.monotonic() < deadline:
+            check()
+            hits = []
+
+            def visit(hwnd, _):
+                if win32process.GetWindowThreadProcessId(hwnd)[1] == app.pid:
+                    title = win32gui.GetWindowText(hwnd)
+                    if title.startswith("AF test "):
+                        hits.append((hwnd, title))
+
+            win32gui.EnumWindows(visit, None)
+            for hwnd, title in hits:
+                if title.startswith("AF test failed EW "):
+                    raise RuntimeError(title)
+                if title == expected or title.startswith(expected + " "):
+                    return hwnd, title, title[len(expected) :].split()
+            time.sleep(0.05)
+        raise RuntimeError("Unconfirmed stage " + label)
+
+    def sample(name, hwnd, title, minimized=False):
+        def verify():
+            check()
+            if window_title(app, hwnd, minimized=minimized) != title:
+                raise InterruptedError("Hosted view changed during sample")
+
+        time.sleep(1)
+        row = observe_cost(name, 6, verify, app)
+        if row["cpu"] is None:
+            print("CPU unavailable for changing process tree", name, flush=True)
+        return row
+
+    def receipt(row):
+        print("Hosted Emberwild", json.dumps(row, allow_nan=False), flush=True)
+
+    try:
+        _, _, (policy, entry) = stage("EW policy")
+        assert policy in ("emulated", "native")
+        print("Hosted motion policy and entry ms", policy, int(entry), flush=True)
+        arm = 0
+        for sequence in (
+            ("Eco", "Balanced", "Immersive", "Showcase"),
+            ("Immersive", "Showcase", "Eco", "Balanced"),
+        ):
+            for profile in sequence:
+                arm += 1
+                hwnd, title, (kind, setup) = stage(f"EW {arm} {profile}")
+                assert kind in ("running", "static", "folio")
+                # Pair the same six-second compile reference with each view.
+                # Fallback cost is always labeled separately from woodland.
+                row = sample(profile if kind == "running" else kind, hwnd, title)
+                _, _, (draws, p95, acquisition) = stage(f"EW draw {arm}")
+                row.update(
+                    arm=arm,
+                    requested=profile,
+                    renderer=kind,
+                    setup_ms=int(setup),
+                    draws_6s=int(draws) if kind != "folio" else None,
+                    draw_p95_ms=None if p95 == "na" else float(p95),
+                    last_acquisition_us=None
+                    if acquisition == "na"
+                    else int(acquisition),
+                )
+                receipt(row)
+                if arm == 2:
+                    main, _, _ = stage("9 minimized")
+                    title, elapsed = suspend(app, main, 9)
+                    row = sample("minimized", main, title, minimized=True)
+                    row.update(suspension_ms=1000 * elapsed, prior_renderer=kind)
+                    receipt(row)
+                    win32gui.ShowWindow(main, win32con.SW_RESTORE)
+            _, _, (leave, back) = stage(f"EW switch {arm}")
+            print(
+                "Hosted switch ms to Astral and back", int(leave), int(back), flush=True
+            )
+        _, _, fields = stage("EW counts")
+        saved, dropped, faults, points, gaps = map(int, fields)
+        print(
+            "Hosted Echo saved dropped faults, contiguous Core records, gap markers",
+            saved,
+            dropped,
+            faults,
+            points,
+            gaps,
+            flush=True,
+        )
+        assert saved >= points > 0 and dropped == faults == 0
+    finally:
+        finish(app)
+
+
+if __name__ == "__main__":
+    with qualification_lease():
+        run()

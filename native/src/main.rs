@@ -182,6 +182,8 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 include_str!("../../probe/directory_smoke.js")
             } else if std::env::var_os("AF_COST_OUTPUT").is_some() {
                 include_str!("../../probe/hosted_cost.js")
+            } else if std::env::var_os("AF_EMBERWILD_OUTPUT").is_some() {
+                include_str!("../../probe/emberwild_hosted.js")
             } else {
                 include_str!("../../probe/smoke.js")
             })

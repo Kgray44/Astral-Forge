@@ -105,6 +105,12 @@ jobs:
         if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
         run: python probe/native_ci.py
         timeout-minutes: 4
+      - name: Exercise Emberwild profiles, switching and suspension in WebView2
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/emberwild_hosted.py
+        timeout-minutes: 4
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
       - name: Compare public Windows modes on a disposable worker
         if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
         run: python probe/hosted_cost.py

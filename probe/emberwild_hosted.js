@@ -1,0 +1,338 @@
+// Included by the smoke binary only. Keep title receipts short and numeric.
+// No recording path, machine identity, sensor value or raw exception leaves this document.
+(() => {
+  const reduce = "(prefers-reduced-motion: reduce)";
+  const media = window.matchMedia.bind(window);
+  const emulated = media(reduce).matches;
+  if (emulated) window.matchMedia = (q) => media(q === reduce ? "not all" : q);
+  window.addEventListener("DOMContentLoaded", async () => {
+    let step = "startup";
+    const find = (q) => document.querySelector(q);
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const now = () => performance.now();
+    const ensure = (ok) => {
+      if (!ok) throw Error();
+    };
+    const show = (...fields) => {
+      const title = "AF test " + fields.join(" ");
+      ensure(title.length < 64);
+      document.title = title;
+    };
+    const wait = async (test) => {
+      const deadline = now() + 22000;
+      while (!test()) {
+        ensure(now() < deadline);
+        await sleep(70);
+      }
+    };
+    const app = () => find(".native");
+    const visible = () =>
+      !document.hidden &&
+      app()?.dataset.visible === "true" &&
+      find(".native .status .on");
+    const grove = () => app()?.dataset.universe === "emberwild";
+    const canvas = () => find(".ew-canvas canvas");
+    const quality = () => find('select[aria-label="Quality"]');
+    const picker = () => find('select[aria-label="Inspect artifact"]');
+    const mode = () => {
+      if (
+        !visible() ||
+        !grove() ||
+        !picker()?.querySelector('option[value="memory"]')
+      )
+        return;
+      if (find(".ew-failure") && find(".ew-index button")) return "folio";
+      const c = canvas();
+      if (!c || !(Number(c.dataset.frame) > 0)) return;
+      if (c.dataset.lifecycle === "running") return "running";
+      if (c.dataset.lifecycle === "on demand") return "static";
+    };
+    const select = (element, value) => {
+      element.value = value;
+      element.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+    async function change(world) {
+      step = "switch";
+      const old = canvas(),
+        start = now();
+      find('button[aria-label="Presentation universe"]').click();
+      await wait(() =>
+        find('dialog[open] button[data-universe-option="' + world + '"]'),
+      );
+      find('dialog[open] button[data-universe-option="' + world + '"]').click();
+      await wait(() =>
+        world === "emberwild"
+          ? mode()
+          : visible() &&
+            app()?.dataset.universe === "astral" &&
+            find(".camera") &&
+            !canvas(),
+      );
+      if (old) ensure(!old.isConnected && old.dataset.lifecycle === "released");
+      return Math.round(now() - start);
+    }
+
+    // Observe changes to the frame counter after renderer.render returns.
+    // This measures draw submission, never GPU completion or display refresh.
+    // a six-second interval after one second of settling, plus two seconds of
+    // margin for the external process-tree observation to finish.
+    async function measure(arm, profile) {
+      step = "profile" + arm;
+      const start = now(),
+        old = canvas(),
+        replacing = quality().value !== profile;
+      if (replacing) select(quality(), profile);
+      await wait(
+        () =>
+          app().dataset.profile === profile &&
+          quality()?.value === profile &&
+          (!replacing || !old || !old.isConnected) &&
+          mode(),
+      );
+      const setup = Math.round(now() - start),
+        c = canvas(),
+        kind = mode();
+      if (kind === "folio") {
+        // Display availability can vary on hosted workers. A shader,
+        // asset-loading or subsequent frame failure is still a regression.
+        step = "fallback" + arm;
+        const notice = find(".ew-failure");
+        ensure(
+          notice.getClientRects().length &&
+            find(".ew-index button").getClientRects().length,
+        );
+        ensure(
+          notice.textContent.startsWith(
+            "WebGL 2 or scene resources unavailable",
+          ),
+        );
+      }
+      const active = () =>
+        mode() === kind && app().dataset.profile === profile && c === canvas();
+      const frames = [];
+      const begin = now();
+      let invalid = false;
+      const observer = new MutationObserver(() => {
+        const t = now() - begin;
+        if (t >= 1000 && t < 7000 && frames.length < 2000) frames.push(t);
+      });
+      if (kind !== "folio")
+        observer.observe(c, {
+          attributes: true,
+          attributeFilter: ["data-frame"],
+        });
+      const monitor = setInterval(() => {
+        if (!active()) invalid = true;
+      }, 250);
+      step = "measure" + arm;
+      show("EW", arm, profile, kind, setup);
+      try {
+        await sleep(9000);
+      } finally {
+        observer.disconnect();
+        clearInterval(monitor);
+      }
+      ensure(!invalid && active() && (kind !== "running" || frames.length > 0));
+      const intervals = frames
+        .slice(1)
+        .map((n, i) => n - frames[i])
+        .sort((a, b) => a - b);
+      const p95 = intervals[Math.ceil(0.95 * intervals.length) - 1];
+      const result = await snapshot();
+      show(
+        "EW",
+        "draw",
+        arm,
+        frames.length,
+        p95 == null ? "na" : p95.toFixed(1),
+        result.acquisition_us ?? "na",
+      );
+      await sleep(900);
+    }
+
+    async function background() {
+      step = "minimize";
+      const before = await snapshot(),
+        prior = canvas(),
+        kind = mode();
+      await new Promise((resolve, reject) => {
+        let stopped = false,
+          count;
+        const end = (ok) => {
+          clearTimeout(timer);
+          observer.disconnect();
+          ok ? resolve() : reject(Error());
+        };
+        const timer = setTimeout(() => end(false), 22000);
+        const observer = new MutationObserver(() => {
+          const hidden = app()?.dataset.visible === "false";
+          if (
+            !stopped &&
+            hidden &&
+            (kind === "folio" || prior?.dataset.lifecycle === "suspended")
+          ) {
+            count = prior?.dataset.frame;
+            stopped = true;
+            show(9, "suspended");
+          } else if (
+            stopped &&
+            hidden &&
+            (prior?.dataset.frame !== count ||
+              (kind !== "folio" && prior?.dataset.lifecycle !== "suspended"))
+          )
+            end(false);
+          else if (stopped && !hidden) {
+            show(9, "restoring");
+            end(true);
+          }
+        });
+        observer.observe(document.body, {
+          attributes: true,
+          childList: true,
+          subtree: true,
+        });
+        show(9, "minimized");
+      });
+      step = "restore";
+      await wait(
+        () => mode() === kind && (kind === "folio" || canvas() === prior),
+      );
+      const after = await snapshot();
+      ensure(after.latest.seq >= before.latest.seq + 2);
+    }
+
+    let first, latest;
+    async function snapshot() {
+      const data = await invoke("snapshot");
+      const b = data.latest;
+      ensure(
+        b &&
+          !data.paused &&
+          data.observation.profile === "Standard" &&
+          data.saved === data.echo_batches &&
+          !data.dropped &&
+          !data.faults &&
+          Object.values(data.losses).every((x) => x === 0),
+      );
+      if (latest) ensure(latest.run === b.run && latest.seq <= b.seq);
+      first ??= b;
+      latest = b;
+      return data;
+    }
+    async function verifyInspector() {
+      step = "inspect";
+      select(picker(), "memory");
+      const details = () =>
+        [...document.querySelectorAll(".ew-compass button")].find(
+          (b) => b.textContent === "Details",
+        );
+      await wait(
+        () => picker()?.value === "memory" && (find(".ew-ledger") || details()),
+      );
+      if (!find(".ew-ledger")) details().click();
+      await wait(() => find(".ew-ledger strong"));
+      // The UI and these spot checks can observe adjacent batches. Accept
+      // only two distinct timestamps with their own exact numeric match.
+      const matched = new Set();
+      const deadline = now() + 14000;
+      while (now() < deadline && matched.size < 2) {
+        const { latest: b } = await snapshot();
+        const m = b.metrics.memory;
+        const ledger = find(".ew-ledger");
+        if (
+          m.value != null &&
+          ledger?.textContent.includes(new Date(b.utc).toISOString()) &&
+          ledger.querySelector("strong")?.textContent === m.value + " " + m.unit
+        )
+          matched.add(b.seq);
+        if (matched.size < 2) await sleep(340);
+      }
+      ensure(matched.size === 2);
+      select(picker(), "");
+      await wait(() => picker()?.value === "" && !find(".ew-ledger"));
+    }
+    async function history() {
+      step = "echo";
+      const last = (await snapshot()).latest;
+      const deadline = now() + 16000;
+      const read = async (start, end) => {
+        const h = await invoke("history", { id: "memory", start, end });
+        ensure(!h.truncated && !h.damaged);
+        return h.points;
+      };
+      // Await the last committed sample before paging the full window.
+      // Keep each request inside Echo's 64-epoch limit even during churn.
+      ensure(last.utc > first.utc && last.utc - first.utc <= 210000);
+      while (!(await read(last.utc - 1, last.utc + 1)).length) {
+        ensure(now() < deadline);
+        await sleep(1100);
+      }
+      const points = [];
+      for (let start = first.utc; start <= last.utc; start += 30000) {
+        const end = Math.min(last.utc + 1, start + 29999);
+        points.push(...(await read(start, end)));
+      }
+      ensure(
+        points.length === last.seq - first.seq + 1 &&
+          points.every(
+            (p, i) => p.run === first.run && p.seq === first.seq + i,
+          ),
+      );
+      for (const [p, b] of [
+        [points[0], first],
+        [points.at(-1), last],
+      ]) {
+        const m = b.metrics.memory;
+        ensure(
+          p.utc === b.utc &&
+            p.metric.device === m.device &&
+            p.metric.unit === m.unit &&
+            p.metric.quality === m.quality &&
+            m.value != null &&
+            p.metric.value != null &&
+            Math.abs(p.metric.value - m.value) < 1e-10,
+        );
+      }
+      const data = await snapshot();
+      show(
+        "EW",
+        "counts",
+        data.saved,
+        data.dropped,
+        data.faults,
+        points.length,
+        points.filter((p) => p.gap).length,
+      );
+    }
+
+    try {
+      await wait(() => find('[aria-label="Skip First Ignition"]') || app());
+      find('[aria-label="Skip First Ignition"]')?.click();
+      await wait(() => visible() && find(".camera"));
+      await snapshot();
+      const entry = await change("emberwild");
+      await verifyInspector();
+      show("EW", "policy", emulated ? "emulated" : "native", entry);
+      await sleep(900);
+      let arm = 0;
+      for (const profiles of [
+        ["Eco", "Balanced", "Immersive", "Showcase"],
+        ["Immersive", "Showcase", "Eco", "Balanced"],
+      ]) {
+        for (const profile of profiles) {
+          await measure(++arm, profile);
+          if (arm === 2) await background();
+        }
+        const leave = await change("astral"),
+          back = await change("emberwild");
+        ensure(quality().value === profiles.at(-1));
+        show("EW", "switch", arm, leave, back);
+        await sleep(900);
+      }
+      await history();
+    } catch {
+      show("failed", "EW", step);
+    }
+  });
+})();
