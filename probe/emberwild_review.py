@@ -142,6 +142,7 @@ def review(args):
                 };
             }""")
             assert row["profile"] in row["diagnostics"] and min(row["size"]) > 0
+            assert "Open River" in row["diagnostics"]
             with (out / "synthetic-resources.jsonl").open("a", encoding="utf8") as log:
                 print(json.dumps(row, allow_nan=False), file=log)
 

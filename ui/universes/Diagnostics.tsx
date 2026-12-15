@@ -73,7 +73,7 @@ export function Diagnostics({
         </p>
       )}
       <p>
-        Process CPU, GPU load, resident RAM and VRAM unavailable here. Open
+        Process CPU, GPU load, resident RAM and VRAM unavailable here. Open{" "}
         {p.universe === "emberwild" ? "River" : "Signals"} → Overhead for UI
         timing.
       </p>

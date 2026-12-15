@@ -303,6 +303,10 @@
 .emberwild.native .filmControls {
   margin-left: 0;
 }
+.emberwild.native .explorer .metric-row .signal {
+  gap: 4px;
+  padding-inline: 3px;
+}
 .emberwild.native .status .on {
   color: #cce8ae;
   border-color: #bada8b63;
