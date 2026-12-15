@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-15",
   "implementationStarted": true,
   "sentinelContract": {
     "package": "T0",
@@ -76,7 +76,7 @@
       },
       "ownerVisualReview": "OWNER_ACCEPTED",
       "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
-      "desktopIntegration": "PR #28 includes opt-in Windows rotation, Graphics and scoped Windows diagnostics.",
+      "desktopIntegration": "5023814 integrates #16, #23, #28 and #30. Graphics adds PCI-bound NVIDIA watts and temperature. History keeps live Graphics active. Windows rotates bounded pages.",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {
@@ -177,6 +177,7 @@
     "evidence": "docs/evidence/fusion-t10.md",
     "physicalPerformance": "EXTERNAL_BLOCKED",
     "independentAcceptance": "PENDING",
-    "ownerVisualReview": "PENDING"
+    "ownerVisualReview": "OWNER_ACCEPTED",
+    "visualScope": "Licensed presentation only. Physical pacing, recovery and measurement remain open."
   }
 }
