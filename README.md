@@ -4,15 +4,53 @@
 
 *Observe. Understand. Refine. Transcend.*
 
-Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
+Astral Forge is a local-first Windows observatory. Follow a reading from a hardware component to its source, inspect gaps in the data, and compare live behavior with saved history.
+
+**Phase 1 · Ignite the Core is in progress.** The native desktop is available for review. The default branch still runs the First Light browser prototype. Both focus on observation. Automatic tuning belongs to a later phase.
+
+| Start here | What you can do |
+|---|---|
+| [First Light on `main`](#run-first-light) | Explore live readings on the reference laptop and review the [portable baseline](docs/evidence/first-light.md). |
+| [Sentinel and Echo on `main`](#replay-a-sample) | Inspect a recording without launching the UI or polling the machine. |
+| [Native desktop source](https://github.com/Kgray44/Astral-Forge/tree/2e9ee1904c8d4e9cf78bd384f9a8a14e38531967) | Review the integrated Windows build with a tray collector, local SQLite history and Telemetry Explorer. |
+| [Phase 1 follow-up #28](https://github.com/Kgray44/Astral-Forge/pull/28) | Follow the latest desktop review and offline visual checks. |
+
+## Explore the native desktop
+
+Use the [Windows build and recovery guide](https://github.com/Kgray44/Astral-Forge/blob/2e9ee1904c8d4e9cf78bd384f9a8a14e38531967/docs/operations/ignite-the-core.md) from the same revision as the desktop. The public build uses `node build.mjs --native --plain` before the Rust build. Licensed React Bits Pro components and local production media stay outside Git.
+
+1. Select a component in **System Core**. Open **Hardware Atlas** to inspect individual signals.
+2. In **Signals → Catalog**, search for `GlobalMemoryStatusEx` and pin **Available** to the Dashboard.
+3. Switch **Dashboard** to **History** to inspect committed memory samples. Check **Timeline** for gaps and **Observation** for collection intervals and dropped batches. Treat missing readings as gaps.
+4. Pause motion to keep collecting with fewer visual effects. Close the window to keep the native collector in the tray. Choose **Exit Astral Forge** in the tray to stop collection.
+
+The [integration PR #16](https://github.com/Kgray44/Astral-Forge/pull/16) and [delivery PR #23](https://github.com/Kgray44/Astral-Forge/pull/23) track the desktop. The [provider matrix](https://github.com/Kgray44/Astral-Forge/blob/2e9ee1904c8d4e9cf78bd384f9a8a14e38531967/docs/operations/fusion-t10.md#dependency-and-ownership-matrix) explains which readers are active, opt-in or unavailable. Standard uses passive graphics discovery. It leaves direct GPU temperature collection off.
+
+[Hosted Windows checks](https://github.com/Kgray44/Astral-Forge/actions/runs/49473266006/job/152298613545) exercised the public desktop, replay and rendering suspension. [Independent qualification](https://github.com/Kgray44/Astral-Forge/pull/13) tracks the remaining work, including recovery on real hardware, display smoothness, whole-system overhead, sensor accuracy and owner review. Phase 2 has yet to start.
+
+## Replay a sample
+
+With Rust and Cargo installed, check storage headroom and run this in PowerShell at the repository root on `main`. Cargo may download dependencies on the first run.
+
+```powershell
+$sample = 'crates/sentinel/tests/fixtures/psapi-process-count.json'
+Get-Content -Raw -LiteralPath $sample | cargo run --locked --manifest-path crates/echo/Cargo.toml --bin echo-report
+```
+
+Echo reads the [recorded Windows process count](crates/sentinel/tests/fixtures/psapi-process-count.json) into memory and prints a JSON report. The [five readings](docs/evidence/sentinel-v1.md) range from 457 to 475 processes. Check the series, units and quality counts before comparing values. The [replay guide](docs/design/echo-t7.md#inspect-a-recording) shows how to select one series.
+
+<details>
+<summary>Historical status at the <a href="https://github.com/Kgray44/Astral-Forge/pull/1">First Light handoff</a></summary>
 
 > **Phase 0 · First Light** is locally verified on the reference Windows laptop. It includes a live read-only observatory, bounded synthetic probes and a portable AC baseline. The broader experience below is the product direction. Phase 1 remains planned.
+
+</details>
 
 ## The experience
 
 Open a living, spatial command center driven by real hardware telemetry. Explore the CPU, GPU, memory, storage and thermal system; investigate historical workload sessions; build synthetic benchmarks; compare optimizations; and select specialized performance profiles or let Nexus AutoTune adapt continuously within verified safety boundaries.
 
-Astral Forge distinguishes an application merely being open from active foreground use and productive background work. It learns the machine's operating environments, including external cooling, and treats uncertain observations honestly.
+This is the long-term design. The [phase plan](docs/roadmap/phase-plan.md) puts observation and local history first, followed by repeatable experiments, workload recognition, thermal modeling and reversible performance profiles.
 
 | System | Purpose |
 |---|---|
@@ -44,7 +82,7 @@ The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts
 
 - Real measurements, never fabricated telemetry.
 - Reproducible experiments before optimization claims.
-- Local deterministic safety and control; optional cloud reasoning.
+- Local safeguards and control with optional cloud reasoning.
 - Continuous evaluation, selective and reversible action.
 - Cinematic, ethereal motion designed into the product from the first vertical slice.
 - Minimal monitoring overhead, especially while gaming.
@@ -56,7 +94,7 @@ Start with the [documentation index](docs/README.md), then the [governing charte
 
 ## Run First Light
 
-From the repository root on the configured AERO X16, run `python probe/observe.py open`. Select a node, enter Hardware Atlas or search Signals by metric or source. Tab and Enter operate the controls. Flat view and pause limit motion. Close the dedicated browser to end collection. No listener, startup task or tuning service is installed.
+First Light is the locally verified read-only prototype. Start only when the native collector and competing sensor readers are inactive. From the repository root on the configured AERO X16, run `python probe/observe.py open`. Select a node, enter Hardware Atlas or search Signals by metric or source. Tab and Enter operate the controls. Flat view and pause limit motion. Close the dedicated browser to end collection. No listener, startup task or tuning service is installed.
 
 For a fresh Windows checkout use Python 3.12, Node 24 and Playwright Chromium. Check storage headroom first. This feasibility build has reference-machine labels and English counter paths.
 
@@ -65,13 +103,13 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
 npm ci --ignore-scripts
-# Licensed users only, with REACTBITS_LICENSE_KEY already in the private environment
-npm run licensed
-npm run build
+npm run build -- --plain
 .\.venv\Scripts\python.exe probe/observe.py open
 ```
 
-Skip the licensed command for the public fallback. The build automatically uses local licensed assets when present. Keep dist, restricted-assets and all captures private. The existing laptop checkout uses an ignored project-local Python dependency directory instead of a venv.
+The command above selects the public visuals. Licensed users can run `npm run licensed` with `REACTBITS_LICENSE_KEY` supplied privately, then `npm run build`. Keep the key, `dist`, `restricted-assets` and all captures private.
+
+These commands describe the original First Light setup. Keep live collection and physical tests separate from the native desktop. Review the [safety and privacy requirements](docs/governance/safety.md) and confirm current hardware, storage and stop conditions before any live run.
 
 ## Verify and reproduce
 
