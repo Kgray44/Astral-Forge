@@ -184,3 +184,7 @@ Review each original receipt against its digest privately. The checker detects r
 ## Acceptance
 
 Each record inherits the common gates in `registry.json` plus its own criterion. Null versions and empty supported lists indicate unknown or untested coverage. A published implementation can have only lifecycle evidence. A provider with a recorded pass can have open physical gates. Add separate rows for distinct configurations. Link dated evidence and reasons for exclusions. The validator rejects missing gates, unsupported promotion and missing files. It does not independently approve the meaning of a receipt. Keep roadmap lifecycle distinct from evidence level. No release qualification without all relevant evidence, integration review and owner acceptance.
+
+## Independent AC cost sessions
+
+For a predeclared comparison with one pair per lease see the [receipt format and battery audit](../docs/evidence/qualification-t8-sessions.md). The offline reducer accepts three separate sessions with fresh approvals and state checks. The single-session checks remain unchanged. Neither format launches a trial or grants clearance.
