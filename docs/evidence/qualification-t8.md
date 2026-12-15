@@ -13,14 +13,14 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | Phase 1 | #3 draft | Native public desktop and AERO observations. Original interruption remains open. |
 | T0 | #2 merged | Windows counts and replay. Unresolved population difference. |
 | T1 | #12 draft | Windows registration, replay and hosted display snapshot. Confirm real host limits. |
-| T2 | #7 draft | SM2, battery and storage observations. No thermal clearance. |
+| T2 | #7 draft | SM2 exit and restart, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
 | T4 | #11 open, #19 draft on #16 | Two completed AERO functional captures. No presentation or performance pass. |
-| T5 | #10 and #14 merged to main, #17 and #20 merged to T10 only | Memory events and [access review](etw-access-t5.md). The attended path still needs fresh consent and a successful capture. |
+| T5 | #10 and #14 merged to main, #17 and #20 merged to T10 only, #22 draft | Memory events and [access review](etw-access-t5.md). Lifecycle observed. Other profiles require separate evidence. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
-| T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
+| T9 | #9 draft, conflict on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
 | T10 | #16 draft, #21 draft on #16 | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Two interrupted Standard development attempts. Packaged desktop gate open. |
 
 ### December 14 evening handoffs
@@ -95,6 +95,38 @@ AC and session inventory cleared again at 21:47 ET. T8 verified the three closed
 T5 reported attended UAC on 462eb6c. T8 checked the closed Lifecycle report (`d7cd706154ea6e2f82a6203138c5f6e092e73d3a6377388851da4531aefcd6ae`) and supervisor log (`c3304845a1a83ad756107222d68247d64723612820b0b50d1742bae4cc682093`). Worker authentication and trace activation succeeded. Start, enable, open, process, stop and close returned zero. The watchdog confirmed, with restoration and session clearance true. The supervisor applied its start criterion during capture and cancelled at 36.224% busy. Duration was null. Credit no event count, profile pass or timing.
 
 The later release message initially suggested possible overlap. The actual log shows cancellation at 21:50:22.765, outer release at 21:50:22.824 and clean inventory at 21:50:23.478. Windows process creation placed HWiNFO at 21:50:27.146. T8 confirmed both SM2 objects at 21:51:03. No demonstrated polling overlap. The interruption still excludes the trial. Treat a late producer as a new conflict even when the previous lock is gone.
+
+#### Subsequent attended checks
+
+At 21:54 the next HWiNFO observation stopped on a trace inventory error. The [reader](https://github.com/Kgray44/Astral-Forge/commit/c16b582) had 16 Unavailable responses, Stopped and exit 0 (log SHA-256 `340f5dd3b8533fa9cd2b02769fbe6dd76eb08293c35e4c25783987444fc4c8db`). The owner finished exiting both launches separately. Exclude startup and do not count a disconnect test.
+
+T2 subsequently compared two native inventories bracketing a successful logman query under its ordinary token. All 36 names matched after fixing the comparison parser. Preserve the earlier failed and inconclusive inventories. [Microsoft documents](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-queryalltracesw) that QueryAllTracesW has caller-dependent visibility and omits private loggers. This comparison supports use for visible sessions only. Keep process and sensor exclusion and named leases, compare coverage during preflight and hold on failure, partial results or permission changes.
+
+T8 verified [30cbaf3](https://github.com/Kgray44/Astral-Forge/commit/30cbaf3) uses an indexed pre-dispatch check with the running policy only on confirmed activation. Verified both closed records by SHA-256, `48efeba2476be6b96deb22934f0cc483ba7c83270fdb7724973bfa2bbabd94a1` for results and `94619e004eb6d7d35d2d585e99471f88cda7904c2a5c95ea0a2f91c219a398eb` for the supervisor. Lifecycle reported Observed for 2,004,098 µs. The probe succeeded, with 10 process starts, eight process stops, 138 thread starts and 103 thread stops. All 259 were retained, with no reported losses, clock step, rejection or rotation. Stop and close returned zero. Watchdog, restoration and session clearance confirmed. The next profile returned NoReport without an active signal after contention. The controller exited 1, released its lock and recorded clean shutdown. Count one observed functional profile. Exclude the full sequence from completed comparisons.
+
+#### HWiNFO exit and reattachment verified
+
+**The AERO shared feed returned across a real HWiNFO restart.** After AC recovery, T2 reconfirmed 35 visible session names across both methods and closed First Light before starting the single reader at c16b582. T8 independently verified the closed 21:59 log, SHA-256 `767017d733952a98254263dbab3092fa75784f87027bc2d0b5316e8e456c20f2`. Reproduce with [the offline lifecycle check](../../qualification/sm2_lifecycle.py). No T8 sensor engine ran alongside T2.
+
+| Stage | T0 evidence |
+|---|---|
+| Initial absence | 59 Unavailable checks. No batch. |
+| First producer | Generation 1, sequences 1–8 Good, initial gap. |
+| Exit | Sequence 9 Gone, null value and gap. Six subsequent Unavailable checks. |
+| New producer | Generation 2, sequences 10–13 Good, gap on 10. Same reader, run and boot. |
+| Cleanup | Worker returned Stopped and exited 0. Independent T8 inventory at 22:03:03 ET found no SM2 map, mutex, provider, global lease or matching trace. |
+
+Both catalog summaries give 19 groups and 1,396 series. Only `hardware.hwinfo` version `0.1.0/SM2.1`, ID `f0000501.0:01000000.current` was selected. Keep the original AMD Enhanced combined Tctl/Tdie interpretation from the full tapes. This diagnostic log has no full descriptor set. Do not reconstruct a replay tape.
+
+Good readings ranged from 86.125 to 91.250 °C. None of the 12 ages (774,510–1,865,066 µs) met the 600 ms First Light requirement. Batch monotonic time from Gone to first recovered was 14.343485 s, including user restart time. The last and next good upstream stamps, computed as UTC minus age, differed by 17 s. Within generations the upstream steps were seven 2 s steps before exit and 1, 2 and 2 s on return. Do not interpolate across the gap or treat elapsed restart time as polling latency. This verifies delivery and invalidation for one restart only. No field-level freshness guarantee, accuracy calibration, independent CPU stop or workload clearance follows.
+
+#### Repository and package follow-up
+
+Repository snapshot at 03:07:13 UTC on December 15. Main remained 04ecb5c. [#9](https://github.com/Kgray44/Astral-Forge/pull/9) at 5121035 conflicts with Phase 1 at 7770d5c in `ui/native.tsx`, independently confirmed with `git merge-tree --write-tree --name-only 7770d5c 5121035`. The Explorer path in [#21](https://github.com/Kgray44/Astral-Forge/pull/21) is a separate integration. [#22](https://github.com/Kgray44/Astral-Forge/pull/22) adds the supervised ETW phases on #16. #19, #21 and #22 were drafts at this snapshot. A later push or successful CI run does not imply a merge.
+
+All ten [T8 jobs at 3f661f0](https://github.com/Kgray44/Astral-Forge/commit/3f661f0) passed. [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49450484534/job/152222415126) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49450484534/job/152222414707) agreed with the original 45 subscription trials per platform on shapes, charged sizes, losses and retention, plus all eight pressure outcomes. The separate [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49450244122/job/152221615421) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49450244122/job/152221614958) jobs on 90be3f7 also matched. T10 reported its own offline replay at that revision matching the eight original private inputs. Keep the reduced restart log out of that set.
+
+T8 verified the 90be3f7 Standard development manifest SHA-256 `078adcabe99f0a05b11632cb7c4f426185fdd70d56748d9bf2acf7da3375aa1c` and desktop `d0b7e696f24b35ccb09cfefaeaeb4652d4d4246fa2d0ef5aaa8ddcca23dc4ca6`. Matched the seven x64 images to build outputs, 14 source inputs to Git blobs and three public frontend assets to the build directory. This candidate exposes policy, scheduled period, observed interval and startup cost separately. It has [hosted Windows evidence](https://github.com/Kgray44/Astral-Forge/actions/runs/49450243971/job/152221614800) and no AERO walkthrough result. Do not attach the earlier 8043907 recordings to these binaries.
 
 ### Machine scope
 

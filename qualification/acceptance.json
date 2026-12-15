@@ -78,21 +78,21 @@
     {
       "stream": "T2",
       "pr": 7,
-      "revision": "c16b5825bbe45bf73b2192b14f3d68f851960c0a",
+      "revision": "d3cae15c791532dbc89156d13956cf16e2a3fa57",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/c16b5825bbe45bf73b2192b14f3d68f851960c0a/docs/evidence/hardware-t2.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/d3cae15c791532dbc89156d13956cf16e2a3fa57/docs/evidence/hardware-t2.md",
       "implemented": "Battery, storage and read-only sensor adapters",
       "contract_verified": "T0 descriptors and resource intersections",
       "synthetic_verified": "SM2 parser and failure fixtures. Fixed-worker timeout on Windows at 4c17177, passed at bc2f55b with unchanged deadline. Retired upstream tick regressions at c16b582.",
-      "recorded_data_verified": "Battery and both SM2 tapes. Independent 232e516 reopen and expiry check across 6290 samples. Keep conflicting definitions separate.",
-      "physically_verified": "Battery, drive health and live SM2 delivery on AERO. T2 acquired, T8 independently replayed. No accuracy pass.",
+      "recorded_data_verified": "Battery and both SM2 tapes. Independent 232e516 reopen and expiry check across 6290 samples. Keep conflicting definitions separate. Additional 21:59 diagnostic log, eight Good then Gone with null and four Good in generation 2.",
+      "physically_verified": "Battery, drive health and live SM2 delivery. T2 acquired, T8 independently verified real Tctl/Tdie loss and restart at c16b582 across two producer processes and one reader.",
       "production_integrated": null,
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Battery temperature unavailable in owner run",
-      "blocked": "No producer in 76 subsequent lifecycle polls. Verify real loss and reattachment, field freshness, uncertainty and the independent thermal stop. No safeguard changes.",
+      "blocked": "No per-field freshness or uncertainty proof. None of 12 Good ages met 600 ms. The two anomalous constants remain excluded. No independent CPU safety source.",
       "conflict": false
     },
     {
@@ -147,12 +147,12 @@
       "contract_verified": "Eleven profiles, T0 lease and event schema",
       "synthetic_verified": "Trace conflicts and scheduling fixtures",
       "recorded_data_verified": "MemoryInfo tape only",
-      "physically_verified": "Owner memory and MemoryInfo traces and watchdog restart Later attended Lifecycle activated with 462eb6c but was cancelled, with restoration and session cleanup confirmed.",
+      "physically_verified": "Owner memory and MemoryInfo traces and watchdog restart Later attended Lifecycle activated with 462eb6c but was cancelled, with restoration and session cleanup confirmed. At 30cbaf3 Lifecycle active for 2004098 us, 259 events and no reported losses.",
       "production_integrated": null,
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Kernel access denied in several profiles on current token",
-      "blocked": "Nine profile outcomes unresolved. Preserve pre-dispatch failures and the cancelled 462eb6c Lifecycle run. Verify supervisor admission phases and re-admit separately.",
+      "blocked": "Next profile had no dispatch after contention. Eight outcomes open. Exclude the interrupted plan and earlier refusals from benchmark comparisons.",
       "conflict": null
     },
     {
@@ -198,14 +198,14 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "9e3e797eae0c1f4539246cee8ec052c69b84f595",
+      "revision": "3f661f080c3eef4bc96bd4ddeefdb10bca67c092",
       "base": "main",
       "merge": null,
       "state": "draft",
       "evidence": "docs/evidence/qualification-t8.md",
       "implemented": "Independent lab, pinned readers, cross-process exclusion and matched-window review",
       "contract_verified": "Registry, evidence, SDK, paired trials",
-      "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier.",
+      "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier. 3f661f0 reproduced all pressure and retention counts on both hosted platforms.",
       "recorded_data_verified": "Native, SDK, T3 receipts, interrupted and completed T4, battery and both SM2 tapes. Eight independent private history checks. Original interruptions remain excluded. Cumulative checkpoints audited for both Standard desktop attempts and the licensed walkthrough.",
       "physically_verified": "Read-only Windows OS comparison only",
       "production_integrated": null,
@@ -232,8 +232,8 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Whole-catalog recording view above 8192. Directory path assessed separately",
-      "blocked": "Stacked PR. Verify packaged live endpoints, presented frames, hardware UX and owner walkthrough.",
-      "conflict": false
+      "blocked": "Merge-tree conflict in ui/native.tsx against 7770d5c. Separate #21 integration. Physical walkthrough, presented frames and owner UX remain open.",
+      "conflict": true
     },
     {
       "stream": "T10",
@@ -252,11 +252,11 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "Prior storage denial cleared. Exclude controller 4e214ce. The second 7cbce2f journey timed out on the Dashboard selector before Echo comparison. Four full synthetic catalogs can lose committed cursors before read. Durable desktop, safety, cross-login and physical performance remain open.",
+      "blocked": "Prior storage denial cleared. Exclude controller 4e214ce. The second 7cbce2f journey timed out on the Dashboard selector before Echo comparison. Four full synthetic catalogs can lose committed cursors before read. Durable desktop, safety, cross-login and physical performance remain open. Separate 90be3f7 candidate hash-verified only on AERO.",
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-15T02:46:39Z",
+  "checkedUtc": "2026-12-15T03:07:13Z",
   "followups": [
     {
       "stream": "T5",
@@ -327,12 +327,23 @@
     {
       "stream": "T10",
       "pr": 21,
-      "revision": "41e5e2d671d200785df70b1a382bb4338dfe8c12",
+      "revision": "90be3f7a80df1c44504f043c8e5f598d642984e0",
       "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Paired reader, NDIS filter and counted Dashboard selector. Windows 41e5e2d imported 54 synthetic observations after a temporary directory failure at f6c25c2.",
+      "scope": "Paired graphics reader, NDIS filter, corrected Dashboard selector and cadence visibility. T8 checked all 7 binaries and 17 inputs. No 90be3f7 AERO walkthrough.",
+      "evidence": "docs/evidence/qualification-t8.md"
+    },
+    {
+      "stream": "T5",
+      "pr": 22,
+      "revision": "952e4753a0311f55b2573c923ddcef6d267a2931",
+      "base": "codex/fusion-t10",
+      "merge": null,
+      "state": "draft",
+      "conflict": false,
+      "scope": "Supervised admission before explicit active periods. Keep the Lifecycle receipt at 30cbaf3 separate from later ordered subset tests.",
       "evidence": "docs/evidence/qualification-t8.md"
     }
   ]

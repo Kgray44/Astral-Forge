@@ -442,10 +442,11 @@
       ],
       "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
       "state": "recorded-data verification passed",
-      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking. Two subsequent waits saw no producer. A separate preflight stopped before reader activation.",
+      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking. Two subsequent waits saw no producer. A separate preflight stopped before reader activation. Later verified 12 Good readings and Gone on actual exit and reattachment. No age met 600 ms.",
       "date": "2026-12-15",
       "evidence": [
-        "docs/evidence/qualification-t8.md"
+        "docs/evidence/qualification-t8.md",
+        "qualification/sm2_lifecycle.py"
       ],
       "passed": {
         "recorded": "docs/evidence/qualification-t8.md"
@@ -819,7 +820,7 @@
       ],
       "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
       "state": "recorded-data verification passed",
-      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Attended worker disconnected before dispatch. Retain the nine restricted profiles as unresolved.",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Attended worker disconnected before dispatch. Retain the nine restricted profiles as unresolved. The later supervised Lifecycle receipt retained 259 events. The other eight remained open.",
       "date": "2026-12-15",
       "evidence": [
         "docs/evidence/qualification-t8.md"
