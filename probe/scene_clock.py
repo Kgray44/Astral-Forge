@@ -34,7 +34,7 @@ def collect(ctx, page):
             events.extend(params["value"])
 
     session.on("Tracing.dataCollected", append)
-    session.on("Tracing.tracingComplete", complete.append)
+    session.on("Tracing.tracingComplete", lambda item: complete.append(item))
     marks = {}
     session.send("Tracing.start", {
         "transferMode": "ReportEvents",
@@ -76,6 +76,7 @@ def check(events, marks):
     print("Renderer events", Counter(e["name"] for e in rows
                                      if "Submit" in e["name"] or "Frame" in e["name"]).most_common(25))
     print("Pipeline count", len(graphics))
+    print("Submit markers", Counter(e.get("ph") for e in rows if "STEP_SUBMIT_COMPOSITOR_FRAME" in str(e.get("args", {}))))
     require(len(graphics) > 0, "no pipeline data")
 
 
