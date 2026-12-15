@@ -1,3 +1,4 @@
+import { Barrel, Planet } from "./materials";
 import { Component, useMemo, useRef, useEffect, useId, memo } from "react";
 import {
   Cpu,
@@ -380,8 +381,8 @@ function Topology({
     >
       {!flat && (
         <>
-          {native ? <SafeGlobe>{environment}</SafeGlobe> : <Sky />}
-          {depth ? <Platform layout={layout} selected={n} data={d} /> : <svg
+          {native ? !depth && <SafeGlobe>{environment}</SafeGlobe> : <Sky />}
+          {depth ? <Platform active={animate} layout={layout} selected={n} data={d} /> : <svg
             className="orbits"
             viewBox="0 0 800 600"
             preserveAspectRatio="none"
@@ -452,21 +453,23 @@ function Topology({
             <div className="corona" />
             <div className="star" />
             {globe ? (
-              <GlobeGrip active={animate}>
+              <GlobeGrip key={String(depth)} active={animate}>
                 <Meridian />
-                {animate && <SafeGlobe><Globe compact={compact} /></SafeGlobe>}
+                {animate && <SafeGlobe>{depth ? <Planet compact={compact} /> : <Globe compact={compact} />}</SafeGlobe>}
               </GlobeGrip>
             ) : animate && !native && (
               <SafeGlobe><Globe compact={compact} /></SafeGlobe>
             )}
+            {depth && !globe && animate && <Barrel />}
+            {native && depth && <SafeGlobe>{environment}</SafeGlobe>}
             <div className="ring" />
             <div className="ring far" />
             {depth && (
               <svg viewBox="-80 -80 160 160" className="equator" aria-hidden="true">
                 <g transform="rotate(-19)" fill="none" stroke="#8bddff">
-                  <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth="4" opacity=".12" />
-                  <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth="1.15" />
-                  <path d="M-70 0a70 20 0 0 0 140 0" strokeWidth=".8" opacity=".56" />
+                  <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth="2.8" opacity=".07" />
+                  <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth=".48" stroke="#fff0cd" />
+                  <path d="M-70 0a70 20 0 0 0 140 0" strokeWidth=".34" opacity=".68" />
                   <circle cx="-43" cy="13" r="1.1" fill="#acf1ff" />
                   <circle cx="58" cy="8.6" r=".8" fill="#acf1ff" />
                 </g>
