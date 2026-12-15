@@ -132,6 +132,10 @@ def _replay(path):
         raise ValueError("Empty watch log")
     lifecycle = "state" in rows[0]
     if lifecycle:
+        timestamps = [row["time_ns"] for row in rows]
+        if (any(type(t) is not int or t < 0 for t in timestamps)
+                or any(a >= b for a, b in zip(timestamps, timestamps[1:]))):
+            raise ValueError("Unordered lifecycle receipt")
         end = rows.pop()
         if (end.get("stop") != {"Ok": "Stopped"} or type(end.get("exit")) is not int
                 or end["exit"] != 0 or "state" in end):
@@ -155,7 +159,9 @@ def _replay(path):
         sample, = batch["samples"]
         if lifecycle and row["state"] != sample["quality"]:
             raise ValueError("Inconsistent watch status")
-        if sample["quality"] == "Good" and health["state"] != "Available":
+        if sample["quality"] == "Good" and (
+            health["state"] != "Available" or health.get("last_fault") is not None
+        ):
             raise ValueError("Inconsistent watch health")
         batches.append(batch)
     return review(batches)

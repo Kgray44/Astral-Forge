@@ -134,8 +134,7 @@ class CpuContinuity:
             if abs(poll - self.poll) > SECOND // 2:
                 self.invalidate()
             return self.inspect(now_us)
-        if (poll % SECOND or (self.anchor is not None
-                              and (anchor < self.anchor or poll <= self.poll))):
+        if self.anchor is not None and (anchor < self.anchor or poll <= self.poll):
             self.invalidate()
             return "hold"
         # The clock allowance applies to age at delivery. Continuity requires
@@ -145,7 +144,7 @@ class CpuContinuity:
         self.anchor, self.poll = anchor, poll
         # A prompt read of an old poll still fails. A repeated poll above
         # keeps its original silence deadline without counting as an advance.
-        if now_us - anchor >= min(feed.period_us + SECOND, feed.expiry_us):
+        if poll % SECOND or now_us - anchor >= min(feed.period_us + SECOND, feed.expiry_us):
             self.invalidate()
             return "hold"
         if self.deadline is not None:

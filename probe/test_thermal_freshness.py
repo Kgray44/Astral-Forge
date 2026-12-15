@@ -150,18 +150,27 @@ class ThermalFreshness(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(tape)
             log = tape.with_suffix(".jsonl")
-            row = dict(state="Good", reply={"Ok": {"Batch": packet(1, SECOND)}},
+            row = dict(time_ns=1, state="Good", reply={"Ok": {"Batch": packet(1, SECOND)}},
                        health={"Ok": {"Health": dict(state="Available",
                                diagnostics={"polling_period_raw": 2000})}})
-            end = {"exit": 0, "stop": {"Ok": "Stopped"}}
+            end = {"time_ns": 2, "exit": 0, "stop": {"Ok": "Stopped"}}
             log.write_text(json.dumps(row) + "\n" + json.dumps(end))
             self.assertEqual(replay(log)["scope"], "timing only")
-            for invalid in (dict(row, state="Gone"), dict(row, sample=row["reply"]),
+            bad_health = dict(row["health"]["Ok"]["Health"], last_fault="Timeout")
+            for invalid in (dict(row, health={"Ok": {"Health": bad_health}}),
+                            dict(row, state="Gone"), dict(row, sample=row["reply"]),
                             dict(row, health={"Ok": {"Health": dict(state="Stale",
                                 diagnostics={"polling_period_raw": 2000})}})):
                 log.write_text(json.dumps(invalid) + "\n" + json.dumps(end))
                 with self.assertRaises(ValueError):
                     replay(log)
+            for bad_end in (dict(end, time_ns=1), dict(end, exit=False), dict(end, time_ns="3")):
+                log.write_text(json.dumps(row) + "\n" + json.dumps(bad_end))
+                with self.assertRaises(ValueError):
+                    replay(log)
+            log.write_text(json.dumps(row))
+            with self.assertRaises(ValueError):
+                replay(log)
             end["exit"] = 1
             log.write_text(json.dumps(row) + "\n" + json.dumps(end))
             with self.assertRaises(ValueError):
@@ -272,6 +281,13 @@ class TimingVeto(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.clock.inspect(1)
         self.assertEqual(self.clock.inspect(107 * SECOND), "hold")
+
+    def test_fractional_tick_cannot_recover_on_reprojection(self):
+        first = packet(1, SECOND)
+        first["stamp"]["utc_us"] += 1
+        self.assertEqual(self.clock.update(self.feed, first, 102 * SECOND), "hold")
+        self.assertEqual(self.send(2, 3 * SECOND), "hold")
+        self.assertEqual(self.send(3), "warming")
 
     def test_invalid_packet_revokes_prior_status(self):
         self.send(1)

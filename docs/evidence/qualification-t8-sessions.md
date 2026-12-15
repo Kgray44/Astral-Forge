@@ -42,3 +42,16 @@ From the repository root, run `python -B -m unittest discover -s probe -p test_t
 At the recorded two-second period, a current display reading expires after five seconds. A new CPU poll must arrive before it reaches three seconds of age for continuity tracking. Tracking requires a seed and four distinct consecutive advances. A repeated reading cannot extend the deadline. A lost source or missed advance breaks continuity.
 
 The replay uses batch time as the earliest possible arrival. Publisher timestamps cannot show when the underlying register was measured. These counts cannot authorize workloads, qualify thermal response or replace an independent temperature source. This tool never opens the live sensor mapping or changes the desktop's admission policy.
+
+### Recorded timing review · 2026-12-15
+
+The offline reader reproduced the original four private recordings. The table counts current CPU packets separately from GPU packets. The last column shows the largest projected age one microsecond before a subsequent packet, rounded to milliseconds.
+
+| Recording | Current CPU | Current GPU | CPU warming | CPU tracking | Peak between packets |
+|---|---:|---:|---:|---:|---:|
+| Earlier catalog | 6 | Unclassified | 4 | 2 | 3.914 s |
+| Later catalog | 6 | 6 | 6 | 0 | 4.097 s |
+| Watch log | 96 | No GPU field | 8 | 88 | 4.404 s |
+| Publisher exit and restart | 12 | No GPU field | 8 | 4 | 3.865 s |
+
+Of 120 current CPU reports, 94 reached nominal tracking and 26 were warming up. The exit and restart log also contained 65 unavailable responses and one Gone packet. The reader cleared the displayed value on loss and retained three gap markers across two generations. The earlier catalog classified its GPU series only as a vendor temperature, so it supplied no identified GPU reading. The watch and restart logs carry timing evidence only. See the [hardware report](hardware-t2.md) for the original collection scope.
