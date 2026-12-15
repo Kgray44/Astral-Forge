@@ -1,6 +1,6 @@
 # Ignite the Core · verification ledger
 
-**IN_PROGRESS** · 2026-12-14 · [draft PR 3](https://github.com/Kgray44/Astral-Forge/pull/3). Base main `5b12fe8` retains the Phase 0 implementation, probe, captures and [evidence](first-light.md). Owner approval to develop the initial visual direction is separate from acceptance of this revision. No Phase 2 implementation or tuning.
+**IN_PROGRESS** · [Desktop integration #32](https://github.com/Kgray44/Astral-Forge/pull/32) landed on `main` at `c85ca8d`. The initial [Phase 1 draft](https://github.com/Kgray44/Astral-Forge/pull/3) and [Phase 0 evidence](first-light.md) document earlier milestones. Owner visual acceptance is recorded separately from hardware performance and recovery.
 
 ## Integrated desktop review · 2026-12-15
 
@@ -19,6 +19,8 @@ The private preview uses the Pro entitlement, with the [React Bits Pro agreement
 
 The [T8 inventory](https://github.com/Kgray44/Astral-Forge/blob/ef7d7aa/qualification/LICENSES.md) covered the preceding desktop's declared dependency identities, including 431 Cargo, 76 npm and five direct Python identities. The new GPU implementation adds no dependency. This is a source and private-use review. Before public binary distribution, freeze the actual installer and linked components, collect required notices and source offers, verify font and media rights, and check [WebView2 loader and Runtime handling](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Keep vendor DLLs external. The preview has no approved redistribution package.
 
+For the private `5023814` desktop, a local notice archive covers the conservative build inventory of 246 Rust and 32 npm dependencies, both font notices and the corresponding MPL source packages. The static x64 WebView2 loader matched [Microsoft.Web.WebView2 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47). Its license and notices are in the private archive. This inventory applies to that build only.
+
 ### Open acceptance checks
 
 1. Compare an exact on-screen Live Available point against the closed store and an explicit prior-session render in a different process and run. Keep the recorded identity and both clocks. Verify interrupted recovery independently.
@@ -36,7 +38,7 @@ The [T8 inventory](https://github.com/Kgray44/Astral-Forge/blob/ef7d7aa/qualific
 * After the owner authorized live NVIDIA wattage, Graphics gained a dedicated PCI-bound power worker, with the original Core NVML reader disabled. The added checks exercise the five-field schema, owner conflict, cancellation, cleanup and display conversion. Driver wattage requires a live response from the selected board. Fixture values confer no hardware validation.
 * The Windows profile schedules rotating pages under native limits. It does not claim the simultaneous collection of 18,011 descriptors. Latest live pages replace earlier registrations. A reused task ID cannot identify an earlier task. The Graphics projection requires fresh, compatible observations and distinguishes adapter memory, power state, busiest engine, and node temperature. No physical Graphics or Windows qualification follows from fixtures.
 * T5's separate installed diagnostic service returned four additional functional observations in one attended batch with no Windows elevation prompt. Scheduling, Interrupts, Frame Context and Disk Requests join Lifecycle, Disk, Network and File aggregate. Faults had 1,004 application drops and exceeded its callback budget. The final controller also reported a disconnect. Exclude the overall run from acceptance. A later attempt stopped before launch. The service was verified stopped. This does not demonstrate the packaged desktop diagnostic path or physical overhead.
-* A versioned Echo recording can now be viewed by explicit prior session. A recording replay or synthetic run change alone cannot establish a live pre-exit Dashboard match after restart. AERO physical measurements, fault recovery, source accuracy, hardware transitions, sustained cost, matched Phase 0 comparison and final integration remain open. Phase 2 has not started.
+* A versioned Echo recording can now be viewed by explicit prior session. A recording replay or synthetic run change alone cannot establish a live pre-exit Dashboard match after restart. AERO physical measurements, fault recovery, source accuracy, hardware transitions, sustained cost, matched Phase 0 comparison and independent qualification remain open. Phase 2 has not started.
 
 ## Native coverage
 

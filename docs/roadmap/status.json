@@ -76,7 +76,7 @@
       },
       "ownerVisualReview": "OWNER_ACCEPTED",
       "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
-      "desktopIntegration": "5023814 integrates #16, #23, #28 and #30. Graphics adds PCI-bound NVIDIA watts and temperature. History keeps live Graphics active. Windows rotates bounded pages.",
+      "desktopIntegration": "Main c85ca8d includes desktop 5023814 from #16, #23, #28 and #30. Graphics adds PCI-bound NVIDIA watts and temperature. History keeps live Graphics active. Windows rotates bounded pages.",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {
@@ -121,7 +121,7 @@
     "scope": "Read-only Sentinel v1 workers, bounded discovery, sampling policy and T9 catalog replay, T1.01 to T1.10",
     "evidence": "docs/evidence/windows-native.md",
     "registration": "crates/windows-native/registration.json",
-    "integration": "T10 reads display, audio and event snapshots on demand. Other groups excluded or held. Physical qualification pending"
+    "integration": "Standard uses Core and passive graphics state. Windows rotates process, thread, display, audio and event pages. Eligible profiles retain manual snapshots. Full inventory delivery and hardware qualification remain open."
   },
   "externalGates": [
     "Connected cooling tray calibration",
@@ -147,7 +147,7 @@
       "scope": "Power-aware worker admission, T2 sensor exclusion, per-source costs and T10 sampling recommendations",
       "evidence": "docs/evidence/gpu-power-t3.md"
     },
-    "integration": "T10 binds passive PnP. Active vendor calls, isolated wake trials, independent electrical measurement and physical Intel qualification pending"
+    "integration": "Standard uses passive PnP. Graphics adds guarded engine activity, DXGI snapshots and PCI-bound NVIDIA driver power and temperature. Wake attribution, independent electrical accuracy and physical Intel qualification remain open."
   },
   "sentinelGraphics": {
     "package": "T4",
@@ -164,14 +164,14 @@
     "matrix": "qualification/acceptance.json",
     "providers": "qualification/registry.json",
     "procedure": "docs/operations/qualification-t10.md",
-    "integration": "Integrated physical trials, stability, licensing and owner acceptance remain open"
+    "integration": "Owner accepted the reviewed visual presentation. Hardware, stability, recovery and independent qualification remain open. Distribution review depends on the final package."
   },
   "telemetryFusion": {
     "package": "T10",
     "status": "IN_PROGRESS",
     "contract": "Sentinel v1",
     "profileVersion": 1,
-    "profiles": 10,
+    "profiles": 12,
     "scope": "Existing native desktop, shared acquisition, Echo history, registered Explorer views, verified T4 capture groups, provider cadence, delivery counters and supervised workers",
     "operations": "docs/operations/fusion-t10.md",
     "evidence": "docs/evidence/fusion-t10.md",
