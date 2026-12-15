@@ -536,6 +536,21 @@ mod tests {
     }
 
     #[test]
+    fn explicit_once_cannot_redirect_a_failed_windows_launch_to_enrollment() {
+        for fault in [Fault::Denied, Fault::Cancelled, Fault::Failed] {
+            let result = start_interactive::<()>(
+                ApprovalRoute::WindowsOnce,
+                || panic!("unexpected service discovery"),
+                || Err(at("ShellExecuteExW")(fault)),
+                || panic!("unexpected service launch"),
+            );
+            let failure = result.unwrap_err();
+            assert_eq!(failure.stage, "ShellExecuteExW");
+            assert_eq!(failure.fault, fault);
+        }
+    }
+
+    #[test]
     fn only_one_fixed_nonce_is_accepted() {
         for (s, accepted) in [
             ("e".repeat(32), true),

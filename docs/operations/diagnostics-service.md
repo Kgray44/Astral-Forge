@@ -20,6 +20,16 @@ In T10 open **Observation → Deep Trace → Windows diagnostic** and choose **R
 
 For attended verification only, start the protected user executable under the reviewed external supervisor with `verify-nine --supervised --service --only Scheduling Interrupts Faults FrameContext DiskRequests`. The native review shows the immutable list once. The ordered approval expires after 90 seconds, cannot repeat a profile and ends on failure or cancellation. Preflight, T0, independent safety checks, a visible stop, the owned-session watchdog and cleanup still apply to each dispatch. The installer does not authorize unattended work or timed comparisons. Keep one fresh independent T8 handoff per sequence.
 
+## Supervised one-time Windows verification of Faults
+
+For a separately approved short Faults check, a reviewed supervisor can launch the verified standard-user controller with `verify-nine --supervised --windows-once --only Faults`. This exact selection is case sensitive. It cannot be combined with `--service`, other profiles or extra arguments. Omitting `--service` alone leaves automatic routing in effect and can select the installed worker. Do not run the supervised command by hand. It requires a dedicated control pipe.
+
+The supervisor must identify the fresh private release by path and digest, use a new receipt location and verify that the installed service stays stopped and unchanged. Independently review the same-image executable, supervisor and safety policy before a fresh T8 handoff. Preserve the qualification and low-level leases, storage checks, full preflight, visible cancellation, session inventory, activation marker and final acknowledgment. Never start a second controller.
+
+After the initial barrier, the owner reviews Faults in the native confirmation and personally approves one same-account Windows UAC request for this executable. The ordinary controller repeats admission and T0 after approval. The temporary worker accepts one fixed profile. Only its positive activation signal permits the existing unelevated functional probe. No service discovery, service fallback, installation or enrollment change occurs on this route. Reject denial, cancellation or missing supervision without another launch.
+
+Keep the full [short-window evidence](../evidence/etw-uac-t5.md#short-faults-diagnostic-under-review), including active time, raw callbacks and every drop. Confirm worker and watchdog exit, privilege restoration, owned-session closure, unchanged idle service and guard release independently. An interrupted run or failed cleanup supplies no permission to retry.
+
 ## Update and revocation
 
 Use `-Action Update` with the enrolled SID and reviewed **new** SHA-256 under fresh UAC. The service must be stopped. The previous copy is retained during replacement and restored on verification failure. If the prompt is declined leave the last installation untouched.
