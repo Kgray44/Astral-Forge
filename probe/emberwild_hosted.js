@@ -26,17 +26,15 @@
       }
     };
     const app = () => find(".native");
-    const visible = () =>
-      !document.hidden &&
-      app()?.dataset.visible === "true" &&
-      find(".native .status .on");
+    const shown = () => !document.hidden && app()?.dataset.visible === "true";
+    const visible = () => shown() && find(".native .status .on");
     const grove = () => app()?.dataset.universe === "emberwild";
     const canvas = () => find(".ew-canvas canvas");
     const quality = () => find('select[aria-label="Quality"]');
     const picker = () => find('select[aria-label="Inspect artifact"]');
     const mode = () => {
       if (
-        !visible() ||
+        !shown() ||
         !grove() ||
         !picker()?.querySelector('option[value="memory"]')
       )
@@ -63,7 +61,7 @@
       find('dialog[open] button[data-universe-option="' + world + '"]').click();
       await wait(() =>
         world === "emberwild"
-          ? mode()
+          ? visible() && mode()
           : visible() &&
             app()?.dataset.universe === "astral" &&
             find(".camera") &&
@@ -88,6 +86,7 @@
           app().dataset.profile === profile &&
           quality()?.value === profile &&
           (!replacing || !old || !old.isConnected) &&
+          visible() &&
           mode(),
       );
       const setup = Math.round(now() - start),
@@ -108,11 +107,22 @@
           ),
         );
       }
-      const active = () =>
-        mode() === kind && app().dataset.profile === profile && c === canvas();
+      // An aging reading is a data-quality failure, independent of whether
+      // this is the same visible scene. Never count an affected arm as clean.
+      const issue = () =>
+        !shown()
+          ? "hidden"
+          : c !== canvas()
+            ? "replaced"
+            : app().dataset.profile !== profile
+              ? "setting"
+              : mode() !== kind
+                ? "lifecycle"
+                : "";
       const frames = [];
       const begin = now();
-      let invalid = false;
+      let invalid = "",
+        unavailable = 0;
       const observer = new MutationObserver(() => {
         const t = now() - begin;
         if (t >= 1000 && t < 7000 && frames.length < 2000) frames.push(t);
@@ -123,7 +133,8 @@
           attributeFilter: ["data-frame"],
         });
       const monitor = setInterval(() => {
-        if (!active()) invalid = true;
+        invalid ||= issue();
+        if (!visible()) unavailable++;
       }, 250);
       step = "measure" + arm;
       show("EW", arm, profile, kind, setup);
@@ -133,8 +144,9 @@
         observer.disconnect();
         clearInterval(monitor);
       }
-      step = "visibility" + arm;
-      ensure(!invalid && active());
+      invalid ||= issue();
+      step = (invalid || "visibility") + arm;
+      ensure(!invalid);
       step = "draws" + arm;
       ensure(kind !== "running" || frames.length > 0);
       const intervals = frames
@@ -152,8 +164,11 @@
         p95 == null ? "na" : p95.toFixed(1),
         result.acquisition_us ?? "na",
         c?.dataset.acceleration === "software" ? "sw" : "na",
+        unavailable,
       );
       await sleep(900);
+      step = "fresh" + arm;
+      await wait(visible);
     }
 
     async function background() {
@@ -316,7 +331,28 @@
       find('[aria-label="Skip First Ignition"]')?.click();
       await wait(() => visible() && find(".camera"));
       await snapshot();
-      const entry = await change("emberwild");
+      let entry = await change("emberwild");
+      const enable = find("[data-enable-software]");
+      if (enable) {
+        step = "software";
+        const idle = () =>
+          visible() &&
+          mode() === "folio" &&
+          !canvas()?.dataset.frame &&
+          find("[data-enable-software]") === enable;
+        ensure(idle());
+        show("EW", "automatic", entry);
+        for (let n = 0; n < 36; n++) {
+          await sleep(250);
+          ensure(idle());
+        }
+        const start = now();
+        enable.click();
+        await wait(
+          () => !find("[data-enable-software]") && visible() && mode(),
+        );
+        entry = Math.round(now() - start);
+      }
       await verifyInspector();
       show("EW", "policy", emulated ? "emulated" : "native", entry);
       await sleep(900);

@@ -178,6 +178,29 @@ export function Experience(props: Props) {
                 title
               )}
             </h1>
+            <svg
+              aria-hidden="true"
+              className="ew-sprig"
+              viewBox="0 0 244 26"
+              fill="none"
+            >
+              <path
+                d="M2 5Q48 18 105 9T196 12Q218 19 241 8M143 7Q167 10 180 21M51 11Q78 11 87 22"
+                stroke="#e0bd74"
+              />
+              <path
+                fill="#9ca957"
+                d="M17 9Q5 14 1 22Q19 22 24 10M47 11Q43 0 28 2Q33 12 47 11M57 11Q41 11 33 21Q47 24 57 11M77 16Q76 24 91 25Q85 14 77 16M156 7Q170 7 181 0Q163 -2 156 7M180 20Q164 23 157 11Q172 10 180 20M199 13Q206 0 222 4Q216 15 199 13M210 15Q220 25 235 20Q225 13 210 15"
+              />
+              <path
+                d="M35 20L56 11M163 13L176 19M201 13L216 6M153 7L175 2"
+                stroke="#efe8a0"
+              />
+              <path
+                fill="#fad895"
+                d="M120 5l4 5-4 6-4-6zm12 3 2 2-2 2-2-2zm-24 0 2 2-2 2-2-2z"
+              />
+            </svg>
           </div>
           <div className="ew-choices">
             {banner && !folio && (

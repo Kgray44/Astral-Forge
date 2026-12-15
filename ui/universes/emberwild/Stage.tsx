@@ -80,7 +80,20 @@ export function Stage({
       {status.failure ? (
         <div className="ew-failure" role="status">
           {status.failure}. Folio available.
-          <button onClick={() => retry((n) => n + 1)}>Retry woodland</button>
+          {status.failure.startsWith("Software rendering") ? (
+            <button
+              data-enable-software
+              onClick={async () => {
+                const { enableSoftware } = await import("./renderer.js");
+                enableSoftware();
+                retry((n) => n + 1);
+              }}
+            >
+              Enable 3D this session
+            </button>
+          ) : (
+            <button onClick={() => retry((n) => n + 1)}>Retry woodland</button>
+          )}
         </div>
       ) : (
         !status.stats && (
@@ -95,7 +108,7 @@ export function Stage({
 export function Sound({ input }: { input: SceneInput }) {
   const sound = useRef<ReturnType<typeof startSound> | null>(null);
   const [blocked, set] = useState(false);
-  const active = input.visible && input.preferences.sound;
+  const active = input.visible && !input.blurred && input.preferences.sound;
   useEffect(() => {
     if (!active) return;
     let alive = true;

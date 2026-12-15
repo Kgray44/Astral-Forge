@@ -22,6 +22,14 @@ def review(page, out):
     button(page, "Presentation universe").click()
     page.locator('[data-universe-option="emberwild"]').click()
     page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
+    enable = page.locator("[data-enable-software]")
+    if enable.count():
+        assert page.locator(".ew-index button").count()
+        assert not page.locator(".ew-canvas canvas[data-frame]").count()
+        print("Verified automatic Folio. Opting into CPU rendering for this run.")
+        enable.click()
+        enable.wait_for(state="detached")
+        page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
     if page.locator(".ew-failure").count():
         assert page.locator(".ew-index button").count()
         assert (

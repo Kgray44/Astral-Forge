@@ -121,6 +121,12 @@ function gpuTimer(gl) {
 const quantile = (a, p) =>
   a.length ? [...a].sort((a, b) => a - b)[Math.floor((a.length - 1) * p)] : 0;
 const clock = () => performance.now();
+// Session-only opt-in. Never carry consent to use a CPU rasterizer
+// into the next desktop launch or restore it from stored preferences.
+let allowSoftware = false;
+export function enableSoftware() {
+  allowSoftware = true;
+}
 /** @type {import("../registry.ts").Mount} */
 export function mount(canvas, input, budget, report, fail) {
   const started = clock(),
@@ -255,6 +261,11 @@ export function mount(canvas, input, budget, report, fail) {
         gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
       );
     if (software) {
+      if (!allowSoftware) {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        abort("Software rendering can use substantial CPU");
+        return;
+      }
       budget = { ...budget, shadows: false, reflections: false };
       canvas.dataset.acceleration = "software";
     }

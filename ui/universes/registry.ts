@@ -221,6 +221,7 @@ export function atmosphere(
   };
 }
 export type SceneInput = {
+  blurred?: boolean;
   heart?: boolean;
   page: number;
   data: Binding;

@@ -111,6 +111,7 @@ function useFeed(session: Session) {
   const [frames, record] = useState<Frame[]>([]);
   const [error, fail] = useState("");
   const [visible, show] = useState(!document.hidden);
+  const [blurred, blur] = useState(false);
   const [reduce, motion] = useState(
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -208,9 +209,16 @@ function useFeed(session: Session) {
       visibility();
     }
     function restore() {
+      blur(false);
       suspended = false;
       minimized = false;
       visibility();
+    }
+    function loseFocus() {
+      // A visible second monitor and the open tray menu still need
+      // live numbers and control state, even with ambient motion stopped.
+      blur(true);
+      void poll();
     }
     function documentVisibility() {
       // Showing a hidden HWND can restore WebView visibility without a
@@ -231,6 +239,7 @@ function useFeed(session: Session) {
     diagnostics();
     window.addEventListener("hashchange", diagnostics);
     window.addEventListener("forge-suspend", suspend);
+    window.addEventListener("forge-blur", loseFocus);
     window.addEventListener("forge-restore", restore);
     document.addEventListener("visibilitychange", documentVisibility);
     const timer = setInterval(poll, 1000);
@@ -241,6 +250,7 @@ function useFeed(session: Session) {
       media.onchange = null;
       window.removeEventListener("hashchange", diagnostics);
       window.removeEventListener("forge-suspend", suspend);
+      window.removeEventListener("forge-blur", loseFocus);
       window.removeEventListener("forge-restore", restore);
       document.removeEventListener("visibilitychange", documentVisibility);
     };
@@ -250,6 +260,7 @@ function useFeed(session: Session) {
     graphics,
     frames,
     visible,
+    blurred,
     reduce,
     error,
     state:
@@ -353,6 +364,7 @@ function App() {
     s,
     state,
     visible,
+    blurred,
     reduce,
     frames: history,
     error,
@@ -406,7 +418,9 @@ function App() {
     atlas = page === 1,
     animate =
       !film.opening &&
+      !blurred &&
       live &&
+      (!wild || (p.animation && p.profile !== "Gaming")) &&
       moving(visible, reduce, still || film.quiet, flat);
   const gpuFocus = ["gpu", "igpu", "temp"].includes(n.key);
   const graphicsMode = s?.observation?.profile === "Graphics";
@@ -599,7 +613,7 @@ function App() {
   const picked = data?.relics.find((r) => r.id === selected)?.metric;
   const sameDevice =
     picked && (!selection.identity || selection.identity === identity(picked));
-  const motion = visible && !reduce && !still && !film.quiet;
+  const motion = visible && !blurred && !reduce && !still && !film.quiet;
   const title = manifest.pages[routes[page]];
   const observed = frames.flatMap((f) =>
     typeof f[focus] === "number" ? [f[focus] as number] : [],
@@ -713,6 +727,7 @@ function App() {
                 page,
                 data,
                 visible,
+                blurred,
                 motion,
                 selected: sameDevice ? selected : "",
                 select: selectArtifact,

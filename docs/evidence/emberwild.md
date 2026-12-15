@@ -25,6 +25,31 @@ The [first Windows run with the merged Spatial changes](https://github.com/Kgray
 
 The reference compile median observed in each window averaged 1.022 ms alone and 0.938 ms with the collector. It reached 43.296 ms in the first Eco arm. The two most recent acquisition durations sampled in the Eco and Balanced arms were 42.356 and 3.084 ms. The first [Linux review](https://github.com/Kgray44/Astral-Forge/actions/runs/49598008124) produced a film but timed out on the Sanctuary screenshot. A frame from that film informed changes to carving depth, leaf coverage, bark relief and artifact scale. An earlier setup failed before launch on Ubuntu 26.04. The review job now pins Ubuntu 24.04.
 
+### Software rasterizer comparison
+
+The [second Windows trial](https://github.com/Kgray44/Astral-Forge/actions/runs/49600361540) at 2bbb104 detected software rendering. A fence, pixel ceilings, a two-frame-per-second limit and removal of the sky probe, dynamic shadows and multisampling let all four profiles complete once. The next Immersive arm failed the combined live, visibility and renderer check. The tray journey also failed to reflect a pause after losing focus. This run cannot certify continuity. The separate Astral cost probe recorded 85 saves, zero drops and zero faults.
+
+| Mode | Mean CPU % | Tree MiB | Reference median ms | Draw p95 ms | Last acquisition ms |
+|---|---:|---:|---:|---:|---:|
+| Collector, three windows | 0.174 | 20.6 | 1.774 | — | — |
+| Astral Flat, three windows | 0.477 | 476.7 | 1.778 | — | — |
+| Astral Spatial, three windows | 2.451 | 495.6 | 2.067 | — | — |
+| Eco | 17.698 | 561.0 | 1.948 | 550.0 | 4.214 |
+| Balanced | 28.695 | 598.5 | 2.100 | 552.3 | 5.387 |
+| Immersive | 43.203 | 596.5 | 2.172 | 667.7 | 4.262 |
+| Showcase | 54.586 | 636.3 | 2.168 | 608.0 | 4.020 |
+| Woodland minimized | 0.065 | 546.2 | 2.010 | — | — |
+
+Each visible Emberwild window submitted 12 draws. Entry took 2,849 ms. Switching to Astral took 79 ms and returning took 950 ms. Suspension took 54.3 ms. The compile median alone averaged 1.800 ms. These costs rule out automatically running the 3D scene on an identified CPU rasterizer. The revision after this run defaults that device to Folio before compiling scene shaders, offers explicit per-session 3D, measures the automatic path separately, and distinguishes focus loss from minimization. The probe reports non-live checks separately and fails if any occur. Follow [the delivery PR](https://github.com/Kgray44/Astral-Forge/pull/36) for results on the final revision.
+
+## Visual review
+
+[Linux browser run 49600361567](https://github.com/Kgray44/Astral-Forge/actions/runs/49600361567) at 2bbb104 completed the offline public shell journey with Chromium and Playwright 1.59.0 on Ubuntu 24.04. The synthetic transport is visibly labeled. The checks cover route and instrument continuity, keyboard return, reduced motion, atmosphere changes, preferences after reload, suspension, three disposal cycles and WebGL loss and retry. These screenshots and the WebM film come from the working renderer. They cannot validate a Windows sensor, the licensed title treatment, accelerated performance or owner acceptance.
+
+Review of these frames found that Chronicle overlapped the book, the compass crossed the footer at 680 px and three world-space inscriptions had invalid transforms. The revised layout places history below the scene, measures the available height and adds collision checks. Landmark tests check real Three.js meshes and instrument matrices, sample quality, missing observations and page changes with a synthetic text surface. The browser review adds ray selection, expanded instruments and the narrow Workshop.
+
+The [regular desktop review](../../probe/emberwild_native_review.py) is a separate disposable Windows step before smoke instrumentation. It uses the existing isolated WebView controller against the public debug binary. It requests 1280 × 800 at 1× and 1.25×, saves only the woodland viewport with the selector closed, and checks an actual meter and timestamp against the standard snapshot. No user screen, hardware identifiers, raw sensor files or inspector dumps belong in the artifact. Both the regular and synthetic artifacts have a five-day hosted retention. Keep a local copy with the revision and job references. Do not time the rendering probes under the screenshot controller.
+
 ## Limits and targets
 
 Profile limits are independent of activity. No scene component changes sensor rate. The renderer caps the drawing buffer, rejects input drags, observes visibility and uses one outstanding WebGL fence. It samples nonblocking GPU queries when available, discards disjoint results and estimates generated resources separately. Slow draws reduce dynamic scale to a floor of 60% of the requested value, with slower recovery. Static settings redraw on input, layout changes and sample delivery. Recognized software rasterizers suppress dynamic shadows and the sky probe and cap continuous rendering at 2 FPS. They use smaller buffers. Select Folio to remove the renderer completely. Gaming is an explicit choice. High utilization alone never classifies a game.

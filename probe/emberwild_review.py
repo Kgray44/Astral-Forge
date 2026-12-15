@@ -126,6 +126,14 @@ def review(args):
 
         def rendered():
             page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
+            enable = page.locator("[data-enable-software]")
+            if args.hosted and enable.count():
+                assert page.locator(".ew-index button").count()
+                if not (out / "software-default.jpg").exists():
+                    capture("software-default")
+                enable.click()
+                enable.wait_for(state="detached")
+                page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
             if page.locator(".ew-failure").count():
                 capture("failure")
                 raise AssertionError(page.locator(".ew-failure").inner_text())

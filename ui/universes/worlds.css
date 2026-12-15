@@ -420,6 +420,30 @@
 .ew-rim > * + * {
   pointer-events: auto;
 }
+.ew-sprig {
+  position: absolute;
+  width: clamp(115px, 14vw, 252px);
+  margin-top: 4px;
+  filter: drop-shadow(0 1px 2px #101909);
+  pointer-events: none;
+}
+.ew-banner .ew-sprig,
+.ew-folio .ew-sprig {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .native:not(.still) .ew-view:not(.ew-banner) .ew-sprig {
+    animation: growSprig 0.85s ease-out;
+  }
+  @keyframes growSprig {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+}
 .ew-name {
   display: flex;
   align-items: center;

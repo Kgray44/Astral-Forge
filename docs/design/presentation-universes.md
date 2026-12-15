@@ -21,6 +21,8 @@ A future universe should register a manifest and local preference namespace, map
 
 ## Art and interaction
 
+On a recognized software renderer the stage releases its initial context before allocating the scene. Folio opens immediately. The user can opt into CPU rendering for this desktop session. A visible window that loses focus keeps live readings and stops ambient motion and sound. A hidden or minimized window suspends rendering. This keeps tray controls and acquisition independent of frame scheduling.
+
 The breached gate and stream establish scale. An ochre stone foundation, split-leaf seal, broken bronze circles, moss, moving water and the directional sun connect the locations. The warm seed and cool leaf shadows separate light sources from numerical inlays. The [woodland register](emberwild-woodland.md) and [relic register](emberwild-relics.md) cover the shaders, envelopes and artistic decisions. The [binding specification](emberwild-bindings.md) defines supported mappings, attribution, gaps and interpolation. There is no game extraction or supplied game artwork.
 
 | Location | Operation |

@@ -16,3 +16,18 @@ The native desktop owns a Session and one useFeed above four pages. Signals owns
 | E8 · delivery | All | Test synthetic contracts and actual production paths separately, inspect runtime captures, reconcile concurrent heads, publish through GitHub checks. Owner acceptance separate. |
 
 Parallel ownership within ui/universes/emberwild is woodland.js for environment, relics.js for instruments and bindings.ts for read-only observation. The integration owner maintains the shared types, shell, renderer lifecycle, preferences, audio, navigation, tests and delivery. Use a single WebGL context, independent of the presentation clock and collector. Roll back via universe selection or flat mode.
+
+## Delivery record
+
+[PR #36](https://github.com/Kgray44/Astral-Forge/pull/36) integrates the Spatial renderer in #35, the tray comparison in #34 and the Spatial tour in #37. See [architecture and art](../design/presentation-universes.md) and [observations](../evidence/emberwild.md). Keep the current check results and later measurements on the PR with the tested commit. A pass on a hosted runner is limited to that runner.
+
+| Work | Status and evidence | Open verification |
+|---|---|---|
+| U0 | IMPLEMENTED. Native gallery, registry, preferences, lifetimes and stable tools. Offline browser switches retain Dashboard and Chronicle windows. | Restart and switch the licensed desktop during a real monitored session. |
+| E0–3 | IMPLEMENTED. Original geometry, mapped inlays, transparent optical effects, seeded woodland, camera and controls. Generated resource checks and browser film. | Inspect illuminated and dark readings, optical depth, wet surfaces and motion on an accelerated display. Owner visual acceptance is pending. |
+| E4 | IMPLEMENTED. Unit tests cover identity, timing, known units, missing values, directions and discontinuities. Live WebView2 spot checks use a measured memory reading. | Correlate the remaining devices, sampled warnings and optional providers on the reference machine. Preserve missing capabilities. |
+| E5–6 | IMPLEMENTED. All five routes, weather, seasons, local time and an opt-in synthesized soundscape. Chronicle represents Echo runs and breaks. River retains the full engineering workspace. | Check screen reader behavior, readability under display scaling and audible balance. Future benchmark events need a real producer. |
+| E7 | IN_PROGRESS. Profile ceilings, software protection, Folio, presentation counters, hosted observations and provisional numerical targets. | Repeat on an admitted accelerated machine with independent thermal monitoring. Record real presentation intervals, switch latency, GPU and resident memory, power, attribution and recording health. Compare with the same concurrent work. |
+| E8 | IN_PROGRESS. Source, contracts, probes and handoff in a scoped PR. Physical review EXTERNAL_BLOCKED during this work. | Review the final checks and evidence together. Re-admit a private build and attended journey in a quiet slot. Resolve performance failures before accepting the experience. |
+
+The new presentation is optional and defaults to Astral. There is no firmware, device policy, database format, installer or external service change. Keep licensed adapters and the private opening outside Git. If an existing session or a build owns the shared qualification slot, preserve it and continue only independent work.

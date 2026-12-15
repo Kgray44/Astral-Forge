@@ -10,7 +10,7 @@
     "plan": "docs/roadmap/emberwild.md",
     "design": "docs/design/presentation-universes.md",
     "evidence": "docs/evidence/emberwild.md",
-    "integration": "PR #36, includes Spatial materials from #35",
+    "integration": "PR #36, includes Spatial materials, tray comparison and tour from #35, #34 and #37",
     "ownerVisualReview": "PENDING",
     "physicalPerformance": "EXTERNAL_BLOCKED"
   },

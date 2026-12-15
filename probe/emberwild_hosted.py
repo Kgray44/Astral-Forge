@@ -35,7 +35,7 @@ def run():
         if app.poll() is not None or time.monotonic() - started > 210:
             raise InterruptedError("Hosted time limit or desktop stopped")
 
-    def stage(label):
+    def stage(label, alternate=None):
         expected = "AF test " + label
         deadline = time.monotonic() + 48
         while time.monotonic() < deadline:
@@ -52,6 +52,8 @@ def run():
             for hwnd, title in hits:
                 if title.startswith("AF test failed EW "):
                     raise RuntimeError(title)
+                if alternate and title.startswith("AF test " + alternate + " "):
+                    return hwnd, title, title[len("AF test " + alternate) :].split()
                 if title == expected or title.startswith(expected + " "):
                     return hwnd, title, title[len(expected) :].split()
             time.sleep(0.05)
@@ -73,10 +75,17 @@ def run():
         print("Hosted Emberwild", json.dumps(row, allow_nan=False), flush=True)
 
     try:
-        _, _, (policy, entry) = stage("EW policy")
+        hwnd, title, fields = stage("EW policy", "EW automatic")
+        if title.startswith("AF test EW automatic "):
+            row = sample("automatic Folio", hwnd, title)
+            row.update(arm=-1, setup_ms=int(fields[0]), software_detected=True)
+            receipt(row)
+            _, _, fields = stage("EW policy")
+        policy, entry = fields
         assert policy in ("emulated", "native")
         print("Hosted motion policy and entry ms", policy, int(entry), flush=True)
         arm = 0
+        interruptions = 0
         for sequence in (
             ("Eco", "Balanced", "Immersive", "Showcase"),
             ("Immersive", "Showcase", "Eco", "Balanced"),
@@ -88,12 +97,16 @@ def run():
                 # Pair the same six-second compile reference with each view.
                 # Fallback cost is always labeled separately from woodland.
                 row = sample(profile if kind == "running" else kind, hwnd, title)
-                _, _, (draws, p95, acquisition, software) = stage(f"EW draw {arm}")
+                _, _, (draws, p95, acquisition, software, unavailable) = stage(
+                    f"EW draw {arm}"
+                )
+                interruptions += int(unavailable)
                 row.update(
                     arm=arm,
                     requested=profile,
                     renderer=kind,
                     software_detected=software == "sw",
+                    nonlive_checks=int(unavailable),
                     setup_ms=int(setup),
                     draws_6s=int(draws) if kind != "folio" else None,
                     draw_p95_ms=None if p95 == "na" else float(p95),
@@ -125,6 +138,9 @@ def run():
             flush=True,
         )
         assert saved >= points > 0 and dropped == faults == 0
+        assert not interruptions, (
+            f"Non-live status on {interruptions} quarter-second checks"
+        )
     finally:
         finish(app)
 
