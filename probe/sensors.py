@@ -5,11 +5,14 @@ import site
 site.addsitedir(".private/python")
 import time
 import math
+from contextlib import closing, contextmanager
 import psutil
 import win32pdh as pdh
 import pynvml as nv
+from sensor_owners import SENSOR_TOOLS
 
 MiB = 1024**2
+AERO_GPU = "NVIDIA GeForce RTX 5070 Laptop GPU"
 
 
 def optional(read):
@@ -23,8 +26,29 @@ def optional(read):
 class Sentinel:
     def __init__(self):
         self.gpu = None
+        self.nvml_started = False
+        self.query = None
+        try:
+            self._open()
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        query, self.query = self.query, None
+        self.gpu = None
+        try:
+            if query is not None:
+                pdh.CloseQuery(query)
+        finally:
+            if self.nvml_started:
+                self.nvml_started = False
+                nv.nvmlShutdown()
+
+    def _open(self):
         try:
             nv.nvmlInit()
+            self.nvml_started = True
             self.gpu = nv.nvmlDeviceGetHandleByIndex(0)
         except nv.NVMLError:
             pass
@@ -76,7 +100,7 @@ class Sentinel:
             net.bytes_sent,
         ]
 
-    def sample(self):
+    def sample(self, *, identify_gpu=False):
         start = time.monotonic()
         pdh.CollectQueryData(self.query)
         d = {
@@ -89,6 +113,11 @@ class Sentinel:
             d["zone"] = round(d["zone"] / 10 - 273.15, 2)
         h = self.gpu
         if h:
+            if identify_gpu:
+                # Identify the same NVML handle within this direct read.
+                d["nvml_device"] = nv.nvmlDeviceGetName(h)
+                if d["nvml_device"] != AERO_GPU:
+                    raise InterruptedError("GPU identity unavailable")
             d.update(
                 gpu=optional(lambda: nv.nvmlDeviceGetUtilizationRates(h).gpu),
                 temp=optional(lambda: nv.nvmlDeviceGetTemperature(h, 0)),
@@ -119,12 +148,44 @@ class Sentinel:
                 if 0.1 < now - last < 3
                 else None
             )
-        d.update(t=time.time(), age=time.monotonic() - start)
+        # Legacy age describes this synchronous call, not publisher freshness.
+        elapsed = time.monotonic() - start
+        d.update(t=time.time(), age=elapsed, collection_seconds=elapsed)
         return d
 
 
+def check_sensor_owner():
+    import win32ts
+
+    if any(
+        name and name.casefold() in SENSOR_TOOLS
+        for _, _, name, _ in win32ts.WTSEnumerateProcesses(None, 1, 0)
+    ):
+        raise InterruptedError("sensor session in use")
+
+
+class _StandaloneSensor(Sentinel):
+    def sample(self):
+        check_sensor_owner()
+        return super().sample()
+
+
+@contextmanager
+def reference_sensor():
+    """Standalone First Light scripts only. Outer owner outlives this engine."""
+    from machine_lease import low_level_lease
+
+    with low_level_lease():
+        check_sensor_owner()
+        with closing(_StandaloneSensor()) as sensor:
+            yield sensor
+        check_sensor_owner()
+
+
 if __name__ == "__main__":
-    sensor = Sentinel()
-    for _ in range(4):
-        time.sleep(1)
-        print(sensor.sample())
+    from machine_lease import qualification_lease
+
+    with qualification_lease(), reference_sensor() as sensor:
+        for _ in range(4):
+            time.sleep(1)
+            print(sensor.sample())

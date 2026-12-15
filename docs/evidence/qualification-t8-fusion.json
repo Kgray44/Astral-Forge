@@ -1,0 +1,302 @@
+{
+  "source": "https://github.com/Kgray44/Astral-Forge/actions/runs/49392764464/job/152021123692",
+  "revision": "61ec4d166268d250582905b6a066f8d35ab91553",
+  "scope": "Disposable hosted Windows debug build. In-memory Echo, unpaired six-second process-tree windows. Directory inputs are synthetic. No physical comparison.",
+  "policy": "Hosted render policy static",
+  "engine": "Hosted engine saved=27 dropped=0",
+  "desktop": "Hosted desktop saved dropped faults 85 0 0",
+  "windows": [
+    {
+      "mode": "baseline",
+      "wall": 6.00023920000001,
+      "cpu": 0,
+      "rss": 0,
+      "compile_ms": 1.3452999999969961,
+      "units_per_active_second": 743.169037928804,
+      "units_per_second": 2.9998804047678584
+    },
+    {
+      "mode": "baseline",
+      "wall": 6.000406099999964,
+      "cpu": 0,
+      "rss": 0,
+      "compile_ms": 1.3156999999921482,
+      "units_per_active_second": 752.1121817113577,
+      "units_per_second": 2.9997969637421886
+    },
+    {
+      "mode": "baseline",
+      "wall": 6.000540100000023,
+      "cpu": 0,
+      "rss": 0,
+      "compile_ms": 1.3225499999691692,
+      "units_per_active_second": 772.4526229103163,
+      "units_per_second": 2.9997299743068013
+    },
+    {
+      "mode": "collector",
+      "wall": 6.003221399999973,
+      "cpu": 0.06506923099654492,
+      "rss": 19.92578125,
+      "compile_ms": 1.3698000000204047,
+      "units_per_active_second": 741.1738546726683,
+      "units_per_second": 2.99839016432079
+    },
+    {
+      "mode": "collector",
+      "wall": 6.00309870000001,
+      "cpu": 0,
+      "rss": 20.31640625,
+      "compile_ms": 1.3805000000104428,
+      "units_per_active_second": 735.1799965662113,
+      "units_per_second": 2.9984514497487726
+    },
+    {
+      "mode": "collector",
+      "wall": 6.003188599999987,
+      "cpu": 0,
+      "rss": 20.4296875,
+      "compile_ms": 1.377850000011449,
+      "units_per_active_second": 716.16422440877,
+      "units_per_second": 2.9984065468141443
+    },
+    {
+      "mode": "static",
+      "wall": 6.0035674000000085,
+      "cpu": 0.7807857708068695,
+      "rss": 390.93359375,
+      "compile_ms": 1.3806500000157484,
+      "units_per_active_second": 714.5295616746834,
+      "units_per_second": 2.998217359898379
+    },
+    {
+      "mode": "flat",
+      "wall": 6.003597300000024,
+      "cpu": 0.6506515685187586,
+      "rss": 393.625,
+      "compile_ms": 1.3964999999984684,
+      "units_per_active_second": 716.4179104444418,
+      "units_per_second": 2.99820242773444
+    },
+    {
+      "mode": "minimized",
+      "wall": 6.003757600000029,
+      "cpu": 0.2602536784629667,
+      "rss": 408.0078125,
+      "compile_ms": 1.3644999999655738,
+      "units_per_active_second": 708.2989021362959,
+      "units_per_second": 2.9981223758933764
+    },
+    {
+      "mode": "flat",
+      "wall": 6.003469700000039,
+      "cpu": 0.650665397711589,
+      "rss": 405.21875,
+      "compile_ms": 1.360349999998789,
+      "units_per_active_second": 733.9479467852085,
+      "units_per_second": 2.9982661526550025
+    },
+    {
+      "mode": "minimized",
+      "wall": 6.0034442999999555,
+      "cpu": 0.8458685957992543,
+      "rss": 412.453125,
+      "compile_ms": 1.3257500000065647,
+      "units_per_active_second": 740.018993820083,
+      "units_per_second": 2.998278838033049
+    },
+    {
+      "mode": "static",
+      "wall": 6.003477299999986,
+      "cpu": 0.5855981166115192,
+      "rss": 415.203125,
+      "compile_ms": 1.3080500000057782,
+      "units_per_active_second": 758.9876790984829,
+      "units_per_second": 2.998262357050978
+    },
+    {
+      "mode": "minimized",
+      "wall": 6.0035254999999665,
+      "cpu": 0.7807912200922651,
+      "rss": 408.62109375,
+      "compile_ms": 1.1988500000086333,
+      "units_per_active_second": 817.1566580129212,
+      "units_per_second": 2.998238285154298
+    },
+    {
+      "mode": "static",
+      "wall": 6.003864399999998,
+      "cpu": 0.5204980978584395,
+      "rss": 406.19140625,
+      "compile_ms": 1.2245500000176435,
+      "units_per_active_second": 810.3691231359463,
+      "units_per_second": 2.9980690436646116
+    },
+    {
+      "mode": "flat",
+      "wall": 6.003677799999991,
+      "cpu": 0.4554499910038483,
+      "rss": 396.87109375,
+      "compile_ms": 1.387899999997444,
+      "units_per_active_second": 720.1152184336761,
+      "units_per_second": 2.9981622264939043
+    },
+    {
+      "mode": "closed",
+      "wall": 6.003198300000008,
+      "cpu": 0,
+      "rss": 47.49609375,
+      "compile_ms": 1.2812999999880503,
+      "units_per_active_second": 749.2569868211204,
+      "units_per_second": 2.9984017019727593
+    },
+    {
+      "mode": "closed",
+      "wall": 6.003006500000026,
+      "cpu": 0.13014312078455964,
+      "rss": 46.953125,
+      "compile_ms": 1.3393000000121447,
+      "units_per_active_second": 753.3208895873449,
+      "units_per_second": 2.998497502876254
+    },
+    {
+      "mode": "closed",
+      "wall": 6.002949600000022,
+      "cpu": 0.06507217718436259,
+      "rss": 45.56640625,
+      "compile_ms": 1.3552000000345288,
+      "units_per_active_second": 741.6991503380992,
+      "units_per_second": 2.998525924655428
+    }
+  ],
+  "callbacks": [
+    [
+      "static",
+      64,
+      15.7
+    ],
+    [
+      "flat",
+      64,
+      15.7
+    ],
+    [
+      "flat",
+      64,
+      15.7
+    ],
+    [
+      "static",
+      64,
+      15.7
+    ],
+    [
+      "static",
+      64,
+      15.7
+    ],
+    [
+      "flat",
+      64,
+      15.7
+    ]
+  ],
+  "directory": [
+    {
+      "blockingMs": 0,
+      "bytes": 8614854,
+      "catalogMiBs": 22.89,
+      "childrenRSS": 495665152,
+      "delivered": 8,
+      "elapsedMs": 2954,
+      "filterMs": 31,
+      "firstMs": 172,
+      "frameP95Us": 17700,
+      "frames": 190,
+      "heapBytes": 11189514,
+      "loadMs": 359,
+      "longTasks": 0,
+      "maxBlockMs": 0,
+      "mounted": 13,
+      "nativeRSS": 64593920,
+      "navigationMs": 32,
+      "observationsPerSecond": 4,
+      "searchMs": 31,
+      "size": 20000,
+      "subscriptionMs": 2001,
+      "topologyMs": 62
+    },
+    {
+      "blockingMs": 0,
+      "bytes": 14136394,
+      "catalogMiBs": 24.29,
+      "childrenRSS": 485867520,
+      "delivered": 9,
+      "elapsedMs": 3227,
+      "filterMs": 31,
+      "firstMs": 165,
+      "frameP95Us": 17800,
+      "frames": 207,
+      "heapBytes": 14265471,
+      "loadMs": 555,
+      "longTasks": 0,
+      "maxBlockMs": 0,
+      "mounted": 13,
+      "nativeRSS": 75046912,
+      "navigationMs": 32,
+      "observationsPerSecond": 3.79,
+      "searchMs": 31,
+      "size": 32768,
+      "subscriptionMs": 2375,
+      "topologyMs": 61
+    },
+    {
+      "blockingMs": 0,
+      "bytes": 28307218,
+      "catalogMiBs": 25.4,
+      "childrenRSS": 571015168,
+      "delivered": 10,
+      "elapsedMs": 4235,
+      "filterMs": 32,
+      "firstMs": 173,
+      "frameP95Us": 17600,
+      "frames": 272,
+      "heapBytes": 12905015,
+      "loadMs": 1063,
+      "longTasks": 0,
+      "maxBlockMs": 0,
+      "mounted": 13,
+      "nativeRSS": 100663296,
+      "navigationMs": 32,
+      "observationsPerSecond": 3.81,
+      "searchMs": 32,
+      "size": 65536,
+      "subscriptionMs": 2625,
+      "topologyMs": 62
+    },
+    {
+      "blockingMs": 0,
+      "bytes": 43239134,
+      "catalogMiBs": 25.53,
+      "childrenRSS": 580505600,
+      "delivered": 8,
+      "elapsedMs": 3973,
+      "filterMs": 31,
+      "firstMs": 162,
+      "frameP95Us": 17600,
+      "frames": 255,
+      "heapBytes": 13567079,
+      "loadMs": 1615,
+      "longTasks": 0,
+      "maxBlockMs": 0,
+      "mounted": 13,
+      "nativeRSS": 126693376,
+      "navigationMs": 32,
+      "observationsPerSecond": 4.23,
+      "searchMs": 31,
+      "size": 100000,
+      "subscriptionMs": 1890,
+      "topologyMs": 63
+    }
+  ]
+}

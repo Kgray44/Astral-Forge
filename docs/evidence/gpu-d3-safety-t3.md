@@ -1,0 +1,37 @@
+# T3 • Sleeping GPU safety feed review
+
+**EXTERNAL_BLOCKED · AERO X16 1WH, RTX 5070 Laptop, December 14, 2026 ET.** T2 and T8 both found no independent non-waking GPU feed in the available evidence. This review used existing files, source and supplier documentation. No device enumeration, sensor startup, trace, workload or hardware change. Keep the sleeping-target and NVML boundary trials closed. The six [active-only diagnostics](gpu-power-t3.md#verification-and-outstanding-evidence) retain their original scope.
+
+## Why the existing signals cannot clear D3
+
+The [First Light reader](https://github.com/Kgray44/Astral-Forge/blob/7770d5c4c7958c95ffd6fbe80f16758df52f46cc/probe/sensors.py) gets an NVIDIA device handle before collecting GPU data. The [admission policy](https://github.com/Kgray44/Astral-Forge/blob/7770d5c4c7958c95ffd6fbe80f16758df52f46cc/probe/lab.py) needs temperature, power in watts, utilization, the GPU maximum temperature threshold and clock limit reasons. It also requires AC, the separate zone and throttle observations, APU power, free memory, CPU load and bounded collection time. Preserve the host, stop, storage, activity and exclusivity checks. A sleeping board reporting zero watts or missing temperatures cannot pass the current test. Never convert unavailable data to a positive value to clear admission.
+
+| Candidate | Evidence and disposition |
+|---|---|
+| NVML or a wrapper | [NO_ATTACH](https://docs.nvidia.com/deploy/nvml-api/620/api/group__nvmlInitializationAndCleanup.html) affects library startup. [Indexed handle acquisition](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html) initializes the target. Neither the handle nor a wrapper around it is an independent observer. |
+| HWiNFO SM2 via T2 | Reading an existing map does not establish how its producer polls the board. [HWiNFO's author describes Optimus-dependent sensor availability](https://www.hwinfo.com/forum/threads/nvidia-gpu-missing-until-i-reset-preferences.11295/). The local recordings below do not establish sleeping-state coverage, publisher independence or equivalent limit fields. Leave wake options unchanged. |
+| Windows PnP and WDDM | [CM_POWER_DATA](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-cm_power_data_s) supplies last reported state. It can miss short transitions. [Adapter performance data](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdata) reports temperature and tenths of a *percentage* for power. No verified conversion to this board's watts, complete limit mask or non-waking path. |
+| Energy meters, ACPI and battery | [T1 inventory](https://github.com/Kgray44/Astral-Forge/blob/42d5695a600892cbb9b5b3e623482b77df91c725/docs/evidence/windows-native.md) and [First Light](https://github.com/Kgray44/Astral-Forge/blob/7770d5c4c7958c95ffd6fbe80f16758df52f46cc/docs/evidence/first-light.md) show an unmapped zone and overlapping power domains. The generic GPU meter lacks verified RTX rail attribution. A plug meter can help assess system impact but cannot identify GPU temperature or throttle events. |
+| Independent platform instrumentation | [T2 inventory](https://github.com/Kgray44/Astral-Forge/blob/d3cae15c791532dbc89156d13956cf16e2a3fa57/docs/evidence/hardware-t2.md) found no separate board or EC group or verified OEM sensor API. [NVIDIA documents BMC telemetry](https://docs.nvidia.com/fleet-intel/latest/oob-data-collection-rationale/) for managed compute nodes. No corresponding AERO endpoint, safe acquisition contract or matching instruments were established. An out-of-band transport alone cannot prove that its producer leaves the adapter asleep. |
+
+## Recorded comparison
+
+The two T2 recordings are separate catalog epochs. For each, select the RTX group `e0002000.0` and current IDs `01000000`, `01000040`, `05000000`, `07000000` and `0800000a` through `0800000f`. Require Good quality and preserve the original units. Compare distinct limit values over each file, without claiming synchronized register samples. The [T2 catalog](https://github.com/Kgray44/Astral-Forge/blob/d3cae15c791532dbc89156d13956cf16e2a3fa57/docs/evidence/hardware-t2-catalog.md) records the field identities.
+
+| Recording start UTC | SM2 batches | SM2 GPU Thermal Limit | First Light rows | NVML threshold 3 | First Light reasons |
+|---|---:|---:|---:|---:|---:|
+| 20:49 | 6 | 87 °C | 27 | 89 °C | 1024 |
+| 20:54 | 6 | 87 °C | 34 | 89 °C | 1024 |
+
+Threshold 3 is [NVML_TEMPERATURE_THRESHOLD_GPU_MAX](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceEnums.html). Keep the HWiNFO value distinct even if another temperature target happens to match it. The six SM2 flags describe power, thermal, reliability voltage, maximum operating voltage, utilization and SLI sync. Only reliability voltage was asserted in these batches. The [NVML reasons](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlClocksEventReasons.html) selected by `0xEC` cover software power cap, hardware slowdown, software thermal slowdown, hardware thermal slowdown and hardware power brake. The observed 1024 never exercised those bits. These files cannot validate equivalent detection of any of the five stop conditions.
+
+First Light `age` measures local collection duration. The 600 ms limit is not a publisher-age threshold. For each T2 batch, subtract `age_us` from `stamp.utc_us` to recover the global poll timestamp. Consecutive deltas were 2, 2, 2, 2, 2 seconds and 2, 2, 4, 2, 2 seconds. Individual register update times are unknown. The later 21:59 ET lifecycle recording samples only `f0000501.0:01000000.current` (CPU), so its loss and recovery evidence does not close the GPU gap.
+
+The [original tape hashes](gpu-power-t3.md#t2-recording-review) identify the two SM2 inputs. The companion file SHA-256 values are `24efb558193f73313d51641221d4e56620ae0f8e80805b7c15fe411724521a03` and `72b09534da5317be8cb585eb46572e262e15787b9c68db6c3ab6d8ac7e2614ff`. The lifecycle file SHA-256 is `767017d733952a98254263dbab3092fa75784f87027bc2d0b5316e8e456c20f2`.
+
+## What would change the decision
+
+1. Obtain a documented, independent OEM or external path with a stable adapter binding, evidence of no GPU initialization or polling dependency, and source-specific field identity, units, accuracy, update times and loss behavior. Require T8 review before live access. Keep First Light's existing admission and abort requirements.
+2. Before intervention, verify failure handling offline for absent, stale, frozen, future, wrong-device and out-of-order data, clock changes and observer loss. Repeated reads must never renew a stale observation. Require a fresh baseline following recovery.
+3. In separately approved quiet windows use an independent residency and activity reference covering setup through cleanup. Compare the observer absent, the observer alone, then PnP alone with the reference. Verify on natural sleep and natural return. Exclude interrupted attempts and stop on a conflict or any lost safety signal.
+4. Only after qualification and a new T8 handoff, follow the [paired protocol](../../crates/gpu/README.md#separately-admitted-physical-windows) with T2 ownership clear. Separate device discovery from each NVML boundary. Record external electrical measurements independently and leave hardware, display routing, power policies and clocks unchanged.

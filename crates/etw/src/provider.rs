@@ -49,8 +49,14 @@ pub(crate) fn validate_stamp(stamp: &Stamp) -> Result<(), Fault> {
 }
 
 pub(crate) type Codes = BTreeMap<String, u32>;
-type Record =
-    fn(Config, &Cancellation, &dyn Fn() -> Stamp, &mut Codes) -> Result<timeline::Capture, Fault>;
+pub(crate) type ReadySignal = Box<dyn FnOnce() -> Result<(), Fault> + Send>;
+type Record = fn(
+    Config,
+    &Cancellation,
+    &dyn Fn() -> Stamp,
+    &mut Codes,
+    Option<ReadySignal>,
+) -> Result<timeline::Capture, Fault>;
 
 /// Use on a dedicated Sentinel worker. Subscribe collects one bounded window
 /// before returning. Next drains it without starting another session.
@@ -58,6 +64,7 @@ pub struct Diagnostics {
     config: Config,
     now: Box<dyn Fn() -> Stamp + Send>,
     backend: Option<Record>,
+    pub(crate) signal: Option<ReadySignal>,
     health: Health,
     generation: u64,
     sequence: u64,
@@ -77,6 +84,7 @@ impl Diagnostics {
             config,
             now: Box::new(host_clock),
             backend: None,
+            signal: None,
             health: Health {
                 state: Capability::Unavailable,
                 last_fault: None,
@@ -215,6 +223,7 @@ impl Diagnostics {
             cancel,
             self.now.as_ref(),
             &mut self.health.diagnostics,
+            self.signal.take(),
         );
         match result {
             Err(e) => self.fail(e),

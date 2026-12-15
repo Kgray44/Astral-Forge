@@ -1,6 +1,10 @@
 """Reference laptop only. Explicit, low-duty synthetic microprobes, no settings."""
 
-from sensors import Sentinel, MiB, psutil
+# Native and graphics controllers still own their own low-level lease.
+from sensors import Sentinel as Sentinel
+from sensors import AERO_GPU, reference_sensor, MiB, psutil
+from machine_lease import qualification_lease
+from contextlib import contextmanager
 import concurrent.futures
 import hashlib
 import json
@@ -49,12 +53,16 @@ def admission(d, running=False):
         "busy",
         "free",
         "age",
+        "collection_seconds",
     )
     if (
-        any(not math.isfinite(d.get(k) or 0) or d.get(k) is None for k in required)
-        or d["age"] > 0.6
+        any(type(d.get(k)) not in (int, float) or not math.isfinite(d[k]) for k in required)
+        or d["collection_seconds"] < 0
+        or d["age"] != d["collection_seconds"]
     ):
         return "sensor loss"
+    if d["collection_seconds"] > 0.6:
+        return "slow direct read"
     if d.get("ac") is not True:
         return "power transition"
     if d["limit"] < 100 or d["throttle"] or int(d["reasons"]) & 0xEC:
@@ -73,7 +81,7 @@ def admission(d, running=False):
         return "contention"
 
 
-def watch(d, running):
+def watch(d, running, *, walkthrough=False):
     if stop.exists():
         raise InterruptedError("manual stop")
     if any(
@@ -83,6 +91,8 @@ def watch(d, running):
     path = "*[System[(Provider[@Name='Microsoft-Windows-WHEA-Logger'] or (Provider[@Name='Display'] and EventID=4101)) and TimeCreated[timediff(@SystemTime)<=60000]]]"
     if evt.EvtNext(evt.EvtQuery("System", evt.EvtQueryChannelPath, path), 1, 0):
         raise InterruptedError("hardware event")
+    if walkthrough and d.get("nvml_device") != AERO_GPU:
+        raise InterruptedError("GPU identity unavailable")
     reason = admission(d, running)
     if reason and (
         running or reason not in ("thermal hold", "contention", "power hold")
@@ -224,6 +234,35 @@ def worker(case, pipe):
     )
 
 
+@contextmanager
+def recording(kind):
+    """Allocate once inside the outer guard. Keep failed and partial attempts."""
+    if kind not in ("cost", "lab"):
+        raise ValueError("unknown recording")
+    Path("captures").mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        dir="captures",
+        prefix=kind + "-",
+        suffix=".jsonl",
+        encoding="utf8",
+        delete=False,
+    ) as stream:
+        try:
+            yield stream
+        except BaseException as error:
+            reason = (
+                str(error)
+                if isinstance(error, InterruptedError)
+                else type(error).__name__
+            )
+            print(
+                json.dumps(dict(complete=False, reason=reason)), file=stream, flush=True
+            )
+            raise
+
+
+@qualification_lease()
 def run(names):
     subprocess.run(
         [
@@ -238,12 +277,10 @@ def run(names):
         ],
         check=True,
     )
-    Path("captures").mkdir(exist_ok=True)
     print("Stop with Ctrl+C or create captures/STOP", flush=True)
-    s = Sentinel()
     deadline = clock() + 190
     interrupted = False
-    with open(f"captures/lab-{time.time_ns()}.jsonl", "x") as out:
+    with recording("lab") as out:
 
         def record(**data):
             print(json.dumps(data), file=out, flush=True)
@@ -255,7 +292,7 @@ def run(names):
                 raise InterruptedError("session timeout")
             return watch(d, running)
 
-        try:
+        with reference_sensor() as s:
             for rep in range(3):
                 for name in names:
                     for attempt in range(100):
@@ -300,10 +337,7 @@ def run(names):
                         p.join()
                         receive.close()
                         send.close()
-            record(complete=not interrupted)
-        except BaseException as error:
-            record(complete=False, reason=str(error))
-            raise
+        record(complete=not interrupted)
 
 
 if __name__ == "__main__":

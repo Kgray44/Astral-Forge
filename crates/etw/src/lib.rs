@@ -4,6 +4,9 @@ use serde::Serialize;
 use std::collections::VecDeque;
 
 mod access;
+#[cfg(any(windows, test))]
+mod aggregate;
+pub mod diagnostic;
 pub use access::*;
 mod decode;
 mod provider;
@@ -13,7 +16,7 @@ pub use timeline::{correlate, Coincidence, Summary};
 #[cfg(windows)]
 mod windows;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Profile {
     Lifecycle,
     Disk,
@@ -191,7 +194,8 @@ impl Source {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Loss {
     pub events: u32,
     pub realtime_buffers: u32,

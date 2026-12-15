@@ -47,6 +47,7 @@ fn fake(
     _: &Cancellation,
     _: &dyn Fn() -> Stamp,
     _: &mut Codes,
+    _: Option<ReadySignal>,
 ) -> Result<Capture, Fault> {
     Ok(replay(vec![event(50, Data::Ready)], Loss::default()))
 }
@@ -110,6 +111,38 @@ fn rolling_preserves_anomaly_and_tail() {
         (r.data[0].qpc, r.data[47].qpc, r.data[63].qpc),
         (1153, 1200, 1216)
     );
+}
+
+#[test]
+fn regular_timeline_preserves_v5_switch_identity_and_order() {
+    let header = |version| Header {
+        source: Source::Thread,
+        id: 36,
+        opcode: 36,
+        version,
+        qpc: 1100,
+        cpu: 1,
+        pid: 0,
+        tid: 0,
+        width: 8,
+    };
+    let mut bytes = [0; 32];
+    bytes[..4].copy_from_slice(&17u32.to_le_bytes());
+    bytes[4..8].copy_from_slice(&9u32.to_le_bytes());
+    assert!(header(5).decode(&bytes[..23]).is_none());
+    assert!(header(6).decode(&bytes).is_none());
+    for version in 2..=5 {
+        let switched = header(version).decode(&bytes).unwrap();
+        let result = replay(vec![switched, event(20, Data::Ready)], Loss::default());
+        let fields = &result.rows[1].fields;
+        assert_eq!(fields["kind"], "cpu.switch");
+        assert_eq!(fields["version"], version.to_string());
+        assert_eq!(fields["tid"], "17");
+        assert_eq!(fields["old_tid"], "9");
+        assert_eq!(fields["derived_ready_delay_us"], "8");
+        assert!(!fields.contains_key("pid"));
+        assert_eq!(result.summary.counts["cpu.switch"], 1);
+    }
 }
 
 #[test]
@@ -255,22 +288,22 @@ fn subscription_failures_and_recovery() {
     let initial = p.generation;
     for (backend, fault, state) in [
         (
-            (|_, _, _, _| Err(Fault::Denied)) as Record,
+            (|_, _, _, _, _| Err(Fault::Denied)) as Record,
             Fault::Denied,
             Capability::Denied,
         ),
         (
-            (|_, _, _, _| Err(Fault::Disconnected)) as Record,
+            (|_, _, _, _, _| Err(Fault::Disconnected)) as Record,
             Fault::Disconnected,
             Capability::Gone,
         ),
         (
-            (|_, _, _, _| Err(Fault::Unsupported)) as Record,
+            (|_, _, _, _, _| Err(Fault::Unsupported)) as Record,
             Fault::Unsupported,
             Capability::Unsupported,
         ),
         (
-            (|_, _, _, _| Err(Fault::Conflict)) as Record,
+            (|_, _, _, _, _| Err(Fault::Conflict)) as Record,
             Fault::Conflict,
             Capability::Failed,
         ),
@@ -670,7 +703,7 @@ fn one_attempt_needs_explicit_approval_and_cannot_be_rearmed() {
         Err(Fault::Denied | Fault::Unsupported)
     ));
     p.handle(Request::Recover, &token).unwrap();
-    p.backend = Some(|_, _, _, codes| {
+    p.backend = Some(|_, _, _, codes, _| {
         codes.insert("StartTraceW".into(), 0);
         codes.insert("EnableTraceEx2.Process".into(), 5);
         codes.insert("ControlTraceW.stop".into(), 0);

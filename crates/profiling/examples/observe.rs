@@ -8,6 +8,8 @@ fn main() {
 
 #[cfg(windows)]
 fn main() -> Result<(), astral_sentinel::v1::Fault> {
+    #[cfg(windows)]
+    let _qualification = astral_sentinel::admission::machine::QualificationLease::acquire()?;
     use astral_profiling::{
         session::{Plan, Scope},
         windows::{identify, observe_task},

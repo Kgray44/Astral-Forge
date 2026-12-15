@@ -1,6 +1,7 @@
 """Temporary UI transport. Dedicated, offline Chromium profile, no listener."""
 
-from sensors import Sentinel
+from sensors import reference_sensor
+from machine_lease import qualification_lease
 from pathlib import Path
 import argparse
 import os
@@ -43,8 +44,7 @@ def feed(page, sensor, seconds):
 
 
 def run(mode):
-    sensor = Sentinel()
-    with sync_playwright() as p:
+    with qualification_lease(), reference_sensor() as sensor, sync_playwright() as p:
         browser = launch(p, mode == "open")
         capture = mode != "open"
         options = dict(viewport={"width": 1440, "height": 900}, offline=True)

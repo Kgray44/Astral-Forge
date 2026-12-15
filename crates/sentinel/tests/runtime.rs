@@ -141,7 +141,10 @@ fn bounded_queue_and_adaptive_clock() {
     let mut s = Scheduler::new(1).unwrap();
     let t = Cancellation::default();
     s.configure(&h, "synthetic", "test.0", 100_000).unwrap();
+    assert_eq!(s.periods_us("synthetic"), Some([100_000; 2]));
+    assert_eq!(s.periods_us("another"), None);
     s.tick(at(0), &t, Some(&Slower)).unwrap();
+    assert_eq!(s.periods_us("synthetic"), Some([500_000; 2]));
     assert!(s.pop().is_some());
     s.tick(at(100_000), &t, None).unwrap();
     assert!(s.pop().is_none());
@@ -174,6 +177,7 @@ fn independent_rates_and_expiry() {
     assert_eq!(rt.configure(p, "test.0", 50_000), Err(Fault::Denied));
     rt.configure(p, "test.0", 100_000).unwrap();
     rt.configure(p, "test.1", 300_000).unwrap();
+    assert_eq!(rt.scheduler().periods_us(p), Some([100_000, 300_000]));
     for n in [2, 1, 1, 2] {
         let result = rt.tick(clock.now().unwrap(), &c, &t, None).unwrap();
         let cursor = result[0].1.unwrap();

@@ -1,0 +1,1323 @@
+{
+  "asOf": "2026-12-14",
+  "scope": "Independent T8 evidence. Keys below identify acceptance records, never runtime aliases. Only observed fields are listed as supported.",
+  "states": [
+    "planned",
+    "implemented",
+    "synthetic verification passed",
+    "recorded-data verification passed",
+    "physical verification passed",
+    "qualified",
+    "unsupported",
+    "blocked"
+  ],
+  "environments": {
+    "aero": {
+      "hardware": "GIGABYTE AERO X16 1WH, Ryzen AI 7 350, Radeon 860M, RTX 5070 Laptop, 32 GiB, dual NVMe",
+      "os": "Windows 11 Home 10.0.26300",
+      "firmware": "FB0A",
+      "drivers": {
+        "NVIDIA": "32.0.16.2101",
+        "AMD": "32.0.32029.2010",
+        "NPU": "32.0.20102.4480"
+      },
+      "driverEvidence": "docs/evidence/first-light.md"
+    },
+    "fixture": {
+      "hardware": null,
+      "os": "Windows 11 Home 10.0.26300, x86_64 MSVC",
+      "firmware": null,
+      "drivers": {},
+      "driverEvidence": null
+    }
+  },
+  "gates": {
+    "synthetic": "Contract, error, recovery, timing, precision, saturation and cleanup tests against the exact adapter revision.",
+    "recorded": "Sanitized capture with matching catalog, closed recording, expected values, losses, timestamps and repeatable replay.",
+    "physical": "Admitted device and API inventory, dependencies, privileges, matched safe measurements, uncertainty, recovery and clean shutdown on named hardware.",
+    "integrated": "Reviewed stack, one owner per polling domain, no duplicate attribution, bounded history and IPC, UI and restart journeys.",
+    "overhead": "Matched baseline trials within predeclared limits for all applicable modes, including noise and incomplete windows.",
+    "safety": "Independent stop, revocation and cleanup verified on the admitted configuration.",
+    "license": "No unapproved installation, unresolved redistribution, privacy or attribution obligations for the proposed use.",
+    "review": "Independent evidence review and owner acceptance for the stated release scope."
+  },
+  "records": [
+    {
+      "owner": "P0",
+      "provider": "First Light",
+      "version": "0d3b580",
+      "environment": "aero",
+      "target": "PDH, NVML, psutil",
+      "supported": [
+        "busy",
+        "cpuW",
+        "apuW",
+        "zone",
+        "temp",
+        "power"
+      ],
+      "dependency": "pywin32 311, nvidia-ml-py 13.590.48, psutil 7.2.2",
+      "privileges": "standard user",
+      "conflicts": [
+        "Phase 1 PDH",
+        "graphics.nvml"
+      ],
+      "criterion": "Reproduce ordered 33-case lab and 15 observer windows with pinned hashes. Never assign zone to die.",
+      "state": "recorded-data verification passed",
+      "method": "private hash-pinned replay",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/first-light.md",
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "qualification/first_light.py"
+      }
+    },
+    {
+      "owner": "T0",
+      "provider": "windows.performance",
+      "version": "1.0.0",
+      "environment": "aero",
+      "target": "ProcessCount, ThreadCount, HandleCount",
+      "supported": [
+        "ProcessCount",
+        "ThreadCount",
+        "HandleCount"
+      ],
+      "dependency": "GetPerformanceInfo and Toolhelp, OS build 26300",
+      "privileges": "standard user",
+      "conflicts": [],
+      "criterion": "Reconcile population scope and timing against an independent source. Resolve idle population and validate handles separately.",
+      "state": "recorded-data verification passed",
+      "method": "OS observation, bracketed snapshots and tape replay",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "crates/sentinel/tests/fixtures/psapi-process-count.json"
+      }
+    },
+    {
+      "owner": "T0",
+      "provider": "synthetic",
+      "version": "1.0.0",
+      "environment": "fixture",
+      "target": "Deterministic gauges and events",
+      "supported": [],
+      "dependency": "astral-sentinel 1.0.0",
+      "privileges": "standard user",
+      "conflicts": [],
+      "criterion": "Reproduce all five profiles, bounded queue counts, exact gaps and lifecycle with cancellation.",
+      "state": "synthetic verification passed",
+      "method": "virtual clock and fault leaf",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "synthetic": "qualification/tests/integration.rs"
+      }
+    },
+    {
+      "owner": "T0",
+      "provider": "phase1.sentinel",
+      "version": "8e1c5e4 via Sentinel 1.0.0",
+      "environment": "aero",
+      "target": "Native format import",
+      "supported": [
+        "rx",
+        "tx"
+      ],
+      "dependency": "Sentinel 1.0.0 bridge",
+      "privileges": "read-only offline",
+      "conflicts": [
+        "Phase 1 owns live polling"
+      ],
+      "criterion": "Scale each millisecond exactly once, preserve nulls and reject incompatible envelopes. Verify real store migration separately.",
+      "state": "recorded-data verification passed",
+      "method": "T0 bridge, T7 storage and six-batch comparison",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "recorded native catalog transition"
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.core",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "core",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Processor time vs utility and reported vs effective clocks are distinct. Validate localized paths and group coverage.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.disk",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "disk",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Match device changes and throughput byte units, break on counter resets.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.gpu",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "gpu",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Map engine identity to adapter and process epoch. No sum of overlapping engines.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.memory",
+      "version": "0.1.0",
+      "environment": "aero",
+      "target": "memory",
+      "supported": [],
+      "dependency": "GlobalMemoryStatusEx and GetPerformanceInfo, OS build 26300",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Distinguish available, committed, faults and paging. Validate limits and units.",
+      "state": "recorded-data verification passed",
+      "method": "GlobalMemoryStatusEx and GetPerformanceInfo via isolated T1 worker, T0 tape replay",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "memory worker recording, freshness and recovery"
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.network",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "network",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Check octets and retransmits per interface. Break deltas on topology changes and redact addresses.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.power",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "power",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Match AC transitions and capacity units. Separate domains and never map an unknown zone to die.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.process",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "process",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Protect PID reuse and deny inaccessible handles without fabricating zeros.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.thread",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "thread",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Match thread start identity and CPU accounting. Reject reused identifiers.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.inventory",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "inventory",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Reconcile CIM firmware, driver and topology changes without exposing serials.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.display",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "display",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Use active display paths. Demonstrate reconnect and HDR with appropriate hardware.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.audio",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "audio",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Recover changed endpoints without recording content or identifiers.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "windows.events",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "events",
+      "supported": [],
+      "dependency": "Windows build 26300 APIs",
+      "privileges": "standard user subject to ACL",
+      "conflicts": [
+        "Phase 1 same polling domain"
+      ],
+      "criterion": "Recognize reset and hardware errors from bounded event fixtures. Suppress private payloads.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T1",
+      "provider": "SRUM",
+      "version": null,
+      "environment": "aero",
+      "target": "historical energy",
+      "supported": [],
+      "dependency": "Windows SRUM",
+      "privileges": "unverified",
+      "conflicts": [
+        "Echo history"
+      ],
+      "criterion": "Establish supported read-only access, redaction and energy validity before import.",
+      "state": "blocked",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "No approved input or privilege contract."
+    },
+    {
+      "owner": "T2",
+      "provider": "hardware.hwinfo",
+      "version": "0.1.0/SM2.1",
+      "environment": "aero",
+      "target": "sensor inventory",
+      "supported": [
+        "CPU (Tctl/Tdie)",
+        "CPU SOC"
+      ],
+      "dependency": "HWiNFO64 8.48-5990, HWiNFO_SENS_SM2",
+      "privileges": "standard reader, device access conditional",
+      "conflicts": [
+        "sensor.low-level",
+        "storage.health"
+      ],
+      "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
+      "state": "recorded-data verification passed",
+      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking.",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "Recorded transport and source semantics only. No per-field accuracy or thermal authorization."
+    },
+    {
+      "owner": "T2",
+      "provider": "hardware.libre",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "hardware sensor tree",
+      "supported": [],
+      "dependency": "LibreHardwareMonitor, version unverified",
+      "privileges": "standard reader, device access conditional",
+      "conflicts": [
+        "sensor.low-level",
+        "storage.health"
+      ],
+      "criterion": "Require separately approved signed stack, positive identity and bounded polling.",
+      "state": "implemented",
+      "method": "resource-key inspection and lease tests",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T2",
+      "provider": "hardware.storage",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "NVMe health",
+      "supported": [],
+      "dependency": "Windows storage API, version unverified",
+      "privileges": "standard reader, device access conditional",
+      "conflicts": [
+        "storage.health"
+      ],
+      "criterion": "Verify raw field widths, wear, temperature and permission failures per drive.",
+      "state": "implemented",
+      "method": "resource-key inspection and lease tests",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T2",
+      "provider": "hardware.platform",
+      "version": "0.1.0",
+      "environment": "aero",
+      "target": "platform inventory",
+      "supported": [
+        "DesignedCapacity",
+        "FullChargedCapacity",
+        "Capacity",
+        "Voltage",
+        "Rate",
+        "CycleCount",
+        "PowerState"
+      ],
+      "dependency": "Windows battery class poclass.1 (recording)",
+      "privileges": "standard reader, device access conditional",
+      "conflicts": [],
+      "criterion": "No inferred fan speed or adapter capacity. Reconcile firmware and units.",
+      "state": "recorded-data verification passed",
+      "method": "T2 excerpt and digest-pinned physical tape through T0 and T10 reader",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "Recorded battery fields only. Pack temperature unsupported."
+    },
+    {
+      "owner": "T2",
+      "provider": "Ryzen Master / EC",
+      "version": null,
+      "environment": "aero",
+      "target": "CPU die and cooling",
+      "supported": [],
+      "dependency": "OEM / AMD SDK",
+      "privileges": "unknown",
+      "conflicts": [
+        "sensor.low-level"
+      ],
+      "criterion": "Confirm exact mobile SKU and documented read path with identified sensors.",
+      "state": "blocked",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "No verified sensor identity or supported mobile SDK."
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.pnp",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "driver and power state without waking sleeping adapter",
+      "supported": [],
+      "dependency": "Installed pnp runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify driver and power state without waking sleeping adapter. Check sleep, reconnect and single ownership.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.dxgi",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "adapter LUID, budgets versus allocation and residency",
+      "supported": [],
+      "dependency": "Installed dxgi runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify adapter LUID, budgets versus allocation and residency. Check sleep, reconnect and single ownership.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.dxcore",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "compute and NPU identity without inferring utilization",
+      "supported": [],
+      "dependency": "Installed dxcore runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "dxcore.engines"
+      ],
+      "criterion": "Verify compute and NPU identity without inferring utilization. Check sleep, reconnect and single ownership.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.engines",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "DXCore engine activity",
+      "supported": [],
+      "dependency": "Installed dxcore runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "dxcore.engines"
+      ],
+      "criterion": "Exclude simultaneous compute enumeration. Match device, engine identity, interval, inactive state and reset behavior. Never infer work from capability.",
+      "state": "implemented",
+      "method": "Lifecycle without discovery at 76e5af0",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.nvml",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "VRAM, power, clocks, limits and unsupported driver methods",
+      "supported": [],
+      "dependency": "Installed nvml runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify VRAM, power, clocks, limits and unsupported driver methods. Check sleep, reconnect and single ownership.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.nvapi",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "documented display and device identity",
+      "supported": [],
+      "dependency": "Installed nvapi runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify documented display and device identity. Check sleep, reconnect and single ownership.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.adl",
+      "version": "0.1.0",
+      "environment": "aero",
+      "target": "Radeon attribution and supported activity units",
+      "supported": [
+        "ADL2_New_QueryPMLogData_Get.PMLOG_CLK_GFXCLK",
+        "ADL2_New_QueryPMLogData_Get.PMLOG_INFO_ACTIVITY_GFX"
+      ],
+      "dependency": "atiadlxx.dll, exact DLL version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify Radeon attribution and supported activity units. Check sleep, reconnect and single ownership.",
+      "state": "recorded-data verification passed",
+      "method": "T3 tape with two samples per series, double replay",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "Radeon clock and activity. Edge temperature unsupported in this recording."
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.igcl",
+      "version": "0.1.0",
+      "environment": "aero",
+      "target": "Intel adapter identity and supported telemetry",
+      "supported": [],
+      "dependency": "Installed igcl runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify Intel adapter identity and supported telemetry. Check sleep, reconnect and single ownership.",
+      "state": "unsupported",
+      "method": "inventory review and canceled lifecycle",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "No Intel GPU in recorded inventory. Retest on supported hardware."
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.clients",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "per-process ownership, memory and engine overlap",
+      "supported": [],
+      "dependency": "Installed clients runtime, version unverified",
+      "privileges": "standard user subject to driver policy",
+      "conflicts": [
+        "same adapter domain",
+        "Phase 1 NVML where applicable"
+      ],
+      "criterion": "Verify per-process ownership, memory and engine overlap. Check sleep, reconnect and single ownership.",
+      "state": "implemented",
+      "method": "stack lifecycle only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "ADLX / D3DKMT",
+      "version": null,
+      "environment": "aero",
+      "target": "Radeon and kernel graphics counters",
+      "supported": [],
+      "dependency": "version unknown",
+      "privileges": "subject to driver policy",
+      "conflicts": [
+        "T1 GPU",
+        "graphics.adl"
+      ],
+      "criterion": "Require documented mappings and independent engine comparison before promotion.",
+      "state": "blocked",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "Separate interface coverage unverified."
+    },
+    {
+      "owner": "T4",
+      "provider": "graphics.presentmon",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "FrameTime, QPC, swap chain, drops",
+      "supported": [
+        "D3D9 CPUStartQPC",
+        "Application frame type",
+        "Reported display intervals"
+      ],
+      "dependency": "PresentMon console 2.6.1",
+      "privileges": "offline reader or admitted ETW rights",
+      "conflicts": [
+        "windows.etw"
+      ],
+      "criterion": "Match task and timebase, reject wrong PID, separate displayed, generated and dropped frames. Validate statistics and stutters with captured rows.",
+      "state": "recorded-data verification passed",
+      "method": "Synthetic attribution, loss, expiry, statistics and Echo. Two completed D3D9 tapes verified against raw rows and independent API brackets, five interrupted streams excluded.",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md",
+        "qualification/partial_frames.mjs"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      }
+    },
+    {
+      "owner": "T5",
+      "provider": "windows.etw",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "lifecycle, disk, file, network, scheduling, memory, faults, ISR/DPC and frame context",
+      "supported": [
+        "d1d93ef7e1f24f45994303d245fe6c00/[1]"
+      ],
+      "dependency": "Windows ETW",
+      "privileges": "per-session and kernel trace rights",
+      "conflicts": [
+        "PresentMon",
+        "PMU",
+        "PIX"
+      ],
+      "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
+      "state": "recorded-data verification passed",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "MemoryInfo recorded events only. All other profiles await captures."
+    },
+    {
+      "owner": "T6",
+      "provider": "t6.windows.cycles",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "Windows process and thread APIs",
+      "supported": [
+        "QueryProcessCycleTime"
+      ],
+      "dependency": "Windows QueryProcessCycleTime, OS build 26300",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Verify pinned identity and monotonic counts. Never infer elapsed time.",
+      "state": "recorded-data verification passed",
+      "method": "T6 verification of five Windows observations through the SDK",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "sanitized process cycle counts"
+    },
+    {
+      "owner": "T6",
+      "provider": "t6.pcm",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "Intel PCM CSV",
+      "supported": [],
+      "dependency": "Intel PCM CSV",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Match vendor signature and IPC header, reject AMD input, reconcile vendor interval definitions.",
+      "state": "implemented",
+      "method": "synthetic PCM import and AMD negative control",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T6",
+      "provider": "t6.nsys",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "Nsight Systems export",
+      "supported": [],
+      "dependency": "Nsight Systems export",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Keep CUDA time domains, stream overlap and copies distinct. Reject private strings.",
+      "state": "implemented",
+      "method": "synthetic vendor export tests with corruption and mixed scopes",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T6",
+      "provider": "AMD uProf",
+      "version": null,
+      "environment": "aero",
+      "target": "AMD uProf 6.0",
+      "supported": [],
+      "dependency": "AMD uProf 6.0",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Confirm SKU, core types, event definitions and duty before IPC.",
+      "state": "blocked",
+      "method": "feasibility review",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "Mobile support unconfirmed."
+    },
+    {
+      "owner": "T6",
+      "provider": "CUPTI / Nsight Compute",
+      "version": null,
+      "environment": "aero",
+      "target": "CUDA toolkit",
+      "supported": [],
+      "dependency": "CUDA toolkit",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Verify permission and exact context, occupancy and replay costs per workload.",
+      "state": "blocked",
+      "method": "feasibility review",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "No qualified toolkit and cooperative workload."
+    },
+    {
+      "owner": "T6",
+      "provider": "Windows PMU",
+      "version": null,
+      "environment": "aero",
+      "target": "Windows ETW",
+      "supported": [],
+      "dependency": "Windows ETW",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Validate event aliases, core types, multiplexing and loss against a known denominator.",
+      "state": "blocked",
+      "method": "feasibility review",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "No counter programming admitted."
+    },
+    {
+      "owner": "T6",
+      "provider": "PIX",
+      "version": null,
+      "environment": "aero",
+      "target": "PIX timing capture",
+      "supported": [],
+      "dependency": "PIX timing capture",
+      "privileges": "offline reader or separately authorized profiling",
+      "conflicts": [
+        "ETW",
+        "PMU owner",
+        "benchmark"
+      ],
+      "criterion": "Confirm timing-only scope, cleanup and attribution without injection.",
+      "state": "blocked",
+      "method": "feasibility review",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {},
+      "reason": "No admitted capture."
+    },
+    {
+      "owner": "T0",
+      "provider": "Sentinel host",
+      "version": "1.0.0",
+      "environment": "fixture",
+      "target": "scheduler, registry, arbitration, leases, worker, topology",
+      "supported": [],
+      "dependency": "Sentinel 1.0.0 and locked dependencies",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Conserve every delivered or lost observation. Retain exact catalog across changes. Prove alias and fallback selection, isolation and shutdown.",
+      "state": "implemented",
+      "method": "offline checks",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T7",
+      "provider": "Echo",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "store and retention",
+      "supported": [],
+      "dependency": "Sentinel 1.0.0 and locked dependencies",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Verify exact roundtrip, pressure, restart, corruption, schema migration and bounded growth for each retention tier.",
+      "state": "recorded-data verification passed",
+      "method": "T0 and native replay, bounded Echo storage and rollback journal tests",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "recorded history preservation"
+    },
+    {
+      "owner": "T7",
+      "provider": "Horizon",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "derivation, anomalies, comparisons and exports",
+      "supported": [],
+      "dependency": "Sentinel 1.0.0 and locked dependencies",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Use matched sessions, uncertainty, interval coverage, valid denominators and redaction. Verify historical queries and avoid causal claims.",
+      "state": "implemented",
+      "method": "Echo analysis and host tests on matched synthetic evidence",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T8",
+      "provider": "Qualification lab",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "registry, replay, fault injection and overhead",
+      "supported": [],
+      "dependency": "Sentinel 1.0.0 and locked dependencies",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Reproduce seeded trials, reject invalid evidence, enforce resource bounds and reconcile all open gates.",
+      "state": "implemented",
+      "method": "Offline fault and replay checks, hosted synthetic tiers, Windows process exclusion for both resources and independent comparison timeline checks",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md",
+        "docs/evidence/qualification-t8-discovery-windows.json",
+        "docs/evidence/qualification-t8-discovery-linux.json"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T9",
+      "provider": "Explorer",
+      "version": "0c5bf37",
+      "environment": "aero",
+      "target": "recording reader, provenance and navigation",
+      "supported": [
+        "Sentinel PSAPI",
+        "Radeon",
+        "MemoryInfo",
+        "First Light",
+        "native Phase 1",
+        "Partial T4 event envelopes",
+        "SM2 recording"
+      ],
+      "dependency": "Explorer TypeScript at 0c5bf37, Node 24.18.0",
+      "privileges": "standard user, offline read",
+      "conflicts": [],
+      "criterion": "Verify live and replay journeys, 1500 series, stale masks, keyboard, contrast, DPI, motion, hidden suspension and owner review.",
+      "state": "recorded-data verification passed",
+      "method": "Three SDK tapes, First Light, six native batches and five incomplete frame streams",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8.md"
+      },
+      "verificationScope": "offline file reader only"
+    },
+    {
+      "owner": "P1",
+      "provider": "Native collector",
+      "version": "8e1c5e4",
+      "environment": "aero",
+      "target": "PDH, NVML, tray and storage",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Prove single polling owner, boot and device changes, reserve, migration, UI close and graceful exit.",
+      "state": "implemented",
+      "method": "retained recording only, original run incomplete",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Crucible",
+      "version": null,
+      "environment": "fixture",
+      "target": "exclusive experiments",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [
+        "all concurrent workloads"
+      ],
+      "criterion": "Observe independent watchdog, visible stop, alarm and revocation through cleanup on admitted hardware.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Spectrum",
+      "version": null,
+      "environment": "fixture",
+      "target": "workload attribution",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Replay labeled task epochs and reject duplication of background and foreground work.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Helios",
+      "version": null,
+      "environment": "fixture",
+      "target": "thermal evidence",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Use identified fresh sensors and held-out validation with uncertainty. Reject unsafe loss.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Nexus",
+      "version": null,
+      "environment": "fixture",
+      "target": "control boundary",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Reject stale evidence and verify telemetry cannot directly grant control.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Overdrive",
+      "version": null,
+      "environment": "fixture",
+      "target": "experiment comparisons",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Reproduce matched paired uncertainty with invalid or interrupted runs excluded.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Oracle",
+      "version": null,
+      "environment": "fixture",
+      "target": "privacy boundary",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Prove local operation without transmission, secrets or automatic activation.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "system",
+      "provider": "Integrated release",
+      "version": null,
+      "environment": "fixture",
+      "target": "observer overhead and safety",
+      "supported": [],
+      "dependency": "owning release unresolved",
+      "privileges": "standard user unless separately admitted",
+      "conflicts": [],
+      "criterion": "Pass all gates under admitted baseline, collection, UI and diagnostics workloads. Verify recovery, device loss and no abandoned sessions.",
+      "state": "planned",
+      "method": "coverage review only",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T3",
+      "provider": "graphics.xrt",
+      "version": "0.1.0",
+      "environment": "fixture",
+      "target": "offline XRT platform and AIE partitions",
+      "supported": [],
+      "dependency": "XRT report, version unverified",
+      "privileges": "offline reader",
+      "conflicts": [],
+      "criterion": "Reject ambiguous devices, remove private columns, retain only allowlisted numbers and verify exact XRT version.",
+      "state": "implemented",
+      "method": "synthetic report privacy and ambiguity test",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md"
+      ],
+      "passed": {}
+    },
+    {
+      "owner": "T10",
+      "provider": "Fusion",
+      "environment": "fixture",
+      "version": "232e516",
+      "target": "Fusion subscription, live-cache expiry, schema 3 restart and Explorer history",
+      "supported": [
+        "PSAPI",
+        "Radeon",
+        "MemoryInfo",
+        "Windows battery",
+        "SM2 recording",
+        "Phase 1 native recordings",
+        "PresentMon recordings"
+      ],
+      "dependency": "Windows native library test build 232e516, schema 3 Echo, T9 TypeScript projections and Node 24.18.0",
+      "privileges": "standard user, offline",
+      "conflicts": [
+        "single active collector",
+        "duplicate worker domains"
+      ],
+      "criterion": "Validate native production IPC, recorded epochs, gap and health reporting, bounded retention, permission denial, live desktop journey and cleanup.",
+      "state": "recorded-data verification passed",
+      "method": "T8 replayed three public and eight private inputs through the native tests. Verified restart, nulls, epochs, newly expired numbers and reader reset. Active desktop qualification pending.",
+      "date": "2026-12-14",
+      "evidence": [
+        "docs/evidence/qualification-t8.md",
+        "docs/evidence/qualification-t8-fusion.json",
+        "docs/operations/qualification-t10.md",
+        "docs/evidence/qualification-t8-restart.json"
+      ],
+      "passed": {
+        "recorded": "docs/evidence/qualification-t8-restart.json",
+        "synthetic": "docs/evidence/qualification-t8.md"
+      }
+    }
+  ]
+}

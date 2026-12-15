@@ -1,4 +1,6 @@
 //! Host-side resource leases. Admission does not start a workload or elevate privileges.
+#[cfg(windows)]
+pub mod machine;
 use crate::{v1::*, validate::text};
 use std::collections::{BTreeMap, BTreeSet};
 pub const RESERVE: u64 = 30 << 30;
