@@ -18,12 +18,12 @@
     {
       "stream": "Phase 1",
       "pr": 3,
-      "revision": "bad425cb74a6e3f907dfc136e1b3f6c18259f2d1",
+      "revision": "50cd98205ba83a149758e338957d5201e8cc9f0f",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/bad425cb74a6e3f907dfc136e1b3f6c18259f2d1/docs/evidence/ignite-the-core.md",
-      "implemented": "Native collector, tray and WebView. 7770d5c separates offline review and adds an identified GPU check to existing live safeguards. bad425c distinguishes direct collection_seconds from publisher expiry for display.",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/50cd98205ba83a149758e338957d5201e8cc9f0f/docs/evidence/ignite-the-core.md",
+      "implemented": "Native collector, tray and WebView. 7770d5c separates offline review and adds an identified GPU check to existing live safeguards. bad425c distinguishes direct collection_seconds from publisher expiry for display. 50cd982 adds an offline continuity check.",
       "contract_verified": "Native v1 decoder parity at 34db439",
       "synthetic_verified": "Lifecycle and replay harness",
       "recorded_data_verified": "Three interrupted native sequences, 20 retained batches with 1080 observations and 155 nulls. Reopened across two catalog epochs each. Exclude from benchmark results.",
@@ -78,15 +78,15 @@
     {
       "stream": "T2",
       "pr": 7,
-      "revision": "52a5f824185341ef56b6d526fe2f1d76931934ec",
+      "revision": "07c8660020b2bcc544b932bf548bf036c435d3a4",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/52a5f824185341ef56b6d526fe2f1d76931934ec/docs/evidence/hardware-t2.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/07c8660020b2bcc544b932bf548bf036c435d3a4/docs/evidence/hardware-t2.md",
       "implemented": "Battery, storage and read-only sensor adapters",
       "contract_verified": "T0 descriptors and resource intersections",
       "synthetic_verified": "SM2 parser and failure fixtures. Fixed-worker timeout on Windows at 4c17177, passed at bc2f55b with unchanged deadline. Retired upstream tick regressions at c16b582.",
-      "recorded_data_verified": "Battery and both SM2 tapes. Independent 232e516 reopen and expiry check across 6290 samples. Keep conflicting definitions separate. Additional 21:59 diagnostic log, eight Good then Gone with null and four Good in generation 2.",
+      "recorded_data_verified": "Battery and both SM2 tapes. Independent 232e516 reopen and expiry check across 6290 samples. Keep conflicting definitions separate. Additional 21:59 diagnostic log, eight Good then Gone with null and four Good in generation 2. Timing-only replay at 07c8660, two then zero Tracking samples at batch time. Delivery unknown.",
       "physically_verified": "Battery, drive health and live SM2 delivery. T2 acquired, T8 independently verified real Tctl/Tdie loss and restart at c16b582 across two producer processes and one reader.",
       "production_integrated": null,
       "integrated_qualification_passed": null,
@@ -198,7 +198,7 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "f289af91ffa0ee0927480c542674d1fda1bf0715",
+      "revision": "283f360fd40e04c479c56a5d98ca4ed3c8f68736",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -238,7 +238,7 @@
     {
       "stream": "T10",
       "pr": 16,
-      "revision": "2bdb9e83b4f05828c1b5ee0d35b720b159573f0d",
+      "revision": "f604de96a0ae1da6275b817aae4e3053d1dae589",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -256,7 +256,7 @@
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-15T04:25:55Z",
+  "checkedUtc": "2026-12-15T04:38:05Z",
   "followups": [
     {
       "stream": "T5",
@@ -349,12 +349,12 @@
     {
       "stream": "T10",
       "pr": 23,
-      "revision": "366106af7edde1d70751d855aceff4eb2cdb9a2d",
+      "revision": "093347603a592cd6ab325535c7bb7d2e1e68d6b4",
       "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74. Added the 38569f4 queued restart test and the 8aa7938 hosted suspension handshake. See docs/evidence/qualification-t8.md. T8 checked all three suspension acknowledgments and 18 windows independently in hosted job 152246824266. Merge 366106a adds #24 via 2bdb9e8. T8 checked the new 7 images, 17 inputs, 8 private and 3 public replays, and 3 queued restarts. Prior timings remain tied to the older packages.",
+      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74. Added the 38569f4 queued restart test and the 8aa7938 hosted suspension handshake. See docs/evidence/qualification-t8.md. T8 checked all three suspension acknowledgments and 18 windows independently in hosted job 152246824266. Merge 366106a adds #24 via 2bdb9e8. T8 checked the new 7 images, 17 inputs, 8 private and 3 public replays, and 3 queued restarts. Prior timings remain tied to the older packages. Separate d4e6d5d overlay and 0933476 fixture checked offline. No live approval.",
       "evidence": "docs/evidence/qualification-t8-delivery.json"
     },
     {
@@ -373,10 +373,10 @@
       "pr": 25,
       "revision": "bfd51a411b8b38db9f61c42f91f59a12e4dbeda0",
       "base": "codex/fusion-t10",
-      "merge": null,
-      "state": "draft",
-      "conflict": false,
-      "scope": "Optional diagnostics service proposed. Deployment, rollback and activation unverified. No enrollment or trace permission from this entry.",
+      "merge": "f604de96a0ae1da6275b817aae4e3053d1dae589",
+      "state": "merged",
+      "conflict": null,
+      "scope": "Optional diagnostics service merged into T10 only. Hosted enrollment and rollback fixture without activation. Separate from 366106a. AERO enrollment and live service behavior unverified.",
       "evidence": "docs/evidence/qualification-t8.md"
     }
   ]
