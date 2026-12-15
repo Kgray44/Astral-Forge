@@ -205,7 +205,7 @@
       "evidence": "docs/evidence/qualification-t8.md",
       "implemented": "Independent lab, pinned readers, cross-process exclusion and matched-window review",
       "contract_verified": "Registry, evidence, SDK, paired trials",
-      "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier. 3f661f0 and 516f55c reproduced all pressure and retention counts on both hosted platforms.",
+      "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier. 3f661f0 and 516f55c reproduced all pressure and retention counts on both hosted platforms. At f95996f both platforms matched the earlier 45 trial shapes and eight controls. All dispatched samples survived checked delivery to in-memory Echo. See docs/evidence/qualification-t8-delivery.json.",
       "recorded_data_verified": "Native, SDK, T3 receipts, interrupted and completed T4, battery and both SM2 tapes. Eight independent private history checks. Original interruptions remain excluded. Cumulative checkpoints audited for both Standard desktop attempts and the licensed walkthrough.",
       "physically_verified": "Read-only Windows OS comparison only",
       "production_integrated": null,
@@ -245,8 +245,8 @@
       "evidence": "docs/evidence/qualification-t8.md",
       "implemented": "Native Fusion, UI subscriber and Echo linkage in source. See the pinned T10 audit.",
       "contract_verified": "Production reader at 61ec4d1. Whole pages, cursor, epochs and history boundaries.",
-      "synthetic_verified": "Worker failures, rollback, queue saturation and expiry at 232e516. T8 verified the 6695135 writer and reader together across seven simulated publication outcomes. Combined 5e141f6 jobs reproduced the pressure losses.",
-      "recorded_data_verified": "T8 independently reran 232e516. Eight private inputs reopened through Echo and Explorer, 141 batches, 10502 samples, 590 nulls. Of 3020 cached series, simulated silence newly hid 905 values.",
+      "synthetic_verified": "Worker failures, rollback, queue saturation and expiry at 232e516. T8 verified the 6695135 writer and reader together across seven simulated publication outcomes. Combined 5e141f6 jobs reproduced the pressure losses. Separate #23 at 1886817. At 100000 descriptors, 64 active and Fusion limits, 49 of 192 were skipped, all 143 commits survived Echo and 58 were visible immediately. Eight native scenarios passed on 1f60f74.",
+      "recorded_data_verified": "T8 independently reran 232e516. Eight private inputs reopened through Echo and Explorer, 141 batches, 10502 samples, 590 nulls. Of 3020 cached series, simulated silence newly hid 905 values. T8 independently repeated the three public and eight private cases on 1f60f74. All private counts and hashes matched.",
       "physically_verified": "AERO Standard debug 8043907 and 7cbce2f. T8 checked both interrupted receipts, 42 Echo batches, stale masking and sample 37 against the captured display.",
       "production_integrated": "Hosted Windows through 5e141f6 including T8 d43e53d. Display snapshot, policy transitions, ETW denial, memory equality, WebView2 and tray. Volatile desktop history logged 85 saved with no drops or faults. Separate offline disk replay. Partial AERO Signals and persisted data match at 8043907.",
       "integrated_qualification_passed": null,
@@ -354,8 +354,8 @@
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence.",
-      "evidence": "docs/evidence/qualification-t8.md"
+      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74.",
+      "evidence": "docs/evidence/qualification-t8-delivery.json"
     }
   ]
 }

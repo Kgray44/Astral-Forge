@@ -31,6 +31,24 @@ At T8 `516f55c`, [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/
 
 The new [pressure test](../../qualification/stack/examples/discovery.rs) checks #23 against that same schedule. It requires every dispatched observation to survive an in-memory Echo round trip, including those missing from the live page. It reports `T8_COMMITTED` alongside `T8_PRESSURE` for each case. A scheduler drop still counts as missing. A successful Echo comparison leaves live gaps visible. This isolates the dispatch interface from desktop queue saturation, durable writes and actual UI sampling, which need separate evidence.
 
+### Verified delivery under pressure
+
+[Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49454171898/job/152234861397) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49454171898/job/152234860932) at T8 `f95996f` agreed on all eight pressure controls. Each run requested 192 observations across 64 active IDs in four virtual ticks. The table uses the Fusion limits of eight jobs, 96 recent batches and 12 MiB. These are simultaneous synthetic arrivals. The totals for Echo and the live reader describe two views of the same commits.
+
+| Discovered | Skipped before dispatch | Echo readback | Live reads | Live evictions before read | Full cadence IDs in Echo / live |
+|---:|---:|---:|---:|---:|---:|
+| 8,192 | 0 | 192 | 192 | 0 | 64 / 64 |
+| 20,000 | 0 | 192 | 192 | 0 | 64 / 64 |
+| 32,768 | 0 | 192 | 160 | 32 | 64 / 48 |
+| 65,536 | 0 | 192 | 96 | 96 | 64 / 24 |
+| 100,000 | 49 | 143 | 58 | 85 | 15 / 0 |
+
+At 100,000, allowing more jobs alone delivered 192 to Echo but only 54 to the live reader. Enlarging only recent history preserved all 143 dispatched observations for both consumers. The wide control preserved 192 for both. Keep production limits unchanged. A release still needs evidence that enabled providers fit together, that required live samples survive and that the native writer queue and durable store stay within budget.
+
+The [machine-readable receipt](qualification-t8-delivery.json) keeps the controls separate from the 45 wider trials per platform. Each trial records hot retention, virtual 1 Hz and 2 Hz counts, collector time, raw append and query time, pipe acknowledgments and frontend directory load. Node timings exclude WebView rendering. A successful checked commit alone cannot certify any other stage.
+
+**Independent offline check of #23 at `1f60f74`.** Matched all seven x64 executables to the regular build and manifest, all 17 inputs and the test binary digest. Separately ran the eight native dispatch scenarios, three public inputs and all eight [digest-pinned private inputs](qualification-t8-restart.json). Reopened history matched across 141 batches and 10,502 samples, including 590 nulls. Of 3,020 cached entries, 905 additional numbers disappeared after simulated silence. The originals retained their hashes and scratch closed empty. No desktop launch, live sensor or new physical comparison. Replaying an interrupted input never changes its original classification.
+
 ### December 14 evening handoffs
 
 Times here are Eastern on December 14, corresponding to December 15 UTC. Earlier times below use UTC on December 14. The AERO identity check still matched the reference model, processor, firmware and OS. The previous storage denials stand. At 19:16:51 Windows PowerShell ReserveGuard saw 414,451,757,056 bytes free on C and 1,013,199,634,432 on D. The additional 1,280 MiB C and 256 MiB D estimate passed. T10 retained its own 768/256 MiB check. Storage clearance alone cannot admit a session.
