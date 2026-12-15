@@ -44,6 +44,12 @@
         getComputedStyle(el(".camera"), "::after").animationName === "none";
       if (!el('.node[data-channel="temp"]') || el('.node[data-channel="zone"]'))
         throw Error("temperature identity");
+      // An animated transform alone could pass even if packaging lost a plate.
+      await Promise.all(["ion", "veil", "stars"].map((name) => {
+        const image = new Image();
+        image.src = name + ".png";
+        return image.decode();
+      }));
       const first = clouds().transform;
       await sleep(350);
       if (clouds().animationName !== "cloudDrift" || clouds().transform === first)

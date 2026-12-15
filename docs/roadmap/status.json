@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-15",
   "implementationStarted": true,
   "sentinelContract": {
     "package": "T0",
@@ -60,7 +60,7 @@
       "name": "Ignite the Core",
       "status": "IN_PROGRESS",
       "scope": "Native Windows collector, bounded raw history, tray and spatial observatory candidate",
-      "localVerification": "Two AERO collector comparisons and twelve SQLite trials complete. Licensed native walkthrough, matched performance and owner acceptance pending.",
+      "localVerification": "Two AERO collector comparisons, twelve SQLite trials and a licensed offline replay with cloud motion checks complete. Licensed native walkthrough, matched performance and owner acceptance pending.",
       "evidence": "docs/evidence/ignite-the-core.md",
       "decision": "docs/decisions/0002-ignite-the-core.md",
       "operations": "docs/operations/ignite-the-core.md",

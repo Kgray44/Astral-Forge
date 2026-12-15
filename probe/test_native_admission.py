@@ -267,15 +267,17 @@ class Admission(unittest.TestCase):
                 patch("os.getcwd", return_value=tmp),
             ):
                 child = enroll.return_value.__enter__.return_value
-                child.wait.return_value = 0
+                child.wait.side_effect = [native.psutil.TimeoutExpired(0.7), 0]
                 native_display.main()
+                child.wait.side_effect = None
                 command = enroll.call_args.args[0]
                 self.assertEqual(command[-3:-1], [str(source), "1"])
                 self.assertTrue(enroll.call_args.kwargs["walkthrough"])
                 attempt = Path(command[-1])
                 self.assertTrue(attempt.name.startswith("design-"))
                 self.assertEqual((attempt / "complete.txt").read_text(), "design")
-                child.wait.assert_called_once_with(timeout=0.7)
+                self.assertEqual(child.wait.call_count, 2)
+                child.wait.assert_called_with(timeout=0.7)
                 live.assert_not_called()
                 sensor_slot.assert_not_called()
                 self.assertGreaterEqual(monitor.return_value.verify.call_count, 3)

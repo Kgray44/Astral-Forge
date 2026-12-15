@@ -6,7 +6,7 @@
 
 Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
 
-> **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. Two AERO comparisons completed. The second verified the revised network counters against First Light over a short window. Live visual and performance qualification remain open. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
+> **Phase 1 · Ignite the Core** is in progress. The Windows candidate adds a local Rust collector, bounded SQLite history, a tray and a Tauri/WebView2 observatory. Two AERO comparisons completed. The second verified the revised network counters against First Light over a short window. System Core and Atlas share the opening sky with independent cloud motion, compact rendering and a static alternative. Live visual and performance qualification remain open. [Build and operate the candidate](docs/operations/ignite-the-core.md) · [Verification and open gates](docs/evidence/ignite-the-core.md). First Light remains available below as the locally verified reference.
 
 ## First Ignition
 

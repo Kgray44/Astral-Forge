@@ -1,6 +1,16 @@
 # Ignite the Core · verification ledger
 
-**IN_PROGRESS** · 2026-12-14 · [draft PR 3](https://github.com/Kgray44/Astral-Forge/pull/3). Base main `5b12fe8` retains the Phase 0 implementation, probe, captures and [evidence](first-light.md). Owner approval to develop the initial visual direction is separate from acceptance of this revision. No Phase 2 implementation or tuning.
+**IN_PROGRESS** · 2026-12-15 · [draft PR 3](https://github.com/Kgray44/Astral-Forge/pull/3). Base main `5b12fe8` retains the Phase 0 implementation, probe, captures and [evidence](first-light.md). Owner approval to develop the initial visual direction is separate from acceptance of this revision. No Phase 2 implementation or tuning.
+
+## Desktop sky and pacing, 15 December
+
+Desktop source `aa2419a` on the Phase 1 branch, reconciled with main `6ed3387` at `45da45a`. Native entry now reuses the decoded film sky, with separate preloaded PNGs for stationary stars and two curling gas ribbons. No second particle renderer is created on arrival. Added divisor tests around 90, 150 and 210 Hz and explicit image decode checks. The offline driver now handles the process wrapper's timeout exception when checking the watchdog. TypeScript, 12 Node tests and 43 Python tests passed locally.
+
+Private licensed Windows debug link SHA-256 `83d99016307410dd4e52ba587b0066207698adcffe7123f90f0c8c2a54a8d019`. Verified archived executable, asset names and receipt separately. The compiler helper vctip remained until the build job closed. A subsequent build stopped at the memory floor. Neither attempt counts as a clean monitored build. No live launch or sensor run. Keep the archived copy distinct from the scratch target.
+
+Offline Chromium, 1440 × 900, licensed assets, 16 previously recorded AERO batches and simulated IPC. The 8% CPU job recorded one WebGL canvas and zero remaining geometries or textures after the opening. Both transforms advanced in the full view. All 11 captures passed layout checks including two display scales, reduced motion and Flat. The original recording includes viewport changes. Ignore the resulting video padding and inspect the full-resolution stills. The review is private.
+
+Separate uncaptured replay diagnostics used requestAnimationFrame and the browser long-task observer. In one earlier sample, opening Core occupied a 153 ms task and creating the additional context coincided with a 134 ms task. In the revised replay, no task above the 80 ms observation cutoff was recorded during landing. Two callback gaps still exceeded 50 ms, the larger at 408 ms. Subsequent settled Core callbacks had a 6 ms median and no gaps over 50 ms in that short sample. This is a scheduling diagnostic under a CPU cap. It cannot establish a physical improvement, identify every stall or qualify presentation. Compare presented frames across the opening, handoff and a settled view on the same licensed Windows candidate.
 
 ## Motion and thermal follow-up
 

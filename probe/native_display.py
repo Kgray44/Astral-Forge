@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 import subprocess
+import psutil
 import time
 
 from native_check import button, enrolled_collector, supervised, sync_playwright, stop
@@ -44,7 +45,7 @@ def exercise(args, prefix, monitor):
             monitor.verify()
             try:
                 result = child.wait(timeout=0.7)
-            except subprocess.TimeoutExpired:
+            except (subprocess.TimeoutExpired, psutil.TimeoutExpired):
                 continue
             if result != 0:
                 raise InterruptedError("Design replay did not finish")
@@ -71,6 +72,13 @@ def review(source, film, prefix):
           localStorage.setItem("ignition.preference", """
             + json.dumps("First Ignition" if film else "Instant")
             + """);
+          window.openings = new Set();
+          const context = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+            const result = context.call(this, type, ...args);
+            if(result && type.includes("webgl")) window.openings.add(this);
+            return result;
+          };
           const batches="""
             + json.dumps(rows, allow_nan=False)
             + """;
@@ -93,6 +101,15 @@ def review(source, film, prefix):
         )
         page.goto(Path("dist/native/index.html").resolve().as_uri())
 
+        def sky_state():
+            return page.evaluate("""()=>{
+                const camera = document.querySelector(".camera");
+                return ["::before", "::after"].map(layer => {
+                    const s = getComputedStyle(camera, layer);
+                    return [s.animationName, s.transform];
+                });
+            }""")
+
         def capture(name):
             if stop.exists():
                 raise InterruptedError("manual stop")
@@ -106,6 +123,8 @@ def review(source, film, prefix):
               const overflow=Array.from(document.querySelectorAll("aside,nav,header,.strip,.signals,.node,.signal,.subsystems,article")).filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className||e.tagName);
               return {crossed,overflow,scroll:document.documentElement.scrollWidth-innerWidth}
             }""")
+            if name.startswith("core-") or name == "flat":
+                assert all(layer[0] == "none" for layer in sky_state()), name
             print(name, issues, flush=True)
             if issues["crossed"] or issues["scroll"] > 1 or issues["overflow"]:
                 errors.append(name)
@@ -124,9 +143,29 @@ def review(source, film, prefix):
         page.wait_for_selector(".status .on")
         if film:
             page.wait_for_selector(".approachVeil", state="detached")
+        # Check real resource decode and compositor transforms separately
+        # from geometry. Instant bypasses the opening but still supports motion.
+        before = sky_state()
         capture("core")
         if film:
-            page.wait_for_timeout(1700)
+            page.wait_for_timeout(2600)
+        page.evaluate("""async()=>{
+          await Promise.all(["ion","veil","stars"].map(name=>{
+            const image = new Image();
+            image.src = name + ".png";
+            return image.decode();
+          }));
+          await document.querySelector(".skyPlate").decode();
+        }""")
+        if page.locator('.native[data-render="spatial"]').count():
+            after = sky_state()
+            assert after[0][0] == "cloudDrift" and before[0][1] != after[0][1]
+            if not page.locator(".native.compact").count():
+                assert after[1][0] == "cloudEddy" and before[1][1] != after[1][1]
+        if film:
+            assert page.evaluate("window.openings.size") <= 1
+            assert not page.locator(".arrival.arriving").count()
+            print("WebGL canvases", page.evaluate("window.openings.size"), flush=True)
         button(page, "Hardware Atlas").press("Enter")
         for key in ["CPU", "Storage", "GPU"]:
             button(page, key).click()
