@@ -182,6 +182,15 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 include_str!("../../probe/directory_smoke.js")
             } else if std::env::var_os("AF_COST_OUTPUT").is_some() {
                 include_str!("../../probe/hosted_cost.js")
+            } else if std::env::var("AF_HOSTED_RESTART").as_deref() == Ok("1")
+                && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+                && std::env::var("ASTRAL_RUNNER_KIND").as_deref() == Ok("github-hosted")
+                && std::env::var_os("AF_SMOKE_MEMORY").is_none()
+            {
+                concat!(
+                    "window.__AF_DISK_RESTART__ = true;\n",
+                    include_str!("../../probe/smoke.js")
+                )
             } else {
                 include_str!("../../probe/smoke.js")
             })

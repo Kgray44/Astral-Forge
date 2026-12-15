@@ -2,6 +2,9 @@
 
 import ctypes
 import os
+import re
+import sqlite3
+import time
 from pathlib import Path
 
 MIB = 1 << 20
@@ -30,5 +33,92 @@ def capacity():
     return ok
 
 
+def require(ok, reason):
+    if not ok:
+        raise RuntimeError(reason)
+
+
+def closed(db):
+    require(db.is_file() and not db.is_symlink() and 0 < db.stat().st_size <= 128 * MIB,
+            "missing or invalid Echo file")
+    require(all(not os.path.lexists(str(db) + suffix)
+                for suffix in ("-wal", "-shm", "-journal")), "unclosed Echo sidecar")
+    conn = sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        require(conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+                and conn.execute("PRAGMA application_id").fetchone() == (1162037327,),
+                "Echo integrity check failed")
+    finally:
+        conn.close()
+
+
+def launch(arm, db, env):
+    import win32gui
+    import win32process
+    from native_check import close_job, enrolled_process, qualification_lease, tray
+
+    with qualification_lease():
+        require(capacity(), "lost disk capacity")
+        p = enrolled_process([Path("native/target/debug/astral-forge.exe")], env)
+        try:
+            identity = (p.pid, p.create_time())
+            deadline = time.monotonic() + 45
+            digest = None
+            while time.monotonic() < deadline:
+                require(p.poll() is None, "unexpected desktop exit")
+                results = []
+
+                def inspect(hwnd, results):
+                    if (win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid
+                            and win32gui.IsWindowVisible(hwnd)):
+                        title = win32gui.GetWindowText(hwnd)
+                        if title.startswith("AF test "):
+                            results.append(title)
+
+                win32gui.EnumWindows(inspect, results)
+                require(len(results) <= 1, "ambiguous dashboard")
+                if results:
+                    require(not results[0].startswith("AF test failed"), "dashboard failure")
+                    match = re.fullmatch("AF test " + arm + r" ([A-Za-z0-9+/]{43}=)", results[0])
+                    if match:
+                        digest = match[1]
+                        break
+                time.sleep(0.1)
+            require(digest, "missing dashboard result")
+            time.sleep(2)
+        finally:
+            try:
+                require(p.poll() is None, "premature shutdown")
+                tray(p, "Exit Astral Forge")
+                require(p.wait(timeout=8) == 0, "shutdown failure")
+            finally:
+                close_job(p)
+    require(capacity(), "lost postflight capacity")
+    closed(db)
+    return identity, digest
+
+
+def run():
+    if not capacity():
+        print("HELD before disk proof, no restart result")
+        return
+    parent = Path(os.environ["LOCALAPPDATA"]) / "com.astralforge.observatory"
+    db = parent / "sentinel.echo.sqlite"
+    require(not any(parent.glob("sentinel*")), "existing history")
+    profile = Path(os.environ["RUNNER_TEMP"]) / "af-disk-webview"
+    require(not os.path.lexists(profile), "existing browser profile")
+    from native_check import environment
+    env = environment()
+    require(not any(k in env for k in (
+        "AF_SMOKE_MEMORY", "AF_DIRECTORY_OUTPUT", "AF_COST_OUTPUT", "ASTRAL_MIB", "ASTRAL_DAYS",
+    )), "conflicting test configuration")
+    env.update(AF_HOSTED_RESTART="1", WEBVIEW2_USER_DATA_FOLDER=str(profile))
+    first, ref = launch("first", db, env)
+    second, observed = launch("second", db, env)
+    require(first[0] != second[0] and first[1] < second[1] and ref == observed,
+            "process identity or point mismatch")
+    print("Hosted cold restart matched the rendered Dashboard point and checked both closed files")
+
+
 if __name__ == "__main__":
-    print("Restart capacity", "eligible" if capacity() else "HELD")
+    run()
