@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { ConsoleGlass } from "./materials";
+import { memo, useMemo } from "react";
 
 // All eight projections share the same 800 × 600 plane as the cables.
 // A click still selects the original node, including when changing layouts.
@@ -68,9 +69,13 @@ const Projector = memo(function Projector() {
   );
 });
 
-export function Platform({ layout, selected, data }) {
+export function Platform({ layout, selected, data, active }) {
+  const colors = useMemo(() => stations.map(id => layout.find(m => m.key === id).color), [layout]);
+  const mask = stations.reduce((bits, key, i) => bits | ((data[key] != null) << i), 0);
   return (
-    <svg className="orbits platform" viewBox="0 0 800 600" preserveAspectRatio="none" aria-hidden="true">
+    <div className="orbits platform" aria-hidden="true">
+    {active && <ConsoleGlass colors={colors} focus={stations.indexOf(selected.key)} mask={mask} />}
+    <svg viewBox="0 0 800 600" preserveAspectRatio="none" aria-hidden="true">
       <Deck />
       {layout.map(m => {
         const {x,y} = berth(m.key);
@@ -104,5 +109,6 @@ export function Platform({ layout, selected, data }) {
       })}
       <Projector />
     </svg>
+    </div>
   );
 }
