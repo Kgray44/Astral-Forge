@@ -198,6 +198,8 @@ class Admission(unittest.TestCase):
                     busy=4,
                     gpu=2,
                     free=8192,
+                    age=0.015,
+                    collection_seconds=0.015,
                     private="not recorded",
                 )
                 for i in range(8)
@@ -211,10 +213,36 @@ class Admission(unittest.TestCase):
             self.assertNotIn("not recorded", log)
             proof = json.loads(log)
             self.assertEqual(proof["checks"], 8)
+            for key in ("age", "collection_seconds"):
+                self.assertEqual(proof["min_median_max"][key], [0.015] * 3)
             self.assertEqual(proof["longest_ready"], 4)
             self.assertEqual(proof["reasons"], {"ready": 7, "thermal hold": 1})
             self.assertEqual(proof["min_median_max"]["zone"], [80, 83.5, 87])
             self.assertFalse((Path(tmp) / "complete.txt").exists())
+
+    def test_journey_identifies_gpu_before_launch_and_during_watch(self):
+        with (
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "competing", return_value=False),
+            patch.object(native.time, "sleep"),
+            patch.object(native, "watch", side_effect=InterruptedError("deny")) as gate,
+            patch.object(native.shutil, "disk_usage") as disk,
+        ):
+            disk.return_value.free = 64 * 1024**3
+            sensor.return_value.sample.return_value = {}
+            monitor = native.Monitor(walkthrough=True)
+            with self.assertRaises(InterruptedError):
+                monitor.begin(desktop=True)
+            sensor.return_value.sample.assert_called_once_with(identify_gpu=True)
+            gate.assert_called_once_with({}, False, walkthrough=True)
+            sensor.return_value.sample.reset_mock()
+            gate.reset_mock()
+            with patch.object(monitor.done, "wait", side_effect=[False, True]):
+                monitor.loop()
+            sensor.return_value.sample.assert_called_once_with(identify_gpu=True)
+            gate.assert_called_once_with({}, True, walkthrough=True)
+            with self.assertRaises(InterruptedError):
+                monitor.verify()
 
     def test_desktop_requires_launch_headroom_before_starting(self):
         with (
@@ -233,6 +261,8 @@ class Admission(unittest.TestCase):
                     power=10,
                     busy=8,
                     gpu=0,
+                    age=0.015,
+                    collection_seconds=0.015,
                     free=free,
                 )
                 for free in [6400] * 4 + [6912] * 4

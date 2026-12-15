@@ -64,7 +64,8 @@ def open_reference():
 class Monitor:
     """Apply First Light admission to the entire session, including transitions."""
 
-    def __init__(self):
+    def __init__(self, *, walkthrough=False):
+        self.walkthrough = walkthrough
         self.done = threading.Event()
         self.failure = None
         self.p = None
@@ -100,7 +101,10 @@ class Monitor:
         reasons = Counter()
         ranges = {
             key: []
-            for key in ("zone", "temp", "ceiling", "apuW", "power", "busy", "gpu", "free")
+            for key in (
+                "zone", "temp", "ceiling", "apuW", "power", "busy", "gpu",
+                "free", "age", "collection_seconds",
+            )
         }
         longest = 0
         reason = None
@@ -109,8 +113,8 @@ class Monitor:
             time.sleep(1)
             check_sensor_owner()
             started = clock()
-            d = self.sensor.sample()
-            reason = watch(d, False) or ("overlapping work" if competing() else None)
+            d = self.sensor.sample(identify_gpu=self.walkthrough)
+            reason = watch(d, False, walkthrough=self.walkthrough) or ("overlapping work" if competing() else None)
             # The AERO lost 520 MiB during WebView startup. Reserve 768 MiB
             # before launch and keep First Light's full running floor.
             if desktop and not reason and d["free"] < 6144 + 768:
@@ -159,9 +163,9 @@ class Monitor:
                 if competing():
                     raise InterruptedError("overlapping work")
                 started = clock()
-                d = self.sensor.sample()
+                d = self.sensor.sample(identify_gpu=self.walkthrough)
                 try:
-                    watch(d, True)
+                    watch(d, True, walkthrough=self.walkthrough)
                     self.publish(started, d)
                 except InterruptedError:
                     print(
@@ -869,7 +873,7 @@ def main():
             print(prefix, flush=True)
             ready()
             with low_level_lease():
-                monitor = Monitor()
+                monitor = Monitor(walkthrough=args.mode == "journey")
                 try:
                     exercise(args, prefix, monitor)
                 finally:

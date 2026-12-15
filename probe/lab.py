@@ -2,7 +2,7 @@
 
 # Native and graphics controllers still own their own low-level lease.
 from sensors import Sentinel as Sentinel
-from sensors import reference_sensor, MiB, psutil
+from sensors import AERO_GPU, reference_sensor, MiB, psutil
 from machine_lease import qualification_lease
 from contextlib import contextmanager
 import concurrent.futures
@@ -53,12 +53,16 @@ def admission(d, running=False):
         "busy",
         "free",
         "age",
+        "collection_seconds",
     )
     if (
-        any(not math.isfinite(d.get(k) or 0) or d.get(k) is None for k in required)
-        or d["age"] > 0.6
+        any(type(d.get(k)) not in (int, float) or not math.isfinite(d[k]) for k in required)
+        or d["collection_seconds"] < 0
+        or d["age"] != d["collection_seconds"]
     ):
         return "sensor loss"
+    if d["collection_seconds"] > 0.6:
+        return "slow direct read"
     if d.get("ac") is not True:
         return "power transition"
     if d["limit"] < 100 or d["throttle"] or int(d["reasons"]) & 0xEC:
@@ -77,7 +81,7 @@ def admission(d, running=False):
         return "contention"
 
 
-def watch(d, running):
+def watch(d, running, *, walkthrough=False):
     if stop.exists():
         raise InterruptedError("manual stop")
     if any(
@@ -87,6 +91,8 @@ def watch(d, running):
     path = "*[System[(Provider[@Name='Microsoft-Windows-WHEA-Logger'] or (Provider[@Name='Display'] and EventID=4101)) and TimeCreated[timediff(@SystemTime)<=60000]]]"
     if evt.EvtNext(evt.EvtQuery("System", evt.EvtQueryChannelPath, path), 1, 0):
         raise InterruptedError("hardware event")
+    if walkthrough and d.get("nvml_device") != AERO_GPU:
+        raise InterruptedError("GPU identity unavailable")
     reason = admission(d, running)
     if reason and (
         running or reason not in ("thermal hold", "contention", "power hold")
