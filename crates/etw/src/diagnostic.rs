@@ -132,7 +132,9 @@ impl Report {
 }
 
 #[cfg(windows)]
-pub use crate::windows::elevated::{request, request_with_signal, worker_entry, AttemptFailure};
+pub use crate::windows::elevated::{
+    request, request_with_signal, worker_entry, worker_exit, AttemptFailure,
+};
 
 #[cfg(test)]
 mod tests {

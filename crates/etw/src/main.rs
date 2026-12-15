@@ -125,10 +125,6 @@ fn run() -> Result<(), Fault> {
     let mut args = std::env::args().skip(1);
     let verb = args.next().unwrap_or_default();
     #[cfg(windows)]
-    if let Some(result) = diagnostic::worker_entry(&std::env::args().skip(1).collect::<Vec<_>>()) {
-        return result;
-    }
-    #[cfg(windows)]
     let _qualification = matches!(
         verb.as_str(),
         "capture" | "elevated" | "verify" | "verify-nine" | "--idle"
@@ -297,6 +293,10 @@ fn run() -> Result<(), Fault> {
     Ok(())
 }
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Some(code) = diagnostic::worker_exit(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        return ExitCode::from(code);
+    }
     if let Err(e) = run() {
         eprintln!("ETW diagnostic ended: {e:?}");
         ExitCode::FAILURE

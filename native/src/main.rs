@@ -228,10 +228,10 @@ fn reopen(app: &AppHandle, diagnostics: bool) {
 }
 fn main() {
     // No Tauri, plugins, database or background collector in either child.
-    if let Some(result) =
-        astral_etw::diagnostic::worker_entry(&std::env::args().skip(1).collect::<Vec<_>>())
+    if let Some(code) =
+        astral_etw::diagnostic::worker_exit(&std::env::args().skip(1).collect::<Vec<_>>())
     {
-        std::process::exit(if result.is_ok() { 0 } else { 1 });
+        std::process::exit(i32::from(code));
     }
     let builder = tauri::Builder::default().manage(Directory::default());
     #[cfg(feature = "smoke")]
