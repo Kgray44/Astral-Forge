@@ -23,7 +23,11 @@ class FirstLight(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(chdir(tmp))
-        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=tmp))
+        # Clearing/restoring the entire process environment on Windows removes
+        # inherited empty Git config entries. Only the mocked lab needs this path.
+        self.enterContext(
+            patch.object(os, "environ", dict(os.environ, LOCALAPPDATA=tmp))
+        )
         self.enterContext(patch("site.addsitedir"))
         self.enterContext(patch("time.time_ns", return_value=12345))
         self.leases = load_probe("machine_lease")

@@ -175,7 +175,7 @@ async function run(total, active, rep) {
     );
 }
 
-// Hold the 64 subscriptions and four ticks fixed. Probe before IPC, Echo or UI.
+// Compare live history with the checked commits sent to in-memory Echo.
 // Only the scheduler limit and the byte ceiling vary in the factorial controls.
 function pressure(total, name, jobs, mib) {
   const output = execFileSync(resolve(exe), [String(total), "64", name], {
@@ -184,7 +184,7 @@ function pressure(total, name, jobs, mib) {
     encoding: "utf8",
     maxBuffer: 16384,
   });
-  const row = JSON.parse(output);
+  const { capture, ...row } = JSON.parse(output);
   assert.equal(row.series, total);
   assert.equal(row.jobs, jobs);
   assert.equal(row.mib, mib);
@@ -205,6 +205,12 @@ function pressure(total, name, jobs, mib) {
   if (mib === 64 || total <= 20000) assert.equal(cursorLoss, 0);
   assert.equal(row.complete_ids === 64, schedulerLoss + cursorLoss === 0);
   assert(row.complete_ids <= row.delivered_ids && row.delivered_ids <= 64);
+  assert.equal(capture.samples + schedulerLoss, 192);
+  assert.equal(capture.batches, row.committed_batches);
+  assert.equal(capture.complete_ids === 64, schedulerLoss === 0);
+  assert(capture.ids >= row.delivered_ids && capture.ids <= 64);
+  assert(capture.complete_ids >= row.complete_ids && capture.complete_ids <= capture.ids);
+  if (hosted) console.log("T8_COMMITTED", JSON.stringify({ name, series: total, ...capture }));
   if (hosted) console.log("T8_PRESSURE", JSON.stringify({ name, ...row }));
   return { schedulerLoss, cursorLoss };
 }

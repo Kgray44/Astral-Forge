@@ -173,7 +173,7 @@ def consolidated(data):
         if r["state"] == "merged":
             if not revision(r["merge"]) or r["conflict"]:
                 raise ValueError("missing merge")
-        elif r["state"] not in ("draft", "open") or r["merge"] is not None:
+        elif r["state"] not in ("draft", "open", "closed") or r["merge"] is not None:
             raise ValueError("invalid merge state")
     for r in rows:
         for key in MILESTONES:

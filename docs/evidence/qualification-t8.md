@@ -1,10 +1,26 @@
 # T8 · Independent telemetry qualification
 
-**IN_PROGRESS · 2026-12-14. No provider or release promoted to qualified.** [Lab and reproduction](../../qualification/README.md) · [Acceptance matrix](../../qualification/acceptance.json) · [56 detailed records](../../qualification/registry.json) · [Dependency review](../../qualification/LICENSES.md)
+**IN_PROGRESS · 2026-12-14. No provider or release promoted to qualified.** [Lab and reproduction](../../qualification/README.md) · [Acceptance matrix](../../qualification/acceptance.json) · [57 detailed records](../../qualification/registry.json) · [Dependency review](../../qualification/LICENSES.md)
 
-Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `04ecb5c`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. No elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
+Scope covers AF-001/003/005/007/010/011/012/013/014. Combined verification baseline `01d08dd` reconciled through `04ecb5c`. Current T0–T7, T9, T10 and Phase 1 inputs in [revisions.json](../../qualification/stack/revisions.json). Use the revision of this change for the lab. Tests use isolated source snapshots of the indicated crate trees. This does not establish integration of every branch tip or of the shipping desktop. Local Windows 11 Home 26300, AERO X16 1WH, FB0A, Ryzen AI 7 350, 16 logical processors, Rust 1.99.1 x64 MSVC debug and Python 3.12 and Node 24.18.0. T8 itself performed no elevation, installation, live trace, low-level polling, tuning or physical benchmark. No automated review or owner acceptance implied.
 
 ## Integrated acceptance and physical admission
+
+### Completed comparison at 283f360
+
+The [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49463151943/job/152264971824) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49463151943/job/152264971544) jobs each passed 39 Python checks, 45 synthetic subscription trials and eight pressure cases. The pressure run under Fusion limits reproduced [the recorded counts](qualification-t8-delivery.json). At 100,000 descriptors and 64 active IDs the scheduler skipped 49 of 192 observations due, 85 fell out of the hot buffer before the live read, and 58 reached that read. All 143 committed observations reached in-memory Echo.
+
+The separate wider trial used 32 subscriptions at 1 Hz and 32 at 2 Hz, producing 192 observations over two virtual seconds. Each timing is the Windows median in milliseconds across three completed trials. IPC measures pipe acknowledgment excluding serialization. Directory is the frontend model in Node. Retention is Hub history at the end. These figures cannot establish native storage cost, physical polling cadence or UI frame time.
+
+| Discovered | Discovery | Collector | Echo append | Echo query | Catalog IPC | Page IPC | Directory | Retained samples | Span ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8,192 | 29.270 | 0.594 | 21.476 | 15.549 | 4.641 | 0.733 | 15.878 | 192 | 1500 |
+| 20,000 | 79.653 | 1.324 | 47.303 | 37.403 | 9.559 | 0.348 | 34.465 | 192 | 1500 |
+| 32,768 | 141.301 | 7.544 | 75.235 | 62.499 | 16.317 | 2.452 | 60.855 | 192 | 1500 |
+| 65,536 | 261.138 | 2.186 | 156.905 | 128.736 | 30.168 | 0.453 | 118.526 | 160 | 1500 |
+| 100,000 | 412.192 | 2.720 | 213.114 | 189.736 | 48.421 | 0.338 | 190.418 | 96 | 500 |
+
+### Scope at freeze
 
 The [governing matrix](../../qualification/acceptance.json) separates implementation, contract, synthetic, recorded, physical, production, integrated qualification, owner review, unsupported and blocked scopes. It records the PR revision and merge separately. Each claim is limited to its text. [Provider criteria](../../qualification/registry.json) apply independently. Reviewed Git objects, dated PR status, base branches, merge ancestry into main and source receipts. Check the snapshot timestamp before using a row for a newer candidate.
 
@@ -13,19 +29,231 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | Phase 1 | #3 draft | Native public desktop and AERO observations. Original interruption remains open. |
 | T0 | #2 merged | Windows counts and replay. Unresolved population difference. |
 | T1 | #12 draft | Windows registration, replay and hosted display snapshot. Confirm real host limits. |
-| T2 | #7 draft | SM2, battery and storage observations. No thermal clearance. |
+| T2 | #7 draft | SM2 exit and restart, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
-| T4 | #11 open | Two completed AERO functional captures. No presentation or performance pass. |
-| T5 | #10 and #14 merged to main, #17 merged to T10 only | Memory events and [access review](etw-access-t5.md). The attended path still needs fresh consent and a successful capture. |
+| T4 | #11 open, #19 draft targeting #16 | Two completed AERO functional captures. No presentation or performance pass. |
+| T5 | #10 and #14 merged to main, #17, #20, #22, #24 and #25 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle, Disk, Network and aggregate File observed. Five other restricted outcomes and duration enforcement open. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
-| T9 | #9 draft on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
-| T10 | #16 draft | Hosted Windows at ef785aa, independent disk replay at 232e516. Packaged desktop gate open. |
+| T9 | #9 draft on Phase 1, earlier conflict resolved | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
+| T10 | #16 draft, #21 and #23 drafts on #16 | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Two interrupted Standard development attempts. Packaged desktop gate open. |
+
+### Attended aggregate diagnostic and duration audit
+
+The December 15 04:38:05 UTC snapshot covers 23 PRs. Main remained `04ecb5c`. [#24](https://github.com/Kgray44/Astral-Forge/pull/24) merged into #16 at `2bdb9e8` with the same tree as `e1bc677`. Draft #23 combined this with `8aa7938` at `366106a`. The earlier performance results stay attached to their original revisions. [#25](https://github.com/Kgray44/Astral-Forge/pull/25) at `bfd51a4` merged into #16 at `f604de9` after the freeze of the 366106a package. T8 checked the [Windows runner log](https://github.com/Kgray44/Astral-Forge/actions/runs/49462922017/job/152264185017) for enrollment, denial, rollback, update, removal and no service start. The disposable fixture substitutes storage inputs. No local enrollment, activation or standing privilege approval follows.
+
+**Combined replay at [366106a](https://github.com/Kgray44/Astral-Forge/commit/366106af7edde1d70751d855aceff4eb2cdb9a2d).** With AC, the outer lease, 128 MiB C and zero D guard, T8 checked the ordinary Standard package manifest `ca7bffe247a265a23c4549103e33b69a40d9e8ea6cbb57afaa1d0b98575493fc`, all seven x64 PE files and all 17 inputs. Desktop SHA-256 `c7583e32991cd2a81f124cf873a2b71a4f37cf53bd03bca4e9fd83f7e384d14c`. The separate native test binary `96cbf123bc013d7643acd295673b3cb831bc9f413235a2cf72d46d1ee4d4866e` passed the eight dispatch scenarios, three public recordings and [eight pinned private inputs](qualification-t8-restart.json) after reopen. All 141 batches and 10,502 samples including 590 nulls matched. The three queued child/parent restart tests covered a subset of those inputs, 20 batches, 1,080 samples and 155 nulls. Scratch emptied and input hashes held. No AERO desktop or hardware benchmark pass.
+
+**Controller review.** The 366106a controller lacked the additional journey GPU identity check and admitted negative collection durations. Keep the original package frozen. T8 verified [d4e6d5d](https://github.com/Kgray44/Astral-Forge/commit/d4e6d5d5b2117ef916b47c13f73f6ed0075b7096) against overlay SHA-256 `5de5e3605708529e211a3fffcaa29db983f52e7617a721ffc49924cb194ca649`, ten controller and test hashes, 17 effective inputs and all seven images. The new journey requires the named RTX on the same handle before the GPU reads in preflight and during monitoring, rejects non-numeric, non-finite, negative, slow or inconsistent durations and preserves First Light. T8 reran 22 focused offline tests. Exclude the [cancelled 366106a job](https://github.com/Kgray44/Astral-Forge/actions/runs/49462696842/job/152263427811) and the [failed d4e6d5d job](https://github.com/Kgray44/Astral-Forge/actions/runs/49463601298/job/152266514278). Its ETW fixture lacked `collection_seconds` and got sensor loss before contention. [0933476](https://github.com/Kgray44/Astral-Forge/commit/093347603a592cd6ab325535c7bb7d2e1e68d6b4) only corrects and extends the fixture. T8 reran ten focused lab and ETW cases successfully. No physical handoff is implied.
+
+**Excluded handoffs after the snapshot.** The first T5 management attempt stopped at command resolution in the standard user process, before UAC. No change or service activation was reported. In a separate T2 slot ending 04:41:52 UTC, 48 First Light checks included contention, power holds and user activity. There was no start signal, producer or new delivery evidence. Neither attempt counts as a completed trial.
+
+The tested [worker at bb48e3a](https://github.com/Kgray44/Astral-Forge/commit/bb48e3a) counts selected events in the authorized interval. The later `e1bc677` change added tests only. This profile differs from the earlier File timeline. The authorized aggregate session filtered for File read and write, omitting operation ends. It returns counts without a retained event timeline.
+
+At 23:10 Eastern on December 14 a fresh supervised attempt matched 35 visible session names at admission. T8 verified the executable, controller and closed result and status files. File had one ordered check, activation and end. The two v1 headers and decoded totals agreed exactly. There were 1,388 reads and 255 writes, 1,643 decoded events and 1,644 callbacks. The extra callback is not a decoded event. The owned flush succeeded at 252,577 µs. Neither the early target nor the cap was reached. The result had no reported losses, successful stop and close, restoration, watchdog confirmation and session clearance. The active interval exceeded the requested two seconds. Keep the counts as observed functional evidence. This does not qualify timing, duration enforcement, raw File retention, attribution or physical overhead.
+
+Scheduling then returned NoReport. The strict postapproval sample held on thermal conditions before dispatch. No subsequent profile started. The controller exited 1, released the outer gate and confirmed clean shutdown. T8 independently found no remaining gates, visible conflicting sessions or T5 workers at 23:10:59. The interrupted sequence stays excluded. The six-profile attempt does not replace any prior receipt. Scheduling and Interrupts still lack complete results. Faults, FrameContext and DiskRequests still lack a dispatch. None of these sessions grants ongoing elevation.
+
+T8 rechecked the individual observed results across the four attended attempts, including counts, positive activation, end, all reported loss fields and cleanup. Signed differences use the provider's active interval and a 2,000,000 µs request. They exclude external controller and teardown time.
+
+| Profile | Evidence | Active µs | Difference µs |
+|---|---|---:|---:|
+| Lifecycle | 259 retained | 2,004,098 | +4,098 |
+| Disk | 296 retained | 2,001,778 | +1,778 |
+| Network | 29 retained | 1,999,554 | −446 |
+| File | 1,643 decoded, counts only | 2,004,547 | +4,547 |
+
+The [active loop](https://github.com/Kgray44/Astral-Forge/blob/bb48e3a/crates/etw/src/windows.rs#L633-L669) checks the deadline before a fixed 5 ms sleep. That can overshoot the deadline. The receipts establish the overruns but do not isolate their cause. Keep duration conformance open and require independent review before further activation. Do not round the observations down, increase the admitted duration or pool any of these reports into a benchmark.
+
+| Private input | SHA-256 |
+|---|---|
+| Aggregate worker | `f9ebe79744da5aefd6d9c20b0f41dda701ec453a4f6b6b46cb1356b5aff52a9f` |
+| Supervisor | `3d8e501a4cffc3bfeee7e84e83e42fd633e2a8cccfa72ab15842f39365ff003d` |
+| Result | `f57690b28bd55e9fdb362ba0e740f78f225e1f3d62f6ff031d2f4dcc7be3a35b` |
+| Status | `465631646ee520e2f2d43563cac638841caac2b068e5974d793a8a60b0b9344f` |
+
+### Hosted suspension and writer review
+
+At 03:49:09 UTC on December 15, main was still `04ecb5c`. The draft [T4 bridge](https://github.com/Kgray44/Astral-Forge/pull/19) at `e9b9297` merged cleanly in a local merge-tree check against T10 `61553b5`. The earlier GitHub mergeability flag did not establish a conflict. [#23](https://github.com/Kgray44/Astral-Forge/pull/23) includes the two later checks below. Its pinned desktop package remains `1f60f74`.
+
+**Minimized windows.** The [original timer](https://github.com/Kgray44/Astral-Forge/blob/1f60f74/probe/hosted_cost.py#L31-L48) checked the window and title after a fixed delay. The [WebView](https://github.com/Kgray44/Astral-Forge/blob/1f60f74/probe/hosted_cost.js#L82-L102) showed that title before verifying suspension. Keep all earlier minimized figures below and through `38569f4` as OS-minimized observations only. They cannot establish suspended-renderer cost. The independent [log check](../../qualification/hosted_windows.py) excluded the [1f60f74 Windows run](https://github.com/Kgray44/Astral-Forge/actions/runs/49453921238/job/152234045748) from the new comparison despite 18 complete windows. The [38569f4 rerun](https://github.com/Kgray44/Astral-Forge/actions/runs/49456326419/job/152242148783) was also excluded for the same reason. The [8aa7938 hosted controller](https://github.com/Kgray44/Astral-Forge/blob/8aa7938/probe/hosted_cost.py) waits for the current arm to report suspension before the settle period. This test-only change supplies no hardware clearance.
+
+**Acknowledged Windows comparison.** T8 verified the [8aa7938 Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49457721672/job/152246824266) against all 30 [cost records](qualification-t8-hosted-windows.txt). The WebView confirmed suspension in 65, 60 and 83 ms for arms 3, 5 and 7 respectively. These delays include title polling. Each minimized row appeared about 7.008 s after its acknowledgment, consistent with the one-second settle plus six-second measurement. The collector saved 27 batches, the desktop saved 85, neither dropped data, and the desktop reported zero faults. All 18 windows completed 18 work units each.
+
+| Mode | Normalized process-tree CPU % | End-of-window RSS MiB |
+|---|---:|---:|
+| baseline | 0.000 ± 0.000 | 0.00 ± 0.00 |
+| collector | 0.043 ± 0.075 | 20.39 ± 0.16 |
+| spatial | 2.081 ± 0.676 | 473.07 ± 15.67 |
+| flat | 1.236 ± 0.113 | 457.73 ± 21.62 |
+| minimized | 1.410 ± 0.271 | 451.55 ± 9.40 |
+| closed | 0.130 ± 0.000 | 46.92 ± 0.10 |
+
+Mean ± sample SD across three windows per mode, with public assets and emulated motion on a disposable runner. The closed CPU SD rounds to zero. All six visible windows reported 64 callbacks/s and 15.7 ms p95. Browser callback timing and DOM state do not verify presented frames, GPU sleep, energy or AERO performance. Do not pool earlier windows with these results.
+
+**Additional attended ETW check.** In a fresh session at 22:51 Eastern on December 14, T8 independently read the closed `1c1d290` receipt. The Disk probe completed in a 2,001,778 µs window. The report recorded four reads and 292 writes, 296 retained events, no reported loss or clock step, successful stop and close, watchdog confirmation, restored state and a cleared session. The next pre-prompt check (102) lost its session inventory. No File activation followed. The controller exited with status 1 and released its gate. The supervisor confirmed cleanup and T8 found no remaining T5 or conflicting trace. The individual Disk result stands. The sequence is interrupted and excluded from completed performance comparisons. The private result and status SHA-256 values are `905abecd3a45a2578b5def496bc59d461d13d8925350a262e2efb283fcc94e8a` and `e1cfe4c3fe33ea01fae67842129dcde5a6736a49068152a8f23ff87a2d5df9d5`.
+
+**Seven-profile follow-up.** One earlier offline inventory mismatch was excluded. The later rehearsal matched 37 names. At 22:59 Eastern on December 14 the fresh `1c1d290` preflight matched 36 session names between the two native inventories and the intervening successful logman query. The supervisor required a standard token with Performance Log Users enabled, checked every sample with native enumeration and retained separate process and machine exclusions. [QueryAllTracesW](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-queryalltracesw) omits private sessions. This result covers only the observed scope.
+
+T8 verified SHA-256 `c9b58345773662a80e2db0cd26d882101d337cf6516dc06b0b6960bbd48227a9` for the four reports and `095e89ed2c3f4497d887b7997726c2315b2eb755e0985d0381f9f03a0fcd063b` for the supervisor log. The private controller digest began `46c88452`. Counts below are as reported. Dropped and rejected counts are distinct and are not added together. A missing count is unknown.
+
+| Profile | Active µs | Retained | Dropped | Rejected | Decision |
+|---|---:|---:|---:|---:|---|
+| File | 1,013,255 | 16,384 | 168,716 | 0 | Incomplete at the retention limit |
+| Network | 1,999,554 | 29 | 0 | 0 | Observed 9 TCP receives, 3 TCP sends, 8 UDP receives and 9 UDP sends |
+| Scheduling | 1,020,834 | 16,370 | 44,122 | 31,608 | Incomplete, no switch count in retained output |
+| Interrupts | — | — | — | — | Cancelled on a session conflict following approval and before an indexed active signal |
+| Faults, FrameContext, DiskRequests | — | — | — | — | No dispatch |
+
+All four reports showed successful stop and close, watchdog confirmation, restoration and session clearance. Interrupts also reported successful trace start. The conflict's identity is unresolved. Never infer a foreign session or assume an owned session from timing alone. The controller exited 1 after the cancellation and released its gate. Supervision reported clean and T8 rechecked the machine objects, workers and trace inventory at 23:00:24 Eastern. No competing session was visible. At this earlier checkpoint, three of the nine originally restricted profiles had individually observed results (Lifecycle, Disk, Network). The later File aggregate is separate. No completed multi-profile plan, performance comparison or unrestricted-access claim.
+
+**Queued restart.** T8 independently repeated the [38569f4 child and parent tests](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/fusion/tests.rs) with test binary SHA-256 `9ac31fb9678b258fb39122f8bd2384ec060f3f72f65272fc9a40367a0ac10962`. For each of the first three [private receipt inputs](qualification-t8-restart.json), a child submitted batches through the [bounded native writer](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/runtime/tests.rs). A zero permit refused a write. A query saw no uncommitted sample, then returned it after flush. Drain revoked the permit. After successful child exit the parent reopened history through the series channel and checked Explorer. All 20 batches and 1,080 readings including 155 nulls matched. Original hashes remained unchanged and scratch closed empty. This covers orderly process exit with those three inputs. It leaves sustained contention, abnormal exit and a full desktop journey open. Original interruptions remain excluded.
+
+### Dispatch and history at the December 15 snapshot
+
+At 03:18:35 UTC main remained `04ecb5c`. Explorer `bec1a0a` merged cleanly in a local merge-tree check against `7770d5c`. The earlier conflict below is historical. [#22](https://github.com/Kgray44/Astral-Forge/pull/22) landed on #16 at `61553b5`. [#23](https://github.com/Kgray44/Astral-Forge/pull/23) includes #21 and targets #16. Its checked dispatch at `1886817` is the lab input. The `1f60f74` follow-up leaves the Sentinel and native Fusion dispatcher trees unchanged. The separate frozen AERO package `90be3f7` predates this path.
+
+At T8 `516f55c`, [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49452760101/job/152230065737) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49452760101/job/152230066296) reproduced the [original fanout counts](qualification-t8-fanout.json) across 45 subscription trials and eight pressure controls per platform. The pressure controls ask for 192 observations on 64 active IDs. In order of increasing catalog size, the live reader saw 192, 192, 160, 96 and 58. At 100,000 the scheduler dropped 49 before dispatch and the live ring evicted another 85 before read.
+
+The new [pressure test](../../qualification/stack/examples/discovery.rs) checks #23 against that same schedule. It requires every dispatched observation to survive an in-memory Echo round trip, including those missing from the live page. It reports `T8_COMMITTED` alongside `T8_PRESSURE` for each case. A scheduler drop still counts as missing. A successful Echo comparison leaves live gaps visible. This isolates the dispatch interface from desktop queue saturation, durable writes and actual UI sampling, which need separate evidence.
+
+### Verified delivery under pressure
+
+[Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49454171898/job/152234861397) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49454171898/job/152234860932) at T8 `f95996f` agreed on all eight pressure controls. Each run requested 192 observations across 64 active IDs in four virtual ticks. The table uses the Fusion limits of eight jobs, 96 recent batches and 12 MiB. These are simultaneous synthetic arrivals. The totals for Echo and the live reader describe two views of the same commits.
+
+| Discovered | Skipped before dispatch | Echo readback | Live reads | Live evictions before read | Full cadence IDs in Echo / live |
+|---:|---:|---:|---:|---:|---:|
+| 8,192 | 0 | 192 | 192 | 0 | 64 / 64 |
+| 20,000 | 0 | 192 | 192 | 0 | 64 / 64 |
+| 32,768 | 0 | 192 | 160 | 32 | 64 / 48 |
+| 65,536 | 0 | 192 | 96 | 96 | 64 / 24 |
+| 100,000 | 49 | 143 | 58 | 85 | 15 / 0 |
+
+At 100,000, allowing more jobs alone delivered 192 to Echo but only 54 to the live reader. Enlarging only recent history preserved all 143 dispatched observations for both consumers. The wide control preserved 192 for both. Keep production limits unchanged. A release still needs evidence that enabled providers fit together, that required live samples survive and that the native writer queue and durable store stay within budget.
+
+The [machine-readable receipt](qualification-t8-delivery.json) keeps the controls separate from the 45 wider trials per platform. Each trial records hot retention, virtual 1 Hz and 2 Hz counts, collector time, raw append and query time, pipe acknowledgments and frontend directory load. Node timings exclude WebView rendering. A successful checked commit alone cannot certify any other stage.
+
+**Independent offline check of #23 at `1f60f74`.** Matched all seven x64 executables to the regular build and manifest, all 17 inputs and the test binary digest. Separately ran the eight native dispatch scenarios, three public inputs and all eight [digest-pinned private inputs](qualification-t8-restart.json). Reopened history matched across 141 batches and 10,502 samples, including 590 nulls. Of 3,020 cached entries, 905 additional numbers disappeared after simulated silence. The originals retained their hashes and scratch closed empty. No desktop launch, live sensor or new physical comparison. Replaying an interrupted input never changes its original classification.
+
+### December 14 evening handoffs
+
+Times here are Eastern on December 14, corresponding to December 15 UTC. Earlier times below use UTC on December 14. The AERO identity check still matched the reference model, processor, firmware and OS. The previous storage denials stand. At 19:16:51 Windows PowerShell ReserveGuard saw 414,451,757,056 bytes free on C and 1,013,199,634,432 on D. The additional 1,280 MiB C and 256 MiB D estimate passed. T10 retained its own 768/256 MiB check. Storage clearance alone cannot admit a session.
+
+- T5 reported a running RzPresentMon session at 19:00 and left it untouched. After the owner paused the overlay the next inventory cleared. First Light held at 19:03 with an unidentified 90.05 °C zone and 42.967% CPU busy. No capture.
+- T2 reported a failed session inventory followed by a separate admitted wait ending 19:06:27. No producer appeared. Both observers stopped. This does not contradict the two earlier SM2 recordings.
+- T8 observed a failed session inventory at 19:15:29. A fresh inventory succeeded at 19:15:34. T5 subsequently reported admission and a worker disconnect at identity verification, exit 1 after 4,142 ms. No dispatch, stimulus or trace. The supervisor inventory failed at exit. T5 repeated it successfully and T8 independently found no matching processes, leases, SM2 map or AF, Sentinel T5 or PresentMon session at 19:16:31. This establishes no privileged event coverage.
+- T3's updated [diagnostic source](https://github.com/Kgray44/Astral-Forge/commit/a96fa66) followed the six original checks. Keep the original hardware attribution at 22adce5. T4's [paired reader](https://github.com/Kgray44/Astral-Forge/pull/19) targets the Fusion branch. A complete legacy tape cannot establish membership of a newly sealed pair.
+
+#### AERO Standard walkthroughs
+
+T8 independently hashed the seven x64 development images, 14 source files and three frontend assets. The 8043907 desktop was unchanged. The new journey receipt SHA-256 `be2ccfd0995f8048995895863aeffedc4f5b704a61565bbff346eedd914a9161` binds controller 7cbce2f. Only native_check.py changed from the 6695135 controller input set. Admission requires 6,912 MiB of RAM before launch, 6,144 MiB throughout and an 8% job CPU limit. The separate [Phase 1 correction](https://github.com/Kgray44/Astral-Forge/commit/d9b3b54) filters NDIS copies. Exclude earlier network rates from equivalence claims.
+
+T8 ran the [offline checkpoint reader](../../qualification/journey.py) on both closed receipt folders. Counts are cumulative. Interactive input can mask a simultaneous thermal hold in First Light's reported reason. These totals describe the reported checks only.
+
+| Release ET | Checks | Interactive | Thermal hold | Ready | Longest ready | Outcome |
+|---|---:|---:|---:|---:|---:|---|
+| 19:15:13 | 120 | 113 | 5 | 2 | 2 | Interrupted before launch |
+| 19:18:03 | 5 | 0 | 1 | 4 | 4 | Interrupted after Signals |
+
+Admission log SHA-256 values in order are `2b3693e26427c8a13a74abfce01ffb4c2efb5e7bbdedd2ebd475ff99b18eb867` and `3bd73479973969cfc0d37c14ff2dd47c592cd3296eb350ed89889ceed9840f52`. Both had interruption markers and neither had pending, complete or Echo match markers. The second folder retained 354 JPEGs and eight PNGs. T10 reported live Atlas and Signals, then a timeout looking for an exact Dashboard button after pinning a series changed the label to Dashboard 4. No completion or benchmark result. Screen recording, automation and the job cap prevent attribution of apparent stutter to the renderer alone.
+
+#### Separate Phase 1 walkthrough
+
+The licensed d9b3b54 desktop with 692f780 controller had a different navigation path. The independent audit of its admission log (`694977c4ad21a03457a3e7f21451dccf72c50229f61094b097c1df956928c9c2`) found 12 checks, five thermal holds, one power hold and six ready checks with a longest streak of four. The WebView connected. The controller then reported a thermal stop at an unidentified zone of 89.05 °C, GPU 61 °C and APU 30.915 W. T8 verified four saved JPEGs and the interruption marker. Keep this attempt distinct from the T10 selector failure.
+
+#### Thermal review
+
+The unnamed ACPI zone is unsuitable for attributing CPU die temperature. Ordinary source work and offline functional checks have their own storage and exclusion requirements. A replacement live guard still needs the following evidence.
+
+1. Bind the actual AERO source, sensor group, instance, reading and current value to documented control semantics. Keep CPU Tctl/Tdie, individual cores, SoC, GPU die, hot spot and limits separate. Use neither fixed anomalous row.
+2. Verify freshness on the time scale of the proposed stop. A global update, a changed value elsewhere and a last good value are insufficient. Show loss, clock stall, exit and restart with a discontinuity and no replay of a stale safe state.
+3. Verify the relevant CPU and GPU thresholds, margins and power or throttle signals independently for the hardware, driver and operating mode. Test fail-closed cancellation and response time on fixtures before any load. Validate single ownership with the watchdog active and competing engines denied. No additional workload until the revised gate passes review.
+
+#### Additional sensor checks
+
+T2 recorded 12 and 23 unavailable polls in the two earlier attempts. The first stopped on a failed session query. At 19:21:20 a separate preflight ended on First Light sensor loss before the reader started. No producer change can be inferred from these windows. The [T2 correction](https://github.com/Kgray44/Astral-Forge/commit/c16b582) remembers retired polls after loss or expiry. Its fixture tests cannot establish real exit and reattachment.
+
+After a wall clock gap of more than two hours, T8 rechecked inventories and found AC offline via Windows GetSystemPowerStatus at 21:36:31. Discard earlier attendance and admission for any new physical window. No trial data is joined across this gap.
+
+#### Partial AERO history
+
+An interrupted journey can still test a narrow claim. T8 independently opened the closed schema 3 Echo file in immutable read-only mode with no sidecars. SQLite quick check passed. The SHA-256 before and after was `8f6cd190aa2d27da313d446b67755f7add8aa3aade4ca98b9d1ef81b895f0e38`. Verified the application ID, codec size, CRC, provider version, boot, run, generation, sequence, monotonic and UTC keys against the [store format](https://github.com/Kgray44/Astral-Forge/blob/8043907/crates/echo/src/store.rs). One run, three epochs, 42 retained batches, 2,080 samples including 481 nulls. The following are diagnostic observations from this interrupted recording. Do not include them in benchmark comparisons.
+
+| Stream | Catalog | Retained batches | Default | Observed interval min / median / max | Observed rate |
+|---|---:|---:|---:|---:|---:|
+| Phase 1 | 54 in each of two generations | 38 | 1 s | 1.015 / 1.031 / 1.188 s | 0.958 Hz |
+| Graphics PnP | 7 | 4 | 5 s | 10.547 / 10.625 / 11.297 s | 0.0924 Hz |
+
+Calculate rate as the number of intervals divided by the elapsed monotonic seconds. Each Core catalog contained 42 available, eight denied and four unsupported series. Core sequences 1–38 were consecutive, with gap flags at both epoch starts. PnP sequences 1–4 each had seven Good samples and only the initial gap. A longer interval alone does not establish a missed dispatch.
+
+The saved Signals PNG showed sample 29 as Stale at 4.2 s against the 3.1 s threshold. All three current numbers were hidden. The final saved JPEG showed Good sample 37 at 19:17:59. All three displayed GlobalMemoryStatusEx values matched the immutable history at display precision, 12,026.1 MiB available, 31,865.9 MiB usable and 62.2604% in use. This verifies a specific display and persisted sample. The controller never reached the in-app history query. There is no full walkthrough, recovery, latency or overhead pass.
+
+At the four PnP stamps Core CPU busy was 41.46%, 20.97%, 36.71% and 31.06%, each above the [active threshold](https://github.com/Kgray44/Astral-Forge/blob/8043907/native/src/fusion.rs). The [adaptive rule](https://github.com/Kgray44/Astral-Forge/blob/8043907/crates/echo/src/runtime.rs) also considers 50 times the initial provider cost and the [scheduler](https://github.com/Kgray44/Astral-Forge/blob/8043907/crates/sentinel/src/schedule.rs) rebases on dispatch. Core stamps immediately preceding each subsequent PnP delivery were 10.265, 9.609 and 9.515 s after the prior PnP delivery. Assuming a stable period and a dispatch opportunity at each Core stamp, this is consistent with a period above 10.265 and at most 10.547 s. Connection cost and per-dispatch decisions were absent from this archive. Record both in a future candidate before attributing the delay.
+
+To reproduce privately, check for a closed, digest-matched database without WAL, SHM or journal. Open with SQLite `mode=ro&immutable=1`, `query_only=ON` and `trusted_schema=OFF`. Check application ID 1162037327, schema version 3 and `quick_check`. Decode the checksummed catalog and payloads in cursor order. Require expected length after bounded decompression and exact stream identity. Group by run and provider, keep generations and gaps, compare same-stamp samples by ID. Inspect the original Signals PNG (`55f81304…`) and last JPEG (`6eae1023…`) at the precision each label shows. Recheck file hash and sidecar absence on close.
+
+#### Integration branches
+
+[T4's stacked qualification on Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49426600513/job/152140470605) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49426600513/job/152140470143) at e9b9297 matched all 45 subscription trial shapes per platform and all eight pressure outcomes. T8 repinned the tested Phase 1 reader inputs, T2 and T3 sources and T4's 98ec217 package. The graphics SHA-256 dependency already appears in the audited inventory.
+
+[Draft #21 at f6c25c2](https://github.com/Kgray44/Astral-Forge/commit/f6c25c2) includes #19, the NDIS change and a count-aware Dashboard selector. The [Windows importer job](https://github.com/Kgray44/Astral-Forge/actions/runs/49448346122/job/152215251944) failed the synthetic pair generator's temporary directory assertion before importer verification. Keep that job excluded. At [41e5e2d](https://github.com/Kgray44/Astral-Forge/actions/runs/49448821459/job/152216857074) the paired import and Explorer step passed after aligning the fixture temp directories. The hosted consumer read two synthetic tapes with 54 observations in order. The separate desktop reported 85 saved, zero dropped and zero faults. The [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49448821468/job/152216856266) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49448821468/job/152216856529) jobs again matched the 45 trial shapes and eight pressure rows. The [#20 worker handoff](https://github.com/Kgray44/Astral-Forge/pull/20) merged to #16 at 66ed600 only. T5 reported 27 local offline tests passed with one live test excluded. None of these changes apply retroactively to the physical sessions.
+
+The [Phase 1 update](https://github.com/Kgray44/Astral-Forge/commit/7770d5c) separates offline UI review from sensor admission. Its live walkthrough additionally checks the named NVIDIA GPU. The original guard still runs before live approval. This is not CPU protection evidence.
+
+#### Attended checks after AC returned
+
+AC and session inventory cleared again at 21:47 ET. T8 verified the three closed T2 lifecycle files, with 12, 23 and 41 Unavailable checks, zero producers and clean Stopped replies with exit 0. The final 41 checks used the 21:47 window (SHA-256 `76161313f179711702db816f98d88d4671a399c5fc9d4694310b24600132bf6e`). The map appeared later, outside that reader's lifetime.
+
+T5 reported attended UAC on 462eb6c. T8 checked the closed Lifecycle report (`d7cd706154ea6e2f82a6203138c5f6e092e73d3a6377388851da4531aefcd6ae`) and supervisor log (`c3304845a1a83ad756107222d68247d64723612820b0b50d1742bae4cc682093`). Worker authentication and trace activation succeeded. Start, enable, open, process, stop and close returned zero. The watchdog confirmed, with restoration and session clearance true. The supervisor applied its start criterion during capture and cancelled at 36.224% busy. Duration was null. Credit no event count, profile pass or timing.
+
+The later release message initially suggested possible overlap. The actual log shows cancellation at 21:50:22.765, outer release at 21:50:22.824 and clean inventory at 21:50:23.478. Windows process creation placed HWiNFO at 21:50:27.146. T8 confirmed both SM2 objects at 21:51:03. No demonstrated polling overlap. The interruption still excludes the trial. Treat a late producer as a new conflict even when the previous lock is gone.
+
+#### Subsequent attended checks
+
+At 21:54 the next HWiNFO observation stopped on a trace inventory error. The [reader](https://github.com/Kgray44/Astral-Forge/commit/c16b582) had 16 Unavailable responses, Stopped and exit 0 (log SHA-256 `340f5dd3b8533fa9cd2b02769fbe6dd76eb08293c35e4c25783987444fc4c8db`). The owner finished exiting both launches separately. Exclude startup and do not count a disconnect test.
+
+T2 subsequently compared two native inventories bracketing a successful logman query under its ordinary token. All 36 names matched after fixing the comparison parser. Preserve the earlier failed and inconclusive inventories. [Microsoft documents](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-queryalltracesw) that QueryAllTracesW has caller-dependent visibility and omits private loggers. This comparison supports use for visible sessions only. Keep process and sensor exclusion and named leases, compare coverage during preflight and hold on failure, partial results or permission changes.
+
+T8 verified [30cbaf3](https://github.com/Kgray44/Astral-Forge/commit/30cbaf3) uses an indexed pre-dispatch check with the running policy only on confirmed activation. Verified both closed records by SHA-256, `48efeba2476be6b96deb22934f0cc483ba7c83270fdb7724973bfa2bbabd94a1` for results and `94619e004eb6d7d35d2d585e99471f88cda7904c2a5c95ea0a2f91c219a398eb` for the supervisor. Lifecycle reported Observed for 2,004,098 µs. The probe succeeded, with 10 process starts, eight process stops, 138 thread starts and 103 thread stops. All 259 were retained, with no reported losses, clock step, rejection or rotation. Stop and close returned zero. Watchdog, restoration and session clearance confirmed. The next profile returned NoReport without an active signal after contention. The controller exited 1, released its lock and recorded clean shutdown. Count one observed functional profile. Exclude the full sequence from completed comparisons.
+
+#### HWiNFO exit and reattachment verified
+
+**The AERO shared feed returned across a real HWiNFO restart.** After AC recovery, T2 reconfirmed 35 visible session names across both methods and closed First Light before starting the single reader at c16b582. T8 independently verified the closed 21:59 log, SHA-256 `767017d733952a98254263dbab3092fa75784f87027bc2d0b5316e8e456c20f2`. Reproduce with [the offline lifecycle check](../../qualification/sm2_lifecycle.py). No T8 sensor engine ran alongside T2.
+
+| Stage | T0 evidence |
+|---|---|
+| Initial absence | 59 Unavailable checks. No batch. |
+| First producer | Generation 1, sequences 1–8 Good, initial gap. |
+| Exit | Sequence 9 Gone, null value and gap. Six subsequent Unavailable checks. |
+| New producer | Generation 2, sequences 10–13 Good, gap on 10. Same reader, run and boot. |
+| Cleanup | Worker returned Stopped and exited 0. Independent T8 inventory at 22:03:03 ET found no SM2 map, mutex, provider, global lease or matching trace. |
+
+Both catalog summaries give 19 groups and 1,396 series. Only `hardware.hwinfo` version `0.1.0/SM2.1`, ID `f0000501.0:01000000.current` was selected. Keep the original AMD Enhanced combined Tctl/Tdie interpretation from the full tapes. This diagnostic log has no full descriptor set. Do not reconstruct a replay tape.
+
+**Timing correction.** T8 previously compared the SM2 ages below to First Light's 600 ms limit. That comparison was invalid. At 7770d5c, [First Light](https://github.com/Kgray44/Astral-Forge/blob/7770d5c4c7958c95ffd6fbe80f16758df52f46cc/probe/sensors.py) measures the synchronous collection call with a monotonic clock. [Admission](https://github.com/Kgray44/Astral-Forge/blob/7770d5c4c7958c95ffd6fbe80f16758df52f46cc/probe/lab.py) rejects elapsed time outside 0–600 ms. The restart log contains no such measurement. [T2](https://github.com/Kgray44/Astral-Forge/blob/d3cae15c791532dbc89156d13956cf16e2a3fa57/crates/hardware/src/lib.rs) estimates age from the whole-second SM2 poll clock and elapsed time since first seeing that tick, with a stable monotonic anchor on repeat reads. This estimate is shared by the fields. The 10 s stale rule protects the feed. It cannot establish a safe response time for an individual temperature sensor.
+
+Phase 1 [bad425c](https://github.com/Kgray44/Astral-Forge/blob/bad425cb74a6e3f907dfc136e1b3f6c18259f2d1/probe/thermal_freshness.py) uses `collection_seconds` for the local guard and retains `age` as an output alias. For **display replay**, a 2 s SM2 period gives a 5 s horizon from two periods plus one second of clock precision, capped by the descriptor expiry. Loss clears immediately. That rule does not authorize work. Keep the matching lab and sensors modules together. The frozen T10 package retains its original controller.
+
+**Independent timing replay.** T8 applied the [T2 timing rules](https://github.com/Kgray44/Astral-Forge/blob/07c8660020b2bcc544b932bf548bf036c435d3a4/crates/hardware/src/thermal.rs) to the two digest-checked CPU series below. For this 2 s cadence, a newly advanced tick must be younger than 3 s at delivery. Expire at 5 s even during silence, or earlier at descriptor expiry. Age an unchanged tick without advancing the count. Require an initial seed and four advances. Reseed when a step exceeds the nominal period. Immediately invalidate on loss. Neither original tape contains consumer receipt times. At nominal batch time only, 20:49 produced two Tracking observations out of six. The 20:54 sequence of 2, 2, 4, 2, 2 s steps broke the streak, producing zero. This is a proposed additional timing veto. Even Tracking would not establish CPU safety or permission to start.
+
+T8 independently checked two **separate** companion arrays from the earlier tapes below. SHA-256 for the 20:49 and 20:54 UTC OS files was `24efb558193f73313d51641221d4e56620ae0f8e80805b7c15fe411724521a03` and `72b09534da5317be8cb585eb46572e262e15787b9c68db6c3ab6d8ac7e2614ff`, respectively. Take the minimum and maximum of `age` in seconds for each file and multiply by 1,000. At millisecond precision the 27 calls span 0–125 ms and the 34 calls span 0–47 ms, including timer-resolution zeros. All 61 satisfied this one duration test. These are separate observations, with no one-to-one match to the 12 restart values.
+
+Every companion `ceiling` value from NVML threshold index 3 was 89 °C. In the corresponding full SM2 tapes, all 12 Good `e0002000.0:01000040.current` GPU Thermal Limit values were 87 °C. Treat these as distinct named limits. Their difference does not quantify measurement error. Neither source establishes wake-free coverage of a sleeping GPU. See the [T3 assessment](https://github.com/Kgray44/Astral-Forge/blob/7db0855d3b1ebe1dba6eb37018acd348c53a0505/docs/evidence/gpu-d3-safety-t3.md).
+
+Good readings ranged from 86.125 to 91.250 °C. The 12 Good samples reported shared SM2 ages of 774,510–1,865,066 µs. Batch monotonic time from Gone to first recovered was 14.343485 s, including user restart time. The last and next good upstream stamps, computed as UTC minus age, differed by 17 s. Within generations the upstream steps were seven 2 s steps before exit and 1, 2 and 2 s on return. Do not interpolate across the gap or treat elapsed restart time as polling latency. This verifies delivery and invalidation for one restart only. No field-level freshness guarantee, accuracy calibration, independent CPU stop or workload clearance follows.
+
+#### Repository and package follow-up
+
+Repository snapshot at 03:07:13 UTC on December 15. Main remained 04ecb5c. [#9](https://github.com/Kgray44/Astral-Forge/pull/9) at 5121035 conflicts with Phase 1 at 7770d5c in `ui/native.tsx`, independently confirmed with `git merge-tree --write-tree --name-only 7770d5c 5121035`. The Explorer path in [#21](https://github.com/Kgray44/Astral-Forge/pull/21) is a separate integration. [#22](https://github.com/Kgray44/Astral-Forge/pull/22) adds the supervised ETW phases on #16. #19, #21 and #22 were drafts at this snapshot. A later push or successful CI run does not imply a merge.
+
+All ten [T8 jobs at 3f661f0](https://github.com/Kgray44/Astral-Forge/commit/3f661f0) passed. [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49450484534/job/152222415126) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49450484534/job/152222414707) agreed with the original 45 subscription trials per platform on shapes, charged sizes, losses and retention, plus all eight pressure outcomes. The separate [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49450244122/job/152221615421) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49450244122/job/152221614958) jobs on 90be3f7 also matched. T10 reported its own offline replay at that revision matching the eight original private inputs. Keep the reduced restart log out of that set.
+
+T8 verified the 90be3f7 Standard development manifest SHA-256 `078adcabe99f0a05b11632cb7c4f426185fdd70d56748d9bf2acf7da3375aa1c` and desktop `d0b7e696f24b35ccb09cfefaeaeb4652d4d4246fa2d0ef5aaa8ddcca23dc4ca6`. Matched the seven x64 images to build outputs, 14 source inputs to Git blobs and three public frontend assets to the build directory. This candidate exposes policy, scheduled period, observed interval and startup cost separately. It has [hosted Windows evidence](https://github.com/Kgray44/Astral-Forge/actions/runs/49450243971/job/152221614800) and no AERO walkthrough result. Do not attach the earlier 8043907 recordings to these binaries.
 
 ### Machine scope
 
-The [T10 controller](https://github.com/Kgray44/Astral-Forge/commit/4e214ce), [T4 pair supervisor](https://github.com/Kgray44/Astral-Forge/commit/a7af83a) and First Light now share the same seven-name [sensor inventory](../../probe/sensor_owners.py). T8 ran 39 offline controller tests with those sources together. The imported sensor list was the same object across all three paths. Pair tests simulated final interference, sensor cleanup failure, failed release and an interrupted second manifest. Require the sequence marker for new pairs and reject both results on any exclusion. The two historical captures retain their original evidence. The PR snapshot of T10 contains 4e214ce but lacks the newer T4 pair publication logic. No new tracing.
+The [T10 controller](https://github.com/Kgray44/Astral-Forge/commit/4e214ce), [T4 pair supervisor](https://github.com/Kgray44/Astral-Forge/commit/a7af83a) and First Light share the same seven-name [sensor inventory](../../probe/sensor_owners.py). T8 ran 39 offline controller tests with those sources together. The imported sensor list was the same object across all three paths. Pair tests simulated final interference, sensor cleanup failure, failed release and an interrupted second manifest. Require the sequence marker for new pairs and reject both results on any exclusion. The two historical captures retain their original evidence. The subsequent 5e141f6 T10 snapshot includes the newer T4 publication logic and the correction to native release ordering below. No new tracing.
 
 The previous PowerShell stability wrapper missed HWiNFO, HWiNFO32 and HWMonitor. It could also dispose the process handle without waiting for the child after an error. The [offline tests](../../qualification/test_stability.ps1) now check preflight, mid-window overlap, overlap at exit, a failed inventory, a truncated report and duplicate profile rows. These checks inject the process and inventory. They do not measure responsiveness on a loaded machine.
 
@@ -169,6 +397,31 @@ The native worker fixture also delivered a valid final batch before requesting r
 The [separate Windows job at bb62571](https://github.com/Kgray44/Astral-Forge/actions/runs/49400667333/job/152049270416) logged 85 saved in memory, zero dropped and zero faults. T8 recomputed all 18 complete six-second windows. Mean normalized process-tree CPU ± sample standard deviation was 0.087 ± 0.038% for the collector, 0.477 ± 0.135% for emulated Spatial and 0.672 ± 0.328% minimized. Three repetitions per view on hosted Windows leave the minimized difference unresolved. Do not pool with the earlier static run.
 
 ### AERO desktop candidate held
+
+**Frozen candidate.** At 22:30 UTC T8 independently matched the 8043907 desktop to [controller 6695135](https://github.com/Kgray44/Astral-Forge/commit/6695135), now included in [5e141f6](https://github.com/Kgray44/Astral-Forge/commit/5e141f6) with T8 d43e53d. The passive comparison uses the full replacement controller receipt SHA-256 `bd704d931a833fef174eba9e29df70f9f981e351b1eccbe3c7f270395b4998aa` with manifest `a0c459d9159339672a67d68ba87dcc76076d2d9225c2b66bd42ca835af7e5b73`. All seven x64 files and 17 inputs matched. Only native_check.py changed among the eight controller inputs. All 40 controller tests passed offline. ReserveGuard again denied the 768 MiB C and 256 MiB D desktop estimate at 22:40:22 UTC with 32,630,280,192 and 81,104,527,360 bytes free. The desktop stayed closed.
+
+**Release ordering.** T8 reproduced early completion at 4e214ce. The offline reader already considered a matched fixture complete before release of the outer lease. The [independent test](../../qualification/test_publication.py) now passes a valid numerical match through both the frozen controller and replay reader. It checks eligibility inside both release paths and before final rename. The synthetic results below do not qualify any private attempt.
+
+| Outcome | Files at exit | Reader sees completed comparison |
+|---|---|---|
+| Cancellation, sensor close failure, final conflict or inner release failure | interrupted.txt | No |
+| Outer release failure or failed final rename | pending.txt and interrupted.txt | No |
+| Clean release and rename | complete.txt | Yes |
+
+All three earlier Phase 1 recordings lacked a completion marker. One also lacked the reference recording. None contributes to completed benchmark results.
+
+**Combined hosted rerun.** The [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49409501145/job/152080595934) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49409501145/job/152080596594) qualification jobs on 5e141f6 matched the [pressure and retention receipt](qualification-t8-fanout.json) across all eight pressure checks and 45 subscription trials per host. The [desktop job](https://github.com/Kgray44/Astral-Forge/actions/runs/49409501194/job/152080596623) passed display read, ETW denial, reconnection and tray checks with volatile history reporting 85 saved, zero drops and zero faults. T8 recomputed mean ± sample SD over three six-second windows per mode. All 18 completed 18 work units each. Spatial used emulated rendering. Summed RSS can count shared pages more than once. Keep these results separate from earlier jobs and from the three additional groups of Explorer checks.
+
+| Mode | Normalized tree CPU % | Summed RSS MiB |
+|---|---:|---:|
+| Baseline | 0.000 ± 0.000 | 0.000 ± 0.000 |
+| Collector | 0.022 ± 0.038 | 20.301 ± 0.241 |
+| Spatial | 0.152 ± 0.099 | 452.836 ± 11.438 |
+| Flat | 0.282 ± 0.321 | 448.272 ± 19.132 |
+| Minimized | 0.217 ± 0.075 | 445.686 ± 8.454 |
+| Closed | 0.043 ± 0.038 | 46.383 ± 0.539 |
+
+#### Superseded 4e214ce controller
 
 At 22:16 UTC T8 verified the [8043907 Standard debug package](https://github.com/Kgray44/Astral-Forge/commit/8043907) with controller 4e214ce. The [907bbb1 T10 branch](https://github.com/Kgray44/Astral-Forge/commit/907bbb1) contains 864abc9 from T8. Both PRs remain open against main. Neither the on-disk candidate nor its separate controller receipt implies a merge.
 

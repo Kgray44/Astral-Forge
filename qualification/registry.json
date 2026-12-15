@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-15",
   "scope": "Independent T8 evidence. Keys below identify acceptance records, never runtime aliases. Only observed fields are listed as supported.",
   "states": [
     "planned",
@@ -442,10 +442,11 @@
       ],
       "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
       "state": "recorded-data verification passed",
-      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking.",
-      "date": "2026-12-14",
+      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking. Two subsequent waits saw no producer. A separate preflight stopped before reader activation. Later verified 12 Good readings and Gone on actual exit and reattachment. Observed shared SM2 age from 774510 to 1865066 us across restart. This receipt does not measure First Light collection latency.",
+      "date": "2026-12-15",
       "evidence": [
-        "docs/evidence/qualification-t8.md"
+        "docs/evidence/qualification-t8.md",
+        "qualification/sm2_lifecycle.py"
       ],
       "passed": {
         "recorded": "docs/evidence/qualification-t8.md"
@@ -819,15 +820,15 @@
       ],
       "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
       "state": "recorded-data verification passed",
-      "method": "T5 four-event tape, double replay and eleven profile configuration checks",
-      "date": "2026-12-14",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Separate attended reports retained 259 Lifecycle, 296 Disk and 29 Network events. Earlier File and Scheduling lost data. File later returned 1643 decoded events as counts only. Scheduling and Interrupts remain incomplete and three profiles did not run.",
+      "date": "2026-12-15",
       "evidence": [
         "docs/evidence/qualification-t8.md"
       ],
       "passed": {
         "recorded": "docs/evidence/qualification-t8.md"
       },
-      "verificationScope": "MemoryInfo recorded events only. All other profiles await captures."
+      "verificationScope": "MemoryInfo tape only for recorded replay. Separate attended reports and loss counters cannot establish raw event replay, unrestricted access or performance. Lifecycle, Disk and File exceeded the requested active duration."
     },
     {
       "owner": "T6",
@@ -1318,6 +1319,34 @@
         "recorded": "docs/evidence/qualification-t8-restart.json",
         "synthetic": "docs/evidence/qualification-t8.md"
       }
+    },
+    {
+      "owner": "T10",
+      "provider": "Fusion",
+      "environment": "aero",
+      "version": "8043907/7cbce2f",
+      "target": "Standard debug desktop with WebView2 and Echo",
+      "supported": [
+        "Atlas and Signals reached in interrupted session"
+      ],
+      "dependency": "Windows WebView2, First Light, ordinary 8043907 x64 debug package and 7cbce2f controller",
+      "privileges": "standard user",
+      "conflicts": [
+        "external sensor engines",
+        "other desktop, controller or worker",
+        "local builds and trace sessions"
+      ],
+      "criterion": "Verify independent admission, cleanup and a completed exclusive walkthrough with live Echo match, history, stale recovery, tray and restart. Never count a partial walkthrough as benchmark evidence.",
+      "state": "blocked",
+      "reason": "First attempt lacked a quiet window. Second timed out after Signals, before Echo equality. Motion, durable desktop recovery and cost remain unverified.",
+      "method": "T8 matched seven binaries, 17 inputs, admission hashes and interruption markers. T10 reported the observed UI path. Independently verified the CRCs and memory display against 42 persisted batches, including stale masking and recovery.",
+      "date": "2026-12-15",
+      "evidence": [
+        "docs/evidence/qualification-t8.md",
+        "qualification/journey.py",
+        "docs/operations/qualification-t10.md"
+      ],
+      "passed": {}
     }
   ]
 }

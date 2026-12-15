@@ -49,6 +49,8 @@ fn pressure(
     let mut ticks = Vec::new();
     let mut after = 0;
     let mut delivered = BTreeMap::new();
+    let mut captured = BTreeMap::<String, Vec<Batch>>::new();
+    let mut occurrences = BTreeMap::new();
     let mut previous_drops = 0;
     for at in [0u64, 500_000, 1_000_000, 1_500_000] {
         if Instant::now() > deadline {
@@ -61,7 +63,7 @@ fn pressure(
             }
         }
         let requested: usize = due.values().sum();
-        let dispatch = rt.tick(stamp(at), &Conditions::default(), &cancel, None)?;
+        let dispatch = rt.tick_records(stamp(at), &Conditions::default(), &cancel, None)?;
         assert_eq!(dispatch.len(), due.len().min(jobs));
         let page = rt.hub().subscribe(after, 16)?;
         let mut visible = page.batches.iter();
@@ -70,8 +72,29 @@ fn pressure(
         let mut evicted = 0;
         for (p, result) in dispatch {
             after += 1;
-            assert_eq!(result?, after);
+            let record = result?;
+            assert_eq!(record.cursor, after);
+            assert_eq!(record.catalog.as_ref(), rt.hub().discover(&p)?);
             let count = due.remove(p.as_str()).ok_or(Fault::Invalid)?;
+            let committed = &record.batch;
+            assert_eq!(committed.provider, p);
+            assert_eq!(committed.generation, record.catalog.generation);
+            assert_eq!(committed.provider_version, record.catalog.provider_version);
+            assert_eq!(committed.stamp.mono_us, at);
+            assert_eq!(committed.samples.len(), count);
+            let mut ids = std::collections::BTreeSet::new();
+            for sample in &committed.samples {
+                assert!(ids.insert(&sample.id));
+                let key = (p.clone(), sample.id.clone());
+                assert_eq!(at % plan[&key], 0);
+                assert_eq!((sample.quality, sample.age_us), (Quality::Good, 0));
+                *occurrences.entry(key).or_insert(0u64) += 1;
+            }
+            let rows = captured.entry(p.clone()).or_default();
+            if rows.is_empty() {
+                assert!(committed.gap);
+            }
+            rows.push(record.batch);
             let Some((_, batch)) = rt.hub().evidence(after) else {
                 assert_eq!(read, 0);
                 missing += 1;
@@ -79,6 +102,7 @@ fn pressure(
                 continue;
             };
             assert_eq!(visible.next(), Some(batch));
+            assert_eq!(rows.last(), Some(batch));
             assert_eq!(batch.provider, p);
             assert_eq!(batch.stamp.mono_us, at);
             assert_eq!(batch.samples.len(), count);
@@ -105,12 +129,47 @@ fn pressure(
         .filter(|(id, period)| delivered.get(*id).copied() == Some(2_000_000 / **period))
         .count();
     let retained = history(rt.hub(), after)?;
+    // Test the writer input after the live page has already lost records.
+    // No desktop writer queue, filesystem, additional polling or wider hot ring.
+    let mut db = Store::memory(Policy {
+        mib: 32,
+        ..Default::default()
+    })?;
+    let mut read_back = 0;
+    for (provider, rows) in captured {
+        if Instant::now() > deadline {
+            return Err(Fault::Timeout);
+        }
+        let id = db.append(rt.hub().discover(&provider)?, &rows, Tier::Raw, &cancel)?;
+        let window = Window {
+            provider: Some(provider),
+            run: "t8".into(),
+            from_us: 0,
+            through_us: 2_000_000,
+            after: 0,
+            limit: 8,
+        };
+        let saved = db.history(id, &window, &cancel)?;
+        assert_eq!(saved.lost, 0);
+        assert_eq!(saved.batches, rows);
+        read_back += saved.batches.len();
+    }
+    let costs = db.costs()?;
+    assert_eq!(read_back as u64, after);
+    assert_eq!(costs.dropped + costs.rejected, 0);
+    assert_eq!(costs.committed, occurrences.values().sum::<u64>());
+    let full = plan
+        .iter()
+        .filter(|(id, period)| occurrences.get(*id).copied() == Some(2_000_000 / **period))
+        .count();
     assert!(rt.shutdown().is_empty());
     println!(
         "{}",
         json!({"series":total,"jobs":jobs,"mib":mib,"capacity":96,"active":plan.len(),
         "delivered_ids":delivered.len(),"complete_ids":complete,"committed_batches":after,
-        "ticks":ticks,"history":retained})
+        "ticks":ticks,"history":retained,
+        "capture":{"batches":read_back,"samples":costs.committed,
+        "ids":occurrences.len(),"complete_ids":full}})
     );
     Ok(())
 }
