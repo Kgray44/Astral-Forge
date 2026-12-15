@@ -27,7 +27,11 @@ jobs:
       - name: Verify paired frame recordings through the native importer and Explorer
         shell: pwsh
         run: |
-          $env:AF_T4_SYNTHETIC_DIR = Join-Path ([IO.Path]::GetTempPath()) ("af-pair-" + [guid]::NewGuid().ToString("N"))
+          # Use the same absolute runner directory in Win32 and PowerShell.
+          # The fixture refuses to create anything outside its temp parent.
+          $env:TMP = $env:RUNNER_TEMP
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:AF_T4_SYNTHETIC_DIR = Join-Path $env:RUNNER_TEMP ("af-pair-" + [guid]::NewGuid().ToString("N"))
           cargo test --locked --manifest-path crates/graphics/Cargo.toml --target-dir native/target --test sequence write_synthetic_pair -- --ignored --exact
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked --manifest-path native/Cargo.toml --bin astral-forge graphics_import::tests::replay_sequence_in_explorer -- --ignored --exact --nocapture
