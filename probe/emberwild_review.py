@@ -95,11 +95,13 @@ def review(args):
           });
         """.replace("BADGE", badge)
         )
+        start = time.monotonic()
         page.goto(Path("dist/native/index.html").resolve().as_uri())
         page.wait_for_selector(".status .on")
 
         def capture(name, delay=260):
             page.wait_for_timeout(delay)
+            print("chapter", name, round(time.monotonic() - start, 2), flush=True)
             page.screenshot(path=out / (name + ".jpg"), quality=90)
             overflow = page.evaluate("document.documentElement.scrollWidth-innerWidth")
             print(name, "overflow", overflow, flush=True)
@@ -179,6 +181,12 @@ def review(args):
         button("Presentation universe").click()
         capture("wild-gallery")
         button("Close gallery").click()
+        for label in ["Startup settings", "Replay First Ignition", "Open Workshop almanac"]:
+            assert button(label).evaluate("""node => {
+                const box = node.getBoundingClientRect();
+                const at = document.elementFromPoint(box.x + box.width/2, box.y + box.height/2);
+                return node.contains(at);
+            }"""), label + " is covered"
         button("Startup settings").click()
         capture("startup")
         button("Close settings").click()

@@ -185,14 +185,14 @@ function build(kind, spread) {
     list.get(key).items.push(dummy.matrix.clone());
   }
   if (!roll) {
-    part(box, hide, 0, -0.012, -0.045, 1.052, 1.064, 0.043);
+    part(box, hide, 0, -0.012, -0.059, 1.052, 1.064, 0.043);
     for (let i = 0; i < 5; i++)
       part(
         box,
         i % 2 ? wood : pages,
         0,
         -0.006,
-        -0.024 + i * 0.004,
+        -0.037 + i * 0.004,
         1.017 - 0.003 * i,
         1.025 - 0.004 * i,
         0.0044,

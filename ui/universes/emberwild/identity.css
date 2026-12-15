@@ -181,7 +181,7 @@
 .app.native.emberwild .filmControls {
   display: contents;
 }
-.app.native.emberwild :is(.filmControls > button, .ew-pause, footer > details) {
+.app.native.emberwild .filmControls > button {
   position: absolute;
   bottom: calc(var(--stem) * 16);
   right: calc(var(--stem) * 102);
@@ -198,7 +198,7 @@
   bottom: calc(var(--stem) * 25);
   right: calc(var(--stem) * 147);
 }
-.app.native.emberwild .ew-pause {
+.app.native.emberwild header .ew-pause {
   bottom: calc(var(--stem) * 10);
   right: calc(var(--stem) * 57);
 }

@@ -335,7 +335,7 @@ export function Chronicle(book: Book) {
               {graphics ? "Current Graphics session" : "Echo · History"}
             </div>
             <h2>The Chronicle</h2>
-            <i>{new Date(end).toLocaleDateString()} · Local time</i>
+            <em>{new Date(end).toLocaleDateString()} · Local time</em>
           </div>
         </div>
         <Flourish />

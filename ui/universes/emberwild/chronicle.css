@@ -391,6 +391,8 @@
 }
 
 .ew-codex .ew-reading b small {
+  color: inherit;
+  font-family: inherit;
   font-size: 0.7em;
 }
 
