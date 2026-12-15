@@ -65,13 +65,13 @@ Your readings stay on your PC. **[Sentinel](docs/design/sentinel-v1.md)** collec
 | Stage | Progress |
 |---|---|
 | **Foundations on main** | First Light, the Sentinel telemetry contract, Echo replay and retention, opt-in Windows tracing, and on-demand profiling tools. |
-| **Desktop on main** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. |
-| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and sleep recovery, verifying readings across restarts, and reducing sample loss in very large inventories. The earlier visual design was accepted. The new Spatial materials are available for review. Hardware checks and installer distribution remain open. |
+| **Desktop on main** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. A live memory reading matched after a full app restart. |
+| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and recovery after sleep or interruption, and reducing sample loss in very large inventories. The [verification ledger](docs/evidence/ignite-the-core.md) separates checks on the laptop from hosted Windows tests. The public preview ships as source. |
 | **Next · Phase 2** | Crucible will add repeatable workload recipes and controlled performance comparisons. Automatic tuning is a later goal. Observation profiles leave hardware settings unchanged. |
 
 ## Get started
 
-**Windows desktop preview** · [Download the source](https://github.com/Kgray44/Astral-Forge/archive/c85ca8d81c96ded9fa40eb33ab175146d8598d3b.zip) or browse [the preview revision](https://github.com/Kgray44/Astral-Forge/tree/c85ca8d81c96ded9fa40eb33ab175146d8598d3b). This is a source build for Windows x64. Follow the [Windows prerequisites](docs/operations/ignite-the-core.md) and [desktop and worker setup](docs/operations/fusion-t10.md#build-and-reproduce). The public version builds without a React Bits Pro license.
+**Windows desktop preview** · [Download the source](https://github.com/Kgray44/Astral-Forge/archive/1b5154c4f28e38e5e9e29dd7e706498eedcef09a.zip) or browse [the preview revision](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a). This is a source build for Windows x64. Follow the [Windows prerequisites](docs/operations/ignite-the-core.md) and [desktop and worker setup](docs/operations/fusion-t10.md#build-and-reproduce). The public version builds without a React Bits Pro license.
 
 **First Light** · For the original browser prototype, see [Windows setup](https://github.com/Kgray44/Astral-Forge/blob/99ff7261b51874260c725463cab2943710f06f1b/README.md#run-first-light). Close its dedicated browser to end collection.
 
