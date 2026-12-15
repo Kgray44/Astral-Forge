@@ -97,6 +97,11 @@ jobs:
       - run: Copy-Item -LiteralPath native/target/debug/examples/hosted_collector.exe -Destination native/target/debug/hosted_collector.exe
       - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
         id: instrument
+      - name: Check Echo capacity and attempt a cold Dashboard restart
+        run: python probe/hosted_restart.py
+        timeout-minutes: 3
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
       - name: Measure the synthetic provider directory in WebView2
         if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
         run: python probe/directory_ci.py

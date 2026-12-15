@@ -177,11 +177,23 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
     } else {
         let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
         #[cfg(feature = "smoke")]
+        let restart = std::env::var("AF_HOSTED_RESTART").as_deref() == Ok("1")
+            && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+            && std::env::var("ASTRAL_RUNNER_KIND").as_deref() == Ok("github-hosted")
+            && std::env::var_os("AF_SMOKE_MEMORY").is_none()
+            && std::env::var_os("AF_DIRECTORY_OUTPUT").is_none()
+            && std::env::var_os("AF_COST_OUTPUT").is_none();
+        #[cfg(feature = "smoke")]
         let builder = builder
             .initialization_script(if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
                 include_str!("../../probe/directory_smoke.js")
             } else if std::env::var_os("AF_COST_OUTPUT").is_some() {
                 include_str!("../../probe/hosted_cost.js")
+            } else if restart {
+                concat!(
+                    "window.__AF_DISK_RESTART__ = true;\n",
+                    include_str!("../../probe/smoke.js")
+                )
             } else {
                 include_str!("../../probe/smoke.js")
             })
@@ -200,6 +212,12 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 && view.is_minimized().unwrap_or(true))
             {
                 view.state::<Engine>().stop_trace();
+            }
+            // The hosted restart supervisor closes its own HWND. Use the same
+            // normal shutdown as tray Exit. native_ci tests the menu separately.
+            #[cfg(feature = "smoke")]
+            if restart && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                view.app_handle().exit(0);
             }
             if matches!(
                 event,
