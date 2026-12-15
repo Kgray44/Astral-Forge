@@ -48,7 +48,27 @@ Each visible Emberwild window submitted 12 draws. Entry took 2,849 ms. Switching
 
 Review of these frames found that Chronicle overlapped the book, the compass crossed the footer at 680 px and three world-space inscriptions had invalid transforms. The revised layout places history below the scene, measures the available height and adds collision checks. Landmark tests check real Three.js meshes and instrument matrices, sample quality, missing observations and page changes with a synthetic text surface. The browser review adds ray selection, expanded instruments and the narrow Workshop.
 
-The [regular desktop review](../../probe/emberwild_native_review.py) is a separate disposable Windows step before smoke instrumentation. It uses the existing isolated WebView controller against the public debug binary. It requests 1280 × 800 at 1× and 1.25×, saves only the woodland viewport with the selector closed, and checks an actual meter and timestamp against the standard snapshot. No user screen, hardware identifiers, raw sensor files or inspector dumps belong in the artifact. Both the regular and synthetic artifacts have a five-day hosted retention. Keep a local copy with the revision and job references. Do not time the rendering probes under the screenshot controller.
+The [Windows run at 4caab37](https://github.com/Kgray44/Astral-Forge/actions/runs/49604588370) failed before the regular debug build's first capture. The loopback debugging connection was refused. No regular screenshots resulted. The later [desktop visual probe](../../probe/emberwild_native_review.py) starts the instrumented public desktop with real Standard counters and in-memory Echo. A [smoke-only script](../../probe/emberwild_native_review.js) preserves the drawing buffer in that process and exports up to four JPEGs of its own WebGL canvas, never the OS screen, DOM, inspector or traces. It checks a live memory value, unit and timestamp and restarts with the same disposable profile. Timing trials use a different process and a normal drawing buffer. The browser probe also requests a simulated 125% display. Both artifact sets have five-day hosted retention. Keep local copies with the revision and job references.
+
+### First complete instrumented comparison
+
+Despite the separate capture failure, all timed arms in [run 49604588370](https://github.com/Kgray44/Astral-Forge/actions/runs/49604588370) completed. Windows reduced motion was overridden in the probe to exercise animation. CPU is the mean percent with the observed range in parentheses. RSS and per-window compile medians, draw counts and p95 intervals are averaged across the stated number of six-second windows. The CPU rasterizer is opt-in. Do not use these numbers for accelerated hardware.
+
+| Mode | Windows | CPU % (range) | RSS MiB | Compile ms | Draws / 6 s | Draw p95 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Sentinel and Echo | 3 | 0.108 (0.065–0.130) | 20.7 | 1.650 | — | — |
+| Astral Flat | 3 | 1.106 (0.911–1.366) | 474.5 | 1.716 | — | — |
+| Astral Spatial | 3 | 1.388 (0.976–1.692) | 497.8 | 1.790 | — | — |
+| Automatic Folio | 1 | 1.236 | 460.4 | 1.765 | — | — |
+| Emberwild Eco | 2 | 17.892 (17.567–18.218) | 565.5 | 2.061 | 12.0 | 576.0 |
+| Emberwild Balanced | 2 | 28.855 (28.499–29.211) | 602.1 | 1.764 | 11.5 | 583.0 |
+| Emberwild Immersive | 2 | 43.688 (43.657–43.718) | 599.3 | 1.783 | 12.0 | 635.6 |
+| Emberwild Showcase | 2 | 56.861 (56.409–57.313) | 646.6 | 2.407 | 12.0 | 681.0 |
+| Woodland minimized | 1 | 0.065 | 549.3 | 1.699 | — | — |
+| Astral minimized | 3 | 0.325 (0.195–0.521) | 465.1 | 1.645 | — | — |
+| Closed to tray | 3 | 0.087 (0.065–0.130) | 48.3 | 1.650 | — | — |
+
+The first draw after enabling software 3D took 1,551 ms. Switching to Astral and back took 80/945 and 79/558 ms. The active measurement observed no non-live checks. There were 110 saves, zero reported drops or faults, and 108 consecutive Core records in the checked window, including one gap marker. The probe verified both endpoints against live samples. A continuous sequence does not rule out a marked time break. Automatic Folio incurred about 1.13 percentage points over the collector while software Balanced added about 28.75. A single Folio window and two passes per 3D profile are insufficient for sustained cost or leak qualification.
 
 ## Limits and targets
 

@@ -245,6 +245,16 @@ def review(args):
         page.reload()
         rendered()
         assert page.get_by_label("Quality", exact=True).input_value() == "Gaming"
+        if args.hosted:
+            cdp = ctx.new_cdp_session(page)
+            cdp.send(
+                "Emulation.setDeviceMetricsOverride",
+                dict(width=1280, height=800, deviceScaleFactor=1.25, mobile=False),
+            )
+            assert page.evaluate("devicePixelRatio") == 1.25
+            capture("scale125", 750)
+            cdp.send("Emulation.clearDeviceMetricsOverride")
+            cdp.detach()
         for width in [1100, 680]:
             page.set_viewport_size({"width": width, "height": 700})
             capture("width" + str(width))

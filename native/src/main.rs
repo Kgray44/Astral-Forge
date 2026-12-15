@@ -100,6 +100,29 @@ fn smoke_result(values: std::collections::BTreeMap<String, u64>) -> Result<(), F
     .map_err(|_| Fault::Failed)
 }
 
+// Only the separate hosted capture journey can export the woodland canvas.
+// No arbitrary destinations, overwrites, host screenshots or production IPC.
+#[cfg(feature = "smoke")]
+#[tauri::command]
+fn smoke_woodland(frame: u8, jpeg: String) -> Result<(), Fault> {
+    use std::io::Write;
+    let folder = std::env::var_os("AF_EMBERWILD_REVIEW").ok_or(Fault::Denied)?;
+    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+        || std::env::var("ASTRAL_RUNNER_KIND").as_deref() != Ok("github-hosted")
+        || frame > 3
+        || !(8_192..=4_194_304).contains(&jpeg.len())
+        || !jpeg.starts_with("/9j/")
+        || !jpeg
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    {
+        return Err(Fault::Invalid);
+    }
+    std::fs::File::create_new(std::path::PathBuf::from(folder).join(format!("scene-{frame}.b64")))
+        .and_then(|mut file| file.write_all(jpeg.as_bytes()))
+        .map_err(|_| Fault::Failed)
+}
+
 #[tauri::command]
 async fn etw_once(
     app: AppHandle,
@@ -184,6 +207,8 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 include_str!("../../probe/hosted_cost.js")
             } else if std::env::var_os("AF_EMBERWILD_OUTPUT").is_some() {
                 include_str!("../../probe/emberwild_hosted.js")
+            } else if std::env::var_os("AF_EMBERWILD_REVIEW").is_some() {
+                include_str!("../../probe/emberwild_native_review.js")
             } else {
                 include_str!("../../probe/smoke.js")
             })
@@ -260,7 +285,8 @@ fn main() {
         explorer_catalog,
         explorer_live,
         smoke_directory,
-        smoke_result
+        smoke_result,
+        smoke_woodland
     ]);
     #[cfg(not(feature = "smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
