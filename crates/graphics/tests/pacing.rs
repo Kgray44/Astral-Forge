@@ -240,3 +240,18 @@ fn reads_above_tape_limit_but_requires_displayed_edges() {
         }
     }
 }
+
+// Only raw events cross this boundary. Python must construct every receipt.
+#[test]
+#[ignore = "called by the hosted Python producer contract"]
+fn raw_pacing_events_for_python() {
+    let root = PathBuf::from(std::env::var_os("AF_PACING_RAW").unwrap());
+    fs::create_dir(&root).unwrap();
+    for (i, step) in [50, 40, 40, 50, 50, 40].into_iter().enumerate() {
+        let id = 100 + i as u32;
+        let run = format!("{id:032x}");
+        let start = 13000 + i as u64 * 40000;
+        let bytes = events(&run, step, id, start, false);
+        fs::write(root.join(run), bytes).unwrap();
+    }
+}

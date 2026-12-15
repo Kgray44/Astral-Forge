@@ -33,10 +33,11 @@ _owner = threading.local()
 
 
 @contextmanager
-def qualification_slot(expected=1, final_check=None):
+def qualification_slot(expected=1, final_check=None, *, _pacing=None):
     """T8 machine exclusion only. Owner start and safety checks remain separate."""
     if sys.platform != "win32":
         raise RuntimeError("Unsupported")
+    root = CAPTURES if _pacing is None else _pacing.root
     pending = {}
     stage = "capture-or-cleanup"
     try:
@@ -44,6 +45,7 @@ def qualification_slot(expected=1, final_check=None):
             try:
                 _owner.active = True
                 _owner.pending = pending
+                _owner.root = root
                 yield
                 stage = "final-check"
                 if final_check:
@@ -58,9 +60,13 @@ def qualification_slot(expected=1, final_check=None):
             finally:
                 _owner.active = False
                 _owner.pending = None
+                _owner.root = None
         # Do not publish success if any cleanup, including mutex release, failed.
         if pending:
             stage = "publication"
+            if _pacing is not None:
+                _pacing.publish(pending)
+                return
             runs = list(pending)
             hashes = {}
             for run, meta in pending.items():
@@ -80,7 +86,7 @@ def qualification_slot(expected=1, final_check=None):
         for run in pending:
             try:
                 write(
-                    CAPTURES / run / "excluded.json",
+                    root / run / "excluded.json",
                     dict(
                         runs=list(pending),
                         stage=stage,
@@ -539,7 +545,7 @@ def capture_in_slot(args, service=None, cleanup=None, before_start=None, verify=
     if not ct.windll.kernel32.QueryPerformanceFrequency(ct.byref(freq)):
         raise OSError("QPC unavailable")
     run = uuid.uuid4().hex
-    folder = CAPTURES / run
+    folder = (getattr(_owner, "root", None) or CAPTURES) / run
     if (CAPTURES / "STOP").exists():
         raise InterruptedError("Cancelled")
     if before_start is not None:
