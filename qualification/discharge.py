@@ -1,5 +1,6 @@
 """Analyse closed pack-side discharge measurements. Never opens a device or app."""
 
+from fractions import Fraction
 from hashlib import sha256
 import json
 import re
@@ -17,6 +18,8 @@ else:
 SOURCE = "hardware.platform"
 FIELDS = {"PowerState": "bitmask", "Capacity": "mWh", "Rate": "mW",
           "FullChargedCapacity": "mWh", "Voltage": "mV"}
+OPTIONAL = {"BatteryTemperature": "0.1 K", "CycleCount": "cycles", "DesignedCapacity": "mWh"}
+CADENCE = dict(min_us=5*SECOND, default_us=30*SECOND, max_us=300*SECOND, stale_us=90*SECOND)
 CLEAR = ("attended", "owner_approved_discharge", "unplugged_throughout",
          "matched_conditions", "no_gpu_poll", "no_sleep_or_gap", "exclusive",
          "thermal", "watchdog", "visible_stop", "fresh_publisher",
@@ -42,30 +45,35 @@ def catalog_ids(catalog, plan):
             and catalog["provider_version"] == plan["version"]
             and integer(catalog["generation"], 1), "wrong provider")
     ids = {}
+    names = set()
+    require(catalog['modes'] == ['Poll'], 'not a polling catalog')
     for d in catalog["metrics"]:
         field = d["original_id"]
-        if field not in FIELDS:
-            continue
-        require(field not in ids and d["device"] == pack
+        require(field in FIELDS or field in OPTIONAL, "unknown field")
+        require(field not in names and d["id"] not in ids and d["device"] == pack
                 and d["id"] == pack + ":" + field
                 and d["taxonomy"] == "battery.windows"
                 and d["semantics"] == "battery.windows/" + field
-                and d["original_unit"] == d["unit"] == FIELDS[field]
+                and d["original_unit"] == d["unit"] == (FIELDS | OPTIONAL)[field]
                 and d["source"] == SOURCE and d["class"] == "DriverReport"
-                and d["kind"] == "Gauge" and d["state"] == "Available"
+                and d["kind"] == "Gauge" and d["cadence"] == CADENCE
+                and (field in OPTIONAL or d["state"] == "Available")
                 and d["verification"] == "Observed", "unsupported descriptor")
+        names.add(field)
         ids[d["id"]] = field
-    require(len(ids) == len(FIELDS), "incomplete catalog")
+    require(names == (FIELDS | OPTIONAL).keys(), "incomplete catalog")
     return ids
 
 
 def observation(batch, ids, plan):
     values = {}
-    ages = set()
+    ages, seen = set(), set()
     for s in batch["samples"]:
-        if s["id"] not in ids:
-            continue
+        require(s["id"] in ids and s["id"] not in seen, "unknown or duplicate sample")
+        seen.add(s["id"])
         name = ids[s["id"]]
+        if name in OPTIONAL:
+            continue
         require(name not in values and s["quality"] == "Good"
                 and type(s["value"]) is dict and set(s["value"]) == {"Gauge"}
                 and s["uncertainty"] is None and integer(s["interval_us"])
@@ -90,15 +98,15 @@ def observation(batch, ids, plan):
     return stamp["mono_us"] - age, stamp["utc_us"] - age, cap
 
 
-def watts(joules, elapsed_us, endpoint_j, clock_us):
+def watts(energy_uj, elapsed_us, endpoint_uj, clock_us):
     # Both endpoints may be wrong in opposite directions. Do not shrink
     # the worst-case bound with sample count or combine it with pair SD.
-    error = 2 * endpoint_j
+    error = 2 * endpoint_uj
     dt = 2 * clock_us
-    require(joules > error and elapsed_us > dt, "below resolution")
-    return (joules * SECOND / elapsed_us,
-            (joules - error) * SECOND / (elapsed_us + dt),
-            (joules + error) * SECOND / (elapsed_us - dt))
+    require(energy_uj > error and elapsed_us > dt, "below resolution")
+    return (Fraction(energy_uj, elapsed_us),
+            Fraction(energy_uj - error, elapsed_us + dt),
+            Fraction(energy_uj + error, elapsed_us - dt))
 
 
 def fingerprint(value):
@@ -117,7 +125,12 @@ def measure(arm, plan, role, previous, used):
         h = digest(arm[k])
         require(h not in used, "reused evidence")
         used.add(h)
+    require(fingerprint([arm["receipt"], arm["meter_receipt"], arm["publisher_receipt"],
+                         arm["points"]]) == arm["alignment"], "changed witness series")
     tape = arm["tape"]
+    name = tape["body"]["id"]
+    require(type(name) is str and name.strip() and len(name.encode()) <= 512
+            and not re.search(r"[\x00-\x1f\x7f-\x9f]", name), "bad tape ID")
     require(type(tape["version"]) is int and tape["version"] == 1
             and tape["body"]["closed"] is True
             and fingerprint(tape) == arm["receipt"], "unverified tape")
@@ -162,8 +175,8 @@ def measure(arm, plan, role, previous, used):
     m, c, mt, e, wall = first
     require(abs((utc - wall) - (mono - m)) <= 2 * plan["clock_us"], "clock drift")
     require(abs(mono - m - plan["duration_us"]) <= plan["clock_us"], "duration changed")
-    pack = watts((c - cap) * 3.6, mono - m, plan["pack_error_mwh"] * 3.6, plan["clock_us"])
-    meter = watts((energy - e) / SECOND, t - mt, plan["meter_error_uj"] / SECOND,
+    pack = watts((c - cap) * 3_600_000, mono - m, plan["pack_error_mwh"] * 3_600_000, plan["clock_us"])
+    meter = watts(energy - e, t - mt, plan["meter_error_uj"],
                   plan["clock_us"])
     require(pack[1] <= meter[2] and meter[1] <= pack[2], "energy references disagree")
     return end, {"pack": pack, "meter": meter}
@@ -172,6 +185,7 @@ def measure(arm, plan, role, previous, used):
 def compare(study):
     plan = study["plan"]
     require(type(study["version"]) is int and study["version"] == 1
+            and type(plan["synthetic"]) is bool
             and plan["scope"] == "single-pack-discharge"
             and type(plan["boot"]) is str and plan["boot"].strip()
             and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+/poclass\.1", plan["version"]),
@@ -205,15 +219,16 @@ def compare(study):
     signs = []
     for key, rows in deltas.items():
         diff, minimum, maximum = zip(*rows)
-        result[key] = dict(mean_delta_w=statistics.mean(diff),
-                           sample_sd_w=statistics.stdev(diff),
-                           bounds_w=[statistics.mean(minimum), statistics.mean(maximum)],
-                           pairs_w=rows)
+        result[key] = dict(mean_delta_w=float(statistics.mean(diff)),
+                           sample_sd_w=float(statistics.stdev(diff)),
+                           bounds_w=[float(statistics.mean(minimum)),
+                                     float(statistics.mean(maximum))],
+                           pairs_w=[tuple(map(float, row)) for row in rows])
         signs.extend(1 if lo > 0 else -1 if hi < 0 else 0 for _, lo, hi in rows)
     direction = "unresolved"
     if len(set(signs)) == 1 and signs[0]:
         direction = "higher" if signs[0] > 0 else "lower"
-    return dict(direction=direction, candidate_minus_baseline=result)
+    return dict(synthetic=plan['synthetic'], direction=direction, candidate_minus_baseline=result)
 
 
 if __name__ == "__main__":
