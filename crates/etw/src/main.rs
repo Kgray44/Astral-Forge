@@ -38,15 +38,16 @@ fn ctrl_c(cancel: &Cancellation) -> Result<(), Fault> {
 fn diagnostics_plan(
     profiles: &[Profile],
     verification: bool,
-    supervised: bool,
-    installed: bool,
+    mode: verify::Mode,
 ) -> Result<(), Fault> {
+    let supervised = mode.supervised();
+    let route = mode.route(profiles, verification)?;
     let cancel = Cancellation::default();
     ctrl_c(&cancel)?;
     if supervised {
         verify::barrier(0, &cancel, 128)?;
     }
-    let result = run_plan(profiles, verification, supervised, installed, &cancel);
+    let result = run_plan(profiles, verification, supervised, route, &cancel);
     if supervised {
         // Keep the outer guard until the observer has closed its reader.
         verify::barrier(255, &Cancellation::default(), 5)?;
@@ -59,13 +60,13 @@ fn run_plan(
     profiles: &[Profile],
     verification: bool,
     supervised: bool,
-    installed: bool,
+    route: Option<diagnostic::ApprovalRoute>,
     cancel: &Cancellation,
 ) -> Result<(), Fault> {
     let mut governor = Governor::default();
     let origin = Instant::now();
     let mut complete = true;
-    let mut batch = if installed {
+    let mut batch = if route.is_none() {
         Some(diagnostic::ServiceBatch::review(profiles, cancel)?)
     } else {
         None
@@ -121,9 +122,12 @@ fn run_plan(
             }
             Ok(())
         };
-        let result = match &mut batch {
-            Some(b) => b.request(profile, cancel, admit, ready),
-            None => diagnostic::request_with_signal(profile, cancel, admit, ready),
+        let result = match (&mut batch, route) {
+            (Some(b), None) => b.request(profile, cancel, admit, ready),
+            (None, Some(approval)) => {
+                diagnostic::request_with_route(profile, approval, cancel, admit, ready)
+            }
+            _ => return Err(Fault::Invalid),
         };
         if supervised {
             eprintln!("T5 end {index}");
@@ -172,26 +176,15 @@ fn run() -> Result<(), Fault> {
     .transpose()?;
     #[cfg(windows)]
     if verb == "verify-nine" {
-        let supervised = match args.next().as_deref() {
-            None => false,
-            Some("--supervised") => true,
-            _ => return Err(Fault::Invalid),
-        };
-        let mut args = args.peekable();
-        let installed = supervised && args.next_if(|a| a == "--service").is_some();
-        let profiles = match args.next().as_deref() {
-            None => diagnostic::PROFILES.to_vec(),
-            Some("--only") if supervised => verify::subset(args)?,
-            _ => return Err(Fault::Invalid),
-        };
-        return diagnostics_plan(&profiles, true, supervised, installed);
+        let (mode, profiles) = verify::plan(args)?;
+        return diagnostics_plan(&profiles, true, mode);
     }
     if verb == "--idle" && args.next().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--service] [--only PROFILE ...]] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--service] [--only PROFILE ...]] | verify-nine --supervised --windows-once --only Faults | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -218,7 +211,7 @@ fn run() -> Result<(), Fault> {
     }
     #[cfg(windows)]
     if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
-        return diagnostics_plan(&[profile], verb == "verify", false, false);
+        return diagnostics_plan(&[profile], verb == "verify", verify::Mode::Standard);
     }
     if verb != "capture" {
         return Err(Fault::Invalid);
