@@ -153,3 +153,31 @@ fn native_intel_domains_and_shutdown() {
         Quality::Unsupported
     );
 }
+
+#[cfg(test)]
+#[test]
+fn process_lifecycle() {
+    use std::io::Read;
+    use std::os::windows::io::IntoRawHandle;
+    use std::process::{Command, Stdio};
+    const CHILD: &str = "ASTRAL_GPU_PROCESS_FIXTURE";
+    if std::env::var_os(CHILD).is_some() {
+        assert_eq!(std::io::stdin().read(&mut [0]).unwrap(), 0);
+        std::process::exit(17);
+    }
+    extern "C" {
+        fn process_lifecycle_fixture(pid: u32, input: *mut c_void) -> i32;
+    }
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "ffi::process_lifecycle"])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let input = child.stdin.take().unwrap().into_raw_handle();
+    // SAFETY: the fixture owns and closes this pipe handle exactly once.
+    let result = unsafe { process_lifecycle_fixture(child.id(), input) };
+    assert_eq!(child.wait().unwrap().code(), Some(17));
+    assert_eq!(result, 0);
+}

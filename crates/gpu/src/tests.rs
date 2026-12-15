@@ -567,3 +567,43 @@ fn duplicate_target_numbers_on_different_adapters_do_not_collide() {
         Err(Fault::Incompatible)
     );
 }
+
+#[test]
+fn recycled_client_pid_requires_new_catalog_and_baseline() {
+    fn clients(source: Source, boot: &str, _: &Cancellation) -> Result<Frame, Fault> {
+        let mut frame = Frame::default();
+        let mut r = row(
+            "luid.1",
+            "DXCore.node[0].engine[0].AdapterEngineRunningTimeByProcessMicroseconds",
+            "us",
+        );
+        r.pid = 81;
+        r.birth = u64::from(SCENARIO.get());
+        r.text = if r.birth == 100 { "500" } else { "10" };
+        frame.insert(source, boot, r)?;
+        Ok(frame)
+    }
+    SCENARIO.set(100);
+    let mut g = Graphics::new(Source::Clients, "epoch".into());
+    g.reader = clients;
+    assert_eq!(call(&mut g, Request::Initialize), Ok(Reply::Ready));
+    let Ok(Reply::Catalog(old)) = call(&mut g, Request::Discover) else {
+        panic!()
+    };
+    let first = sample(&mut g, &old, 1);
+    assert_eq!(first.samples[0].quality, Quality::Good);
+    SCENARIO.set(101);
+    let lost = sample(&mut g, &old, 1_000_001);
+    assert_eq!(lost.samples[0].quality, Quality::Gone);
+    assert!(lost.samples[0].value.is_none());
+    assert!(g.refresh && g.counters.is_empty());
+    let Ok(Reply::Catalog(new)) = call(&mut g, Request::Discover) else {
+        panic!()
+    };
+    assert!(new.generation > old.generation);
+    assert_eq!(new.metrics[0].device, "task.81.101");
+    let next = sample(&mut g, &new, 2_000_001);
+    assert!(next.gap);
+    assert_eq!(next.samples[0].value, Some(Value::Count("10".into())));
+    assert!(activity::utilization(&new, &first, &next).is_err());
+}
