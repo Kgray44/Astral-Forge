@@ -72,9 +72,11 @@
         "evidence": "docs/evidence/telemetry-explorer.md",
         "nativeProviderMigration": "IN_PROGRESS",
         "physicalPerformance": "PENDING",
-        "ownerVisualReview": "PENDING"
+        "ownerVisualReview": "OWNER_ACCEPTED"
       },
-      "ownerVisualReview": "PENDING",
+      "ownerVisualReview": "OWNER_ACCEPTED",
+      "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
+      "desktopIntegration": "PR #28 includes opt-in Windows rotation, Graphics and scoped Windows diagnostics.",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {

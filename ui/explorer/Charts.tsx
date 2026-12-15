@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { historical, type EpochPage } from "./stream.ts";
+import { priorLanes, sampleDetails, type PriorLane } from "./replay.ts";
 import type { History } from "../contract.ts";
 import {
   nativeReading,
@@ -103,7 +104,22 @@ export function Plot({
     </div>
   );
 }
-type Lane = { points: Reading[]; message?: string };
+type Lane = {
+  points: Reading[];
+  message?: string;
+  sessions?: Map<string, PriorLane>;
+};
+function SampleDetails({ s, point }: { s: Series; point: Reading }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Sample details</summary>
+      {open && <pre>{JSON.stringify(sampleDetails(s, point), null, 2)}</pre>}
+    </details>
+  );
+}
+
+const utcField = (us: number) => new Date(us / 1000).toISOString().slice(0, 23);
 type Config = {
   keys: string[];
   span: number;
@@ -115,25 +131,61 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
   const book = useBeat(session);
   const [frozen, freeze] = useState<number>();
   const [cursor, setCursor] = useState<number>();
-  const [history, show] = useState<Map<string, Lane>>();
-  const [retrieval, setRetrieval] = useState(false);
+  const [mode, setMode] = useState<"memory" | "history" | "prior">("memory");
+  const [selected, select] = useState("");
+  const retrieval = book.live && mode !== "memory";
+  const prior = retrieval && mode === "prior";
+  const activeRun = session.stream.run;
   const duration = span * SECOND;
   const latest = book.live ? Date.now() * 1000 : book.last;
-  const end = frozen ?? latest,
+  const end = prior ? Math.max(duration, frozen ?? latest) : frozen ?? latest,
     start = end - duration;
   const metricKeys = useMemo(
     () => keys.map((k) => book.channels.get(k)),
     [book, keys, book.catalog],
   );
+  // Invalidate old results during render, before effects or late IPC replies
+  // can put a different time window or catalog under the selected heading.
+  const request = useMemo(
+    () =>
+      retrieval
+        ? { start, end, metricKeys, prior, activeRun }
+        : undefined,
+    [retrieval, start, end, metricKeys, prior, activeRun],
+  );
+  const [result, show] = useState<{
+    request: typeof request;
+    lanes: Map<string, Lane>;
+  }>();
+  const history =
+    request && result?.request === request ? result.lanes : undefined;
   useEffect(() => {
-    if (!retrieval || frozen == null || !book.live) return;
+    if (!request) {
+      show(undefined);
+      return;
+    }
+    const query = request;
     let cancelled = false;
-    show(undefined);
     async function read() {
+      const { metricKeys, start, end, prior, activeRun } = query;
       const lanes = new Map<string, Lane>();
       for (const s of metricKeys) {
         if (cancelled) return;
         if (!s) continue;
+        if (
+          prior &&
+          (!activeRun ||
+            s.provider === "Phase 1" ||
+            s.provider === "Astral Forge UI")
+        ) {
+          lanes.set(s.key, {
+            points: [],
+            message: !activeRun
+              ? "Waiting for the current Sentinel session"
+              : "This lane has no Echo recording",
+          });
+          continue;
+        }
         if (s.provider !== "Phase 1" && s.provider !== "Astral Forge UI") {
           try {
             const page = await invoke<EpochPage>("echo_series", {
@@ -142,7 +194,19 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
               start: Math.floor(start),
               end: Math.floor(end),
             });
-            lanes.set(s.key, historical(page, s));
+            if (cancelled) return;
+            if (!prior) lanes.set(s.key, historical(page, s));
+            else if (page.truncated) {
+              lanes.set(s.key, {
+                points: [],
+                message: "Partial Echo result · shorten the window to replay",
+              });
+            } else {
+              lanes.set(s.key, {
+                points: [],
+                sessions: priorLanes(page, s, activeRun),
+              });
+            }
           } catch {
             lanes.set(s.key, {
               points: [],
@@ -179,18 +243,33 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
           lanes.set(s.key, { points: [], message: "History unavailable" });
         }
       }
-      if (!cancelled) show(lanes);
+      if (!cancelled) show({ request: query, lanes });
     }
     void read();
     return () => {
       cancelled = true;
     };
-  }, [metricKeys, start, end, retrieval, book, frozen]);
+  }, [request]);
+  const choices = useMemo(() => {
+    const found = new Map<string, PriorLane>();
+    history?.forEach(({ sessions }) =>
+      sessions?.forEach((lane, id) => {
+        if (lane.last > (found.get(id)?.last ?? -1) && lane.points.length)
+          found.set(id, lane);
+      }),
+    );
+    return [...found].sort((a, b) => b[1].last - a[1].last);
+  }, [history]);
+  const chosen = choices.some(([id]) => id === selected) ? selected : "";
   const at = cursor != null && cursor >= start && cursor <= end ? cursor : end;
-  function seek(to: number) {
-    freeze(Math.min(latest, to));
+  function seek(
+    to: number,
+    view: "history" | "prior" = prior ? "prior" : "history",
+  ) {
+    freeze(Math.max(0, Math.min(latest, to)));
     setCursor(undefined);
-    setRetrieval(book.live);
+    setMode(book.live ? view : "memory");
+    if (view !== mode) select("");
   }
   const stamp = (us: number) =>
     new Date(us / 1000).toLocaleString(undefined, {
@@ -206,18 +285,21 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
         <h2>
           {!book.live
             ? "Recording"
-            : retrieval
-              ? "Committed history"
-              : frozen
-                ? "Frozen window"
-                : "Live comparison"}
+            : prior
+              ? "Prior session replay"
+              : retrieval
+                ? "Committed history"
+                : frozen
+                  ? "Frozen window"
+                  : "Live comparison"}
         </h2>
         {book.live && (
           <button
             onClick={() => {
               freeze(undefined);
               setCursor(undefined);
-              setRetrieval(false);
+              setMode("memory");
+              select("");
             }}
             aria-pressed={frozen == null}
           >
@@ -225,14 +307,22 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
           </button>
         )}
         {book.live && (
-          <button onClick={() => seek(latest)}>
+          <button
+            onClick={() => seek(latest, "history")}
+            aria-pressed={mode === "history"}
+          >
             <RefreshCw />
             History
           </button>
         )}
+        {book.live && (
+          <button aria-pressed={prior} onClick={() => seek(end, "prior")}>
+            Prior session
+          </button>
+        )}
         <button
           aria-label="Earlier window"
-          disabled={!book.live && start <= book.first}
+          disabled={book.live ? start <= 0 : start <= book.first}
           onClick={() => seek(end - duration)}
         >
           <ChevronLeft />
@@ -246,6 +336,59 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
         </button>
         <small>{stamp(at)}</small>
       </div>
+      {prior && (
+        <>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const input = e.currentTarget.elements.namedItem("until");
+              if (input instanceof HTMLInputElement && input.validity.valid)
+                seek(input.valueAsNumber * 1000);
+            }}
+          >
+            <label>
+              Replay window end (UTC){" "}
+              <input
+                key={end}
+                name="until"
+                type="datetime-local"
+                required
+                step="0.001"
+                min={utcField(duration)}
+                max={utcField(latest)}
+                defaultValue={utcField(end)}
+              />
+            </label>
+            <button type="submit">Find sessions</button>
+          </form>
+          <div className="row">
+            <select
+              aria-label="Prior Echo session"
+              value={chosen}
+              disabled={!choices.length}
+              onChange={(e) => {
+                const id = e.target.value;
+                const lane = choices.find(([key]) => key === id)?.[1];
+                select(id);
+                setCursor(lane?.points.at(-1)?.us);
+              }}
+            >
+              <option value="">Choose a prior Echo session</option>
+              {choices.map(([id, lane]) => (
+                <option key={id} value={id}>
+                  {stamp(lane.last)} · Boot {lane.boot} · Run {lane.run}
+                </option>
+              ))}
+            </select>
+            {history && !choices.length && (
+              <small role="status">
+                No compatible prior session for these lanes in this window.
+              </small>
+            )}
+          </div>
+        </>
+      )}
       {!keys.length ? (
         <p>Use the plus beside a metric in Catalog to start a comparison.</p>
       ) : (
@@ -269,7 +412,9 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
             }}
           />
           {metricKeys.map((s, i) => {
-            const lane = retrieval ? history?.get(keys[i]) : undefined;
+            const loaded = history?.get(keys[i]);
+            const lane =
+              prior && loaded?.sessions ? loaded.sessions.get(chosen) : loaded;
             const points = (
               retrieval ? (lane?.points ?? []) : (s?.points ?? [])
             ).filter((p) => p.us >= start && p.us <= end);
@@ -301,6 +446,12 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
                 {lane?.message && <p role="alert">{lane.message}</p>}
                 {retrieval && !history ? (
                   <p>Reading history…</p>
+                ) : prior && !lane ? (
+                  <p>
+                    {chosen
+                      ? "No readings in this session"
+                      : "Select a session to replay"}
+                  </p>
                 ) : (
                   <>
                     <div
@@ -335,6 +486,14 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
                         : "—"}{" "}
                       · {points.length} samples
                     </small>
+                    {point &&
+                      s &&
+                      book.live &&
+                      mode !== "history" &&
+                      s.provider !== "Phase 1" &&
+                      s.provider !== "Astral Forge UI" && (
+                        <SampleDetails s={s} point={point} />
+                      )}
                   </>
                 )}
               </div>

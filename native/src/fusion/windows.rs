@@ -49,6 +49,14 @@ fn plan(group: &str) -> Result<Plan, Fault> {
     .map_err(|_| Fault::Invalid)?;
     let mut matching = m.providers.into_iter().filter(|p| p.group == group);
     let p = matching.next().ok_or(Fault::Unsupported)?;
+    let limits = match group {
+        "process" => (640, 40),
+        "thread" => (384, 24),
+        "display" => (96, 32),
+        "audio" => (192, 32),
+        "events" => (32, 16),
+        _ => return Err(Fault::Unsupported),
+    };
     let period = if task(group) { 5 } else { 30 } * SECOND;
     if !GROUPS.contains(&group)
         || matching.next().is_some()
@@ -61,8 +69,7 @@ fn plan(group: &str) -> Result<Plan, Fault> {
         || p.provider != format!("windows.{group}")
         || !p.modes.contains(&Mode::OnDemand)
         || !p.exclusive.is_empty()
-        || !(1..=40).contains(&p.active_limit)
-        || !(p.active_limit..=640).contains(&p.catalog_limit)
+        || (p.catalog_limit, p.active_limit) != limits
         || !(period..=180 * SECOND).contains(&p.lease_us)
         || p.cadence_us.recommended != period
         || p.cadence_us.minimum > 5 * SECOND
@@ -82,6 +89,7 @@ struct Cursor {
     key: String,
 }
 
+#[derive(Clone)]
 struct Page {
     ids: Vec<String>,
     next: Cursor,
@@ -246,10 +254,14 @@ impl Progress {
         } else {
             "Scheduled rotation".to_owned()
         };
-        let freshness = age.map_or_else(
-            || "no sample".to_owned(),
-            |v| format!("{}{} ms ago", if stale { "stale · " } else { "" }, v / 1000),
-        );
+        // The timeline records changes of status. Keep the clock in diagnostics.
+        let freshness = if age.is_none() {
+            "no sample"
+        } else if stale {
+            "stale"
+        } else {
+            "recent"
+        };
         result.status = format!(
             "{phase} · page {} · {} passes · {}/{} selected · {freshness} · {} without value · {} deferred · {} unavailable · {omitted} omitted · {pending} tasks pending",
             self.ordinal, self.passes, self.selected, self.registered, self.unsuccessful,
@@ -320,6 +332,22 @@ impl Rotation {
         self.turn = (i + 1) % GROUPS.len();
         self.earliest = now.saturating_add(SECOND);
         Some(i)
+    }
+}
+
+fn health_fault(h: &Health) -> Option<Fault> {
+    if let Some(fault) = h.last_fault {
+        return Some(fault);
+    }
+    match h.state {
+        Capability::Denied => Some(Fault::Denied),
+        Capability::Unsupported => Some(Fault::Unsupported),
+        Capability::Failed => Some(Fault::Failed),
+        Capability::Unavailable | Capability::Gone => Some(Fault::Unavailable),
+        Capability::Available if h.diagnostics.get("rediscover").copied().unwrap_or(0) > 0 => {
+            Some(Fault::Incompatible)
+        }
+        Capability::Available => None,
     }
 }
 
@@ -420,6 +448,7 @@ impl Fusion {
         let c = self.host.hub().discover(&p.provider)?;
         let s = &mut self.windows.slots[i];
         let selected = page(p, c, &s.cursor, &h)?;
+        let fault = health_fault(&h);
         s.health = Some(h);
         s.registered = c.metrics.len();
         s.selected = 0;
@@ -427,10 +456,10 @@ impl Fusion {
         s.deferred = selected.deferred;
         s.unavailable = selected.unavailable;
         s.stale_us = p.cadence_us.stale;
-        if selected.ids.is_empty() {
+        if selected.ids.is_empty() || fault.is_some() {
             // The scan itself completed. Do not retry a denied-only window forever.
             s.advance(selected);
-            return Err(Fault::Unavailable);
+            return Err(fault.unwrap_or(Fault::Unavailable));
         }
         Ok(selected)
     }
@@ -455,9 +484,15 @@ impl Fusion {
                 batch: batch.clone(),
             },
         );
-        projected?;
-        let Reply::Health(mut h) = self.host.manage(&id, Request::Health, &self.cancel)? else {
-            return Err(Fault::Invalid);
+        let result = projected.and_then(|_| self.host.manage(&id, Request::Health, &self.cancel));
+        let mut h = match result {
+            Ok(Reply::Health(h)) => h,
+            other => {
+                // The batch was already committed. Move past this page even
+                // if projection or the follow-up health request failed.
+                self.windows.slots[i].advance(page.clone());
+                return Err(other.err().unwrap_or(Fault::Invalid));
+            }
         };
         let slot = &mut self.windows.slots[i];
         // Discovery and sampling have different diagnostics. Keep the page's
@@ -480,7 +515,12 @@ impl Fusion {
                 }
             }
         }
+        let fault = health_fault(&h);
         slot.health = Some(h);
+        if let Some(fault) = fault {
+            slot.advance(page.clone());
+            return Err(fault);
+        }
         Ok(())
     }
 
@@ -635,6 +675,30 @@ mod tests {
             last_fault: None,
             diagnostics: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn age_is_quiet_between_transitions_and_bad_health_invalidates() {
+        let progress = Progress {
+            last: Some(SECOND),
+            stale_us: 15 * SECOND,
+            health: Some(health()),
+            ..Progress::default()
+        };
+        let a = progress.state("process", 2 * SECOND, false, false);
+        let b = progress.state("process", 3 * SECOND, false, false);
+        assert_eq!(a.status, b.status);
+        assert_eq!(b.health.unwrap().diagnostics["last_sample_age_ms"], 2000);
+        let stale = progress.state("process", 16 * SECOND, false, false);
+        assert!(stale.status.contains("stale"));
+        let mut h = health();
+        assert_eq!(health_fault(&h), None);
+        h.diagnostics.insert("rediscover".into(), 1);
+        assert_eq!(health_fault(&h), Some(Fault::Incompatible));
+        h.state = Capability::Denied;
+        assert_eq!(health_fault(&h), Some(Fault::Denied));
+        h.state = Capability::Unavailable;
+        assert_eq!(health_fault(&h), Some(Fault::Unavailable));
     }
 
     #[test]

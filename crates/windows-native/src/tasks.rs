@@ -326,7 +326,11 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
             continue;
         }
         if !f.discovering && !wanted.contains(&id) {
-            if !known.contains(&id) && known.len() * if threads { 6 } else { 20 } < f.limit {
+            // Non-selected peers are expected outside a rotating page.
+            if f.rotation.is_none()
+                && !known.contains(&id)
+                && known.len() * if threads { 6 } else { 20 } < f.limit
+            {
                 f.diagnostics.insert("rediscover".into(), 1);
             }
             continue;

@@ -17,6 +17,7 @@ import {
   fileLimit,
 } from "./explorer/recordings.ts";
 import { Session, loadDashboards } from "./explorer/session.ts";
+import { priorLanes, sampleDetails } from "./explorer/replay.ts";
 
 const identity = { provider: "fixture", provider_version: "1", generation: 1 };
 function catalog(n = 1) {
@@ -757,6 +758,116 @@ test("history compares full definitions and clock domains across runs", () => {
   );
   assert.deepEqual(output.points, []);
   assert.match(output.message, /excluded/);
+});
+
+test("a prior Dashboard session binds both clocks and never borrows a live sample", () => {
+  const book = new Book(true);
+  const wire = new Sentinel(book);
+  wire.catalog(catalog());
+  const now = batch(1, [sample("id0", { Gauge: 98 })]);
+  wire.batch(now);
+  const lane = book.channels.get(key);
+  const saved = structuredClone(lane);
+  const earlier = batch(1, [sample("id0", { Gauge: 12.125 })]);
+  earlier.stamp.run = "old";
+  const other = structuredClone(earlier);
+  other.stamp.boot = "other-boot";
+  other.samples[0].value.Gauge = 45;
+  const denied = batch(2, [sample("id0", null, "Denied")]);
+  denied.stamp.run = "old";
+  denied.generation = 2;
+  const page = {
+    truncated: false,
+    epochs: [
+      { catalog: catalog(), batches: [earlier] },
+      { catalog: catalog(), batches: [other] },
+      { catalog: { ...catalog(), generation: 2 }, batches: [denied] },
+      { catalog: catalog(), batches: [now] },
+    ],
+  };
+  const sessions = priorLanes(page, lane, "r");
+  assert.equal(sessions.size, 2);
+  assert.equal(sessions.get(""), undefined);
+  assert.equal(sessions.get(JSON.stringify(["b", "r"])), undefined);
+  const old = sessions.get(JSON.stringify(["b", "old"]));
+  assert.deepEqual(
+    old.points.map((p) => [p.us, p.number, p.quality, p.gap]),
+    [
+      [999900, 12.125, "Good", true],
+      [1999900, null, "Denied", true],
+    ],
+  );
+  const evidence = sampleDetails(lane, old.points[1]);
+  assert.deepEqual(evidence.stamp, denied.stamp);
+  assert.deepEqual(evidence.sample, denied.samples[0]);
+  assert.equal(evidence.descriptor.original_id, "sensor0");
+  assert.equal(evidence.generation, 2);
+  assert.equal(evidence.gap, false);
+  assert.equal(evidence.sequence, 2);
+  const previous = sessions.get(JSON.stringify(["other-boot", "old"]));
+  assert.equal(previous.points[0].number, 45);
+  assert.deepEqual(lane, saved);
+  assert.deepEqual(sampleDetails(lane, lane.latest).sample, now.samples[0]);
+  assert.deepEqual(historical(page, lane).points.map((p) => p.number), [98]);
+});
+
+test("prior Echo replay rejects incomplete pages, mixed epochs and identity changes", () => {
+  const book = new Book();
+  const wire = new Sentinel(book);
+  wire.catalog(catalog());
+  wire.batch(batch());
+  const lane = book.channels.get(key);
+  const b = batch();
+  b.stamp.run = "previous";
+  const epoch = { catalog: catalog(), batches: [b] };
+  const page = { truncated: false, epochs: [epoch] };
+  const read = (epochs) => priorLanes({ truncated: false, epochs }, lane, "r");
+  assert.throws(() => priorLanes(page, lane, ""));
+  assert.throws(() => priorLanes({ ...page, truncated: true }, lane, "r"));
+  assert.throws(() => read([{ ...epoch, batches: [b, batch(2)] }]));
+  assert.throws(() => read([epoch, epoch]));
+  assert.equal(read([]).size, 0);
+  for (const change of [
+    (c) => (c.devices[0].anchor.Persistent = "replacement"),
+    (c) => (c.provider_version = "2"),
+    (c) => (c.metrics[0].original_id = "unrelated"),
+    (c) => (c.metrics[0].unit = "kW"),
+  ]) {
+    const replacement = structuredClone(epoch);
+    change(replacement.catalog);
+    replacement.batches[0].provider_version = replacement.catalog.provider_version;
+    const result = read([replacement]).get(JSON.stringify(["b", "previous"]));
+    assert.deepEqual(result.points, []);
+    assert.match(result.message, /excluded/);
+  }
+});
+
+test("recorded Dashboard point matches a prior Echo session after the live run changes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const url = new URL(
+    "../crates/sentinel/tests/fixtures/psapi-process-count.json",
+    import.meta.url,
+  );
+  const { catalog: c, batches } = JSON.parse(await readFile(url, "utf8")).body;
+  const book = new Book(true);
+  const wire = new Sentinel(book);
+  const id = keyOf(c.provider, "ProcessCount");
+  wire.catalog(c);
+  wire.batch(batches[0]);
+  const first = book.channels.get(id);
+  const before = sampleDetails(first, first.latest);
+  const next = structuredClone(batches[0]);
+  next.stamp.run = "different-run";
+  wire.batch(next);
+  const current = book.channels.get(id);
+  const page = { truncated: false, epochs: [{ catalog: c, batches }] };
+  assert.deepEqual(historical(page, current).points, []);
+  const sessions = priorLanes(page, current, next.stamp.run);
+  const { boot, run } = before.stamp;
+  const old = sessions.get(JSON.stringify([boot, run]));
+  assert.equal(old.points.length, batches.length);
+  assert.deepEqual(sampleDetails(current, old.points[0]), before);
+  assert.equal(current.latest.run, next.stamp.run);
 });
 
 test("dashboard compatibility cannot collapse two v1 provider identities", () => {
