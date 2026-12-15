@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from copy import deepcopy
 import json
+import os
 import re
 import uuid
 
@@ -197,5 +198,11 @@ class Study:
                 _clear(directory)
                 _require(g.digest(directory / "arm.json", 1 << 20) == link["sha256"])
         marker = self.root / "pacing.json"
-        _write(marker, dict(version=1, synthetic=self.context[0] == "Synthetic", pairs=self.pairs))
+        # The Rust reader recognizes only pacing.json. Even a late fsync failure
+        # must leave an unrecognized staging name. Windows rename refuses replacement.
+        staged = self.root / "pacing.pending"
+        _write(staged, dict(version=1, synthetic=self.context[0] == "Synthetic", pairs=self.pairs))
+        _clear(self.root)
+        _require(not os.path.lexists(marker))
+        staged.rename(marker)
         return marker

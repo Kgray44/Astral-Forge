@@ -53,6 +53,8 @@ class Contract(unittest.TestCase):
             if self.fault == "publication" and len(self.current) == 2 and path == self.current[-1] / "sequence.json":
                 raise OSError("late publication")
             write(path, data)
+            if self.fault == "final-flush" and path.name == "pacing.pending":
+                raise OSError("late index flush")
 
         def frequency(arg):
             arg._obj.value = 1000
@@ -165,6 +167,19 @@ class Contract(unittest.TestCase):
         marker.write_bytes(original)
         g.write(self.current[-1] / "excluded.json", {})
         failed = self.read(marker)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(failed.stdout)
+
+    def test_final_storage_failure_keeps_valid_bytes_provisional(self):
+        for i in range(3):
+            self.pair(i)
+        self.fault = "final-flush"
+        with self.assertRaises(OSError):
+            self.study.finish(late_busy_qpc=[])
+        staged = self.study.root / "pacing.pending"
+        self.assertIs(json.loads(staged.read_bytes())["synthetic"], True)
+        self.assertFalse((self.study.root / "pacing.json").exists())
+        failed = self.read(staged)
         self.assertNotEqual(failed.returncode, 0)
         self.assertFalse(failed.stdout)
 

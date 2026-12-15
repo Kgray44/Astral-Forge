@@ -37,6 +37,8 @@ from historical captures and D3D9 functional pairs. Existing stop markers still 
    records where storage permits. Keep partial directories for diagnosis.
 4. After the three pairs, call `finish(late_busy_qpc=...)` once with the final review.
    An interval crossing any pair, including an earlier pair, invalidates the study.
+   The producer flushes the index under a staging name before renaming it in place.
+   A leftover `pacing.pending` is provisional even if the JSON parses. Never promote it.
    Run the offline Rust reader on the returned marker for full event, chain, digest
    and timing validation. Neither a single-run marker nor a file's existence establishes
    a valid study. Preserve original inputs and all subsequent exclusions.
