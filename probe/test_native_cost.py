@@ -1,10 +1,60 @@
 """Pure accounting checks. Do not launch an observer or time hardware here."""
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import native_check as native
 import hosted_cost
+
+
+class Suspension(unittest.TestCase):
+    def setUp(self):
+        self.gui = self.enterContext(patch.object(hosted_cost, "win32gui"))
+        self.pid = self.enterContext(patch.object(hosted_cost, "win32process"))
+        self.clock = self.enterContext(patch.object(hosted_cost, "time"))
+        self.process = Mock(pid=7)
+        self.process.poll.return_value = None
+        self.pid.GetWindowThreadProcessId.return_value = (1, 7)
+        self.gui.IsWindow.return_value = True
+        self.gui.IsIconic.side_effect = [False, True, True]
+        self.clock.perf_counter.side_effect = [0, 0.05, 0.10]
+        self.request = "AF test 3 minimized"
+        self.ack = "AF test 3 suspended"
+
+    def test_waits_for_new_ack_on_owned_window(self):
+        self.gui.GetWindowText.side_effect = [self.request, self.request, self.ack]
+        self.assertEqual(hosted_cost.suspend(self.process, 8, 3), (self.ack, 0.10))
+        self.gui.ShowWindow.assert_called_once_with(8, hosted_cost.win32con.SW_MINIMIZE)
+        self.clock.sleep.assert_called_once_with(0.05)
+
+    def test_rejects_existing_ack_before_minimize(self):
+        self.gui.GetWindowText.return_value = self.ack
+        with self.assertRaises(InterruptedError):
+            hosted_cost.suspend(self.process, 8, 3)
+        self.gui.ShowWindow.assert_not_called()
+
+    def test_rejects_other_arm_and_early_render(self):
+        for wrong in ("AF test 6 suspended", "AF test 3 restoring"):
+            with self.subTest(title=wrong):
+                self.gui.IsIconic.side_effect = [False, True]
+                self.gui.GetWindowText.side_effect = [self.request, wrong]
+                self.clock.perf_counter.side_effect = [0, 0.05]
+                with self.assertRaises(InterruptedError):
+                    hosted_cost.suspend(self.process, 8, 3)
+
+    def test_timeout_even_if_late_ack_arrives(self):
+        self.clock.perf_counter.side_effect = [0, 6]
+        self.gui.GetWindowText.side_effect = [self.request, self.ack]
+        with self.assertRaises(InterruptedError):
+            hosted_cost.suspend(self.process, 8, 3)
+
+    def test_rejects_restore_or_different_process_during_window(self):
+        self.gui.GetWindowText.return_value = self.ack
+        with self.assertRaises(InterruptedError):
+            hosted_cost.window_title(self.process, 8, minimized=True)
+        self.pid.GetWindowThreadProcessId.return_value = (1, 9)
+        with self.assertRaises(InterruptedError):
+            hosted_cost.window_title(self.process, 8, minimized=True)
 
 
 class Cost(unittest.TestCase):

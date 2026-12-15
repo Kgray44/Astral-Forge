@@ -251,6 +251,16 @@ Using the same public debug methodology as the earlier hosted comparison, the co
 
 Both visible modes returned 64 callbacks per second and 15.7 ms p95. These are browser callbacks. This revision predates the later Starforge motion and cadence display changes. No AERO cost, frame presentation, energy or sustained performance conclusions follow.
 
+### Timing a minimized WebView
+
+The hosted comparisons through `38569f4` checked the Windows minimize state and title while sampling. The WebView separately reported a suspended view during each minimize cycle. Those checks did not establish that suspension preceded the first timed sample. Interpret the earlier minimized windows as OS-minimized only.
+
+The [hosted controller](../../probe/hosted_cost.py) now checks the process, window and current arm before minimizing. It allows up to six seconds for a distinct acknowledgment from the [WebView](../../probe/hosted_cost.js). The page must report hidden application state and suspended rendering, no canvas and neither cloud animation running. A DOM observer waits for changes without polling the minimized page. A change out of that state retires the acknowledgment permanently for this arm.
+
+The one-second settle and six-second reference window begin after acknowledgment. The controller checks the same window, process, iconic state and exact title through the final sample. A stale acknowledgment, timeout, early restore or change of owner invalidates the comparison. The acknowledgment delay includes title delivery and the controller's 50 ms polling interval. Keep it separate from the cost window. A DOM state check cannot establish GPU inactivity, presented frames or energy savings.
+
+To reproduce, run the Windows observatory workflow on a disposable hosted runner. Require the three `Hosted suspension acknowledged` records for arms 3, 5 and 7 before their respective `Hosted window` records. Inspect every row for an available CPU delta and verify the final save, loss and fault counts. The ordinary desktop and physical qualification controller contain none of this handshake.
+
 ## Exclusions and next gate
 
 The early Rust projection build at `bf9cf41` failed during initialization and was corrected at `beee11c`. The initial Explorer fixture reused a canonical task anchor. T9 corrected that input at `0c5bf37`. Reconciliation with T7 required the native lockfile update at `e173764`. The comparison at `e173764` lost its debugging connection. [The follow-up at `1e02c81`](https://github.com/Kgray44/Astral-Forge/actions/runs/49391031218/job/152014984209) timed out waiting for the first view. Both reported 0 saved and 14 dropped in collector mode with disk admission suspended. Neither contributes to the comparisons. The separate WebView and tray step at `1e02c81` succeeded.

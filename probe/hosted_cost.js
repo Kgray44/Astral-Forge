@@ -80,24 +80,46 @@
               throw Error("flat activity animation");
           }
           if (mode === "minimized") {
-            let suspended = false;
-            const observer = new MutationObserver(() => {
-              if (
-                find(
-                  '.native[data-visible="false"][data-render="suspended"]',
-                ) &&
-                !find("canvas") && frozen()
-              )
-                suspended = true;
+            // Match the native controller's arm number. Keep watching until
+            // restore, without a timer polling the minimized document.
+            await new Promise((resolve, reject) => {
+              let acknowledged = false;
+              const finish = (error) => {
+                clearTimeout(timeout);
+                observer.disconnect();
+                if (error) reject(error);
+                else resolve();
+              };
+              const observer = new MutationObserver(() => {
+                try {
+                  const stopped =
+                    find('.native[data-visible="false"][data-render="suspended"]') &&
+                    !find("canvas") &&
+                    frozen();
+                  if (stopped && !acknowledged) {
+                    acknowledged = true;
+                    show(arm + " suspended");
+                  } else if (acknowledged && !stopped) {
+                    // Never re-acknowledge this arm. An early change must
+                    // invalidate the native controller's current window.
+                    show(arm + " restoring");
+                    finish();
+                  }
+                } catch (error) {
+                  finish(error);
+                }
+              });
+              const timeout = setTimeout(
+                () => finish(Error("suspend cycle timeout")),
+                22000,
+              );
+              observer.observe(document.body, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+              });
+              show(name);
             });
-            observer.observe(find(".native"), {
-              attributes: true,
-              childList: true,
-              subtree: true,
-            });
-            show(name);
-            await wait("minimize", () => suspended);
-            observer.disconnect();
             await wait("restore", ready);
             continue;
           }

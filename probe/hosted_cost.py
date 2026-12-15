@@ -18,6 +18,35 @@ from native_check import (
 from machine_lease import qualification_lease
 
 
+def window_title(process, hwnd, *, minimized):
+    if (
+        not win32gui.IsWindow(hwnd)
+        or win32process.GetWindowThreadProcessId(hwnd)[1] != process.pid
+        or bool(win32gui.IsIconic(hwnd)) != minimized
+    ):
+        raise InterruptedError("Window identity or visibility changed")
+    return win32gui.GetWindowText(hwnd)
+
+
+def suspend(process, hwnd, arm):
+    requested = f"AF test {arm} minimized"
+    expected = f"AF test {arm} suspended"
+    if window_title(process, hwnd, minimized=False) != requested:
+        raise InterruptedError("Stale suspension request")
+    begin = time.perf_counter()
+    win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+    while True:
+        title = window_title(process, hwnd, minimized=True)
+        elapsed = time.perf_counter() - begin
+        if elapsed >= 6 or process.poll() is not None:
+            raise InterruptedError("Missing suspension acknowledgment")
+        if title == expected:
+            return title, elapsed
+        if title != requested:
+            raise InterruptedError("Unexpected suspension acknowledgment")
+        time.sleep(0.05)
+
+
 def run():
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
@@ -35,10 +64,10 @@ def run():
                 raise InterruptedError("Hosted time limit")
             if process is not None and process.poll() is not None:
                 raise InterruptedError("Observer stopped")
-            if mode == "minimized" and not win32gui.IsIconic(hwnd):
-                raise InterruptedError("Window restored")
-            if title is not None and win32gui.GetWindowText(hwnd) != title:
-                raise InterruptedError("Mode changed during comparison")
+            if title is not None and window_title(
+                process, hwnd, minimized=mode == "minimized"
+            ) != title:
+                raise InterruptedError("Mode or render state changed during comparison")
             if mode == "closed" and win32gui.IsWindow(hwnd):
                 raise InterruptedError("Window still open")
 
@@ -102,7 +131,8 @@ def run():
                 arm += 1
                 main, title = stage(f"{arm} {mode}", exact=True)
                 if mode == "minimized":
-                    win32gui.ShowWindow(main, win32con.SW_MINIMIZE)
+                    title, elapsed = suspend(p, main, arm)
+                    print("Hosted suspension acknowledged", arm, round(elapsed, 3), flush=True)
                 measure(mode, p, main, title)
                 if mode == "minimized":
                     win32gui.ShowWindow(main, win32con.SW_RESTORE)
