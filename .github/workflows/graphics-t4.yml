@@ -1,10 +1,10 @@
 name: Graphics T4
 on:
   pull_request:
-    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics.py', 'probe/machine_lease.py', 'probe/sensor_owners.py', '.github/workflows/graphics-t4.yml']
+    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics*.py', 'probe/machine_lease.py', 'probe/sensor_owners.py', '.github/workflows/graphics-t4.yml']
   push:
     branches: [main]
-    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics.py', 'probe/machine_lease.py', 'probe/sensor_owners.py', '.github/workflows/graphics-t4.yml']
+    paths: ['crates/graphics/**', 'crates/sentinel/**', 'probe/graphics*', 'probe/test_graphics*.py', 'probe/machine_lease.py', 'probe/sensor_owners.py', '.github/workflows/graphics-t4.yml']
 permissions:
   contents: read
 jobs:
@@ -26,4 +26,8 @@ jobs:
       - run: python -m unittest discover -s probe -p test_graphics.py
         env:
           AF_TEST_BUDGET: "1"
+      - name: Python producer to Rust pacing reader (closed synthetic fixtures only)
+        run: python -m unittest discover -s probe -p test_graphics_pacing.py -v
+        env:
+          AF_PACING_CONTRACT: "1"
       - run: node --check probe/graphics_profile.js
