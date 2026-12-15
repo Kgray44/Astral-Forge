@@ -20,7 +20,7 @@ fn get(path: &Path) -> Json {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-fn events(run: &str, phase: usize, id: u32, start: u64) -> Vec<u8> {
+fn events(run: &str, step: usize, id: u32, start: u64, missing_edge: bool) -> Vec<u8> {
     let mut p=PresentMon::new(Anchor::Task{boot:"fixture".into(),id,creation_ticks:id.to_string()},
         "Application,ProcessID,SwapChainAddress,PresentRuntime,PresentMode,FrameType,CPUStartQPC,FrameTime,DisplayedTime",
         Verification::Synthetic).unwrap();
@@ -45,9 +45,14 @@ fn events(run: &str, phase: usize, id: u32, start: u64) -> Vec<u8> {
     .unwrap();
     let mut data = serde_json::to_vec(&Envelope::new(cat)).unwrap();
     data.push(b'\n');
-    let step = if phase == 0 { 50 } else { 40 };
     for t in (start - 1000..=start + 21000).step_by(step) {
-        let row = format!("scene.exe,{id},0xA,DXGI,Composed: Flip,Application,{t},{step},{step}");
+        let display = if missing_edge && t < start + 1000 {
+            String::from("NA")
+        } else {
+            step.to_string()
+        };
+        let row =
+            format!("scene.exe,{id},0xA,DXGI,Composed: Flip,Application,{t},{step},{display}");
         p.ingest(&row, t * 1000).unwrap();
         let stamp = Stamp {
             run: run.into(),
@@ -94,7 +99,7 @@ impl Study {
                 fs::create_dir(&dir).unwrap();
                 let pre = 1000 + k as u64 * 40000;
                 let start = pre + 12000;
-                let data = events(&run, phase, id, start);
+                let data = events(&run, if phase == 0 { 50 } else { 40 }, id, start, false);
                 fs::write(dir.join("events.jsonl"), &data).unwrap();
                 let mut m = json!({"run":run,"boot":"fixture","pid":id,"creationTicks":id.to_string(),
                     "readerSha256":"3".repeat(64),"consoleSha256":CONSOLE,"startedUtcUs":pre*1000,
@@ -206,4 +211,32 @@ fn reject_unmatched_or_untrusted_evidence() {
     put(&f.marker(), &original);
     fs::write(dir.join("events.jsonl"), b"corrupt").unwrap();
     assert!(compare(&f.marker()).is_err());
+}
+
+#[test]
+fn reads_above_tape_limit_but_requires_displayed_edges() {
+    let f = Study::new();
+    let run = format!("{:032x}", 100);
+    let dir = f.0.join(&run);
+    for missing in [false, true] {
+        // 4,401 batches including guard rows exceed the SDK Tape limit.
+        let bytes = events(&run, 5, 100, 13000, missing);
+        fs::write(dir.join("events.jsonl"), &bytes).unwrap();
+        let path = dir.join("complete.json");
+        let mut meta = get(&path);
+        meta["sha256"] = json!(format!("{:x}", Sha256::digest(bytes)));
+        let hash = put(&path, &meta);
+        put(&dir.join("sequence.json"), &json!({(run.clone()):hash}));
+        let mut arm = get(&dir.join("arm.json"));
+        arm["manifestSha256"] = json!(hash);
+        let mut study = get(&f.marker());
+        study["pairs"][0]["arms"][0]["sha256"] = json!(put(&dir.join("arm.json"), &arm));
+        put(&f.marker(), &study);
+        let result = compare(&f.marker());
+        if missing {
+            assert!(result.is_err());
+        } else {
+            assert_eq!(result.unwrap()["pairs"][0]["phase0"]["rows"], 4000);
+        }
+    }
 }

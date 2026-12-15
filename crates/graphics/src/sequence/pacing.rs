@@ -69,6 +69,7 @@ struct Measured {
     over_period: usize,
     scene_frames: usize,
     pre: u64,
+    hz: u64,
 }
 
 #[derive(Default)]
@@ -258,8 +259,10 @@ impl StudyState {
             if !(start..end).contains(&qpc) {
                 return Ok(());
             }
-            edges[0] |= qpc < start + hz;
-            edges[1] |= qpc >= end - hz;
+            // A present with no display interval cannot demonstrate edge coverage.
+            let residence = interval(b, "DisplayedTime")?;
+            edges[0] |= residence.is_some() && qpc < start + hz;
+            edges[1] |= residence.is_some() && qpc >= end - hz;
             let api = text(b, "PresentRuntime")?;
             if runtime.as_deref().is_some_and(|v| v != api) {
                 return Err(Fault::Conflict);
@@ -271,7 +274,7 @@ impl StudyState {
                 return Err(Fault::Conflict);
             }
             mode = Some(path.to_owned());
-            displayed.push(interval(b, "DisplayedTime")?);
+            displayed.push(residence);
             application.push(if text(b, "FrameType") == Ok("Application") {
                 interval(b, "FrameTime")?
             } else {
@@ -309,6 +312,7 @@ impl StudyState {
             application: statistics(&application)?,
             scene_frames,
             pre,
+            hz,
         })
     }
 }
@@ -338,6 +342,8 @@ pub fn compare(marker: &Path) -> Result<Json, Fault> {
     let mut reports = vec![];
     let mut p95 = [0.; 3];
     let mut p99 = [0.; 3];
+    let mut cv = [0.; 3];
+    let mut episodes = [0.; 3];
     let mut fps = [0.; 3];
     let mut runs = std::collections::BTreeSet::new();
     for (i, pair) in study.pairs.iter().enumerate() {
@@ -351,14 +357,15 @@ pub fn compare(marker: &Path) -> Result<Json, Fault> {
         )?;
         let first = u8::from(i == 1);
         let mut results = vec![];
-
         for (j, link) in pair.arms.iter().enumerate() {
             require(runs.insert(&link.run))?;
             let phase = first ^ j as u8;
-            let r = state.measure(root, link, &pair.session, phase, study.synthetic)?;
-
-            results.push(r);
+            results.push(state.measure(root, link, &pair.session, phase, study.synthetic)?);
         }
+        // The stock desktop watchdog has a tighter bound than T0's lease.
+        require(
+            u128::from(state.last_cleanup - results[0].pre) <= 170 * u128::from(results[0].hz),
+        )?;
         state.spans.push([results[0].pre, state.last_cleanup]);
         let a = &results[first as usize];
         let b = &results[1 - first as usize];
@@ -368,6 +375,8 @@ pub fn compare(marker: &Path) -> Result<Json, Fault> {
         p95[i] = b.display.p95_ms - a.display.p95_ms;
         p99[i] = b.display.p99_ms - a.display.p99_ms;
         fps[i] = b.display.mean_fps - a.display.mean_fps;
+        cv[i] = b.display.pacing_cv - a.display.pacing_cv;
+        episodes[i] = b.display.episodes_per_min - a.display.episodes_per_min;
     }
     require(
         state.roles[0].as_ref().ok_or(Fault::Invalid)?[0]
@@ -392,6 +401,13 @@ pub fn compare(marker: &Path) -> Result<Json, Fault> {
     Ok(
         json!({"scope":"offline-v2","synthetic":study.synthetic,"studySha256":sha(&raw),
         "pairs":reports,"phase1MinusPhase0":{"displayP95Ms":aggregate(p95),"displayP99Ms":aggregate(p99),
-        "meanDisplayFps":aggregate(fps)}}),
+        "meanDisplayFps":aggregate(fps),"displayPacingCv":aggregate(cv),"displayEpisodesPerMinute":aggregate(episodes)}}),
     )
+}
+
+#[test]
+fn sample_dispersion_uses_three_matched_differences() {
+    let result = aggregate([-3., 1., 5.]);
+    assert_eq!(result["mean"], 1.);
+    assert_eq!(result["sampleSd"], 4.);
 }
