@@ -105,6 +105,7 @@ def replay(folder):
     complete = folder / "complete.txt"
     report["comparison_completed"] = (
         not (folder / "interrupted.txt").exists()
+        and not (folder / "pending.txt").exists()
         and complete.is_file()
         and complete.stat().st_size == 7
         and complete.read_bytes() == b"compare"

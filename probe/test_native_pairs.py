@@ -1,5 +1,9 @@
+from contextlib import chdir
+import json
+from pathlib import Path
+import tempfile
 import unittest
-from native_pairs import summarize
+from native_pairs import replay, summarize
 
 
 def frame(seq, t, quality="Measured", value=0):
@@ -46,6 +50,24 @@ class Alignment(unittest.TestCase):
             ([frame(1, 0), frame(2, 1000), frame(3, 1800)], [1.4]),
         ]:
             self.assertEqual(summarize(batches, [dict(t=t) for t in times])["pairs"], 0)
+
+    def test_mixed_markers_never_qualify_an_aligned_pair(self):
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            folder = Path("captures") / "native-test"
+            folder.mkdir(parents=True)
+            (folder / "native.jsonl").write_text(
+                "\n".join(json.dumps(frame(i, i * 1000)) for i in (1, 2))
+            )
+            (folder / "reference.jsonl").write_text('{"t":2,"busy":1}')
+            (folder / "complete.txt").write_bytes(b"compare")
+            self.assertTrue(replay(folder)["comparison_completed"])
+            for marker in ("pending.txt", "interrupted.txt"):
+                path = folder / marker
+                path.write_bytes(b"compare")
+                report = replay(folder)
+                self.assertEqual(report["pairs"], 1)
+                self.assertFalse(report["comparison_completed"])
+                path.unlink()
 
     def test_incompatible_streams(self):
         for row in [
