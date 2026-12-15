@@ -103,7 +103,12 @@ def check_host():
 
 def watch(d, running, *, walkthrough=False):
     check_host()
-    reason = walkthrough_admission(d, running) if walkthrough else admission(d, running)
+    # The new source-specific policy is additional evidence for physical
+    # qualification until the independent CPU input is validated. Ordinary
+    # development and offline review do not run either policy.
+    reason = walkthrough_admission(d, running) if walkthrough else None
+    if not reason:
+        reason = admission(d, running)
     if reason and (
         running or reason not in ("thermal hold", "contention", "power hold")
     ):
