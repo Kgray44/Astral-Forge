@@ -44,6 +44,7 @@ import {
   Arrival,
   Light,
   atmosphere,
+  Sky,
 } from "./ignition";
 import "./starforge.css";
 
@@ -444,6 +445,7 @@ function App() {
       </header>
       <main>
         <article style={style}>
+          <Sky />
           <div className="tools">
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
@@ -487,7 +489,6 @@ function App() {
                   <Arrival
                     frame={film.plate}
                     active={animate}
-                    compact={compact}
                   />
                 }
                 capabilities={capabilities}

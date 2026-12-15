@@ -19,6 +19,19 @@ test("native pacing uses even refresh steps, recovers from stalls and resets on 
     assert.equal(due(16.67), true);
   }
 });
+test("jitter at divisor boundaries cannot alternate the movie speed", () => {
+  for (const hz of [90, 150, 210]) {
+    const due = presentationCadence();
+    const draws = [];
+    for (let i = 0; i < 192; i++) {
+      const refresh = hz + (i % 24 < 12 ? -2 : 2);
+      if (due(1000 / refresh) && i > 24) draws.push(i);
+    }
+    assert.ok(draws.length >= 54);
+    assert.ok(draws.slice(1).every((f, i) => f - draws[i] === Math.floor(hz / 60)));
+    for (let i = 0; i < 24; i++) assert.equal(due(1000 / 60), true);
+  }
+});
 const event = {
   boot: "one",
   kind: "gpu",

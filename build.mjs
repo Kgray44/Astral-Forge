@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { writeFile, copyFile, rm } from "node:fs/promises";
+import { writeFile, readFile, copyFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 const native = process.argv.includes("--native");
@@ -28,7 +28,19 @@ await build({
   bundle: true,
   minify: true,
   jsx: "automatic",
+  assetNames: "[name]",
   plugins: [
+    {
+      name: "sky-plates",
+      setup(b) {
+        // CSS and the preload scanner share each file. Keep the film
+        // texture embedded for WebGL in offline file previews.
+        b.onLoad({ filter: /[\\/]sky[\\/].*\.png$/ }, async ({ path }) => ({
+          contents: await readFile(path),
+          loader: "file",
+        }));
+      },
+    },
     {
       name: "private-shell-cadence",
       setup(b) {
@@ -70,6 +82,7 @@ await writeFile(
   `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${native ? "" : `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src data:; img-src data: blob:; worker-src blob:">`}
+${native ? ["stars", "ion", "veil"].map(name => '<link rel="preload" as="image" href="' + name + '.png">').join("") : ""}
 <title>Astral Forge · ${native ? "Ignite the Core" : "First Light"}</title><link rel="stylesheet" href="core.css"></head>
 <body><div id="root">Connecting to Sentinel…</div><script src="core.js"></script></body></html>`,
 );

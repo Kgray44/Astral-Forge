@@ -4,6 +4,16 @@ import cloudMap from "./gas.png";
 let baked;
 import { modes, arrival, reveal } from "./choreography.mjs";
 
+export function skyImage() {
+  if (!baked) {
+    baked = new Image();
+    baked.alt = "";
+    baked.className = "skyPlate";
+    baked.src = cloudMap;
+  }
+  return baked;
+}
+
 // This clock belongs to a single presentation. No hardware dependencies.
 export function play({
   mode,
@@ -33,10 +43,7 @@ export function play({
     lastPaint = 0;
   const full = mode === "First Ignition",
     wake = mode === "Awakening";
-  if ((full || wake) && !baked) {
-    baked = new Image();
-    baked.src = cloudMap;
-  }
+  if (full || wake) skyImage();
   const scene = stage.querySelector(".scene");
   scene.hidden = true;
   scene.width = scene.height = 1;

@@ -18,18 +18,28 @@ import {
   X,
 } from "lucide-react";
 import { startup, modes } from "../experience/first-ignition/choreography.mjs";
-import { play, soundtrack } from "../experience/first-ignition/player.js";
-import { Galaxy, Heading, Light, licensed } from "ignition-kit";
+import { play, soundtrack, skyImage } from "../experience/first-ignition/player.js";
+import { Heading, Light, licensed } from "ignition-kit";
 import { bridge } from "./port.mjs";
 import emblem from "../branding/emblem/dark.svg";
 import signature from "../branding/wordmark/signature-dark.svg";
 import logo from "../branding/wordmark/horizontal-dark.svg";
-import sky from "../experience/first-ignition/gas.png";
 import colors from "../branding/color/tokens.json";
 
 export { logo, emblem, Light, Heading };
+
+// Reparent the decoded opening texture once. Assigning its data URL to
+// a fresh React image would parse it again on the landing frame.
+export const Sky = memo(function Sky() {
+  const host = useRef();
+  useLayoutEffect(() => {
+    const plate = skyImage();
+    host.current.append(plate);
+    return () => plate.remove();
+  }, []);
+  return <div ref={host} aria-hidden="true" />;
+});
 export const atmosphere = {
-  "--gas": 'url("' + sky + '")',
   ...Object.fromEntries(Object.entries(colors).map(([k, v]) => ["--" + k, v])),
 };
 const read = (k) => {
@@ -300,28 +310,26 @@ export function useIgnition(data, visible, reduced, home) {
     settings,
     plate,
     report,
-    quiet:
-      ["Reduced motion", "Performance"].includes(report?.mode) ||
-      (pref === "Instant" && !report),
+    quiet: ["Reduced motion", "Performance"].includes(report?.mode),
   };
 }
 
-const Field = memo(Galaxy);
-/** @type {import("react").ComponentType<{frame:HTMLCanvasElement|null,active:boolean,compact:boolean}>} */
+/** @type {import("react").ComponentType<{frame:HTMLCanvasElement|null,active:boolean}>} */
 export const Arrival = memo(function Arrival({
   frame,
   active,
-  compact,
 }) {
-  const holder = useRef(),
-    [burst, setBurst] = useState(false);
-  const delay = useRef(0);
+  const holder = useRef();
   useLayoutEffect(() => {
     if (!frame || !active) return;
     const el = holder.current;
     el.append(frame);
     let camera, veil;
-    const remove = () => veil?.remove();
+    const remove = () => {
+      veil?.remove();
+      for (const name of ["keydown", "pointerdown", "resize"])
+        window.removeEventListener(name, remove);
+    };
     if (!frame.dataset.arrived) {
       frame.dataset.arrived = "true";
       // Cross the article clipping boundary once, without another WebGL context.
@@ -339,7 +347,10 @@ export const Arrival = memo(function Arrival({
       veil.append(plane);
       document.body.append(veil);
       const duration = 1420;
-      delay.current = performance.now() + duration;
+      // Reuse the existing star plate. Do not compile a second WebGL scene
+      // on the first interactive frame after the approach.
+      el.classList.add("arriving");
+      el.addEventListener("animationend", settle);
       const land = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
       plane.animate(
         [
@@ -362,48 +373,30 @@ export const Arrival = memo(function Arrival({
       for (const name of ["keydown", "pointerdown", "resize"])
         window.addEventListener(name, remove, { once: true });
     }
+    function settle(event) {
+      if (event.animationName === "fieldLight") {
+        el.classList.remove("arriving");
+        el.removeEventListener("animationend", settle);
+      }
+    }
     return () => {
       camera?.cancel();
+      el.removeEventListener("animationend", settle);
       remove();
-      for (const name of ["keydown", "pointerdown", "resize"])
-        window.removeEventListener(name, remove);
+      el.classList.remove("arriving");
       frame.remove();
     };
   }, [frame, active]);
-  useEffect(() => {
-    // Only a completed handoff gets a burst. Changing Atlas targets must
-    // never allocate another field or restart the effect.
-    if (!active || compact || !licensed || !frame || !delay.current) {
-      setBurst(false);
-      return;
-    }
-    const wait = Math.max(0, delay.current - performance.now());
-    const start = setTimeout(() => {
-      delay.current = 0;
-      setBurst(true);
-    }, wait);
-    const end = setTimeout(() => setBurst(false), wait + 2100);
-    return () => {
-      clearTimeout(start);
-      clearTimeout(end);
-    };
-  }, [active, compact, frame]);
   return (
-    <>
-      <div className="arrival" ref={holder}>
-        {(!frame || !active) && (
-          <img
-            className={__PLATE__ ? "approach" : "vector"}
-            src={__PLATE__ ? "Approach.png" : emblem}
-            alt=""
-          />
-        )}
-      </div>
-      {active && burst && !compact && (
-        <div className="orbitalField">
-          <Field />
-        </div>
+    <div className="arrival" ref={holder}>
+      {(!frame || !active) && (
+        <img
+          className={__PLATE__ ? "approach" : "vector"}
+          src={__PLATE__ ? "Approach.png" : emblem}
+          decoding="async"
+          alt=""
+        />
       )}
-    </>
+    </div>
   );
 });
