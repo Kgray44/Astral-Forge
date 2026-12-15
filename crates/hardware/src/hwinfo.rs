@@ -90,6 +90,10 @@ pub(crate) fn decode(b: &[u8], boot: &str) -> Result<Snapshot, Fault> {
         "HWiNFO_SENS_SM2",
     );
     out.poll_us = Some(l.poll);
+    // Retain the actual header second for cross-checking projected batch age.
+    if let Ok(seconds) = u32::try_from(l.poll / 1_000_000) {
+        out.diagnostics.insert("sm2_poll_utc_s".into(), seconds);
+    }
     if l.revision == 1 && l.sensors >= 48 {
         out.diagnostics
             .insert("polling_period_raw".into(), word(b, 44) as u32);

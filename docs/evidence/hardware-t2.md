@@ -130,6 +130,43 @@ SM2 `Sample.age_us` estimates the age of the global poll at the batch stamp. The
 
 **Hosted Windows history.** On T8's pinned `138c703`, [one run](https://github.com/Kgray44/Astral-Forge/actions/runs/49399943868/job/152046702674) timed out on the PowerShell exit-code fixture before it could report Denied. [A subsequent run](https://github.com/Kgray44/Astral-Forge/actions/runs/49412146411/job/152090021913) passed all 22 tests at the same T2 pin. The cause is unresolved. The eight-second watchdog and failure expectations are unchanged.
 
+## CPU thermal safety qualification · shadow only
+
+**Decision. Retain every existing safeguard.** The AMD Enhanced combined Tctl/Tdie field qualifies for a publisher timing check. It cannot authorize a start, continue a workload, override a fault or replace any independent temperature, power or throttling check. The fixed 100 °C CPU Core report remains unresolved. No code in this evaluation changes First Light admission.
+
+Phase 1 owns the independent watchdog. T8 and Phase 1 agreed to evaluate these candidate limits on the AERO with a 2 s publisher period. The [SM2 export rate](https://www.hwinfo.com/forum/threads/shared-memory-update-rate.10553/) follows the polling period. The header gives a whole-second global poll. It cannot prove when a particular CPU register was last read.
+
+| Check | Rule |
+|---|---|
+| Identity | Match the boot-scoped AMD Enhanced device, provider and version, current statistic, original type 1, ID, name, °C unit, taxonomy and generation. Bind the host run. See [source validation](../../crates/hardware/src/thermal.rs) |
+| Advancing tick | Require age at delivery strictly below 3 s, one period plus timestamp granularity. Include acquisition and queueing. Check the original SM2 header second and reported 2000 ms polling word on the live path |
+| Silence | Expire at 5 s absolute age, two periods plus granularity, or an earlier source deadline. Check even without input. A repeat never advances the count or extends the deadline |
+| Continuity | Require a seed plus four distinct forward updates. Reset on gaps, sequence skips or missed periods. Reject clock anomalies, invalid quality, conflicting repeats, bad health or loss. Rebind after loss and retain the prior tick to reject republication |
+| Effect | Hold or warming means timing cannot be relied upon. Tracking describes the publisher only. No CPU temperature clearance in any state |
+
+### Timing evidence
+
+Within each contiguous generation, compare the previous poll anchor with the next batch stamp. Count only adjacent Good pairs, excluding the disconnected interval. The three duration columns count cases where the previous observation would have expired **before** the next stamp under a continuously applied timeout. They do not measure delivery latency.
+
+| Private capture | Pairs | Max age at next stamp (s) | 3 s | 4 s | 5 s |
+|---|---:|---:|---:|---:|---:|
+| 2049 | 5 | 3.914 | 5 | 0 | 0 |
+| 2054 | 5 | 4.097 | 3 | 3 | 0 |
+| 2055 watch | 95 | 4.404 | 71 | 21 | 0 |
+| Restart, generation 1 | 7 | 3.386 | 7 | 0 | 0 |
+| Restart, generation 2 | 3 | 3.865 | 2 | 0 | 0 |
+| Total | 115 | 4.404 | 88 | 24 | 0 |
+
+All 120 Good observations were younger than 3 s at their batch stamps. Actual delivery times were absent. At nominal stamp time the two full catalog replays produced 2/6 and 0/6 Tracking, matching Phase 1. The four-second advance in the second tape broke continuity. The two smaller logs support timing analysis only.
+
+The local Windows build passed formatting, Clippy, 31 tests and binary builds. In a separate injected pipe test, age 2.800 s plus 15 ms delivery warmed, then input silence ended the receiver 2.203 s after send. A 3.000 s input plus 16 ms delivery held immediately. These are synthetic receiver observations, with no workload or hardware stop-time claim.
+
+### Safety limits still missing
+
+[AMD lists 100 °C Tjmax](https://www.amd.com/en/products/processors/laptop/ryzen/ai-300-series/amd-ryzen-ai-7-350.html). This specification supplies no validated trip point for this application. [HWiNFO distinguishes CPU sensor aggregations](https://www.hwinfo.com/forum/threads/tctl-tdie-vs-tdie-which-should-i-be-referring-to.9808/). Do not substitute the zone limits or claim an exact die maximum. The 96-poll watch reached 91.375 °C and included a rise of 10.625 °C in one two-second step. That single increase exceeds the numerical difference between the observed peak and Tjmax. These occurred at different times and neither establishes a worst-case heating rate.
+
+Before safety credit, establish the field refresh or a conservative lag bound, temperature uncertainty, an appropriate CPU limit and margin, and a worst-case response budget through acquisition, delivery, watchdog scheduling and actual cancellation. Resolve contradictory temperatures, preserve exclusive access, demonstrate live delivery and independent stop behavior, and obtain Phase 1 and T8 review. Retain separate power, GPU, zone, event, reserve and stop checks throughout.
+
 ## Before Sensors Status opened · 2026-12-14 UTC
 
 **Earlier disposition** — SM2 `Unavailable`. No identified CPU temperature for admission. The earlier provider matrix below records a separate session with the cooling-pad monitor running.

@@ -22,6 +22,7 @@ mod hwinfo;
 mod managed;
 pub mod semantics;
 mod storage;
+pub mod thermal;
 pub use storage::ata_recording;
 #[cfg(test)]
 mod tests;
