@@ -13,6 +13,12 @@
 
 > **Phase 1 · Ignite the Core** is in development. The Windows desktop is now on `main`. You can build the public preview from source and explore live signals and saved sessions. The licensed presentation stays private.
 
+## Presentation universes
+
+Choose **Presentation universe** beside the logo to switch between **Astral** and **Emberwild**. Both use the same live Sentinel session and Echo history. Astral retains Spatial and Flat. Emberwild places the readings in a woodland sanctuary with an amber Heart, engraved stones, a ruined archive, a river, a chronicle and an artificer's workshop. Use the artifact selector or click a stone, then open Details for precise readings. Press Escape to return.
+
+The Windows build steps are unchanged. Emberwild starts at Balanced with audio off. Choose Eco for lower cost, Gaming for on-demand draws or Folio to release the 3D renderer. Workshop remembers lighting, simulated weather, season, resource limits and accessibility preferences. Diagnostics separates drawing costs from acquisition. Review [the architecture and asset register](docs/design/presentation-universes.md) and [verification limits](docs/evidence/emberwild.md) before treating a frame limit as an achievable rate. The new presentation is under review.
+
 ## A tour of your machine
 
 **System Core** opens on a map of your hardware against drifting star clouds. Select a component to see its readings in the live inspector. Double-click a component to enter **Hardware Atlas**, or choose **Explore in Atlas** from the inspector. Isolate one disk’s traffic or see the individual logical processors behind the CPU average.
