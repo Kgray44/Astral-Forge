@@ -87,7 +87,7 @@
       },
       "ownerVisualReview": "OWNER_ACCEPTED",
       "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
-      "desktopIntegration": "Main c85ca8d includes desktop 5023814 from #16, #23, #28 and #30. Graphics adds PCI-bound NVIDIA watts and temperature. History keeps live Graphics active. Windows rotates bounded pages.",
+      "desktopIntegration": "The desktop includes the Spatial materials from #35. The public Windows and licensed laptop checks both matched a live Available memory reading after a full app restart. Independent review verified both closed laptop databases. Interrupted attempts remain excluded.",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {
