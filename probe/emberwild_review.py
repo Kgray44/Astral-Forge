@@ -175,6 +175,13 @@ def review(args):
         page.locator('[data-universe-option="emberwild"]').click()
         rendered()
         capture("sanctuary", 860)
+        assert page.locator(".ew-canvas canvas").get_attribute("data-surface") == "scans"
+        button("Presentation universe").click()
+        capture("wild-gallery")
+        button("Close gallery").click()
+        button("Startup settings").click()
+        capture("startup")
+        button("Close settings").click()
         if args.hosted:
             toggle = page.locator("footer > details > summary")
             toggle.click()
@@ -249,6 +256,7 @@ def review(args):
             button("Clear reference").click()
         button("Workshop").click()
         capture("workshop", 1100)
+        assert page.locator(".native").get_attribute("data-manuscript") == "bench"
         if args.hosted:
             button("Sound").click()
             sound = page.get_by_label("Enable woodland audio")
@@ -280,6 +288,9 @@ def review(args):
             )
             rendered()
             capture(quality.lower())
+            assert page.locator(".ew-canvas canvas").get_attribute("data-surface") == (
+                "relief" if quality in {"Immersive", "Showcase"} else "grain"
+            )
             resources()
         page.reload()
         rendered()

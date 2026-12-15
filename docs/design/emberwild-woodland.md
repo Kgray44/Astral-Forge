@@ -1,10 +1,12 @@
 # The breached gate · Emberwild woodland
 
+See the [scan and lighting register](emberwild-scans.md) for the additional Balanced, Immersive and Showcase assets. The procedural system below also runs on its own at texture level zero. The far dome, when present, adds one draw and 1,520 triangles. The albedo derives from measured material photographs. The sun, sky and moving rain remain artistic simulations.
+
 The left side of the arch has fallen, opening a path for dawn light. Roots catch the surviving stones and a branch spans the stream. The same trees, gate and river bend frame the instruments, book and workbench as the camera moves around the clearing.
 
 ## Grove asset register
 
-The [woodland modules](../../ui/universes/emberwild/) generate the grove from original Astral Forge source on mount. The repository terms cover these assets. Three.js remains the existing MIT dependency. The grove uses no external art files, game assets or React Bits Pro source.
+The [woodland modules](../../ui/universes/emberwild/) generate the grove on mount. The repository terms cover the original meshes and shaders. Poly Haven provides the documented CC0 scans. Three.js remains the existing MIT dependency. The grove uses no extracted game assets or React Bits Pro source.
 
 | Asset and authoring source | Method and scope |
 |---|---|

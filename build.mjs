@@ -81,6 +81,24 @@ await build({
   },
 });
 if (native) {
+  // Optional Emberwild scans stay out of the shell, Astral and Folio.
+  // Bundle to classic local scripts to support both WebView2 and offline
+  // file previews under the existing CSP. No fetch or remote font access.
+  const scans = { bark: "bark_willow_02", stone: "mossy_rock", floor: "forest_ground_04" };
+  const materials = "./ui/universes/emberwild/materials/";
+  for (const pass of ["color", "relief"]) {
+    const normal = pass === "relief";
+    const values = {};
+    for (const [slot, source] of Object.entries(scans)) {
+      const file = materials + source + (normal ? "_nor_gl" : "_diff") + "_1k.jpg";
+      values[slot + (normal ? "Normal" : "")] =
+        "data:image/jpeg;base64," + (await readFile(file)).toString("base64");
+    }
+    if (!normal)
+      values.sky = (await readFile(materials + "forest_slope_1k.hdr")).toString("base64");
+    await writeFile(out + "/grove-" + pass + ".js",
+      "document.currentScript.maps=" + JSON.stringify(values) + ";");
+  }
   for (const file of ["First-Ignition.wav", "Awakening.wav", "Approach.png"]) {
     const dest = resolve(out, file);
     const image = file.endsWith(".png");

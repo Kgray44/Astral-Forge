@@ -1,0 +1,669 @@
+/* The three objects share the hart stamp, bronze settings and paper stock.
+   Keep dialog visibility, keyboard handling and the window hit regions native. */
+.app.native.emberwild dialog.startup,
+.app.native.emberwild dialog.worlds,
+.app.native.emberwild footer details .diagnosticSheet {
+  --hand: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --oak-ink: #321d10;
+  --red-ink: #702214;
+  --green-ink: #0d463c;
+  --gilt: #ffdb8b;
+  --rule-ink: #74482188;
+  --bevel: conic-gradient(
+    from 19deg,
+    #6b4018,
+    #f5d285 11%,
+    #9b602b 26%,
+    #542f0d 38%,
+    #e8b353 53%,
+    #795025 67%,
+    #fee9ad 86%,
+    #6b4018
+  );
+  --stock:
+    radial-gradient(ellipse at 85% 80%, #88521d19, transparent 29%),
+    radial-gradient(ellipse at 13% 12%, #8d49261c 3%, transparent 25%),
+    repeating-linear-gradient(
+      8deg,
+      #63360005 0 1px,
+      transparent 1px 4px,
+      #fff3cb0c 4px 6px
+    ),
+    repeating-linear-gradient(
+      89deg,
+      transparent 0 3px,
+      #91581809 3px 4px,
+      transparent 4px 9px
+    ),
+    radial-gradient(ellipse closest-side, #fae9be, #edd4a2 82%, #dfbc82 141%);
+  box-sizing: border-box;
+  color-scheme: light;
+  font: calc(16px * var(--ew-scale, 1)) / 1.43 var(--hand);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: none;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #69452288 transparent;
+  user-select: text;
+}
+
+.app.native.emberwild dialog:is(.startup, .worlds) {
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100dvh - 2.4rem);
+  margin: auto;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.app.native.emberwild dialog:is(.startup, .worlds)::backdrop {
+  background: radial-gradient(ellipse, #050f0c66, #060d0ac7 74%, #090905eb);
+}
+
+.app.native.emberwild dialog:is(.startup, .worlds) button {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 2.35em;
+  color: inherit;
+  white-space: normal;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  text-shadow: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.app.native.emberwild
+  dialog:is(.startup, .worlds)
+  :is(button, input, select):focus-visible {
+  outline: 2px dashed currentColor;
+  outline-offset: -2px;
+}
+
+.app.native.emberwild dialog:is(.startup, .worlds) > button:first-child {
+  position: absolute;
+  inset: 1.25rem 1.55rem auto auto;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.45rem;
+  height: 2.45rem;
+  min-height: 0;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 49% 51% 46% 54%;
+  color: #ffe09d;
+  background:
+    radial-gradient(circle at 38% 28%, #91351b, #5c1c10 65%, #320e07)
+      padding-box,
+    var(--bevel) border-box;
+  box-shadow:
+    0 2px #37170a,
+    1px 4px 5px #301a0d78,
+    inset 0 0 0 1px #c6753b;
+}
+
+.app.native.emberwild dialog:is(.startup, .worlds) > button:first-child:hover {
+  color: #fff9dc;
+  filter: brightness(1.2);
+}
+
+.app.native.emberwild dialog:is(.startup, .worlds) > button:first-child svg {
+  width: 1.22rem;
+  height: 1.22rem;
+  stroke-width: 2.5;
+}
+
+/* The painted map curls towards its long edges. Both worlds share a single
+   surface. The two halves of the SVG are separate enamel miniatures. */
+.app.native.emberwild dialog.worlds {
+  width: min(58rem, 95vw);
+  padding: 2.6rem clamp(1.5rem, 4.1vw, 3.95rem) 3.1rem;
+  color: var(--oak-ink);
+  border: 0;
+  border-radius: 46% 42% 48% 37% / 1.65rem 1.95rem 1.7rem 2rem;
+  background:
+    linear-gradient(#6c330863, transparent 9%, transparent 86%, #7d39093b),
+    linear-gradient(
+      90deg,
+      #5a240da1,
+      transparent 2.3%,
+      #ffe8a35c 5%,
+      transparent 9% 91%,
+      #ffe8b661 95%,
+      transparent 97.7%,
+      #5a240da1
+    ),
+    var(--stock);
+  box-shadow:
+    inset 0 2px #fbe5a8,
+    inset 0 -2px #905929,
+    inset 0 0 30px #6a320e94,
+    0 2px #f9dc9f,
+    0 5px #73481e,
+    0 7px #371f0d,
+    0 14px 19px #120b08a6,
+    0 26px 70px #050a07b3;
+}
+
+.app.native.emberwild dialog.worlds > h2 {
+  margin: 0;
+  padding-inline: 2.2rem;
+  color: var(--red-ink);
+  font: bold clamp(1.52em, 3.3vw, 2.5em) / 1.13 var(--hand);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.app.native.emberwild dialog.worlds > p {
+  margin: 0.55em auto 0.85em;
+  color: var(--oak-ink);
+  font: italic 1.03em / 1.4 var(--hand);
+  text-wrap: balance;
+}
+
+.app.native.emberwild dialog.worlds > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16em, 100%), 1fr));
+  align-items: stretch;
+  gap: 1.5em 0.9em;
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  text-align: center;
+  gap: 0.4em;
+  padding: 0.35em 0.2em 0.65em;
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option] > svg {
+  display: none;
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option]::before {
+  content: "";
+  display: block;
+  width: min(100%, 24em);
+  aspect-ratio: 460 / 328;
+  background: url("./keepsakes-medallions.svg") left center / 200% 100%
+    no-repeat;
+  filter: drop-shadow(0 3px 1px #442311a6) drop-shadow(0 7px 5px #5c361b45);
+}
+
+.app.native.emberwild
+  dialog.worlds
+  button[data-universe-option="emberwild"]::before {
+  background-position: right center;
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option] strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.34em;
+  font: bold 1.68em / 1.18 var(--hand);
+  color: var(--green-ink);
+  letter-spacing: -0.026em;
+}
+
+.app.native.emberwild dialog.worlds button[aria-pressed="true"] strong {
+  color: var(--red-ink);
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option] strong > svg {
+  width: 1.04em;
+  height: 1.04em;
+  padding: 0.13em;
+  color: #fff0b7;
+  border: 2px solid #963b1c;
+  border-radius: 54% 46% 51% 49%;
+  background: radial-gradient(circle, #952b11, #6e200d);
+  box-shadow:
+    inset 0 0 0 1px #df7951,
+    0 2px 1px #421607,
+    0 3px 4px #56320d7d;
+  stroke-width: 3;
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option] span {
+  display: block;
+  max-width: 31ch;
+  font: 1.03em / 1.34 var(--hand);
+  color: var(--oak-ink);
+  text-wrap: pretty;
+}
+
+.app.native.emberwild dialog.worlds button[data-universe-option] small {
+  color: var(--red-ink);
+  font: italic 0.93em / 1.36 var(--hand);
+  text-wrap: balance;
+}
+
+.app.native.emberwild
+  dialog.worlds
+  button[data-universe-option]:is(:hover, :focus-visible)
+  strong {
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+  text-decoration-thickness: 1.5px;
+}
+
+.app.native.emberwild
+  dialog.worlds
+  button[data-universe-option]:is(:hover, :focus-visible)::before {
+  filter: brightness(1.12) drop-shadow(0 4px 2px #391904a1)
+    drop-shadow(0 9px 5px #5c361b50);
+}
+
+/* A stamped leather binding with turned brass fittings. Keep the existing
+   fieldsets and native controls usable from keyboard and assistive devices. */
+.app.native.emberwild dialog.startup {
+  width: min(36rem, 95vw);
+  padding: 1.25rem clamp(1.6rem, 4.5vw, 3.2rem) 1.7rem;
+  color-scheme: dark;
+  color: #f7e4b8;
+  scrollbar-color: #eec5779c transparent;
+  border: 5px solid transparent;
+  border-radius: 2.25rem 0.92rem 2.25rem 0.92rem;
+  background:
+    repeating-linear-gradient(
+        114deg,
+        transparent 0 2px,
+        #fff3b007 2px 3px,
+        transparent 3px 5px
+      )
+      padding-box,
+    repeating-linear-gradient(42deg, #0002 0 1px, transparent 1px 6px)
+      padding-box,
+    radial-gradient(
+        ellipse at 36% 16%,
+        #254636,
+        #122d26 47%,
+        #0c211b 85%,
+        #081712
+      )
+      padding-box,
+    var(--bevel) border-box;
+  box-shadow:
+    inset 0 0 0 3px #180e09,
+    inset 0 0 0 6px #543820,
+    inset 0 0 0 7px #ae8043,
+    inset 0 0 0 10px #08160e,
+    inset 0 0 0 11px #c69752a1,
+    inset 0 0 26px 9px #050f0bc2,
+    0 4px #633514,
+    0 9px #261408,
+    0 12px 13px #0009,
+    0 25px 86px #0009;
+}
+
+.app.native.emberwild dialog.startup h2,
+.app.native.emberwild dialog.startup h3 {
+  color: var(--gilt);
+  font: 2em / 1.08 var(--hand);
+  margin: 0;
+  text-shadow: 0 2px #0d120c;
+}
+
+.app.native.emberwild dialog.startup h2::before,
+.app.native.emberwild footer details .diagnosticSheet .ew-report::before {
+  content: "";
+  display: block;
+  width: min(calc(100% - 4.5rem), 16rem);
+  aspect-ratio: 640 / 168;
+  margin: 0 auto 0.2rem;
+  background: url("./keepsakes-hart.svg") center / contain no-repeat;
+  filter: drop-shadow(0 2px 1px #0c150bac);
+}
+
+.app.native.emberwild dialog.startup .versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.6em, 100%), 1fr));
+  gap: 0.12em 0.8em;
+  margin: 0.66em 0 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: 0;
+  border-top: 3px double #d5aa5c73;
+}
+
+.app.native.emberwild dialog.startup .versions legend {
+  margin: 0 auto;
+  padding-inline: 0.8em;
+  font: bold 0.83em / 1.35 var(--hand);
+  color: #f5ca81;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.app.native.emberwild dialog.startup .versions button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 0 0.65em;
+  padding: 0.34em 0.6em;
+  text-align: left;
+  font: bold 1.09em / 1.14 var(--hand);
+  color: #e4d3b5;
+}
+
+.app.native.emberwild dialog.startup .versions button > span {
+  font: italic 0.79em / 1.2 var(--hand);
+  color: inherit;
+  opacity: 0.95;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.app.native.emberwild dialog.startup .versions button svg,
+.app.native.emberwild dialog.startup .sound button svg {
+  grid-row: span 2;
+  width: 2.78em;
+  height: 2.78em;
+  padding: 0.58em;
+  color: #e2c788;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  background:
+    radial-gradient(ellipse at 40% 28%, #4c3924, #21160e) padding-box,
+    var(--bevel) border-box;
+  box-shadow:
+    inset 0 0 0 2px #191107,
+    inset 0 0 0 3px #91673a,
+    0 3px #130f09,
+    1px 4px 5px #07130d;
+}
+
+.app.native.emberwild dialog.startup .versions button[aria-pressed="true"] {
+  color: #ffedab;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.app.native.emberwild
+  dialog.startup
+  :is(.versions, .sound)
+  button[aria-pressed="true"]
+  svg {
+  color: #fcffc7;
+  background:
+    radial-gradient(ellipse at 34% 26%, #1b8373, #073d33 60%, #06291e)
+      padding-box,
+    var(--bevel) border-box;
+  box-shadow:
+    inset 0 0 0 1px #2b1608,
+    inset 0 0 0 3px #ffe49a,
+    0 2px 3px #020703,
+    0 0 11px #b2ffd94d;
+}
+
+.app.native.emberwild dialog.startup h3 {
+  margin-top: 0.62em;
+  font: italic 1.43em / 1.2 var(--hand);
+}
+
+.app.native.emberwild dialog.startup label {
+  color: inherit;
+  margin: 0.45em 0;
+  flex-wrap: wrap;
+  gap: 0.1em 0.65em;
+  justify-content: center;
+  font: 1em / 1.3 var(--hand);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.app.native.emberwild dialog.startup select {
+  font: bold 1.04em / 1.24 var(--hand);
+  color: var(--gilt);
+  background: transparent;
+  padding: 0.28em;
+  max-width: 100%;
+  min-width: 0;
+  border: none;
+  border-bottom: 1px solid #c99652;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.app.native.emberwild dialog.startup option {
+  color: #fff5c8;
+  background: #112d24;
+}
+
+.app.native.emberwild dialog.startup p {
+  margin: 0.3em auto;
+  color: #f5e6cb;
+  font: 0.97em / 1.3 var(--hand);
+  text-wrap: pretty;
+}
+
+.app.native.emberwild dialog.startup .sound {
+  justify-content: center;
+  margin: 0.42em auto;
+  gap: 0.9em;
+}
+
+.app.native.emberwild dialog.startup .sound button {
+  padding: 0.2em;
+}
+
+.app.native.emberwild dialog.startup .sound input[type="range"] {
+  width: min(56%, 13.6em);
+  height: 2.35em;
+  cursor: pointer;
+  accent-color: #ffd27d;
+  appearance: none;
+  background:
+    repeating-linear-gradient(90deg, #e4b96caa 0 1px, transparent 1px 5%) center
+      78% / 100% 0.28em no-repeat,
+    linear-gradient(#4c3114, #dfb068 44%, #86602e 62%, #37200d) center / 100%
+      0.33em no-repeat;
+}
+
+.app.native.emberwild dialog.startup .sound input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background:
+    radial-gradient(
+        circle at 32% 22%,
+        #8df3d4,
+        #0e6253 37%,
+        #062d27 65%,
+        #031f16
+      )
+      padding-box,
+    var(--bevel) border-box;
+  box-shadow: 0 2px 3px #020804;
+}
+
+.app.native.emberwild dialog.startup > button:not(:first-child) {
+  justify-content: center;
+  margin: 0 auto;
+  min-height: 2.2em;
+  padding: 0.25em 0.62em;
+  max-width: 100%;
+  font: bold 1em / 1.32 var(--hand);
+  color: var(--gilt);
+}
+
+.app.native.emberwild dialog.startup button:not(:first-child):hover,
+.app.native.emberwild dialog.startup .versions button:hover {
+  color: #fff9ce;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.app.native.emberwild dialog.startup > p:last-child {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.72em auto 0;
+  padding-top: 0.68em;
+  color: #ffd995;
+  border-top: 3px double #d6aa644d;
+  font: italic 0.97em / 1.35 var(--hand);
+}
+
+/* The fold-out ledger is a single ruled page. Long inventory or storage
+   identifiers stay selectable, with dotted leaders across flexible rows. */
+.app.native.emberwild footer details .diagnosticSheet {
+  width: min(39rem, 94vw);
+  max-width: 94vw;
+  max-height: min(76dvh, calc(100dvh - 5rem));
+  padding: 1rem clamp(1.45rem, 3vw, 2.7rem) 1.6rem;
+  font-size: calc(15px * var(--ew-scale, 1));
+  text-align: left;
+  color: var(--oak-ink);
+  border: none;
+  border-radius: 0.36rem 1.8rem 0.48rem 1.2rem / 1.14rem 0.7rem 0.6rem 0.39rem;
+  background:
+    linear-gradient(
+      90deg,
+      #5a261555,
+      transparent 0.75rem,
+      transparent calc(100% - 0.82rem),
+      #7f371046
+    ),
+    linear-gradient(
+      90deg,
+      transparent 1rem,
+      #9c2d1648 1rem calc(1rem + 1px),
+      transparent calc(1rem + 1px)
+    ),
+    var(--stock);
+  box-shadow:
+    inset 0 0 16px #6b2d0f5c,
+    1px 2px #774519,
+    2px 4px #d2ac76,
+    3px 6px #6f3a1a,
+    5px 7px #44200d,
+    1px 14px 14px #190f0aa3,
+    0 26px 70px #0009;
+}
+
+.app.native.emberwild footer details .diagnosticSheet .ew-report {
+  color: inherit;
+  font: inherit;
+  margin: 0;
+}
+
+.app.native.emberwild footer details .diagnosticSheet .ew-report::before {
+  width: min(66%, 13rem);
+  filter: drop-shadow(0 1px 1px #56270673);
+}
+
+.app.native.emberwild footer details .diagnosticSheet .ew-report > strong {
+  display: block;
+  text-align: center;
+  font: bold 1.35em / 1.3 var(--hand);
+  color: var(--red-ink);
+}
+
+.app.native.emberwild footer details .diagnosticSheet p {
+  color: inherit;
+  position: static;
+  background: none;
+  border: none;
+  margin: 0.55em 0 0;
+  padding: 0.5em 0 0;
+  border-top: 1px solid var(--rule-ink);
+  font: 1em / 1.45 var(--hand);
+}
+
+.app.native.emberwild footer details .diagnosticSheet .inventory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15em, 100%), 1fr));
+  gap: 0.25em 1.75em;
+  padding-block: 0.78em;
+  margin: 0.85em 0 0;
+  font: 1em / 1.33 var(--hand);
+  border-top: 3px double var(--rule-ink);
+}
+
+.app.native.emberwild footer details .diagnosticSheet .inventory > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 0.32em;
+}
+
+.app.native.emberwild footer details .diagnosticSheet .inventory > div::before {
+  content: "";
+  order: 1;
+  border-top: 2px dotted var(--rule-ink);
+  flex: 1 0 0.75em;
+}
+
+.app.native.emberwild footer details .diagnosticSheet .inventory dd {
+  order: 2;
+  color: var(--red-ink);
+  text-align: right;
+  font-style: italic;
+}
+
+.app.native.emberwild
+  footer
+  details
+  .diagnosticSheet
+  .inventory
+  dd[data-state="available"] {
+  color: var(--green-ink);
+  font-weight: bold;
+}
+
+.app.native.emberwild.ew-contrast dialog.startup {
+  color: white;
+  background: #07150d;
+  border-color: #ffd589;
+}
+
+.app.native.emberwild.ew-contrast dialog.worlds,
+.app.native.emberwild.ew-contrast footer details .diagnosticSheet {
+  --oak-ink: #130b05;
+  --red-ink: #4c170a;
+  --green-ink: #002823;
+  background: #fff2cc;
+}
+
+@media (max-width: 500px) {
+  .app.native.emberwild dialog.worlds {
+    padding-inline: 1.28rem;
+  }
+  .app.native.emberwild dialog.worlds > h2 {
+    padding-inline: 1.8rem;
+  }
+  .app.native.emberwild dialog:is(.startup, .worlds) > button:first-child {
+    right: 0.94rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .app.native.emberwild dialog.worlds button[data-universe-option]::before {
+    display: none;
+  }
+  .app.native.emberwild dialog.worlds button[data-universe-option] > svg {
+    display: block;
+    color: ButtonText;
+    filter: none;
+  }
+  .app.native.emberwild dialog.startup .sound input[type="range"],
+  .app.native.emberwild dialog.startup .sound input::-webkit-slider-thumb {
+    appearance: auto;
+  }
+}

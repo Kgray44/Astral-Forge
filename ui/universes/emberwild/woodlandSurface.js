@@ -113,7 +113,7 @@ export function contactMap(tier) {
   return { map, stamp };
 }
 
-export function surface(uniforms, grain, type, budget, contacts) {
+export function surface(uniforms, grain, type, budget, contacts, scan) {
   const plant = type === "fern" || type === "oak";
   const material = new T.MeshStandardMaterial({
     side: T.DoubleSide,
@@ -121,17 +121,23 @@ export function surface(uniforms, grain, type, budget, contacts) {
     roughness: plant ? 0.77 : 0.96,
     map: plant ? null : grain,
     aoMap: contacts?.map ?? null,
-    bumpMap: plant || budget.textures === 0 ? null : grain,
-    bumpScale: type === "bark" ? 1.43 : 0.98,
+    normalMap: scan?.normal ?? null,
+    normalScale: new T.Vector2(0.8, 0.8),
+    bumpMap: plant || budget.textures === 0 || scan?.normal ? null : grain,
+    bumpScale: scan ? 0.22 : type === "bark" ? 1.43 : 0.98,
   });
+  if (scan) material.albedo = scan.color;
   material.customProgramCacheKey = () =>
-    plant ? "grove-foliage" : "grove-weathering";
+    plant ? "grove-foliage" : scan ? "grove-scan" : "grove-weathering";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.uniforms.fluted = { value: type === "bark" ? 1 : 0 };
+    if (scan) shader.uniforms.albedo = { value: scan.color };
     const varyings =
       /* glsl */ [
         "uniform float groveTime, breeze, rain, snow, autumn, day, fluted, socketShade;",
+        scan ? "uniform sampler2D albedo;" : "",
+        plant ? "varying vec2 veinUv;" : "",
         "varying vec3 grovePos;",
         "varying float groveUp;",
       ].join("\n") + "\n";
@@ -141,6 +147,7 @@ export function surface(uniforms, grain, type, budget, contacts) {
         "#include <begin_vertex>",
         /* glsl */ [
           "#include <begin_vertex>",
+          plant ? "veinUv=uv;" : "",
           "vec4 p = vec4(position, 1.0);",
           "#ifdef USE_INSTANCING",
           "p = instanceMatrix * p;",
@@ -161,6 +168,21 @@ export function surface(uniforms, grain, type, budget, contacts) {
         `,
       );
     }
+    if (plant) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+        float midrib = abs(veinUv.x-.5);
+        float veins = abs(fract(veinUv.y*8.0-2.78*midrib)-.5);
+        float width = fwidth(midrib);
+        float central = 1.-smoothstep(.006,.018+width,midrib);
+        float thin = (1.-smoothstep(.018,.09+width,veins))*(1.-smoothstep(.014,.12,width));
+        float edge = smoothstep(.31,.48,midrib);
+        diffuseColor.rgb *= .74 + veinUv.y*.51 + .33*central + .29*thin;
+        diffuseColor.rgb += vec3(.023,.019,.001)*edge * day;
+      `,
+      );
+    }
     if (!plant) {
       // Derive the normal from the same filtered height used for color.
       // Screen differentials avoid offset texture lookups at oblique angles.
@@ -170,12 +192,24 @@ export function surface(uniforms, grain, type, budget, contacts) {
           /* glsl */ `
           vec4 grainSample = texture2D(map,vMapUv);
           float relief = mix(grainSample.r,grainSample.a,fluted);
-          diffuseColor.rgb *= mix(grainSample.r,relief*relief*1.54 + 0.075,fluted);
+          ${
+            scan
+              ? `
+          vec3 scanColor=texture2D(albedo,vMapUv).rgb;
+          relief = dot(scanColor,vec3(.28,.59,.13));
+          vec3 tint = clamp(diffuseColor.rgb*7.1,vec3(.22),vec3(1.45));
+          diffuseColor.rgb=scanColor * mix(vec3(.69),tint,.65) * mix(.91,1.18,grainSample.r);
+          `
+              : "diffuseColor.rgb *= mix(grainSample.r,relief*relief*1.54 + 0.075,fluted);"
+          }
         `,
         )
         .replace(
           "#include <normal_fragment_maps>",
           /* glsl */ `
+          #ifdef USE_NORMALMAP_TANGENTSPACE
+            #include <normal_fragment_maps>
+          #endif
           #ifdef USE_BUMPMAP
             normal = perturbNormalArb(-vViewPosition,normal,bumpScale*vec2(dFdx(relief),dFdy(relief)),faceDirection);
           #endif
@@ -194,10 +228,12 @@ export function surface(uniforms, grain, type, budget, contacts) {
             plant
               ? "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.g * vec3(2.19,0.55+0.47*spot,0.21),autumn);"
               : // Secondary scale and lichen break up the tiled base grain.
-                "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.107,0.17,0.067) * grit, smoothstep(0.37,0.8,grit*spot + up*0.27 + 0.14*grainSample.g) * (1.0-autumn*0.57));",
+                scan
+                ? "float grit = texture2D(map,vMapUv*.37+.18).r; float moss=smoothstep(.53,.76,.58*grit+.41*spot+.17*up); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.54,1.21,.48),moss*(1.-snow));"
+                : "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.107,0.17,0.067) * grit, smoothstep(0.37,0.8,grit*spot + up*0.27 + 0.14*grainSample.g) * (1.0-autumn*0.57));",
             "diffuseColor.rgb *= 1.0 - 0.31*rain;",
             plant
-              ? "diffuseColor.rgb *= mix(0.56, 1.45, smoothstep(0.26,0.74,spot));"
+              ? "diffuseColor.rgb *= mix(.49,1.37,smoothstep(.26,.74,spot));"
               : `
               vec2 projected = grovePos.xz + vec2(0.72,0.37)*grovePos.y;
               vec2 veil = texture2D(map,projected*0.12+0.26).rg;
@@ -222,7 +258,7 @@ export function surface(uniforms, grain, type, budget, contacts) {
           /* glsl */ [
             "#include <emissivemap_fragment>",
             plant
-              ? "totalEmissiveRadiance += diffuseColor.rgb*(0.053 + day*0.24) * (1.0-0.45*rain);"
+              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(vec3(-.58,.76,-.6)))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.3,1.,.45)*(.036+day*(.14+through*.7))*(1.-.64*rain);"
               : "",
           ].join("\n"),
         );

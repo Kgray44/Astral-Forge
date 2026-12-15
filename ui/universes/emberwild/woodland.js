@@ -1,4 +1,5 @@
 import * as T from "three";
+import { canopy } from "./fieldLight.js";
 import {
   Batch,
   block,
@@ -596,7 +597,7 @@ function undergrowth(
 }
 
 /** @param {T.Scene} scene @param {import("./types").Budget} budget */
-export function createWoodland(scene, budget) {
+export function createWoodland(scene, budget, scans) {
   const uniforms = Object.fromEntries(
     [
       "groveTime",
@@ -624,7 +625,7 @@ export function createWoodland(scene, budget) {
     contacts.stamp(0, 0, 1.85, 1.71, 0.97);
   }
   const material = (kind, atlas) =>
-    surface(uniforms, grain, kind, budget, atlas);
+    surface(uniforms, grain, kind, budget, atlas, scans?.[kind]);
   const rock = material("stone");
   const ground = new Batch(),
     stone = new Batch(),
@@ -653,7 +654,8 @@ export function createWoodland(scene, budget) {
     contacts,
     terrainHeight,
   );
-  river(scene, uniforms, grain, budget);
+  if (scans) canopy(scene, uniforms, scans.sky);
+  river(scene, uniforms, grain, budget, scans?.sky);
   shafts(scene, uniforms, budget, seeded(0x16b), grain);
   const pool = falling(scene, uniforms, budget, seeded(0x88e));
   let active = 0,

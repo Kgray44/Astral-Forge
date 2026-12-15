@@ -5,6 +5,7 @@ import {
   cadence,
   minimumInterval,
 } from "../registry.ts";
+import { prepareScans } from "./fieldLight.js";
 import { createWoodland } from "./woodland.js";
 import { createRelics } from "./relics.js";
 import { createLandmarks } from "./landmarks.js";
@@ -12,7 +13,15 @@ import { manuscript } from "./manuscript.js";
 import { smooth } from "./bindings.ts";
 
 // Low-resolution, analytic sky probe. The open canopy gives copper a broken rim.
-function probe(renderer) {
+function probe(renderer, sky) {
+  if (sky) {
+    const generator = new T.PMREMGenerator(renderer);
+    try {
+      return generator.fromEquirectangular(sky);
+    } finally {
+      generator.dispose();
+    }
+  }
   const width = 256,
     height = 128,
     pixels = new Uint8Array(width * height * 4);
@@ -78,7 +87,10 @@ function memory(scene) {
   for (const t of textures) {
     if (t.image?.width)
       images +=
-        t.image.width * t.image.height * 4 * (t.generateMipmaps ? 4 / 3 : 1);
+        t.image.width *
+        t.image.height *
+        (t.type === T.HalfFloatType ? 8 : 4) *
+        (t.generateMipmaps ? 4 / 3 : 1);
   }
   return { geometryMiB: arrays / 1048576, textureMiB: images / 1048576 };
 }
@@ -209,7 +221,14 @@ export function mount(canvas, input, budget, report, fail) {
     }
   }
   function schedule() {
-    if (!stopped && input.visible && !request && !wakeup && !document.hidden) {
+    if (
+      !stopped &&
+      landmarks &&
+      input.visible &&
+      !request &&
+      !wakeup &&
+      !document.hidden
+    ) {
       const delay = next - clock() - 12;
       if (delay > 10)
         wakeup = setTimeout(() => {
@@ -272,7 +291,7 @@ export function mount(canvas, input, budget, report, fail) {
     );
   }
 
-  function setup() {
+  async function setup() {
     gl = canvas.getContext("webgl2", {
       alpha: true,
       // Use the bounded pixel scale for supersampling. Context-wide MSAA
@@ -310,6 +329,13 @@ export function mount(canvas, input, budget, report, fail) {
     const on = (type, fn) =>
       canvas.addEventListener(type, fn, { signal: listen.signal });
     on("webglcontextlost", () => abort("Graphics context lost"));
+    const scans = await prepareScans(budget, () => !stopped);
+    if (stopped) return;
+    canvas.dataset.surface = scans
+      ? scans.bark.normal
+        ? "relief"
+        : "scans"
+      : "grain";
     on("pointermove", (e) => {
       const id = hit(e);
       canvas.style.cursor = id ? "pointer" : "default";
@@ -358,10 +384,10 @@ export function mount(canvas, input, budget, report, fail) {
     scene.add(sun, hemisphere, fill, camera);
     desk = manuscript(camera, host);
     if (budget.reflections) {
-      environment = probe(renderer);
+      environment = probe(renderer, scans?.sky);
       scene.environment = environment.texture;
     }
-    forest = createWoodland(scene, budget);
+    forest = createWoodland(scene, budget, scans);
     relics = createRelics(scene, budget);
     landmarks = createLandmarks(scene);
     observer = new ResizeObserver(invalidate);
@@ -604,15 +630,14 @@ export function mount(canvas, input, budget, report, fail) {
       abort("Woodland rendering interrupted");
     }
   }
-  try {
-    setup();
-  } catch (err) {
+  setup().catch((err) => {
+    if (stopped) return;
     console.error("Woodland unavailable", err);
     abort(
       !gl
         ? "WebGL 2 or scene resources unavailable"
         : "Woodland initialization failed",
     );
-  }
+  });
   return { dispose, update };
 }

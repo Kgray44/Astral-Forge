@@ -14,9 +14,10 @@ type Props = { p: Preferences; change: Change };
 export function Quality({ p, change }: Props) {
   return (
     <label>
-      Quality
+      <span>Quality</span>
       <select
         aria-label="Quality"
+        title="Rendering quality"
         value={p.profile}
         onChange={(e) =>
           change({ profile: e.target.value as Preferences["profile"] })
@@ -92,6 +93,7 @@ export function Workshop({
         {["Season", "Optics", "Sound"].map((label, i) => (
           <button
             key={label}
+            aria-label={label}
             aria-pressed={chapter === i}
             onClick={() => open(i)}
           >

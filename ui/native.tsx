@@ -67,6 +67,8 @@ import {
   type SceneInput,
 } from "./universes/registry";
 import "./universes/worlds.css";
+import "./universes/emberwild/identity.css";
+import "./universes/emberwild/keepsakes.css";
 
 type Node = {
   key: string;
@@ -734,6 +736,19 @@ function App() {
           </button>
         )}
 
+        {wild && (
+          <div className="ew-lamp" data-tauri-drag-region="false">
+            <button
+              aria-label="Open Workshop almanac"
+              title="Workshop · light, motion and sound"
+              onClick={() => {
+                openSettings(0);
+                setPowerLane(undefined);
+                go(4);
+              }}
+            />
+          </div>
+        )}
         {film.settings}
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>

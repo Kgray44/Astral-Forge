@@ -10,7 +10,7 @@ export const brook = (x) =>
   0.095 * Math.sin(x * 1.02) -
   Math.max(-x - 5.78, 0) * 1.54;
 
-export function river(scene, uniforms, grain, budget) {
+export function river(scene, uniforms, grain, budget, sky) {
   const segments = 84;
   const grid = new T.PlaneGeometry(1, 1, segments, 1);
   const pos = grid.getAttribute("position");
@@ -21,8 +21,16 @@ export function river(scene, uniforms, grain, budget) {
   }
   // Reflections are an analytic approximation. No second scene render.
   const water = new T.ShaderMaterial({
-    uniforms: { ...uniforms, grain: { value: grain } },
-    defines: { FLOW: Number(budget.water), GLINT: Number(budget.reflections) },
+    uniforms: {
+      ...uniforms,
+      grain: { value: grain },
+      horizon: { value: sky ?? null },
+    },
+    defines: {
+      SCANNED: Number(!!sky),
+      FLOW: Number(budget.water),
+      GLINT: Number(budget.reflections),
+    },
     side: T.DoubleSide,
     vertexShader: /* glsl */ `
       varying vec3 pool;
@@ -36,7 +44,8 @@ export function river(scene, uniforms, grain, budget) {
     fragmentShader: /* glsl */ `
       varying vec3 pool;
       varying float depth;
-      uniform sampler2D grain;
+      #include <common>
+      uniform sampler2D grain,horizon;
       uniform float groveTime, day, rain, snow, life, warmth, heartGlow;
       void main(){
         vec2 p = pool.xz;
@@ -63,7 +72,14 @@ export function river(scene, uniforms, grain, budget) {
           vec3 canopy = texture2D(grain,R.xy*vec2(1.52,0.7)).rgb;
           float forest = smoothstep(0.4,0.74,0.73*canopy.r+0.27*canopy.g);
           float fresnel = pow(1.0-clamp(V.y+ripple.y,0.0,1.0),4.0);
-          base = mix(base,sky,(0.075+0.51*fresnel)*forest*(0.34+0.66*edge));
+          #if SCANNED == 1
+            vec3 reflected = texture2D(horizon,equirectUv(R)).rgb;
+            reflected *= mix(vec3(.038,.065,.14),vec3(1.15,1.35,1.46),day);
+            reflected *= mix(vec3(1.),vec3(1.52,.91,.59),warmth);
+            base = mix(base, mix(reflected,sky,.09+.18*rain),(.21+.69*fresnel)*(.53+.47*edge));
+          #else
+            base = mix(base,sky,(0.075+0.51*fresnel)*forest*(0.34+0.66*edge));
+          #endif
           float reflectedX=p.x+R.x*2.36/max(0.16,R.y);
           float heart = exp(-2.53*abs(reflectedX))*(0.37+0.71*fine.b);
           base += (0.37+life*0.42)*heartGlow*heart*vec3(1.0,0.45,0.11);

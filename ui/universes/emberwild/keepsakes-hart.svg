@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 168" width="640" height="168">
+  <defs>
+    <linearGradient id="cast" x1="0" y1="0" x2=".24" y2="1">
+      <stop stop-color="#bb7c32"/><stop offset=".21" stop-color="#fff2b0"/>
+      <stop offset=".55" stop-color="#b46d28"/><stop offset=".78" stop-color="#efc473"/><stop offset="1" stop-color="#89602b"/>
+    </linearGradient>
+    <linearGradient id="vein" x1=".22" x2="1" y2=".3">
+      <stop stop-color="#244337"/><stop offset=".43" stop-color="#207862"/>
+      <stop offset="1" stop-color="#83be8b"/>
+    </linearGradient>
+    <g id="sprig" stroke="#362116" stroke-linejoin="round">
+      <path d="M0 0Q12-22 56-25Q38 11 0 0Z" fill="url(#vein)" stroke-width="3"/>
+      <path d="M0 0Q36-8 52-22M27-8 35-18M16-4 22-12M35-11 45-11" fill="none" stroke="#fbd88d" stroke-width="2"/>
+    </g>
+    <!-- The cast antlers repeat in the scrollwork of the handles. -->
+    <g id="wing" stroke="#3f2917" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M49 90C72 124 109 142 154 98C197 57 230 99 194 114C165 126 151 80 198 82C237 84 253 108 305 83C283 100 252 105 225 94C213 87 176 78 177 100C180 116 205 109 202 96C198 80 171 86 156 106C123 151 67 140 43 103Z" fill="url(#cast)" stroke-width="2"/>
+      <path d="M50 117Q111 158 174 112M144 103Q203 34 261 76M175 65Q197 31 232 50Q244 63 227 63Q215 55 229 53M225 107Q240 122 272 105" fill="none" stroke="#bd873d" stroke-width="3"/>
+      <use xlink:href="#sprig" transform="translate(83 115) rotate(-33)"/>
+      <use xlink:href="#sprig" transform="translate(112 120) rotate(-15) scale(1.12)"/>
+      <use xlink:href="#sprig" transform="translate(113 131) rotate(36) scale(1.05)"/>
+      <use xlink:href="#sprig" transform="translate(150 97) rotate(-26)"/>
+      <use xlink:href="#sprig" transform="translate(214 80) rotate(9)"/>
+      <use xlink:href="#sprig" transform="translate(231 97) rotate(31) scale(.84)"/>
+      <use xlink:href="#sprig" transform="translate(256 90) rotate(4) scale(.79)"/>
+      <g fill="#962e14" stroke="#e6b85e" stroke-width="2">
+        <circle cx="103" cy="101" r="6"/><circle cx="92" cy="106" r="5"/>
+        <circle cx="204" cy="62" r="7"/><circle cx="215" cy="68" r="5"/>
+      </g>
+      <path d="M24 85C35 48 78 73 85 13C90 29 85 43 77 50Q112 39 116 12Q123 31 107 44Q134 40 152 23Q149 40 113 49Q133 49 150 43Q141 56 97 57Q84 58 69 64Q87 75 94 64Q95 82 59 70Q37 73 35 94Z" stroke-width="3" fill="url(#cast)"/>
+      <path d="M28 78Q51 59 40 31Q52 37 53 52Q71 43 64 19Q78 29 67 50L63 60 45 78Z" fill="url(#cast)" stroke-width="2.5"/>
+      <path d="M13 85 24 103Q49 105 75 81Q38 74 13 85Z" fill="url(#cast)" stroke-width="3"/>
+      <path d="M28 91Q48 82 61 85L36 96Z" fill="#482d17"/>
+      <path d="M0 56 17 61 38 87 31 106 19 112 13 141 0 151Z" stroke-width="2" fill="url(#cast)"/>
+      <path d="M0 61 27 86 18 92 13 123 0 135Z" fill="#94501e"/>
+      <path d="M0 82 10 93 5 114 0 130Z" fill="#efd592"/>
+      <path d="M30 91 17 95 17 104 24 102Z" fill="#1c241b"/>
+      <circle cx="21" cy="98" r="2" fill="#e9ffae" stroke="none"/>
+    </g>
+  </defs>
+  <g transform="translate(320 0)">
+    <circle cy="92" r="68" fill="#102e29" stroke="#342012" stroke-width="8"/>
+    <circle cy="92" r="67" fill="none" stroke="url(#cast)" stroke-width="5"/>
+    <circle cy="92" r="58" fill="none" stroke="#ddae5e" stroke-dasharray="1.6 6" stroke-width="8"/>
+    <use xlink:href="#wing"/>
+    <use xlink:href="#wing" transform="scale(-1 1)"/>
+    <path d="M-8 133Q0 129 8 133L0 144Z" fill="#38220f"/>
+    <path d="M0 1 6 28 24 34 6 40 0 73-6 40-24 34-6 28Z" fill="#ffe397" stroke="#614014" stroke-width="2"/>
+    <path d="M0 23 5 34 0 45-5 34Z" fill="#1e8365"/>
+    <path d="M0 66 10 78 0 94-10 78Z" fill="#156052" stroke="#ffe38f" stroke-width="2"/>
+    <path d="M0 70V88L-6 78Z" fill="#91ffcc"/>
+  </g>
+</svg>

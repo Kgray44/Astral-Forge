@@ -308,7 +308,7 @@ export function Experience(props: Props) {
         <div className="ew-rim">
           <div className="ew-heading" data-tauri-drag-region="deep">
             <span className="ew-name">
-              Emberwild <i /> {String(page + 1).padStart(2, "0")}
+              Astral Forge · Emberwild <i /> {String(page + 1).padStart(2, "0")}
             </span>
             <h1 key={page}>
               {input.motion && p.animation && p.profile !== "Gaming" ? (
@@ -342,7 +342,7 @@ export function Experience(props: Props) {
             </svg>
           </div>
           <div className="ew-choices">
-            {(banner || page === 4) && !folio && (
+            {(banner || page === 4) && !(page === 2 && full) && !folio && (
               <button aria-pressed={!full} onClick={() => setFull(!full)}>
                 {page === 4
                   ? full
@@ -391,7 +391,7 @@ export function Experience(props: Props) {
               </select>
             </label>
             <button onClick={() => props.unfold(true)}>
-              Explore signals <ArrowRight />
+              Unroll register <ArrowRight />
             </button>
           </div>
         )}

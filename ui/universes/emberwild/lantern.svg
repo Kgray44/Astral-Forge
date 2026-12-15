@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 178" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="brass">
+      <stop stop-color="#281d17"/>
+      <stop offset=".09" stop-color="#956033"/>
+      <stop offset=".19" stop-color="#ffe8a7"/>
+      <stop offset=".29" stop-color="#b57b36"/>
+      <stop offset=".45" stop-color="#523520"/>
+      <stop offset=".63" stop-color="#d99c4e"/>
+      <stop offset=".72" stop-color="#fff1b7"/>
+      <stop offset=".86" stop-color="#976031"/>
+      <stop offset="1" stop-color="#35251e"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffe198"/>
+      <stop offset=".16" stop-color="#f2b96a"/>
+      <stop offset=".3" stop-color="#80512e"/>
+      <stop offset=".58" stop-color="#3b2721"/>
+      <stop offset=".79" stop-color="#a96836"/>
+      <stop offset="1" stop-color="#f6b968"/>
+    </linearGradient>
+    <linearGradient id="enamel" x1=".25" y1="0" x2=".75" y2="1">
+      <stop stop-color="#c6a56a"/>
+      <stop offset=".2" stop-color="#568374"/>
+      <stop offset=".46" stop-color="#214b42"/>
+      <stop offset=".82" stop-color="#142a29"/>
+      <stop offset="1" stop-color="#946132"/>
+    </linearGradient>
+    <linearGradient id="wood" x1=".52" y1="0" x2=".46" y2="1">
+      <stop stop-color="#c99b5b"/>
+      <stop offset=".17" stop-color="#6f492d"/>
+      <stop offset=".51" stop-color="#39271d"/>
+      <stop offset=".78" stop-color="#211c18"/>
+      <stop offset="1" stop-color="#131a17"/>
+    </linearGradient>
+    <linearGradient id="ivy" x1=".4" y1="0" x2=".68" y2="1">
+      <stop stop-color="#c4b664"/>
+      <stop offset=".24" stop-color="#748344"/>
+      <stop offset=".57" stop-color="#354f32"/>
+      <stop offset="1" stop-color="#132b23"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#ffb132" stop-opacity=".8"/>
+      <stop offset=".37" stop-color="#fb9d28" stop-opacity=".42"/>
+      <stop offset=".7" stop-color="#ee7b17" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#ee7712" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glass" cx=".5" cy=".59" r=".67">
+      <stop stop-color="#ffffde"/>
+      <stop offset=".19" stop-color="#fff8ae"/>
+      <stop offset=".4" stop-color="#ffcf5a"/>
+      <stop offset=".62" stop-color="#ee7d19"/>
+      <stop offset=".83" stop-color="#a44112"/>
+      <stop offset="1" stop-color="#3d1d12"/>
+    </radialGradient>
+    <linearGradient id="fire" x1=".2" y1="0" x2=".75" y2="1">
+      <stop stop-color="#ffdc50"/>
+      <stop offset=".51" stop-color="#ffffea"/>
+      <stop offset=".86" stop-color="#fff6a2"/>
+      <stop offset="1" stop-color="#ff9825"/>
+    </linearGradient>
+    <g id="leaf">
+      <path fill="url(#ivy)" stroke="#18251a" stroke-width=".7" d="M0 0Q4-10 12-6Q15-8 20-6Q16-4 14 2Q8 8 0 0Z"/>
+      <path fill="#baca79" opacity=".2" d="M1 0Q5-8 11-5Q9-3 1 0Z"/>
+      <path stroke="#d3c678" stroke-width=".55" d="M-2 1Q6-1 16-5M6-1.7L7-4.5M9-2.8L13-1"/>
+    </g>
+    <g id="vineLeaf">
+      <path fill="url(#ivy)" stroke="#1b2919" stroke-width=".7" d="M0 0Q-1-5 5-5L6-9L11-5L18-3L13 2L13 7L7 5Q1 8 0 0Z"/>
+      <path stroke="#dbbd6f" opacity=".7" stroke-width=".6" d="M-2 0Q5 0 16-2.6M3 0L6-6M3-.2L10 4"/>
+    </g>
+    <g id="mote">
+      <circle r="7" fill="url(#halo)"/>
+      <circle r="1.2" fill="#ffdc73"/>
+      <circle r=".58" fill="#ffffd8"/>
+    </g>
+  </defs>
+
+  <!-- The elder curls up the outer edge and back over the hanging ring. -->
+  <path fill="url(#wood)" stroke="#161a13" stroke-width="1.6" d="M229 167Q198 143 203 113C205 93 222 79 215 53C210 32 194 20 176 21C153 22 135 40 115 30Q106 26 102 16Q113 30 129 27C146 23 158 11 178 13C199 14 218 27 226 48Z"/>
+  <path stroke="#a87844" stroke-width="2" d="M194 21Q179 12 160 19L132 29M203 31Q214 47 211 66M208 91Q193 125 211 143"/>
+  <path stroke="#e2aa57" stroke-width=".9" d="M139 26Q170 9 187 17M192 23Q204 29 208 41M206 101Q200 115 204 124"/>
+  <path fill="#2c2219" d="M196 23Q178 15 155 24Q169 14 189 18ZM208 103Q206 123 213 133Q198 121 208 103Z"/>
+  <path stroke="#685632" stroke-width="1.5" d="M137 28Q116 25 119 11M163 18Q184 22 183 5M192 21Q186 35 198 47T197 63"/>
+  <path stroke="#c6a95b" stroke-width=".75" d="M138 25Q141 32 135 34Q128 36 129 31Q130 28 133 30M192 12Q176 36 191 38Q197 39 196 33Q195 30 192 32M198 55Q209 68 201 85"/>
+  <use href="#leaf" transform="translate(121 17) rotate(-147) scale(.8)"/>
+  <use href="#leaf" transform="translate(117 26) rotate(155) scale(.68)"/>
+  <use href="#vineLeaf" transform="translate(129 31) rotate(145)"/>
+  <use href="#leaf" transform="translate(131 28) rotate(-87) scale(.76)"/>
+  <use href="#leaf" transform="translate(141 24) rotate(-133) scale(.88)"/>
+  <use href="#vineLeaf" transform="translate(172 18) rotate(-55)"/>
+  <use href="#leaf" transform="translate(188 21) rotate(-23) scale(1.18)"/>
+  <use href="#leaf" transform="translate(183 22) rotate(151) scale(.77)"/>
+  <use href="#vineLeaf" transform="translate(193 40) rotate(118) scale(.66)"/>
+  <use href="#leaf" transform="translate(201 50) rotate(-40) scale(.92)"/>
+  <use href="#leaf" transform="translate(199 60) rotate(130) scale(.72)"/>
+  <use href="#vineLeaf" transform="translate(205 82) rotate(-54) scale(.93)"/>
+  <use href="#leaf" transform="translate(206 102) rotate(-141) scale(.84)"/>
+
+  <!-- Low branch, heartwood and curling strands of ivy. -->
+  <path fill="url(#wood)" stroke="#161c14" stroke-width="1.6" d="M-4 146C20 150 30 137 52 141C76 145 82 154 108 150Q126 148 137 142C160 132 177 146 190 143Q195 141 199 130Q201 149 218 147L218 179C193 174 181 157 154 156C135 155 118 165 91 161C61 157 57 143 32 147Q8 152-4 147Z"/>
+  <path stroke="#91663e" stroke-width="2.5" d="M52 144C85 152 91 164 133 149Q156 138 176 148Q197 156 214 154M136 155Q169 146 189 161"/>
+  <path stroke="#251e18" stroke-width="2.1" d="M28 146C65 135 73 173 141 150Q154 145 171 149M191 158Q201 155 211 163M173 150Q165 146 156 150"/>
+  <path stroke="#ebb766" stroke-width=".9" d="M13 147Q37 137 57 144M75 150Q99 161 134 144M123 154Q158 137 177 149M181 151Q199 156 205 151M158 152Q179 154 189 161"/>
+  <path stroke="#624729" stroke-width="2.6" d="M176 146Q191 137 194 116L205 100M77 152Q50 131 36 134L18 129"/>
+  <path stroke="#b58c54" stroke-width=".8" d="M178 145Q192 134 193 116L193 107M192 125L178 117M54 136Q28 134 18 128"/>
+  <path stroke="#778048" stroke-width="1.65" d="M6 147C26 154 37 119 55 143C73 166 84 163 96 155Q110 144 117 157C126 173 148 157 147 146Q147 134 162 139Q182 146 187 137C192 127 214 113 198 107"/>
+  <path stroke="#d5ad5a" stroke-width=".8" d="M25 144Q46 126 56 145M72 157Q75 168 67 168Q62 167 64 164Q65 162 67 164M100 152Q113 147 118 158Q128 174 142 159M147 145Q140 132 133 136Q130 139 133 141Q136 142 136 139M176 144Q189 135 193 140Q196 145 192 146Q189 146 190 143"/>
+  <use href="#leaf" transform="translate(19 145) rotate(-132) scale(.8)"/>
+  <use href="#leaf" transform="translate(34 147) rotate(162)"/>
+  <use href="#vineLeaf" transform="translate(39 135) rotate(-152) scale(.84)"/>
+  <use href="#leaf" transform="translate(56 147) rotate(121) scale(1.17)"/>
+  <use href="#vineLeaf" transform="translate(72 154) rotate(155) scale(.87)"/>
+  <use href="#leaf" transform="translate(92 159) rotate(137)"/>
+  <use href="#leaf" transform="translate(115 156) rotate(52) scale(.91)"/>
+  <use href="#vineLeaf" transform="translate(139 159) rotate(111) scale(.87)"/>
+  <use href="#leaf" transform="translate(151 153) rotate(46) scale(1.32)"/>
+  <use href="#leaf" transform="translate(179 143) rotate(-132) scale(.87)"/>
+  <use href="#vineLeaf" transform="translate(193 128) rotate(-113) scale(.88)"/>
+  <use href="#leaf" transform="translate(196 126) rotate(24) scale(1.08)"/>
+  <use href="#vineLeaf" transform="translate(187 157) rotate(134) scale(1.05)"/>
+  <use href="#leaf" transform="translate(198 151) rotate(-29)"/>
+
+  <ellipse cx="155" cy="87" rx="56" ry="70" fill="url(#halo)"/>
+  <g stroke="#271b11" stroke-width="1.5">
+    <!-- The hanging eye and twisted clasp. -->
+    <path fill="url(#brass)" d="M149 20Q147 17 151 15L156 14Q160 14 160 20L157 29H153Z"/>
+    <path stroke="#ffda80" stroke-width="1" d="M150 20L159 17M151 23L159 20M152 26L158 23"/>
+    <ellipse cx="155" cy="35" rx="6.9" ry="8.4" stroke-width="4"/>
+    <ellipse cx="155" cy="35" rx="6.9" ry="8.4" stroke="url(#brass)" stroke-width="2.5"/>
+    <path d="M151 39Q155 34 159 39L157 45H153Z" fill="url(#brass)"/>
+    <path d="M149 44Q155 41 161 44L162 50H148Z" fill="url(#rim)"/>
+
+    <!-- Faceted glass and wick. -->
+    <path fill="url(#glass)" d="M131 65H179L176 98L170 114H140L134 98Z"/>
+    <path fill="#fff4c2" stroke="none" opacity=".34" d="M134 70L140 72L141 103L137 96ZM172 76L176 68L173 97L168 107Z"/>
+    <path fill="#ffd05c" stroke="none" opacity=".45" d="M143 72Q155 62 167 72L165 102L155 110L145 102Z"/>
+    <path fill="url(#fire)" stroke="none" d="M154 104Q140 98 151 84Q154 79 152 75Q160 80 159 89Q163 87 162 84Q169 98 154 104Z"/>
+    <path fill="#fffff1" stroke="none" d="M155 103Q150 100 155 90Q161 100 155 103Z"/>
+    <path stroke="#ffedab" stroke-width="1" d="M135 74L137 89M174 72L173 80M145 78L146 86M165 95L164 101"/>
+    <path fill="url(#brass)" stroke-width="1" d="M145 111L150 106V103L155 101L160 103V106L165 111Z"/>
+    <path stroke="#fff099" d="M150 104H160"/>
+
+    <!-- An ogee crown with recessed enamel panels. -->
+    <path fill="url(#enamel)" d="M147 48H163Q169 57 184 61L181 67Q155 74 129 67L126 61Q141 57 147 48Z"/>
+    <path fill="url(#brass)" stroke-width=".8" d="M146 48Q142 55 128 61L134 62Q145 55 149 48ZM151 48Q149 56 141 62L145 63L154 48ZM156 48L165 63L169 62Q161 56 159 48ZM161 48Q165 55 176 62L182 61Q168 55 164 48Z"/>
+    <path fill="url(#rim)" d="M126 61Q155 64 184 61L182 66Q155 70 128 66Z"/>
+    <path fill="url(#brass)" stroke-width="1" d="M145 47Q155 49 165 47L164 51Q155 53 146 51Z"/>
+    <path stroke="#ffe2a0" stroke-width="1" d="M130 62Q155 64.8 180 62M152 54L148 60M176 60L167 54"/>
+
+    <!-- Pierced metal cheeks and reflected edges. -->
+    <g id="cheek">
+      <path fill="url(#brass)" stroke-width="1.2" d="M128 66L134 67L137 95L143 111L139 114L132 97Z"/>
+      <path fill="url(#brass)" stroke-width=".85" d="M138 67L143 68L145 108L142 110Z"/>
+      <path fill="#ffcf6b" stroke="none" d="M135 79L138 96L142 107L137 99ZM143 76L145 99L144 103Z"/>
+      <path fill="url(#brass)" stroke-width=".9" d="M140 67H155V70Q144 72 143 84L141 84Z"/>
+      <path stroke="#905322" stroke-width="1.25" d="M144 82C145 73 153 73 150 77Q148 79 148 76M142 94Q144 105 155 110"/>
+      <path stroke="#ffe19b" stroke-width=".85" d="M145 77Q148 71 154 71M143 97Q146 106 154 108"/>
+      <path fill="url(#brass)" stroke-width=".8" d="M129 69L132 66L135 69L132 75ZM131 95L136 93L138 98L133 100Z"/>
+      <circle cx="132" cy="69.5" r="1.25" fill="#fff1a9" stroke="none"/>
+    </g>
+    <use href="#cheek" transform="translate(310 0) scale(-1 1)"/>
+    <path fill="url(#enamel)" stroke="#dba35e" stroke-width="1" d="M155 60L159 66L155 74L151 66Z"/>
+    <path stroke="#ffe4a1" d="M154 65L155 63"/>
+
+    <!-- Spun foot and teardrop finial. -->
+    <path fill="url(#enamel)" d="M135 109Q155 114 175 109L172 118Q155 125 138 118Z"/>
+    <path fill="url(#rim)" d="M135 108Q155 112 175 108L176 112Q155 117 134 112Z"/>
+    <path fill="url(#brass)" d="M138 117Q155 121 172 117L170 121L159 124L155 132L151 124L140 121Z"/>
+    <path fill="url(#brass)" stroke-width=".8" d="M148 116L155 112L162 116L155 123Z"/>
+    <path fill="#467768" stroke="#573823" stroke-width=".85" d="M155 114L159 116L155 120L151 116Z"/>
+    <path stroke="#ffe3a4" stroke-width=".9" d="M139 109Q155 112 171 109M142 119L149 120M153 116L155 115M154 124L155 127"/>
+  </g>
+  <use href="#mote" x="109" y="51"/>
+  <use href="#mote" transform="translate(118 78) scale(.63)"/>
+  <use href="#mote" x="194" y="78"/>
+  <use href="#mote" transform="translate(178 43) scale(.67)"/>
+  <use href="#mote" x="129" y="116"/>
+  <use href="#mote" transform="translate(176 129) scale(.8)"/>
+  <use href="#mote" x="96" y="144"/>
+  <use href="#mote" transform="translate(48 126) scale(.7)"/>
+</svg>
