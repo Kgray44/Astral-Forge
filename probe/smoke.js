@@ -36,10 +36,23 @@ window.addEventListener("DOMContentLoaded", async () => {
       Array.from(document.querySelectorAll(".workspace button"))
         .find((b) => b.textContent.startsWith(name))
         .click();
-    const available = () =>
-      [...document.querySelectorAll(".comparison .lane")].find(
+    const available = () => {
+      const lanes = [...document.querySelectorAll(".comparison .lane")].filter(
         (lane) => lane.querySelector("strong")?.textContent === "Available",
       );
+      if (lanes.length > 1) throw Error("ambiguous memory lane");
+      return lanes[0];
+    };
+    const inside = (rect, shown) =>
+      shown && rect.width > 0 && rect.height > 0 && rect.left >= 0 &&
+      rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    const matches = (text, measured, value) => {
+      const prefix = [
+        "Nearest sample", new Date(measured / 1000).toLocaleTimeString(),
+        (measured % 1000000) + " µs", "Good", value + " MiB", "",
+      ].join(" · ");
+      return text.startsWith(prefix) && /^[1-9]\d* samples$/.test(text.slice(prefix.length));
+    };
     const readPoint = async (label) => {
       await wait(label, () => available()?.querySelector("details summary"));
       const lane = available();
@@ -51,19 +64,32 @@ window.addEventListener("DOMContentLoaded", async () => {
       const { sample, stamp } = point;
       const row = lane.querySelector(":scope > small");
       const measured = stamp.utc_us - sample.age_us;
-      row.scrollIntoView({ block: "center" });
-      const rect = row.getBoundingClientRect();
+      row.scrollIntoView({ behavior: "instant", block: "center", inline: "nearest" });
+      const shown = !document.hidden && row.checkVisibility({
+        opacityProperty: true, visibilityProperty: true,
+      });
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+      const mode = label === "recorded-available" ? "Prior session" : "Live";
+      const pressed = [...document.querySelectorAll('.comparison > .row:first-child button[aria-pressed="true"]')];
       if (
         !lane.isConnected || lane.querySelector('[role="alert"]') ||
-        rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= innerHeight ||
+        pressed.length !== 1 || pressed[0].textContent.trim() !== mode ||
+        !lines.length || !lines.every((r) => inside(r, shown) &&
+          [r.left + r.width * 0.05, r.right - r.width * 0.05].every(
+            (x) => row.contains(document.elementFromPoint(x, r.top + r.height / 2)),
+          )) ||
         point.provider !== "phase1.sentinel" || point.descriptor.id !== "free" ||
         point.descriptor.source !== "GlobalMemoryStatusEx" ||
         sample.id !== "free" || sample.quality !== "Good" ||
         !Number.isFinite(sample.value?.Gauge) ||
-        !row.textContent.includes(
-          " · " + (measured % 1000000) + " µs · Good · " + sample.value.Gauge + " MiB",
-        )
+        !matches(row.textContent, measured, sample.value.Gauge)
       ) throw Error("Dashboard point mismatch");
+      if (matches(row.textContent, measured + 1000000, sample.value.Gauge) ||
+          inside(lines[0], false) || inside({ ...lines[0].toJSON(), left: -1 }, true) ||
+          inside({ ...lines[0].toJSON(), bottom: innerHeight + 1 }, true))
+        throw Error("invalid display accepted");
       return point;
     };
     const activeRun = async () =>

@@ -45,7 +45,7 @@ def closed(db):
                 for suffix in ("-wal", "-shm", "-journal")), "unclosed Echo sidecar")
     conn = sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)
     try:
-        require(conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+        require(conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
                 and conn.execute("PRAGMA application_id").fetchone() == (1162037327,),
                 "Echo integrity check failed")
     finally:
@@ -100,7 +100,7 @@ def launch(arm, db, env):
 
 def run():
     if not capacity():
-        print("HELD before disk proof, no restart result")
+        print("::notice::HELD before disk proof, no restart result")
         return
     parent = Path(os.environ["LOCALAPPDATA"]) / "com.astralforge.observatory"
     db = parent / "sentinel.echo.sqlite"
