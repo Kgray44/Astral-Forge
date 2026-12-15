@@ -148,7 +148,7 @@ def measure(arm, plan, role, previous, used):
         seq = batch["sequence"]
         require(batch["provider"] == SOURCE and batch["provider_version"] == plan["version"]
                 and integer(batch["generation"], 1) and batch["generation"] == cat["generation"]
-                and integer(seq, 1) and batch["gap"] is False
+                and integer(seq, 2) and batch["gap"] is False
                 and type(stamp["run"]) is str and stamp["run"].strip(),
                 "missing continuity")
         mono, utc, cap = observation(batch, ids, plan)
@@ -166,12 +166,18 @@ def measure(arm, plan, role, previous, used):
             run = stamp["run"]
             first = mono, cap, t, energy, utc
         else:
-            m, wall, c, mt, e, number, publisher = last
+            m, wall, c, mt, e, number, publisher, raw_m, raw_utc = last
+            # Check the actual T2 boundary before the independently measured
+            # witness tolerance. Neither can relax the other.
+            dt = stamp["mono_us"] - raw_m
+            require(0 < dt <= CADENCE["stale_us"]
+                    and abs(stamp["utc_us"] - raw_utc - dt) <= 500_000,
+                    "hardware.platform discontinuity")
             require(stamp["run"] == run and seq == number + 1 and tick > publisher
                     and 5 * SECOND <= mono - m <= plan["max_step_us"]
                     and utc > wall and abs((utc - wall) - (mono - m)) <= 2 * plan["clock_us"]
                     and t > mt and energy >= e and cap <= c, "gap or regression")
-        last = mono, utc, cap, t, energy, seq, tick
+        last = mono, utc, cap, t, energy, seq, tick, stamp["mono_us"], stamp["utc_us"]
     m, c, mt, e, wall = first
     require(abs((utc - wall) - (mono - m)) <= 2 * plan["clock_us"], "clock drift")
     require(abs(mono - m - plan["duration_us"]) <= plan["clock_us"], "duration changed")

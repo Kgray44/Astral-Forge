@@ -169,6 +169,30 @@ class DischargeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.compare(s)
 
+    def test_raw_stamp_discontinuity_is_not_overridden_by_meter_error(self):
+        for drift in (500000, 500001, -500001):
+            s = study()
+            s["plan"]["clock_us"] = 300000
+            for pair in s["pairs"]:
+                for arm in pair:
+                    arm["plan_sha256"] = d.fingerprint(s["plan"])
+            arm = s["pairs"][0][0]
+            for batch in arm["tape"]["body"]["batches"][1:]:
+                batch["stamp"]["utc_us"] += drift
+            seal(arm)
+            if drift == 500000:
+                d.compare(s)
+            else:
+                with self.assertRaisesRegex(ValueError, "discontinuity"):
+                    d.compare(s)
+        s = study()
+        arm = s["pairs"][0][0]
+        for batch in arm["tape"]["body"]["batches"]:
+            batch["sequence"] -= 1
+        seal(arm)
+        with self.assertRaisesRegex(ValueError, "continuity"):
+            d.compare(s)
+
     def test_exact_boundary_in_both_directions(self):
         for reverse in (True, False):
             s = study()
