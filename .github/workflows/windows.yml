@@ -93,9 +93,26 @@ jobs:
             $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
+      - name: Verify the regular public desktop before building the smoke binary
+        id: regular
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+        run: python probe/emberwild_native_review.py
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: regular-woodland
+          path: captures/regular/native*.jpg
+          if-no-files-found: ignore
+          retention-days: 5
       - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --example hosted_collector
+        if: ${{ !cancelled() && steps.regular.outcome != 'skipped' }}
+        id: collector
       - run: Copy-Item -LiteralPath native/target/debug/examples/hosted_collector.exe -Destination native/target/debug/hosted_collector.exe
+        if: ${{ !cancelled() && steps.collector.outcome == 'success' }}
       - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
+        if: ${{ !cancelled() && steps.regular.outcome != 'skipped' }}
         id: instrument
       - name: Measure the synthetic provider directory in WebView2
         if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}

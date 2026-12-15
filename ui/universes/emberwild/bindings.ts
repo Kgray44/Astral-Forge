@@ -28,6 +28,19 @@ export function hasHistory(id: string) {
   return !id.startsWith("pack:");
 }
 
+// Coverage is an attribute of this sample, not a new DXCore engine.
+export function identity(metric: Metric) {
+  const { device, name, unit, source } = metric;
+  return JSON.stringify([
+    device,
+    source === "Windows DXCore"
+      ? name.replace(/ · partial coverage$/, "")
+      : name,
+    unit,
+    source,
+  ]);
+}
+
 function format({ value, unit }: Metric) {
   if (value == null) return "—";
   const digits =

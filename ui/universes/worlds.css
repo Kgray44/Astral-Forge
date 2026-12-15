@@ -92,7 +92,11 @@
   font-size: clamp(24px, 2.1vw, 36px);
 }
 .app.native.emberwild .ew-rim {
-  background: linear-gradient(157deg, #060e08a6, transparent 42%);
+  background: radial-gradient(
+    ellipse 58% 100% at top left,
+    #060e08cb,
+    transparent
+  );
 }
 .app.native.emberwild.ew-contrast .ew-rim {
   background: #080c08;
@@ -298,6 +302,45 @@
   min-height: 0;
   display: block;
   min-width: 0;
+}
+.app.native.emberwild:not(.explorer-page) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.app.native.emberwild:not(.explorer-page) main {
+  overflow: auto;
+}
+.app.native.emberwild:not(.explorer-page) article {
+  display: block;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-color: #897853 #111912;
+}
+.app.native.emberwild:not(.explorer-page) .ew-view:not(.ew-banner) {
+  min-height: 100%;
+}
+.app.native.emberwild .signals.archive {
+  position: relative;
+  inset: auto;
+  overflow: visible;
+}
+.app.native.emberwild aside .action {
+  background: linear-gradient(105deg, #49391f, #28281f);
+  color: var(--ice);
+  border-color: #c2a569;
+}
+.app.native.emberwild aside .action:hover {
+  border-color: currentColor;
+}
+.ew-banner .ew-canvas:after {
+  background: linear-gradient(
+    90deg,
+    #111b16 0%,
+    #111b16a6 19%,
+    transparent 39% 63%,
+    #111b16a6 81%,
+    #111b16
+  );
 }
 .emberwild.native article {
   min-height: 100%;
@@ -815,7 +858,7 @@
     display: block;
   }
   .ew-land {
-    min-height: 510px;
+    min-height: min(510px, calc(100dvh - 172px));
   }
   .ew-banner .ew-land {
     min-height: 0;
@@ -823,6 +866,20 @@
   .ew-shop,
   .ew-ledger {
     max-height: none;
+  }
+  .app.native.emberwild:not(.explorer-page) article:has(.archive) {
+    height: auto;
+  }
+  .app.native.emberwild .ew-with-book:not(.ew-folio) .ew-land {
+    min-height: clamp(280px, 52dvh, 510px);
+  }
+  .ew-banner .ew-canvas:after {
+    background: linear-gradient(
+      90deg,
+      #111b1699,
+      transparent 32% 68%,
+      #111b1699
+    );
   }
   .ew-view.ew-banner {
     height: 210px;

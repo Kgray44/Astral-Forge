@@ -2,7 +2,12 @@
 // No IPC, device access, acquisition source or recording is involved.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bind, smooth, hasHistory } from "./universes/emberwild/bindings.ts";
+import {
+  bind,
+  smooth,
+  hasHistory,
+  identity,
+} from "./universes/emberwild/bindings.ts";
 
 const time = 1785000000000;
 const sample = (
@@ -15,6 +20,21 @@ const sample = (
 const target = (metrics, epoch) =>
   bind(metrics, "Live", time, undefined, undefined, epoch);
 const stone = (data, id) => data.relics.find((r) => r.id === id);
+
+test("Device focus survives DXCore coverage changes but never follows a reused alias", () => {
+  const a = {
+    ...sample(20, "luid.2"),
+    name: "Busiest engine",
+    source: "Windows DXCore",
+  };
+  const partial = { ...a, name: a.name + " · partial coverage", value: 42 };
+  assert.equal(identity(a), identity(partial));
+  for (const field of ["device", "name", "source", "unit"]) {
+    assert.notEqual(identity(a), identity({ ...a, [field]: "replacement" }));
+  }
+  const disk = sample(0, "disk.0.a", "MiB/s");
+  assert.notEqual(identity(disk), identity({ ...disk, device: "disk.0.b" }));
+});
 
 test("Emberwild uses only reported activity and doesn't count memory occupancy or meter power as utilization", () => {
   assert.deepEqual(target({}).relics, []);

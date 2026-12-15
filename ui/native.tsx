@@ -58,7 +58,7 @@ import { Gallery, usePresentation } from "./universes/Gallery";
 import { Diagnostics } from "./universes/Diagnostics";
 import { Experience } from "./universes/emberwild/Experience";
 import { initial } from "./universes/emberwild/Stage";
-import { bind } from "./universes/emberwild/bindings";
+import { bind, identity } from "./universes/emberwild/bindings";
 import {
   universes,
   routes,
@@ -180,11 +180,10 @@ function useFeed(session: Session) {
         // The scene never reads the full catalog. Keep its 30-second buffer small.
         const frame: Frame = { t: b.utc / 1000, gap };
         for (const k in b.metrics) {
-          if (
-            sceneKeys.has(k) ||
-            (k.startsWith("disk.") && k.endsWith(".read"))
-          )
-            frame[k] = b.metrics[k].value;
+          const disk = k.startsWith("disk.") && k.endsWith(".read");
+          if (disk && prev?.metrics[k]?.device !== b.metrics[k].device)
+            frame.gap = true;
+          if (sceneKeys.has(k) || disk) frame[k] = b.metrics[k].value;
         }
         prev = b;
         record((a) => [
@@ -213,6 +212,12 @@ function useFeed(session: Session) {
       minimized = false;
       visibility();
     }
+    function documentVisibility() {
+      // Showing a hidden HWND can restore WebView visibility without a
+      // resize or a new Focused(true). Confirm it with a native snapshot.
+      if (!document.hidden) suspended = false;
+      visibility();
+    }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
         const panel =
@@ -227,7 +232,7 @@ function useFeed(session: Session) {
     window.addEventListener("hashchange", diagnostics);
     window.addEventListener("forge-suspend", suspend);
     window.addEventListener("forge-restore", restore);
-    document.addEventListener("visibilitychange", visibility);
+    document.addEventListener("visibilitychange", documentVisibility);
     const timer = setInterval(poll, 1000);
     void poll();
     return () => {
@@ -237,7 +242,7 @@ function useFeed(session: Session) {
       window.removeEventListener("hashchange", diagnostics);
       window.removeEventListener("forge-suspend", suspend);
       window.removeEventListener("forge-restore", restore);
-      document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("visibilitychange", documentVisibility);
     };
   }, [session]);
   return {
@@ -368,21 +373,17 @@ function App() {
   function focusRelic(id: string, metric?: Metric) {
     remember({
       id,
-      identity: metric
-        ? JSON.stringify([
-            metric.device,
-            metric.name,
-            metric.unit,
-            metric.source,
-          ])
-        : "",
+      identity: metric ? identity(metric) : "",
     });
   }
   const selected = selection.id;
   const [transition, recordTransition] = useState<number | null>(null);
   const [chapter, annotate] = useState<SceneInput["chapter"]>();
   const [id, select] = useState("busy");
-  const [drive, focusDrive] = useState("");
+  const [drive, setDrive] = useState({ key: "", device: "" });
+  function focusDrive(key: string) {
+    setDrive({ key, device: metrics[key]?.device ?? "" });
+  }
   const [request, openSettings] = useState(0);
   const [powerLane, setPowerLane] = useState<string>();
   function observation() {
@@ -478,7 +479,12 @@ function App() {
         (k) => k.startsWith("disk.") && k.endsWith(".read"),
       );
   const focus =
-    atlas && n.key === "read" && drives.includes(drive) ? drive : n.key;
+    atlas &&
+    n.key === "read" &&
+    drives.includes(drive.key) &&
+    metrics[drive.key].device === drive.device
+      ? drive.key
+      : n.key;
   const m = metrics[focus],
     value = live ? m?.value : null;
   const model = (
@@ -572,7 +578,15 @@ function App() {
     focusRelic(key, data?.relics.find((r) => r.id === key)?.metric);
     const disk = key.startsWith("disk.");
     const node = nodes.find(
-      (node) => node.key === (disk ? "read" : key === "gpuWatts" ? "gpu" : key),
+      (node) =>
+        node.key ===
+        (disk
+          ? "read"
+          : key === "gpuWatts"
+            ? "gpu"
+            : key === "cpuW"
+              ? "busy"
+              : key),
     );
     if (node) {
       choose(node);
@@ -584,15 +598,7 @@ function App() {
     : null;
   const picked = data?.relics.find((r) => r.id === selected)?.metric;
   const sameDevice =
-    picked &&
-    (!selection.identity ||
-      selection.identity ===
-        JSON.stringify([
-          picked.device,
-          picked.name,
-          picked.unit,
-          picked.source,
-        ]));
+    picked && (!selection.identity || selection.identity === identity(picked));
   const motion = visible && !reduce && !still && !film.quiet;
   const title = manifest.pages[routes[page]];
   const observed = frames.flatMap((f) =>
@@ -965,8 +971,16 @@ function App() {
               <Activity />
               {m?.source} · {live ? m?.quality : state}
             </div>
-            <button className="action" onClick={() => go(atlas ? 0 : 1)}>
-              {animate ? (
+            <button
+              className="action"
+              onClick={() => {
+                if (wild) selectArtifact(focus);
+                go(atlas ? 0 : 1);
+              }}
+            >
+              {wild ? (
+                "Explore in Archive"
+              ) : animate ? (
                 <Light text={atlas ? "Return to core" : "Explore in Atlas"} />
               ) : atlas ? (
                 "Return to core"

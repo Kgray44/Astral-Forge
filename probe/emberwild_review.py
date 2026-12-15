@@ -105,6 +105,17 @@ def review(args):
             print(name, "overflow", overflow, flush=True)
             if overflow > 1:
                 errors.append(name + " overflow")
+            if not page.evaluate("""() => {
+                const rect = sel => document.querySelector(sel)?.getBoundingClientRect();
+                const compass = rect('.ew-compass'), footer = rect('footer');
+                const chart = rect('.emberwild .signals.archive'), scene = rect('.ew-view');
+                const article = document.querySelector('.emberwild article');
+                return !(chart && scene && chart.top < scene.bottom - 1)
+                  && !(compass && footer && !document.querySelector('.ew-folio')
+                    && compass.bottom > footer.top + 1)
+                  && !(article && article.scrollWidth > article.clientWidth + 1);
+            }"""):
+                errors.append(name + " obstructed instruments")
 
         def button(name):
             return page.get_by_role("button", name=name, exact=True)
@@ -128,7 +139,20 @@ def review(args):
         if args.quick:
             ctx.close()
             browser.close()
+            assert not errors, errors
             return
+        if args.hosted:
+            # Center of the first carved plaque, in the fixed fixture's opening view.
+            canvas = page.locator(".ew-canvas canvas").bounding_box()
+            page.mouse.click(
+                canvas["x"] + canvas["width"] / 3,
+                canvas["y"] + canvas["height"] * 0.21,
+            )
+            button("Details").click()
+            assert page.get_by_label("Inspect artifact").input_value() == "busy"
+            capture("detail", 1600)
+            button("Details").click()
+            page.keyboard.press("Escape")
         button("Heart of the Forge").click()
         capture("heart", 1600)
         button("Show artifacts").click()
@@ -139,6 +163,9 @@ def review(args):
         capture("archive", 1400)
         button("River").click()
         capture("river", 1100)
+        button("Expand scene").click()
+        capture("waterwheel", 1100)
+        button("Show instruments").click()
         page.get_by_role("group", name="Telemetry explorer").get_by_role(
             "button", name=re.compile(r"^Dashboard\s*[0-6]$")
         ).click()
@@ -162,6 +189,11 @@ def review(args):
         rendered()
         button("Workshop").click()
         capture("workshop", 1100)
+        if args.hosted:
+            sound = page.get_by_label("Enable woodland audio")
+            sound.check()
+            page.get_by_role("slider", name=re.compile("^Ambience")).wait_for()
+            sound.uncheck()
         button("Sanctuary").click()
         page.emulate_media(reduced_motion="reduce")
         page.wait_for_selector('[data-lifecycle="on demand"]')
@@ -193,6 +225,9 @@ def review(args):
         for width in [1100, 680]:
             page.set_viewport_size({"width": width, "height": 700})
             capture("width" + str(width))
+        button("Workshop").click()
+        capture("narrow-bench", 750)
+        button("Sanctuary").click()
         page.set_viewport_size(size)
         page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
         page.wait_for_selector('[data-lifecycle="suspended"]', timeout=3000)
@@ -200,6 +235,10 @@ def review(args):
         page.wait_for_timeout(2150)
         assert page.locator(".ew-canvas canvas").get_attribute("data-frame") == frozen
         page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+        page.wait_for_selector('[data-lifecycle="on demand"]')
+        page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+        page.wait_for_selector('[data-lifecycle="suspended"]')
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_selector('[data-lifecycle="on demand"]')
         for _ in range(3):
             old = page.locator(".ew-canvas canvas").element_handle()

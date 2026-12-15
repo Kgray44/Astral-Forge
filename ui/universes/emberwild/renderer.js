@@ -439,7 +439,7 @@ export function mount(canvas, input, budget, report, fail) {
         );
       camera.aspect = width / height;
       camera.fov = Math.max(
-        42,
+        (input.page === 2 || input.page === 3) && camera.aspect > 3 ? 34 : 42,
         (Math.atan(6.35 / (10 * camera.aspect)) * 360) / Math.PI,
       );
       camera.updateProjectionMatrix();

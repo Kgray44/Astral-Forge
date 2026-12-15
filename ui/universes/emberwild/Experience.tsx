@@ -42,7 +42,8 @@ function Ledger({
   Props,
   "inspect" | "go" | "graphics" | "model" | "observation" | "powerLane"
 > & { r: Relic }) {
-  const graphicsDevice = ["gpu", "igpu", "thermal", "power"].includes(r.family);
+  const graphicsDevice =
+    ["gpu", "igpu", "thermal"].includes(r.family) || r.id === "gpuWatts";
   return (
     <div className="ew-ledger">
       <h2>{r.label}</h2>
