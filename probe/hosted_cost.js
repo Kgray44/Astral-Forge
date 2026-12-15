@@ -20,6 +20,24 @@
       }
     };
     try {
+      // A separate hosted test brackets a destroyed window with these
+      // untimed checkpoints. Only continuity counters reach the controller.
+      const invoke = window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__);
+      const start = performance.now();
+      let state;
+      do {
+        state = await invoke("snapshot");
+        if (state.latest) break;
+        await sleep(100);
+      } while (performance.now() - start < 8000);
+      if (
+        state.observation?.profile !== "Standard" || !state.latest ||
+        state.dropped || state.faults || (!state.paused && state.age >= 3100)
+      ) throw Error("invalid tray checkpoint");
+      const { run, seq, mono } = state.latest;
+      show(["tick", Number(state.paused), run, seq, mono, state.saved].join(" "));
+      if (state.paused) return;
+      await sleep(1800);
       await wait(
         "ignition",
         () => find('[aria-label="Skip First Ignition"]') || find(".native"),
