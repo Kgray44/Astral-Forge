@@ -117,3 +117,9 @@ jobs:
         timeout-minutes: 4
         env:
           ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+      - name: Compare active and paused collection with the window closed
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/hosted_tray.py
+        timeout-minutes: 7
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
