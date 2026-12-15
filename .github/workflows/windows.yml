@@ -22,6 +22,20 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node build.mjs --plain
       - run: node build.mjs --native --plain
+      - name: Verify the native sky assets and preload links
+        shell: pwsh
+        run: |
+          $html = Get-Content -Raw -LiteralPath dist/native/index.html
+          $css = Get-Content -Raw -LiteralPath dist/native/core.css
+          foreach ($asset in 'stars.png', 'ion.png', 'veil.png') {
+            $source = Get-FileHash -Algorithm SHA256 -LiteralPath "ui/sky/$asset"
+            $output = Get-FileHash -Algorithm SHA256 -LiteralPath "dist/native/$asset"
+            if ($source.Hash -ne $output.Hash -or !$css.Contains($asset) -or
+                !$html.Contains('<link rel="preload" as="image" href="' + $asset + '">')) {
+              throw "Native sky asset missing or mismatched $asset"
+            }
+            Write-Host "Verified native sky asset $asset $($output.Hash)"
+          }
       - run: cargo fmt --manifest-path native/Cargo.toml --check
       - run: cargo test --locked --manifest-path native/Cargo.toml
       - name: Verify paired frame recordings through the native importer and Explorer
