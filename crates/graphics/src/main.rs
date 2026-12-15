@@ -191,6 +191,12 @@ fn watch_budget(
 
 fn run() -> Result<(), Fault> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [mode, marker] = args.as_slice() {
+        if mode == "pacing" {
+            let report = sequence::pacing::compare(std::path::Path::new(marker))?;
+            return serde_json::to_writer(io::stdout().lock(), &report).map_err(|_| Fault::Failed);
+        }
+    }
     if let [mode, marker, run] = args.as_slice() {
         if mode == "sequence-tape" {
             let tapes = sequence::open_sequence(std::path::Path::new(marker))?;
