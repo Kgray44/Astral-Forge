@@ -192,7 +192,9 @@ export function createLandmarks(scene) {
           .slice(0, 2);
         clock([
           "✧   Present signals   ✧",
-          ...entries.map((r) => r.label + "   " + r.reading),
+          ...entries.map(
+            (r) => r.label + "   " + r.reading + " · " + r.quality,
+          ),
         ]);
       }
       if (book.visible)

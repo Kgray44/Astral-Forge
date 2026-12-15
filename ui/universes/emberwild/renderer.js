@@ -138,6 +138,9 @@ export function mount(canvas, input, budget, report, fail) {
   const intervals = [],
     costs = [];
   let renderer, environment, forest, relics, landmarks, timer, observer;
+  let gl,
+    fence,
+    software = false;
   let stopped = false,
     badShader = false,
     request = 0,
@@ -164,6 +167,7 @@ export function mount(canvas, input, budget, report, fail) {
     observer?.disconnect();
     listen.abort();
     try {
+      if (fence) gl.deleteSync(fence);
       timer?.dispose();
       const { geometry, materials, textures, instances } = resources(scene);
       for (const child of [forest, relics, landmarks]) child?.dispose();
@@ -202,7 +206,11 @@ export function mount(canvas, input, budget, report, fail) {
     schedule();
   }
   function update(value) {
-    changed ||= input.page !== value.page || input.selected !== value.selected;
+    if (stopped) return;
+    changed ||=
+      input.page !== value.page ||
+      input.selected !== value.selected ||
+      input.heart !== value.heart;
     const returning = !input.visible && value.visible;
     input = value;
     if (!value.visible) {
@@ -213,6 +221,7 @@ export function mount(canvas, input, budget, report, fail) {
     } else {
       if (returning) {
         last = next = 0;
+        data = undefined;
         intervals.length = 0;
       }
       invalidate();
@@ -230,9 +239,28 @@ export function mount(canvas, input, budget, report, fail) {
   }
 
   function setup() {
+    gl = canvas.getContext("webgl2", {
+      alpha: true,
+      // Use the bounded pixel scale for supersampling. Context-wide MSAA
+      // can allocate four samples per pixel before capability detection.
+      antialias: false,
+      powerPreference: "low-power",
+    });
+    if (!gl) throw Error("WebGL unavailable");
+    // Classify locally. Never store or publish a renderer identifier.
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    software =
+      !!debug &&
+      /swiftshader|llvmpipe|basic render driver|software adapter|\bwarp\b/i.test(
+        gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+      );
+    if (software) {
+      budget = { ...budget, shadows: false, reflections: false };
+      canvas.dataset.acceleration = "software";
+    }
     renderer = new T.WebGLRenderer({
       canvas,
-      antialias: budget.tier > 0,
+      context: gl,
       alpha: false,
       powerPreference: "low-power",
     });
@@ -353,15 +381,29 @@ export function mount(canvas, input, budget, report, fail) {
     }
     try {
       const p = input.preferences,
-        cap = cadence(p),
+        cap = Math.min(cadence(p), software ? 2 : 120),
         motion = input.motion && p.animation && cap > 0;
       if (!motion && !dirty) return;
+      // Only one outstanding draw. Skip work before updating uniforms and
+      // textures while the previous frame is still on the GPU.
+      if (fence) {
+        const status = gl.clientWaitSync(fence, 0, 0);
+        if (status === gl.TIMEOUT_EXPIRED) {
+          next = t + (software ? 120 : 16);
+          schedule();
+          return;
+        }
+        gl.deleteSync(fence);
+        fence = null;
+        if (status === gl.WAIT_FAILED)
+          throw Error("Frame synchronization failed");
+      }
       const width = canvas.clientWidth,
         height = canvas.clientHeight;
       if (!width || !height) return;
       const start = clock(),
         delta = last ? t - last : 0,
-        dt = Math.min(0.1, delta / 1000);
+        dt = Math.min(0.35, delta / 1000);
       const period = 1000 / (cap || 10);
       next = Math.max(t + 0.55 * period, Math.min(t, next || t) + period);
       last = t;
@@ -371,12 +413,18 @@ export function mount(canvas, input, budget, report, fail) {
         if (intervals.length > 90) intervals.shift();
       }
       const scale = Math.min(
-        ((Math.min(devicePixelRatio, [1, 1.25, 1.6, 2][budget.tier]) *
+        ((Math.min(
+          Math.max(devicePixelRatio, [1, 1, 1.12, 1.35][budget.tier]),
+          [1, 1.25, 1.6, 2][budget.tier],
+        ) *
           p.resolution) /
           100) *
           (p.dynamic ? adapt : 1),
         Math.sqrt(
-          [850000, 1700000, 3200000, 5300000][budget.tier] / (width * height),
+          (software
+            ? [270000, 390000, 480000, 580000][budget.tier]
+            : [850000, 1700000, 3200000, 5300000][budget.tier]) /
+            (width * height),
         ),
         4096 / Math.max(width, height),
       );
@@ -395,7 +443,7 @@ export function mount(canvas, input, budget, report, fail) {
         (Math.atan(6.35 / (10 * camera.aspect)) * 360) / Math.PI,
       );
       camera.updateProjectionMatrix();
-      data = motion ? smooth(data, input.data, dt) : input.data;
+      data = motion ? smooth(data, input.data, delta / 1000) : input.data;
       const frame = {
         page: input.page,
         selected: input.selected,
@@ -418,6 +466,9 @@ export function mount(canvas, input, budget, report, fail) {
         target.x -= Math.sign(focus.x) * 1.2;
         eye.copy(target);
         eye.z += 5;
+      } else if (input.heart) {
+        target.set(0, 2.28, 0);
+        eye.set(1.55, 2.69, 6.48);
       } else if (input.page >= 2) {
         target.set(input.page === 2 ? -1 : 0, 1.7, 0);
         eye.set(input.page === 2 ? 1.6 : 0, 3.1, 6.4);
@@ -433,6 +484,8 @@ export function mount(canvas, input, budget, report, fail) {
         () => renderer.render(scene, camera),
         frames % 12 === 0,
       );
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
       if (badShader) {
         abort("A woodland shader failed to compile");
         return;
@@ -457,6 +510,7 @@ export function mount(canvas, input, budget, report, fail) {
         const info = renderer.info,
           frameMs = quantile(intervals, 0.5);
         report({
+          software,
           frames,
           frameMs,
           p95: quantile(intervals, 0.95),
@@ -495,7 +549,11 @@ export function mount(canvas, input, budget, report, fail) {
     setup();
   } catch (err) {
     console.error("Woodland unavailable", err);
-    abort("WebGL 2 or scene resources unavailable");
+    abort(
+      !gl
+        ? "WebGL 2 or scene resources unavailable"
+        : "Woodland initialization failed",
+    );
   }
   return { dispose, update };
 }

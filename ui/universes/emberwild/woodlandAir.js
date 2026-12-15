@@ -48,17 +48,17 @@ export function river(scene, uniforms, grain, budget) {
         #endif
         float glint = smoothstep(0.69,0.86,0.5*(f+g));
         float edge = smoothstep(0.12,0.37,min(depth,1.0-depth));
-        vec3 base = mix(vec3(0.016,0.059,0.048),vec3(0.038,0.18,0.163),edge);
+        vec3 base = mix(vec3(0.007,0.021,0.018),vec3(0.018,0.106,0.095),edge);
         base *= 0.19 + day * 0.9;
         #if GLINT == 1
           vec3 V = normalize(cameraPosition-pool);
           vec3 R = reflect(-V,normalize(vec3(ripple.x,1.0,ripple.y)));
           vec3 sky = mix(vec3(0.037,0.092,0.18),vec3(0.72,1.15,1.32),day);
           sky *= mix(vec3(1.0),vec3(1.42,0.84,0.48),warmth);
-          float forest = smoothstep(0.31,0.8,texture2D(grain,R.xy*0.8).r);
-          base = mix(base,sky,(0.1+0.38*pow(1.0-V.y,3.0))*forest);
-          float heart = exp(-3.5*abs(p.x+ripple.x*3.4));
-          base += (0.28+life*0.73)*heart*vec3(1.0,0.42,0.09);
+          float forest = smoothstep(0.44,0.77,texture2D(grain,R.xy*vec2(1.96,0.73)).r);
+          base = mix(base,sky,(0.076+0.31*pow(1.0-V.y,3.0))*forest*(0.45+0.55*edge));
+          float heart = exp(-2.7*abs(p.x+ripple.x*3.4));
+          base += (0.57+life*0.66)*heart*vec3(1.0,0.39,0.064);
         #endif
         base += vec3(0.35,0.57,0.68)*glint*(0.34+day);
         base = mix(base,vec3(0.42,0.64,0.81)*(0.19+day),snow*(1.0-edge)*0.68);
@@ -93,11 +93,11 @@ export function shafts(scene, uniforms, budget, rand) {
       varying vec2 ray;
       uniform float day, rain, warmth, groveTime, haze;
       void main(){
-        float beam = pow(max(0.0,1.0-abs(ray.x*2.0-1.0)),2.2);
-        float strength = beam*smoothstep(0.0,0.46,ray.y)*(1.0-smoothstep(0.68,1.0,ray.y));
-        strength *= (0.9 + 0.1*sin(groveTime*0.21+11.0*ray.x)) * (1.0-0.94*rain);
+        float beam = 1.0-smoothstep(0.012,0.49,abs(ray.x-0.5));
+        float strength = beam*smoothstep(0.0,0.56,ray.y)*(1.0-smoothstep(0.78,1.0,ray.y));
+        strength *= (0.83 + 0.14*sin(groveTime*0.21+36.0*ray.x)) * (1.0-0.94*rain);
         vec3 hue = mix(vec3(0.79,0.92,0.98),vec3(1.0,0.73,0.37),warmth);
-        gl_FragColor=vec4(hue,strength*(0.018+0.103*day)*(0.65+0.66*haze));
+        gl_FragColor=vec4(hue,strength*(0.014+0.163*day+0.034*warmth)*(0.71+0.66*haze));
         #include <colorspace_fragment>
       }
     `,
@@ -106,12 +106,16 @@ export function shafts(scene, uniforms, budget, rand) {
   const m = new T.Object3D();
   for (let i = 0; i < beams.count; i++) {
     m.position.set(
-      i < 4 ? -3.5 + 0.77 * i : -9 + rand() * 16,
-      5.4,
-      -2.7 - rand() * 7,
+      i < 4 ? [-3.7, -5.1, -3.8, -2.6][i] : -9 + rand() * 16,
+      4.46,
+      i < 4 ? -1.1 - rand() * 1.93 : -4.3 - rand() * 5.9,
     );
-    m.scale.set(i === 0 ? 3.6 : rand() * 1.84 + 0.25, 14, 1);
-    m.rotation.z = 0.53 + rand() * 0.047;
+    m.scale.set(
+      i < 4 ? [4.2, 0.38, 0.76, 0.23][i] : rand() * 1.84 + 0.25,
+      13.7,
+      1,
+    );
+    m.rotation.z = 0.59 + rand() * 0.036;
     m.updateMatrix();
     beams.setMatrixAt(i, m.matrix);
   }

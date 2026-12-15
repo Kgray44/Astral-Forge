@@ -1,4 +1,119 @@
 /* The two instruments share the caption, collector and engineering controls. */
+.ew-soft {
+  position: absolute;
+  bottom: 5px;
+  right: 12px;
+  color: #ffedc9;
+  font: 11px var(--mono);
+  background: #0e1412bd;
+  padding: 2px 5px;
+  pointer-events: none;
+}
+@media (max-width: 1100px) {
+  .ew-soft {
+    bottom: 0;
+    font-size: 10px;
+  }
+}
+.ew-chapters {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-block: 14px;
+  color: var(--soft);
+  font: 13px var(--mono);
+}
+.ew-chapters label {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.ew-chapters :is(select, button) {
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+}
+.ew-chapters [role="status"] {
+  color: var(--ice);
+}
+.emberwild.native
+  .explorer
+  :is(.instrument, .split > div, .comparison, .find, .scope small, pre) {
+  border-color: var(--line);
+  border-radius: 3px;
+  background: linear-gradient(115deg, #2e3021, #15201c 67%, #16231f);
+  scrollbar-color: #897853 #111912;
+}
+.emberwild.native
+  .explorer
+  :is(dt, .blank, .metric-row small, .directory-intro) {
+  color: var(--soft);
+}
+.emberwild .explorer .metric-row[data-selected="true"],
+.emberwild .explorer .workspace button[aria-pressed="true"] {
+  background: linear-gradient(90deg, #55492d, #39402a44);
+  color: var(--ice);
+}
+.emberwild.native .explorer .metric-row button:hover {
+  background: #4c432b;
+}
+.emberwild .explorer .scope {
+  background:
+    linear-gradient(#c5aa6629 1px, transparent 1px) 0 0/100% 25%,
+    linear-gradient(90deg, #9fbeb325 1px, transparent 1px) 0 0/10% 100%,
+    linear-gradient(#1c332d, #121b16);
+}
+.emberwild.native .directory-intro {
+  background: radial-gradient(ellipse at top left, #423922, transparent 78%);
+}
+.emberwild.native .diagnosticSheet,
+.emberwild.native .explorer :is(button, select, input) {
+  font-size: calc(13px * var(--ew-scale));
+}
+.emberwild.native .explorer .workspace button {
+  font-family: Georgia, serif;
+}
+.emberwild.native .ew-alert {
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+.app.native.emberwild .ew-name,
+.app.native.emberwild nav button[aria-pressed="true"],
+.app.native.emberwild .universe > button {
+  color: #ffdd98;
+}
+.app.native.emberwild header .universe > button {
+  border-color: #b99455;
+}
+.app.native.emberwild .ew-rim h1 {
+  color: #fff3d3;
+}
+.app.native.emberwild .ew-banner .ew-rim h1 {
+  font-size: clamp(24px, 2.1vw, 36px);
+}
+.app.native.emberwild .ew-rim {
+  background: linear-gradient(157deg, #060e08a6, transparent 42%);
+}
+.app.native.emberwild.ew-contrast .ew-rim {
+  background: #080c08;
+}
+@media (max-width: 760px) {
+  .app.native.emberwild .ew-choices > label {
+    display: none;
+  }
+  .app.native.emberwild .ew-banner > .ew-land {
+    overflow: hidden;
+  }
+  .app.native.emberwild .ew-banner .ew-rim {
+    padding: 8px 14px;
+  }
+  .app.native.emberwild .ew-banner .ew-rim h1 {
+    font-size: 20px;
+  }
+  .app.native.emberwild .ew-banner .ew-name {
+    display: none;
+  }
+}
 .native .universe > button {
   border: 1px solid #88b1cb54;
   padding: 8px 11px;

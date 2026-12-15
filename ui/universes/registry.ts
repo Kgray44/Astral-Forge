@@ -221,6 +221,7 @@ export function atmosphere(
   };
 }
 export type SceneInput = {
+  heart?: boolean;
   page: number;
   data: Binding;
   selected: string;
@@ -231,6 +232,7 @@ export type SceneInput = {
   chapter?: { name: string; line: string; stamp: string };
 };
 export type SceneStats = {
+  software: boolean;
   frames: number;
   frameMs: number;
   p95: number;

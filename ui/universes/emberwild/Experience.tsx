@@ -124,6 +124,8 @@ export function Experience(props: Props) {
   const { data, preferences: p, select, page, selected } = input;
   const [start, turn] = useState(0);
   const [details, expand] = useState(false);
+  const [full, setFull] = useState(false);
+  const [portrait, setPortrait] = useState(false);
   const device = data.relics.find((r) => r.id === selected);
   const shelf = 8;
   const index = device
@@ -134,9 +136,14 @@ export function Experience(props: Props) {
   const overview = page < 2,
     folio = p.folio || !!stage.failure,
     banner = page === 2 || page === 3;
+  const heart = portrait && !device && page === 0 && !folio;
   const sceneInput = {
     ...input,
-    data: { ...data, relics: stones },
+    heart,
+    data: {
+      ...data,
+      relics: heart ? [] : overview ? stones : data.relics.slice(0, 8),
+    },
     selected: overview && device ? selected : "",
   };
   const opened = overview && device && (folio || details || page === 1);
@@ -149,7 +156,7 @@ export function Experience(props: Props) {
       className={
         "ew-view" +
         (folio ? " ew-folio" : "") +
-        (banner ? " ew-banner" : "") +
+        (banner && (!full || folio) ? " ew-banner" : "") +
         (opened || page === 4 ? " ew-with-book" : "")
       }
       data-route={page}
@@ -172,6 +179,11 @@ export function Experience(props: Props) {
             </h1>
           </div>
           <div className="ew-choices">
+            {banner && !folio && (
+              <button aria-pressed={full} onClick={() => setFull((v) => !v)}>
+                {full ? "Show instruments" : "Expand scene"}
+              </button>
+            )}
             {!p.folio && overview && <Quality {...{ p, change }} />}
             <button
               aria-pressed={p.folio}
@@ -189,6 +201,11 @@ export function Experience(props: Props) {
           </div>
         </div>
         <Sound input={sceneInput} />
+        {!folio && stage.stats?.software && overview && (
+          <span className="ew-soft">
+            Software rendering · Use Folio to save CPU
+          </span>
+        )}
         {overview && (
           <>
             {folio && (
@@ -219,6 +236,14 @@ export function Experience(props: Props) {
               </div>
             )}
             <div className="ew-compass">
+              {page === 0 && !folio && !device && (
+                <button
+                  aria-pressed={heart}
+                  onClick={() => setPortrait(!heart)}
+                >
+                  {heart ? "Show artifacts" : "Heart of the Forge"}
+                </button>
+              )}
               {data.relics.length > shelf && (
                 <button
                   aria-label="Previous artifacts"
@@ -231,7 +256,10 @@ export function Experience(props: Props) {
               <select
                 aria-label="Inspect artifact"
                 value={device?.id ?? ""}
-                onChange={(e) => select(e.target.value)}
+                onChange={(e) => {
+                  setPortrait(false);
+                  select(e.target.value);
+                }}
               >
                 <option value="">
                   Inspect artifact

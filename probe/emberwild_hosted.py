@@ -88,11 +88,12 @@ def run():
                 # Pair the same six-second compile reference with each view.
                 # Fallback cost is always labeled separately from woodland.
                 row = sample(profile if kind == "running" else kind, hwnd, title)
-                _, _, (draws, p95, acquisition) = stage(f"EW draw {arm}")
+                _, _, (draws, p95, acquisition, software) = stage(f"EW draw {arm}")
                 row.update(
                     arm=arm,
                     requested=profile,
                     renderer=kind,
+                    software_detected=software == "sw",
                     setup_ms=int(setup),
                     draws_6s=int(draws) if kind != "folio" else None,
                     draw_p95_ms=None if p95 == "na" else float(p95),

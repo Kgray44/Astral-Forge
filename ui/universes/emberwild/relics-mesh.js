@@ -122,7 +122,7 @@ export function granite(size) {
   for (let i = 0; i < field.length; i++) {
     const h = field[i],
       vein = Math.abs(h) < 0.022;
-    const v = 184 + 92 * h + 47 * (next() - 0.5) - (vein ? 75 : 0);
+    const v = 167 + 156 * h + 101 * (next() - 0.5) - (vein ? 103 : 0);
     px[i * 4] = v;
     px[i * 4 + 1] = v * 1.03;
     px[i * 4 + 2] = v + (vein ? 9 : 0);
@@ -149,20 +149,22 @@ export function finish(grain, metal = false) {
   });
 }
 
-export function prism(mesh, x, y, z, r, h, lean, tint, rank = 0) {
+export function prism(mesh, x, y, z, r, h, lean, tint, rank = 0, root = 0) {
   const color = new T.Color(tint);
   // Independent crystal axes refract the warm vein in different directions.
   const side = color.clone().multiplyScalar(0.35);
   for (let i = 0; i < 6; i++) {
-    const base = (a, f) => vec(x + r * cos(a) * f, y, z + r * sin(a) * f);
+    const base = (a, f) =>
+      vec(x + r * cos(a) * f, y + root, z + r * sin(a) * f);
     const cut = (a) =>
       base(a, 0.82).add(
-        vec(lean * 0.55, h * (0.58 + 0.12 * cos(3 * a + rank)), 0),
+        vec(lean * 0.55, (h - root) * (0.54 + 0.16 * cos(3 * a + rank)), 0),
       );
     const a = (TAU * i) / 6 + rank,
       b = a + TAU / 6;
     const c = color.clone().multiplyScalar(0.55 + 0.35 * cos(7 * a + rank));
     mesh.quad(base(a, 1), cut(a), cut(b), base(b, 1), c);
+    if (root > 0) mesh.tri(base(b, 1), vec(x * 0.27, y, z), base(a, 1), c);
     mesh.tri(
       cut(a),
       vec(x + lean, y + h, z - 0.09 * r),
@@ -202,17 +204,22 @@ export function mineral(gold = false) {
       void main(){
         vec3 n = normalize(facet)*(gl_FrontFacing ? 1. : -1.);
         vec3 e = normalize(eye);
-        float edge = pow(1.-abs(dot(e,n)),3.);
+        float edge = pow(max(0.,1.-abs(dot(e,n))),3.);
         vec3 p = stone + refract(-e,n,.62)*.14;
-        float band = abs(sin(42.*p.x + 10.*p.y + sin(31.*p.z + time*.35)));
-        float ember = exp(-4.*abs(p.x))*smoothstep(-.95,.1,p.y+1.)*heart;
-        float flash = pow(max(0.,dot(reflect(-e,n),normalize(vec3(-.6,.7,.5)))),18.);
-        float crack = 1.-smoothstep(.01,.095,band);
+        float fracture = p.x + .16*p.y + .08*abs(sin(7.*p.y+6.*p.z)) + .023*sin(23.*p.y+53.*p.z);
+        float band = abs(sin(31.*fracture + .1*sin(time*.32)));
+        float crack = 1.-smoothstep(.018,.157,band);
+        float vein = smoothstep(.13,.23,band)*(.6 + .4*abs(sin(79.*fracture)));
+        float ember = exp(-25.*abs(p.x + .025*sin(9.*p.y))) * heart;
+        float flash = pow(max(0.,dot(reflect(-e,n),normalize(vec3(-.6,.7,.5)))),49.);
         float activeLight = step(abs(stone.x)*1.9,fill);
-        vec3 c = mix(pigment,vec3(1.,.08,.017),heat*.62);
-        c *= .24 + activeLight*(.5+2.8*energy) + edge + crack*.72 + .2*band;
-        c += vec3(.95,.96,.76)*flash*1.3;
-        c += vec3(1.,.48,.065)*ember*(1.+energy*4.);
+        float ridge = .48 + .52*abs(dot(n,normalize(vec3(-.7,.15,1.))));
+        vec3 c = mix(pigment,vec3(1.,.044,.013),heat*.71);
+        c *= (.17 + activeLight*(.21 + .92*energy) + .47*edge) * ridge * (.48+.7*vein);
+        c += vec3(.95,.93,.7)*flash*.74;
+        c += vec3(1.,.36,.038)*ember*(1.2+energy*1.9);
+        c += mix(pigment,vec3(1.,.32,.026),heart)*crack*(.3+energy*.63);
+        c += vec3(1.,.55,.12)*edge*heart*.23;
         gl_FragColor = vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

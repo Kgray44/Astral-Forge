@@ -33,9 +33,13 @@ export function Stage({
     handle.current?.update(input);
   }, [input]);
   useEffect(() => {
-    let alive = true;
+    let alive = true,
+      failed = false;
     const canvas = document.createElement("canvas");
     const fail = (reason: string) => {
+      if (!alive) return;
+      failed = true;
+      handle.current = null;
       if (alive)
         notify((prev) => ({
           ...prev,
@@ -48,8 +52,8 @@ export function Stage({
     host.current?.append(canvas);
     import("./renderer.js")
       .then(({ mount }) => {
-        if (alive)
-          handle.current = mount(
+        if (alive) {
+          const instance = mount(
             canvas,
             latest.current,
             JSON.parse(b),
@@ -58,6 +62,8 @@ export function Stage({
             },
             fail,
           );
+          if (!failed) handle.current = instance;
+        }
       })
       .catch(() => fail("Woodland assets failed to load"));
     return () => {

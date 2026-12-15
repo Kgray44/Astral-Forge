@@ -133,12 +133,16 @@
         observer.disconnect();
         clearInterval(monitor);
       }
-      ensure(!invalid && active() && (kind !== "running" || frames.length > 0));
+      step = "visibility" + arm;
+      ensure(!invalid && active());
+      step = "draws" + arm;
+      ensure(kind !== "running" || frames.length > 0);
       const intervals = frames
         .slice(1)
         .map((n, i) => n - frames[i])
         .sort((a, b) => a - b);
       const p95 = intervals[Math.ceil(0.95 * intervals.length) - 1];
+      step = "counters" + arm;
       const result = await snapshot();
       show(
         "EW",
@@ -147,6 +151,7 @@
         frames.length,
         p95 == null ? "na" : p95.toFixed(1),
         result.acquisition_us ?? "na",
+        c?.dataset.acceleration === "software" ? "sw" : "na",
       );
       await sleep(900);
     }

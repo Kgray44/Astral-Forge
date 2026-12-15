@@ -71,8 +71,8 @@ export function branch(batch, path, radii, sides, color, rand) {
         p.z + axis.z * dx + other.z * dz,
         color,
         (0.55 + 1.6 * (f - 0.77)) * (i === 0 ? 0.55 : 1),
-        (j / sides) * Math.max(0.35, radii[0] * 7) + rand() * 0.032,
-        distance * 0.29,
+        (j / sides) * Math.max(1, Math.round(radii[0] * 2.9)) + rand() * 0.009,
+        distance * 0.48,
       );
       if (i && j) batch.quad(idx - sides - 2, idx - 1, idx, idx - sides - 1);
     }
@@ -110,7 +110,7 @@ export function block(
     st = sin(tilt),
     cy = cos(yaw),
     sy = sin(yaw);
-  const edge = Math.min(height, width, depth) * 0.086;
+  const edge = Math.min(height, width, depth) * 0.058;
   const notch = [
     -height / 2,
     -height / 2 + edge,

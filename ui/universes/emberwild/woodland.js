@@ -96,7 +96,7 @@ function ruins(stone, bark, sprays, budget) {
         stone,
         rand,
         [x + rand() * 0.03, y, z],
-        [w, 0.54, w * 1.16],
+        [w, 0.56, w * 1.16],
         i === 6 ? edge : base,
         0,
         rand() * 0.06,
@@ -104,6 +104,25 @@ function ruins(stone, bark, sprays, budget) {
     }
     block(stone, rand, [x, 2.67, z], [1.36, 0.12, 1.57], dark);
     block(stone, rand, [x, 3.36, z], [1.59, 0.17, 1.85], edge);
+    // A crown of hart's tongue fern spills over the damp lintel.
+    const cress = seeded(side + 138);
+    for (let j = 0; j < 12; j++) {
+      const u = x + cress() * 1.47 - 0.74,
+        v = 3.43 + cress() * 0.18;
+      const length = 0.41 + cress() ** 2 * 1.09;
+      sprays.push([
+        u,
+        v,
+        z + 0.89,
+        0.29 + length * 0.53,
+        length,
+        1,
+        cress() * 0.91 - 0.48,
+        0.07,
+        Math.PI + cress() * 0.8 - 0.4,
+        0x89aa43,
+      ]);
+    }
     // Remnants of the second aisle.
     for (let k = 0; k < 3; k++) {
       const sx = side * (6.59 + k * 1.96),
@@ -279,10 +298,20 @@ function trees(bark, sprays, budget) {
         [sx + dx * 0.71, sy + h * 0.63, sz + dz * 0.78],
         [sx + dx, sy + h, sz + dz],
       ];
+      // A near bough bends continuously up from its socket. Keep the
+      // distant silhouette inexpensive with the four guide points alone.
+      const limb = near
+        ? new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
+            .getPoints(6)
+            .map((p) => p.toArray())
+        : path;
       branch(
         bark,
-        path,
-        [0.55, 0.41, 0.21, 0.014].map((v) => v * r),
+        limb,
+        (near
+          ? [0.39, 0.33, 0.28, 0.21, 0.13, 0.06, 0.009]
+          : [0.34, 0.23, 0.107, 0.013]
+        ).map((v) => v * r),
         near ? 7 : 4,
         tone,
         random,
@@ -290,9 +319,9 @@ function trees(bark, sprays, budget) {
       const spraysPerLimb = near ? 3 + budget.plants : 2;
       for (let k = 0; k < spraysPerLimb; k++) {
         const t = 0.51 + 0.48 * random(),
-          size = (near ? 1.7 : 3.5) + random() * 1.91;
+          size = (near ? 1.67 : 2.86) + random() * 1.77;
         const slope = (k % 2 ? -1 : 1) * (0.53 + random() * 1.77);
-        const shade = [0x7c993a, 0x4e7528, 0x91b140, 0x588436][
+        const shade = [0x8fa63d, 0x356331, 0x9bb545, 0x457443][
           Math.floor(random() * 4)
         ];
         const canopyHeight = sy + max(1.06, h * t);
@@ -323,10 +352,10 @@ function trees(bark, sprays, budget) {
   ];
   old.forEach((tree, i) => oak(...tree, i, true));
   const rand = seeded(0xb38f);
-  for (let i = 0; i < 42 + budget.detail * 17; i++) {
+  for (let i = 0; i < 39 + budget.detail * 15; i++) {
     const z = -8.3 - rand() * 32;
     const x = (rand() - 0.5) * (12 - z * 1.31);
-    oak(x, z, 0.23 + rand() * 0.71, rand() * 5 - 2.61, i + 10, false);
+    oak(x, z, 0.13 + rand() * 0.53, rand() * 4 - 2.01, i + 10, false);
   }
   // A deadfall touches both banks beyond the broken arch.
   branch(
@@ -398,8 +427,8 @@ function undergrowth(
     [4.38, 2.97, 1.2],
     [-2.71, -0.43, 1.01],
     [2.74, -0.36, 0.94],
-    [-4.68, -0.6, 1.54],
-    [4.99, -0.5, 1.67],
+    [-4.68, -1.23, 1.54],
+    [4.99, -1.24, 1.67],
     [1.98, -2, 1.32],
     [-1.89, -2.61, 1.21],
   ])
@@ -420,6 +449,27 @@ function undergrowth(
         v = z + rand() * 1.25 - 0.66;
       if (hypot(u, v) > 1.35) plant(sedges, u, v, r * (0.52 + rand() * 0.62));
     }
+  }
+  // Seed banks use the cutout for small twig silhouettes behind the
+  // fronds. Their density follows the vegetation control exclusively.
+  const buds = seeded(0x40ab);
+  for (let i = 0; i < 105 + budget.plants * 42; i++) {
+    const x = buds() * 15 - 7.5;
+    const z = i % 3 ? -0.87 - buds() * 5.5 : brook(x) - bank(x);
+    if (hypot(x, z) < 1.64) continue;
+    const r = (z > 0 ? 0.23 : 0.43 + buds() * 0.84) * (0.73 + buds() * 0.36);
+    sprays.push([
+      x,
+      level(x, z) - 0.04,
+      z,
+      r,
+      r,
+      1,
+      buds() * 1.61 - 0.7,
+      buds() * 0.6 - 0.3,
+      buds() * 1.38 - 0.69,
+      buds() > 0.58 ? 0x778a39 : 0x4e783e,
+    ]);
   }
   const sprayGeo = new T.PlaneGeometry(1, 1, 1, 3).translate(0, 0.5, 0);
   const white = new Float32Array(sprayGeo.attributes.position.count * 3).fill(

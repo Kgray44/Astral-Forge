@@ -98,8 +98,14 @@ function altar(parent, materials, detail) {
     moss = carving(),
     seam = carving();
   const next = random(6193);
-  const turned = (a, r, z) =>
-    at(a, r + 0.023 * sin(a * 13 + z) + 0.038 * sin(a * 8), z);
+  const turned = (a, r, z) => {
+    const chip =
+      0.038 * sin(8 * a) +
+      0.027 * sin(13 * a + z * 4) +
+      0.019 * cos(37 * a + z);
+    const displaced = z + 0.012 * sin(17 * a + z) + 0.012 * cos(29 * a + z * 3);
+    return at(a, r + chip, displaced);
+  };
   const profile = [
     [0.01, 1.14, 0],
     [0.44, 1.14, 0x5f4a3c],
@@ -109,12 +115,18 @@ function altar(parent, materials, detail) {
     [0.91, 0.97, 0x32312b],
     [0.76, 0.96, 0x211f19],
     [0.83, 0.86, 0x776955],
-    [0.66, 0.78, 0x38322c],
+    [0.68, 0.78, 0x65594a],
+    [0.61, 0.74, 0x211e19],
+    [0.6, 0.7, 0x716654],
     [0.59, 0.39, 0x625c50],
     [0.82, 0.34, 0x454138],
     [1.07, 0.29, 0x75644f],
+    [1.12, 0.286, 0x947f61],
+    [1.16, 0.259, 0x403624],
     [1.2, 0.18, 0x5c5140],
     [1.17, 0.07, 0x312d28],
+    [1.32, 0.086, 0x82725a],
+    [1.36, 0.083, 0x41372b],
     [1.48, 0.06, 0x605948],
     [1.54, -0.26, 0x524d41],
   ];
@@ -140,6 +152,20 @@ function altar(parent, materials, detail) {
   for (let i = 0; i < 20; i++) {
     const a = (TAU * i) / 20;
     const lip = turned(a, 0.74, 0.82);
+    bronze.stem(
+      turned(a - 0.047, 1.06, 0.299),
+      turned(a, 1.16, 0.27),
+      0.017,
+      0.009,
+      brass,
+    );
+    bronze.stem(
+      turned(a + 0.047, 1.06, 0.299),
+      turned(a, 1.16, 0.27),
+      0.017,
+      0.009,
+      brass,
+    );
     const base = turned(a, 0.72, 0.36);
     bronze.stem(lip, base, 0.038, 0.014, brass);
     bronze.stem(lip, turned(a + 0.13, 0.74, 0.62), 0.027, 0.008, brass);
@@ -273,8 +299,9 @@ export function createHeart(root, budget, materials) {
       0.26,
       side > 0 ? 1.61 : 1.37,
       side * 0.125,
-      0xff851f,
+      0xe0610b,
       side,
+      0.51,
     );
     prism(
       flame,
@@ -284,8 +311,9 @@ export function createHeart(root, budget, materials) {
       0.15,
       0.95,
       side * 0.25,
-      0xe97114,
+      0xc14d09,
       side * 2,
+      0.19,
     );
     prism(
       flame,
@@ -295,8 +323,9 @@ export function createHeart(root, budget, materials) {
       0.086,
       0.65,
       side * 0.13,
-      0xffb842,
+      0xee8c16,
       side,
+      0.21,
     );
     let previous = vec(0, -0.98, 0.063);
     for (let i = 1; i <= 19; i++) {
@@ -312,7 +341,7 @@ export function createHeart(root, budget, materials) {
       previous = p;
     }
   }
-  prism(flame, 0, -0.64, 0.22, 0.11, 1.15, 0.047, 0xffe495);
+  prism(flame, 0, -0.69, 0.22, 0.077, 1.27, 0.047, 0xffae36, 0, 0.28);
   const shard = add(root, flame.geometry(), quartz, true);
   const goldLeaf = add(root, crown.geometry(), materials.bronze);
   const fragments = carving();
@@ -347,12 +376,12 @@ export function createHeart(root, budget, materials) {
     const warning = data.warnings.length > 0;
     light.color.set(warning ? 0xff5129 : 0xffa33f);
     light.intensity = (weather.sun * 2 + 2.1 + power * 5) * pulse;
-    halo.material.opacity = 0.55 + 0.34 * power;
+    halo.material.opacity = 0.36 + 0.26 * power;
     quartz.uniforms.time.value = t;
     quartz.uniforms.energy.value = 0.33 + power;
     quartz.uniforms.heat.value = warning ? 1 : 0;
     materials.fire.emissive.set(warning ? 0xff4910 : 0xff8e2c);
-    materials.fire.emissiveIntensity = 0.67 + power;
+    materials.fire.emissiveIntensity = 0.44 + 0.57 * power;
     shard.position.y = goldLeaf.position.y = 2.73 + 0.053 * sin(t * 0.68);
     shard.rotation.y = goldLeaf.rotation.y = 0.23 * sin(t * 0.344);
     outer.position.y = inner.position.y = chips.position.y = 2.73;

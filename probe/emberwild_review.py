@@ -5,6 +5,7 @@ On Windows, wrap recorded replays in the project's bounded design controller.
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -76,7 +77,7 @@ def review(args):
             **(dict(record_video_dir=out, record_video_size=size) if args.film else {}),
         )
         page = ctx.new_page()
-        page.set_default_timeout(18000)
+        page.set_default_timeout(30000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on(
@@ -128,6 +129,9 @@ def review(args):
             ctx.close()
             browser.close()
             return
+        button("Heart of the Forge").click()
+        capture("heart", 1600)
+        button("Show artifacts").click()
         page.locator('[aria-label="Inspect artifact"]').select_option("busy")
         capture("inspection", 1600)
         page.keyboard.press("Escape")
@@ -135,16 +139,22 @@ def review(args):
         capture("archive", 1400)
         button("River").click()
         capture("river", 1100)
-        page.get_by_role("button", name="Dashboard", exact=True).first.click()
+        page.get_by_role("group", name="Telemetry explorer").get_by_role(
+            "button", name=re.compile(r"^Dashboard\s*[0-6]$")
+        ).click()
         select("astral")
         assert (
             page.locator(".explorer").count() and not page.locator(".ew-canvas").count()
         )
         select("emberwild")
         rendered()
+        page.get_by_label("Chart window", exact=True).wait_for()
         capture("dashboard", 1200)
         button("Chronicle").click()
         capture("chronicle", 1000)
+        button("Expand scene").click()
+        capture("book", 900)
+        button("Show instruments").click()
         page.get_by_label("Time range").select_option("120000")
         select("astral")
         assert page.get_by_label("Time range").input_value() == "120000"
@@ -186,6 +196,9 @@ def review(args):
         page.set_viewport_size(size)
         page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
         page.wait_for_selector('[data-lifecycle="suspended"]', timeout=3000)
+        frozen = page.locator(".ew-canvas canvas").get_attribute("data-frame")
+        page.wait_for_timeout(2150)
+        assert page.locator(".ew-canvas canvas").get_attribute("data-frame") == frozen
         page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
         page.wait_for_selector('[data-lifecycle="on demand"]')
         for _ in range(3):

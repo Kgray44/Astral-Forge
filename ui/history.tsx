@@ -16,9 +16,15 @@ const time = (t: number) => new Date(t).toLocaleTimeString();
 export function Archive({
   metrics,
   id,
-  select, graphicsMode, lanes, activeRun, annotate,
+  select,
+  graphicsMode,
+  lanes,
+  activeRun,
+  annotate,
+  chronicle = false,
 }: {
-  annotate?:(entry?:{name:string;line:string;stamp:string})=>void;
+  chronicle?: boolean;
+  annotate?: (entry?: { name: string; line: string; stamp: string }) => void;
   graphicsMode: boolean;
   lanes?: Record<string, GraphicsLane>;
   activeRun: string;
@@ -28,10 +34,17 @@ export function Archive({
 }) {
   const [end, seek] = useState(Date.now);
   const [span, setSpan] = useState(60000);
-  const [data, set] = useState<History & {message?: string}>();
-  const query = graphicsMode ? graphicsQuery(lanes?.[id], activeRun) : undefined;
-  const graphics = graphicsMode && (!!query || /^(gpu|igpu|gpuWatts|temp|kmtTemp|vram|shared|committed|graphics|memoryClock|vtotal|integrated\..+)$/.test(id));
-  const options = {...metrics};
+  const [data, set] = useState<History & { message?: string }>();
+  const query = graphicsMode
+    ? graphicsQuery(lanes?.[id], activeRun)
+    : undefined;
+  const graphics =
+    graphicsMode &&
+    (!!query ||
+      /^(gpu|igpu|gpuWatts|temp|kmtTemp|vram|shared|committed|graphics|memoryClock|vtotal|integrated\..+)$/.test(
+        id,
+      ));
+  const options = { ...metrics };
   if (graphicsMode) {
     for (const [key, m] of Object.entries(options))
       if (m.source === "NVIDIA NVML" && !lanes?.[key]) delete options[key];
@@ -46,8 +59,12 @@ export function Archive({
     fail("");
     if (graphics && !query) return;
     const request = query
-      ? invoke<EpochPage>("echo_series", {provider:query.provider, id:query.id,
-          start:start*1000, end:end*1000}).then(query.project)
+      ? invoke<EpochPage>("echo_series", {
+          provider: query.provider,
+          id: query.id,
+          start: start * 1000,
+          end: end * 1000,
+        }).then(query.project)
       : invoke<History>("history", { id, start, end });
     request.then(
       (h) => {
@@ -66,14 +83,25 @@ export function Archive({
   }, [start, end, id, graphics, query?.key]);
   const points = data?.points ?? [];
   const current = points[index];
-  useEffect(()=>{
-    annotate?.(current?{
-      name:current.metric?.name??id,
-      line:current.metric?.value!=null?current.metric.value+" "+current.metric.unit:current.metric?.quality??"Missing",
-      stamp:new Date(current.utc).toISOString()
-    }:undefined);
-    return ()=>annotate?.();
-  },[annotate,current]);
+  useEffect(() => {
+    annotate?.(
+      current
+        ? {
+            name: current.metric?.name ?? id,
+            line:
+              current.metric?.value != null
+                ? current.metric.value +
+                  " " +
+                  current.metric.unit +
+                  " · " +
+                  current.metric.quality
+                : (current.metric?.quality ?? "Missing"),
+            stamp: new Date(current.utc).toISOString(),
+          }
+        : undefined,
+    );
+    return () => annotate?.();
+  }, [annotate, current]);
   const { lane, metric, excluded } = historyLane(points, index, options[id]);
   const values = lane.flatMap((p) =>
     p.metric?.value == null ? [] : [p.metric.value],
@@ -136,7 +164,8 @@ export function Archive({
         </button>
       </div>
       <label>
-        {graphics ? "Current Graphics session" : "Historical"} · {new Date(end).toLocaleDateString()} · Local time
+        {graphics ? "Current Graphics session" : "Historical"} ·{" "}
+        {new Date(end).toLocaleDateString()} · Local time
       </label>
       <h2>
         {metric?.name} <small>{metric?.unit}</small>
@@ -212,6 +241,7 @@ export function Archive({
             value={index}
             onChange={(e) => scrub(+e.target.value)}
           />
+          {chronicle && current && <Chapters {...{ points, index, scrub }} />}
           {current && (
             <div className="stat">
               <span>
@@ -242,6 +272,54 @@ export function Archive({
           )}
         </>
       )}
+    </div>
+  );
+}
+
+// Each jump uses an actual committed point in the active Echo window.
+// Keep the complete time axis and the gap boundaries in the shared chart.
+function Chapters({
+  points,
+  index,
+  scrub,
+}: {
+  points: Point[];
+  index: number;
+  scrub: (i: number) => void;
+}) {
+  const current = points[index];
+  const starts = new Map<Point["run"], number>();
+  for (const [i, p] of points.entries())
+    if (!starts.has(p.run)) starts.set(p.run, i);
+  const ordered = [...starts.entries()];
+  const start = starts.get(current.run)!;
+  const gaps = points.flatMap((p, i) => (p.gap ? [i] : []));
+  const nextGap = gaps.find((i) => i > index) ?? gaps[0];
+  return (
+    <div className="ew-chapters">
+      <label>
+        Chapter
+        <select
+          aria-label="Recorded run in this window"
+          value={start}
+          onChange={(e) => scrub(+e.target.value)}
+        >
+          {ordered.map(([run, i], n) => (
+            <option key={i} value={i}>
+              {n + 1} · {time(points[i].utc)} · Run {run}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span>
+        Sample {current.seq} · {new Date(current.utc).toISOString()}
+      </span>
+      {nextGap != null && (
+        <button onClick={() => scrub(nextGap)}>
+          Jump to gap ({gaps.length})
+        </button>
+      )}
+      {current.gap && <span role="status">Gap before this sample</span>}
     </div>
   );
 }

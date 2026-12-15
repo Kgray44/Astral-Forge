@@ -29,7 +29,16 @@ export function grainMap(tier, random) {
     data[4 * i] = val;
     data[4 * i + 1] = val;
     data[4 * i + 2] = val;
-    data[4 * i + 3] = 255;
+    // Reserve the fourth channel for ridged bark. Two offset families of
+    // longitudinal cracks meet and diverge as they wrap around the limb.
+    const x = ((i % size) / size) * Math.PI * 2;
+    const y = (Math.floor(i / size) / size) * Math.PI * 2;
+    const warp =
+      0.78 * Math.sin(x * 2 + 1.4 * Math.sin(y)) +
+      0.27 * Math.sin(5 * x + 2 * y);
+    const crevices = Math.abs(Math.sin(5 * x + warp + field[i] * 0.72));
+    const grain = Math.abs(Math.sin(12 * x - 1.42 * warp + 1.25 * field[i]));
+    data[4 * i + 3] = 8 + 172 * crevices + 62 * grain + 93 * field[i];
   }
   const map = new T.DataTexture(new Uint8Array(data.buffer), size, size);
   map.generateMipmaps = true;
@@ -58,9 +67,9 @@ export function oakSpray(
     ctx.rotate(angle);
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-length * 0.5, -length * 0.4, 0, -length);
-    ctx.quadraticCurveTo(length * 0.53, -length * 0.57, 0, 0);
-    const tone = Math.round(122 + 133 * rand());
+    ctx.quadraticCurveTo(-length * 0.33, -length * 0.4, 0, -length);
+    ctx.quadraticCurveTo(length * 0.44, -length * 0.57, 0, 0);
+    const tone = Math.round(95 + 160 * rand());
     ctx.fillStyle = "rgb(" + tone + "," + tone + "," + tone + ")";
     ctx.fill();
     if (tier > 0) {
@@ -80,7 +89,7 @@ export function oakSpray(
     ctx.moveTo(x, y);
     ctx.quadraticCurveTo(x + sx * 0.57 + 7, y + sy * 0.45, x + sx, y + sy);
     ctx.strokeStyle = "#5e523d";
-    ctx.lineWidth = 0.9 + depth * depth * 0.48;
+    ctx.lineWidth = 0.9 + depth * depth * 0.23;
     ctx.stroke();
     if (depth) {
       limb(
@@ -101,12 +110,12 @@ export function oakSpray(
         );
       }
     } else {
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 21; i++) {
         const t = rand();
         leaves(
           x + t * sx,
           y + t * sy,
-          17 + rand() * 22,
+          11 + rand() * 19,
           angle + (i % 2 ? -1 : 1) * (0.36 + 1.26 * rand()),
         );
       }
@@ -127,16 +136,17 @@ export function surface(uniforms, grain, type, budget, leaves) {
     roughness: plant ? 0.77 : 0.96,
     map: plant ? (leaves ?? null) : grain,
     bumpMap: plant || budget.textures === 0 ? null : grain,
-    bumpScale: type === "bark" ? 0.069 : 0.039,
-    alphaTest: leaves ? 0.4 : 0,
+    bumpScale: type === "bark" ? 1.43 : 0.98,
+    alphaTest: leaves ? 0.33 : 0,
   });
   material.customProgramCacheKey = () =>
     plant ? "grove-foliage" : "grove-weathering";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    shader.uniforms.fluted = { value: type === "bark" ? 1 : 0 };
     const varyings =
       /* glsl */ [
-        "uniform float groveTime, breeze, rain, snow, autumn, day;",
+        "uniform float groveTime, breeze, rain, snow, autumn, day, fluted;",
         "varying vec3 grovePos;",
         "varying float groveUp;",
       ].join("\n") + "\n";
@@ -157,6 +167,27 @@ export function surface(uniforms, grain, type, budget, leaves) {
             : "",
         ].join("\n"),
       );
+    if (!plant) {
+      // Derive the normal from the same filtered height used for color.
+      // Screen differentials avoid offset texture lookups at oblique angles.
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          /* glsl */ `
+          vec4 grainSample = texture2D(map,vMapUv);
+          float relief = mix(grainSample.r,grainSample.a,fluted);
+          diffuseColor.rgb *= mix(grainSample.r,relief*relief*1.4 + 0.09,fluted);
+        `,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          /* glsl */ `
+          #ifdef USE_BUMPMAP
+            normal = perturbNormalArb(-vViewPosition,normal,bumpScale*vec2(dFdx(relief),dFdy(relief)),faceDirection);
+          #endif
+        `,
+        );
+    }
     shader.fragmentShader =
       varyings +
       shader.fragmentShader
@@ -171,7 +202,16 @@ export function surface(uniforms, grain, type, budget, leaves) {
               : // Secondary scale and lichen break up the tiled base grain.
                 "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135,0.20,0.042) * grit, smoothstep(0.41,0.96,grit*spot + up*0.32) * (1.0-autumn*0.57));",
             "diffuseColor.rgb *= 1.0 - 0.31*rain;",
-            "diffuseColor.rgb *= mix(0.83, 1.17, smoothstep(0.3,0.73,spot) * day);",
+            plant
+              ? "diffuseColor.rgb *= mix(0.56, 1.45, smoothstep(0.26,0.74,spot));"
+              : `
+              vec2 projected = grovePos.xz + vec2(0.72,0.37)*grovePos.y;
+              float gap = texture2D(map,projected*0.19+0.26).r;
+              float canopy = smoothstep(0.46,0.71,gap+0.19*(spot-0.5));
+              vec3 shade = vec3(0.38,0.56,0.68);
+              vec3 patchLight = vec3(2.06,1.78,1.19);
+              diffuseColor.rgb *= mix(shade,patchLight,canopy*(0.28+day*0.72)*(1.0-0.67*rain));
+            `,
             "roughnessFactor = mix(roughnessFactor, 0.18+spot*0.18, rain);",
             "diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.72,0.79,0.89)*(0.65+0.34*spot),snow*up);",
           ].join("\n"),

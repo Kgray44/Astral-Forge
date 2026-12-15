@@ -46,6 +46,12 @@ export function Diagnostics({
       </p>
       {s && (
         <p>
+          {s.software && (
+            <>
+              Software rendering · 2 FPS limit · no sky probe or shadow pass
+              <br />
+            </>
+          )}
           First woodland draw {duration(s.initMs)} · {s.frames} frames ·{" "}
           {s.scale.toFixed(2)}×
           <br />

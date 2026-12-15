@@ -3,7 +3,7 @@ import { add, carving, cos, finish, granite, sin, vec } from "./relics-mesh.js";
 import { createHeart } from "./relics-heart.js";
 import { createTablet, inspector } from "./relics-stone.js";
 
-const shelf = [
+export const shelf = [
   [1.91, 3.75],
   [4.4, 3.75],
   [1.91, 1.57],
@@ -162,7 +162,7 @@ function threads(parent, budget) {
   };
 }
 
-const grove = [
+export const grove = [
   [2.12, 4.47],
   [4.36, 3.44],
   [4.35, 1.67],

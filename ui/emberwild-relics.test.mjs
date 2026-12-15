@@ -11,7 +11,8 @@ function canvas() {
   const ctx = {
     fillText: (text) => words.push(text),
     strokeText: noop,
-    fillRect: () => {
+    fillRect: noop,
+    clearRect: () => {
       words.length = 0;
     },
     createRadialGradient: () => ({ addColorStop: noop }),

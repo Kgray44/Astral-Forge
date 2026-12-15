@@ -54,12 +54,17 @@ import "./starforge.css";
 import "./appearance.css";
 import "./finish.css";
 import { useParallax } from "./parallax";
-import {Gallery,usePresentation} from "./universes/Gallery";
-import {Diagnostics} from "./universes/Diagnostics";
-import {Experience} from "./universes/emberwild/Experience";
-import {initial} from "./universes/emberwild/Stage";
-import {bind} from "./universes/emberwild/bindings";
-import {universes, routes, type Universe, type SceneInput} from "./universes/registry";
+import { Gallery, usePresentation } from "./universes/Gallery";
+import { Diagnostics } from "./universes/Diagnostics";
+import { Experience } from "./universes/emberwild/Experience";
+import { initial } from "./universes/emberwild/Stage";
+import { bind } from "./universes/emberwild/bindings";
+import {
+  universes,
+  routes,
+  type Universe,
+  type SceneInput,
+} from "./universes/registry";
 import "./universes/worlds.css";
 
 type Node = {
@@ -90,7 +95,7 @@ const Topology = Scene as ComponentType<{
   capabilities: Record<string, { status: string; activity?: number }>;
   children: React.ReactNode;
 }>;
-const pages = routes.slice(0,4).map(key=>universes.astral.pages[key]);
+const pages = routes.slice(0, 4).map((key) => universes.astral.pages[key]);
 const icons = [Orbit, Layers, Activity, History];
 const notes: Record<string, string> = {
   busy: "Reported frequency is a Windows counter. Effective clocks and die temperature are unavailable.",
@@ -98,7 +103,6 @@ const notes: Record<string, string> = {
   temp: "Graphics checks NVIDIA temperature alongside watts. Windows node temperatures can take over a minute.",
   rx: "Network rates exclude loopback and filter copies. Virtual adapters remain included. Arrows show receive and transmit activity.",
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
-
 };
 function useFeed(session: Session) {
   const [s, set] = useState<Snapshot>();
@@ -114,40 +118,51 @@ function useFeed(session: Session) {
     let pending = false,
       received = performance.now(),
       active = true,
+      suspended = false,
       minimized = false,
       prev: Batch | undefined;
     const poll = async () => {
-      if (document.hidden || !active) return;
+      if (document.hidden || suspended || !active) return;
       tick(performance.now() - received);
       if (pending) return;
       pending = true;
       const requested = performance.now();
       try {
         const next = await invoke<Snapshot>("snapshot");
-        if (!active) return;
+        if (!active || suspended) return;
         minimized = !!next.minimized;
         show(!minimized && !document.hidden);
         if (minimized || document.hidden) return;
         // Native age excludes the time waiting on IPC.
-        received = requested;
         const transit = performance.now() - requested;
-        tick(transit);
-        session.ingest({...next,age:next.age+Math.ceil(transit)});
+        session.ingest({ ...next, age: next.age + Math.ceil(transit) });
         // The projection is view-only. Keep the original snapshot and its
         // History keys intact, including the inactive NVML metrics.
         let view: GraphicsView | undefined;
         if (session.overview && next.observation && !next.paused) {
           await session.pull();
-          if (!active || minimized || document.hidden) return;
+          if (!active || suspended || minimized || document.hidden) return;
           if (session.overview && !session.pending)
-            view = graphicsView(session.live, session.stream, performance.now());
+            view = graphicsView(
+              session.live,
+              session.stream,
+              performance.now(),
+            );
         }
+        // Do not refresh the displayed sample's clock while another
+        // projection is pending. Charge the full round trip to its batch.
+        received = requested;
+        tick(performance.now() - requested);
         project(view);
         set(next);
         fail("");
-        const b = next.latest && view
-          ? { ...next.latest, metrics: { ...next.latest.metrics, ...view.gauges } }
-          : next.latest;
+        const b =
+          next.latest && view
+            ? {
+                ...next.latest,
+                metrics: { ...next.latest.metrics, ...view.gauges },
+              }
+            : next.latest;
         if (!b) {
           record([]);
           prev = undefined;
@@ -184,16 +199,17 @@ function useFeed(session: Session) {
       }
     };
     const visibility = () => {
-      show(!document.hidden && !minimized);
+      show(!document.hidden && !minimized && !suspended);
       void poll();
     };
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     media.onchange = () => motion(media.matches);
     function suspend() {
-      minimized = true;
+      suspended = true;
       visibility();
     }
     function restore() {
+      suspended = false;
       minimized = false;
       visibility();
     }
@@ -294,17 +310,33 @@ function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
     </div>
   );
 }
-function Usage({ metric, node, animate }: { metric?: Metric; node: Node; animate: boolean }) {
+function Usage({
+  metric,
+  node,
+  animate,
+}: {
+  metric?: Metric;
+  node: Node;
+  animate: boolean;
+}) {
   const value = metric?.value;
-  if (metric?.unit !== "%" || value == null || !Number.isFinite(value) ||
-      value < 0 || value > 100 || !["Measured", "Derived"].includes(metric.quality))
+  if (
+    metric?.unit !== "%" ||
+    value == null ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > 100 ||
+    !["Measured", "Derived"].includes(metric.quality)
+  )
     return null;
   return (
     <div className="usage" aria-hidden="true" data-meter={node.key}>
       {animate ? (
         <ParticleBar value={value} color={node.color} />
       ) : (
-        <div className="stillBar"><div style={{ height: value + "%" }} /></div>
+        <div className="stillBar">
+          <div style={{ height: value + "%" }} />
+        </div>
       )}
     </div>
   );
@@ -312,34 +344,63 @@ function Usage({ metric, node, animate }: { metric?: Metric; node: Node; animate
 
 function App() {
   const [session] = useState(() => new Session());
-  const { s, state, visible, reduce, frames: history, error, elapsed, graphics } =
-    useFeed(session);
+  const {
+    s,
+    state,
+    visible,
+    reduce,
+    frames: history,
+    error,
+    elapsed,
+    graphics,
+  } = useFeed(session);
   const [page, go] = useState(0),
     [n, choose] = useState(nodes[1]),
     [still, pause] = useState(false),
     [compact, lower] = useState(false);
-  const {p,change,failure}=usePresentation();
-  const wild=p.universe==="emberwild", flat=!wild&&p.flat;
-  const toggle=(flat:boolean)=>change({flat});
-  const [stage,notify]=useState(initial);
-  const [selected,focusRelic]=useState("");
-  const [transition,recordTransition]=useState<number|null>(null);
-  const [chapter,annotate]=useState<SceneInput["chapter"]>();
+  const { p, change, failure } = usePresentation();
+  const wild = p.universe === "emberwild",
+    flat = !wild && p.flat;
+  const toggle = (flat: boolean) => change({ flat });
+  const [stage, notify] = useState(initial);
+  const [selection, remember] = useState({ id: "", identity: "" });
+  const [astralPick, pickAstral] = useState(false);
+  function focusRelic(id: string, metric?: Metric) {
+    remember({
+      id,
+      identity: metric
+        ? JSON.stringify([
+            metric.device,
+            metric.name,
+            metric.unit,
+            metric.source,
+          ])
+        : "",
+    });
+  }
+  const selected = selection.id;
+  const [transition, recordTransition] = useState<number | null>(null);
+  const [chapter, annotate] = useState<SceneInput["chapter"]>();
   const [id, select] = useState("busy");
   const [drive, focusDrive] = useState("");
   const [request, openSettings] = useState(0);
   const [powerLane, setPowerLane] = useState<string>();
   function observation() {
     setPowerLane(undefined);
-    openSettings(v => v + 1);
+    openSettings((v) => v + 1);
     go(2);
   }
   const capabilities = useSource(s, state, error);
-  const film = useIgnition(capabilities, visible, reduce, () => {
-    go(0);
-    if (!wild) toggle(false);
-    pause(false);
-  }, observation);
+  const film = useIgnition(
+    capabilities,
+    visible,
+    reduce,
+    () => {
+      go(0);
+      pause(false);
+    },
+    observation,
+  );
   const live = state === "Live",
     atlas = page === 1,
     animate =
@@ -348,30 +409,55 @@ function App() {
       moving(visible, reduce, still || film.quiet, flat);
   const gpuFocus = ["gpu", "igpu", "temp"].includes(n.key);
   const graphicsMode = s?.observation?.profile === "Graphics";
-  const overview = visible && !film.opening && page !== 2 && (graphicsMode || gpuFocus || (wild && ["Engineering","Forensic","Custom"].includes(s?.observation?.profile ?? "")));
-  useEffect(() => overview ? session.watchOverview() : undefined, [overview, session]);
+  const overview =
+    visible &&
+    !film.opening &&
+    page !== 2 &&
+    (graphicsMode ||
+      gpuFocus ||
+      (wild &&
+        ["Engineering", "Forensic", "Custom"].includes(
+          s?.observation?.profile ?? "",
+        )));
+  useEffect(
+    () => (overview ? session.watchOverview() : undefined),
+    [overview, session],
+  );
   const [, refresh] = useState(0);
   const now = performance.now();
-  const gpu = overview && live && graphics
-    ? now < graphics.expires ? graphics : graphicsView(session.live, session.stream, now)
-    : undefined;
+  const gpu =
+    overview && live && graphics
+      ? now < graphics.expires
+        ? graphics
+        : graphicsView(session.live, session.stream, now)
+      : undefined;
   useEffect(() => {
     if (!gpu || !Number.isFinite(gpu.expires)) return;
-    const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, Math.ceil(gpu.expires - performance.now())));
+    const timer = setTimeout(
+      () => refresh((n) => n + 1),
+      Math.max(0, Math.ceil(gpu.expires - performance.now())),
+    );
     return () => clearTimeout(timer);
   }, [gpu]);
   const power = gpu?.power;
-  const reason = !live ? state : gpu?.powerStatus ?? "Waiting for NVML";
+  const reason = !live ? state : (gpu?.powerStatus ?? "Waiting for NVML");
   const b = s?.latest,
     metrics: Metrics = { ...b?.metrics, ...gpu?.gauges },
     rows = live ? metrics : {};
   // Expiry can fall between two Core ticks. Clear the visible node then,
   // without rewriting the historical values already drawn in the graph.
-  const frames = graphicsMode && history.length ? [
-    ...history.slice(0,-1), { ...history[history.length - 1],
-      gpu: rows.gpu?.value ?? null, igpu: rows.igpu?.value ?? null,
-      temp: rows.temp?.value ?? null }
-  ] : history;
+  const frames =
+    graphicsMode && history.length
+      ? [
+          ...history.slice(0, -1),
+          {
+            ...history[history.length - 1],
+            gpu: rows.gpu?.value ?? null,
+            igpu: rows.igpu?.value ?? null,
+            temp: rows.temp?.value ?? null,
+          },
+        ]
+      : history;
   if (graphicsMode) {
     for (const key of ["gpu", "igpu", "temp"]) {
       if (gpu?.gauges[key]) continue;
@@ -380,7 +466,9 @@ function App() {
         name: isTemp ? "GPU temperature" : "Busiest engine",
         device: gpu?.devices[isTemp ? "gpu" : key] ?? "pending." + key,
         source: isTemp ? "Graphics" : "Windows DXCore",
-        value: null, unit: isTemp ? "°C" : "%", quality: "Missing",
+        value: null,
+        unit: isTemp ? "°C" : "%",
+        quality: "Missing",
       };
     }
   }
@@ -396,13 +484,17 @@ function App() {
   const model = (
     {
       busy: b?.cpu,
-      gpu: gpu?.labels.gpu ?? (graphicsMode ? "Waiting for adapter counters" : b?.gpu),
+      gpu:
+        gpu?.labels.gpu ??
+        (graphicsMode ? "Waiting for adapter counters" : b?.gpu),
       read:
         focus === "read"
           ? "Physical disks"
           : m?.device.split(".").slice(0, 2).join(" ") + " · " + m?.name,
       rx: "Adapters excluding loopback and filters",
-      temp: gpu?.labels.temp ?? (graphicsMode ? "Waiting for a driver report" : "NVML inactive"),
+      temp:
+        gpu?.labels.temp ??
+        (graphicsMode ? "Waiting for a driver report" : "NVML inactive"),
       memory: "Physical memory",
       igpu: gpu?.labels.igpu ?? "Integrated graphics",
       npuW: "Neural processor",
@@ -442,39 +534,67 @@ function App() {
         !film.opening &&
         !document.querySelector("dialog[open]")
       ) {
-        if (wild && selected && page<2) focusRelic("");
+        if (wild && selected && page < 2) focusRelic("");
         else go(0);
       }
     };
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
-  }, [!!film.opening,wild,selected,page]);
+  }, [!!film.opening, wild, selected, page]);
   useParallax(!wild && film.depth && animate && !flat && page < 2);
   function explore(node: Node) {
+    pickAstral(true);
     choose(node);
     focusDrive("");
     go(1);
   }
-  if (film.opening) return <>{film.opening}<WindowControls opening /></>;
-  const style = { "--c": wild?"#f7cc85":n.color } as CSSProperties;
-  const manifest=universes[p.universe];
-  function switchTo(universe:Universe){
-    if(universe===p.universe)return;
-    const at=performance.now();
-    if(page===4)go(0);
-    if(universe==="emberwild" && page===1)focusRelic(focus);
-    change({universe});
-    requestAnimationFrame(()=>recordTransition(performance.now()-at));
+  if (film.opening)
+    return (
+      <>
+        {film.opening}
+        <WindowControls opening />
+      </>
+    );
+  const style = { "--c": wild ? "#f7cc85" : n.color } as CSSProperties;
+  const manifest = universes[p.universe];
+  function switchTo(universe: Universe) {
+    if (universe === p.universe) return;
+    const at = performance.now();
+    if (page === 4) go(0);
+    if (universe === "emberwild" && (astralPick || (!selected && page === 1))) {
+      focusRelic(focus, metrics[focus]);
+    }
+    pickAstral(false);
+    change({ universe });
+    requestAnimationFrame(() => recordTransition(performance.now() - at));
   }
-  function selectArtifact(key:string){
-    focusRelic(key);
-    const disk=key.startsWith("disk.");
-    const node=nodes.find(node=>node.key===(disk?"read":key==="gpuWatts"?"gpu":key));
-    if(node){choose(node);focusDrive(disk?key:"")}
+  function selectArtifact(key: string) {
+    focusRelic(key, data?.relics.find((r) => r.id === key)?.metric);
+    const disk = key.startsWith("disk.");
+    const node = nodes.find(
+      (node) => node.key === (disk ? "read" : key === "gpuWatts" ? "gpu" : key),
+    );
+    if (node) {
+      choose(node);
+      focusDrive(disk ? key : "");
+    }
   }
-  const data=wild?bind(metrics,state,b?.utc??null,gpu,session,b):null;
-  const motion=visible&&!reduce&&!still&&!film.quiet;
-  const title=manifest.pages[routes[page]];
+  const data = wild
+    ? bind(metrics, state, b?.utc ?? null, gpu, session, b)
+    : null;
+  const picked = data?.relics.find((r) => r.id === selected)?.metric;
+  const sameDevice =
+    picked &&
+    (!selection.identity ||
+      selection.identity ===
+        JSON.stringify([
+          picked.device,
+          picked.name,
+          picked.unit,
+          picked.source,
+        ]));
+  const motion = visible && !reduce && !still && !film.quiet;
+  const title = manifest.pages[routes[page]];
   const observed = frames.flatMap((f) =>
     typeof f[focus] === "number" ? [f[focus] as number] : [],
   );
@@ -482,25 +602,47 @@ function App() {
     <div
       className={
         "app native " +
-        (wild ? "emberwild "+(p.contrast?"ew-contrast ":"") : film.depth ? "spatial-ui " : "") +
+        (wild
+          ? "emberwild " + (p.contrast ? "ew-contrast " : "")
+          : film.depth
+            ? "spatial-ui "
+            : "") +
         (page === 2 ? "explorer-page " : "") +
         (compact ? "compact " : "") +
         (animate ? "" : "still")
       }
-      data-render={wild ? (visible && stage.stats ? "woodland":"suspended") : animate && page < 2 ? "spatial" : "suspended"}
+      data-render={
+        wild
+          ? visible && stage.stats
+            ? "woodland"
+            : "suspended"
+          : animate && page < 2
+            ? "spatial"
+            : "suspended"
+      }
       data-universe={p.universe}
       data-profile={p.profile}
       data-visible={visible}
-      style={{...atmosphere,"--ew-scale":p.scale/100} as CSSProperties}
+      style={{ ...atmosphere, "--ew-scale": p.scale / 100 } as CSSProperties}
       data-release={film.report?.renderer?.residual?.geometries}
       data-textures={film.report?.renderer?.residual?.textures}
     >
       <header data-tauri-drag-region="deep">
         <div className="brand">
-          <img draggable={false} className="symbol" alt="Astral Forge" src={emblem} />
-          <img draggable={false} className="wordmark" alt="Astral Forge" src={logo} />
+          <img
+            draggable={false}
+            className="symbol"
+            alt="Astral Forge"
+            src={emblem}
+          />
+          <img
+            draggable={false}
+            className="wordmark"
+            alt="Astral Forge"
+            src={logo}
+          />
         </div>
-        <Gallery p={p} choose={switchTo} saveError={failure}/>
+        <Gallery p={p} choose={switchTo} saveError={failure} />
         <nav aria-label="Observatory">
           {pages.map((name, i) => {
             const Icon = icons[i];
@@ -508,16 +650,39 @@ function App() {
               <button
                 key={name}
                 aria-pressed={page === i}
-                onClick={() => { openSettings(0); setPowerLane(undefined); if (i === 3 && graphicsMode && gpuFocus) select(n.key); go(i); }}
+                onClick={() => {
+                  openSettings(0);
+                  setPowerLane(undefined);
+                  if (i === 3 && graphicsMode && gpuFocus) select(n.key);
+                  go(i);
+                }}
               >
                 <Icon />
-                {wild ? ["Sanctuary","Archive","River","Chronicle"][i] : name}
+                {wild
+                  ? ["Sanctuary", "Archive", "River", "Chronicle"][i]
+                  : name}
               </button>
             );
           })}
         </nav>
-        {wild&&!reduce&&!film.quiet&&<button className="ew-pause" aria-label={still?"Resume motion":"Pause motion"} onClick={()=>pause(!still)}>{still?<Play/>:<Pause/>}</button>}
-        {wild&&<button className="ew-workshop" aria-pressed={page===4} onClick={()=>go(4)}>Workshop</button>}
+        {wild && !reduce && !film.quiet && (
+          <button
+            className="ew-pause"
+            aria-label={still ? "Resume motion" : "Pause motion"}
+            onClick={() => pause(!still)}
+          >
+            {still ? <Play /> : <Pause />}
+          </button>
+        )}
+        {wild && (
+          <button
+            className="ew-workshop"
+            aria-pressed={page === 4}
+            onClick={() => go(4)}
+          >
+            Workshop
+          </button>
+        )}
         {film.settings}
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>
@@ -528,16 +693,41 @@ function App() {
         </div>
         <WindowControls />
       </header>
-      {!wild && film.depth && <div aria-hidden="true" className="canopy"><Sky /></div>}
+      {!wild && film.depth && (
+        <div aria-hidden="true" className="canopy">
+          <Sky />
+        </div>
+      )}
       <main className={page === 2 ? "exploring" : undefined}>
         <article style={style}>
           {!wild && !film.depth && <Sky />}
-          {data&&<Experience
-            input={{page,data,visible,motion,selected,select:selectArtifact,preferences:p,chapter}}
-            {...{stage,notify,change,title,go,inspect,observation}} graphics={gpu}
-            model={selected===focus?model:undefined}
-            powerLane={key=>{openSettings(0);setPowerLane(key);go(2)}}/>}
-          {data&&data.warnings.length>0&&<div className="ew-alert" role="alert">{data.warnings.join(" · ")}</div>}
+          {data && (
+            <Experience
+              input={{
+                page,
+                data,
+                visible,
+                motion,
+                selected: sameDevice ? selected : "",
+                select: selectArtifact,
+                preferences: p,
+                chapter,
+              }}
+              {...{ stage, notify, change, title, go, inspect, observation }}
+              graphics={gpu}
+              model={selected === focus ? model : undefined}
+              powerLane={(key) => {
+                openSettings(0);
+                setPowerLane(key);
+                go(2);
+              }}
+            />
+          )}
+          {data && data.warnings.length > 0 && (
+            <div className="ew-alert" role="alert">
+              {data.warnings.join(" · ")}
+            </div>
+          )}
           <div className="tools" hidden={wild}>
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
@@ -570,10 +760,22 @@ function App() {
             )}
           </div>
           {page === 3 ? (
-            <Archive metrics={metrics} id={id} select={select} graphicsMode={graphicsMode}
-              lanes={gpu?.archive} activeRun={session.stream.run} annotate={annotate}/>
+            <Archive
+              metrics={metrics}
+              id={id}
+              select={select}
+              graphicsMode={graphicsMode}
+              lanes={gpu?.archive}
+              activeRun={session.stream.run}
+              annotate={annotate}
+              chronicle={wild}
+            />
           ) : page === 2 ? (
-            <Explorer powerLane={powerLane} observationRequest={request} {...{ session, visible, animate, inspect }} />
+            <Explorer
+              powerLane={powerLane}
+              observationRequest={request}
+              {...{ session, visible, animate, inspect }}
+            />
           ) : wild ? null : (
             <div className="camera">
               <Topology
@@ -590,7 +792,11 @@ function App() {
                   />
                 }
                 capabilities={capabilities}
-                {...{ n, choose, live, flat, animate, compact, atlas }}
+                choose={(node) => {
+                  choose(node);
+                  pickAstral(true);
+                }}
+                {...{ n, live, flat, animate, compact, atlas }}
                 samples={frames}
               >
                 {atlas && <Lens n={n} m={rows[focus]} metrics={rows} />}
@@ -598,165 +804,213 @@ function App() {
             </div>
           )}
         </article>
-        {(!wild || page===3)&&page!==2&&(<aside style={style}>
-          <div className="kicker">
-            <ScanLine />
-            {atlas ? "Hardware Atlas" : "Live inspector"}
-            <span>0{nodes.indexOf(n) + 1} / 08</span>
-          </div>
-          <section key={n.key}>
-            <div className="name">
-              <i>
-                <n.Icon />
-              </i>
-              <div>
-                <h2>{animate ? <Title text={n.title} /> : n.title}</h2>
-                <p>{model}</p>
-              </div>
+        {(!wild || page === 3) && page !== 2 && (
+          <aside style={style}>
+            <div className="kicker">
+              <ScanLine />
+              {atlas ? "Hardware Atlas" : "Live inspector"}
+              <span>0{nodes.indexOf(n) + 1} / 08</span>
             </div>
-            {atlas && n.key === "read" && drives.length > 0 && (
-              <div className="drives">
-                {["", ...drives].map((k) => (
-                  <button
-                    key={k}
-                    aria-pressed={focus === (k || "read")}
-                    onClick={() => focusDrive(k)}
-                  >
-                    {k ? "Disk " + k.split(".")[1] : "All disks"}
-                  </button>
-                ))}
+            <section key={n.key}>
+              <div className="name">
+                <i>
+                  <n.Icon />
+                </i>
+                <div>
+                  <h2>{animate ? <Title text={n.title} /> : n.title}</h2>
+                  <p>{model}</p>
+                </div>
               </div>
-            )}
-            <label>{m?.name ?? "Awaiting signal"}</label>
-            <div className="number">
-              {atlas && <Usage metric={rows[focus]} node={n} animate={animate} />}
-              {fmt(value, n.unit)}
-              <small>
-                {value != null ? n.unit : live ? m?.quality : state}
-              </small>
-            </div>
-            {graphicsMode && (n.key === "gpu" || n.key === "temp") && (
-              <button className="boardWatts" disabled={!power}
-                title={power ? "Open NVIDIA power in Dashboard · " + power.driver + " · " + new Date(power.observed / 1000).toLocaleTimeString() : reason}
-                onClick={() => {
-                  if (!power) return;
-                  openSettings(0);
-                  setPowerLane(power.key);
-                  go(2);
-                }}>
-                <PlugZap size={18} />
-                <span>NVIDIA power<small>{power
-                    ? "NVML · " + (power.age / 1e6).toFixed(1) + " s ago"
-                    : reason}</small></span>
-                {power && <b>{power.watts.toFixed(2)} <small>W</small></b>}
-              </button>
-            )}
-            <div className="graph">
-              <Trace n={{ ...n, key: focus }} samples={frames} />
-            </div>
-            <div className="ticks">
-              <span>
-                {observed.length
-                  ? "30 s · " +
-                    fmt(Math.min(...observed), n.unit) +
-                    " – " +
-                    fmt(Math.max(...observed), n.unit)
-                  : "−30 s"}
-              </span>
-              <span>
-                {gpu?.ages[focus] != null
-                  ? (gpu.ages[focus] / 1e6).toFixed(1) + " s at last check"
-                  : b
-                  ? ((s!.age + elapsed) / 1000).toFixed(1) + " s at last check"
-                  : "Waiting"}
-              </span>
-            </div>
-            {n.key === "gpu" && power?.temperature && (
-              <button className="stat" onClick={() => inspect("temp")}
-                title={"NVIDIA NVML · " + new Date(power.temperature.observed / 1000).toLocaleTimeString()}>
-                <span>NVIDIA GPU · NVML</span><b>{power.temperature.value} °C</b>
-              </button>
-            )}
-            {extras.map(([id, v]) => (
-              <button key={id} className="stat" onClick={() => inspect(id)}>
-                <span>{v.name}</span>
-                <b>
-                  {fmt(rows[id]?.value, v.unit)} {v.unit}
-                </b>
-              </button>
-            ))}
-            {n.key === "gpu" &&
-            rows.vtotal?.value &&
-            rows.vram?.value != null ? (
-              <div className="meter">
-                <div
-                  style={{
-                    width: (100 * rows.vram.value) / rows.vtotal.value + "%",
-                  }}
-                />
-              </div>
-            ) : null}
-            {gpuFocus && s?.observation && (
-              <div className="gpu-access">
-                {gpu?.boards.map((board, i) => (
-                  <div key={i} className="stat">
-                    <span>{board.label}</span>
-                    <b title="Most recent Windows device power state">{board.state} · {(board.age/1e6).toFixed(1)} s</b>
-                  </div>
-                ))}
-                <p className="note">{graphicsMode
-                  ? "Windows power state · D0 means awake. Engine usage needs consecutive awake samples."
-                  : "D0 means awake. Choose Graphics and apply for GPU usage and NVIDIA power."}</p>
-                <button onClick={observation}>Graphics &amp; sensors <ArrowUpRight size={15}/></button>
-              </div>
-            )}
-            {notes[n.key] && !(n.key === "temp" && gpu?.gauges.temp) && <p className="note">{notes[n.key]}</p>}
-          </section>
-          <div className="source">
-            <Activity />
-            {m?.source} · {live ? m?.quality : state}
-          </div>
-          <button className="action" onClick={() => go(atlas ? 0 : 1)}>
-            {animate ? (
-              <Light text={atlas ? "Return to core" : "Explore in Atlas"} />
-            ) : atlas ? (
-              "Return to core"
-            ) : (
-              "Explore in Atlas"
-            )}
-            <ArrowUpRight />
-          </button>
-        </aside>)}
-      </main>
-      {!wild&&page!==2&&(<div className="strip">
-        {atlas ? (
-          <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
-        ) : (
-          [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
-            <button
-              style={{ "--c": node.color } as CSSProperties}
-              key={node.key}
-              onClick={() => explore(node)}
-            >
-              <div>
-                <label>
-                  <node.Icon />
-                  {node.label}
-                </label>
-                <b>
-                  {fmt(rows[node.key]?.value, node.unit)}{" "}
-                  <small>{node.unit}</small>
-                </b>
-                {node.key === "gpu" && power && (
-                  <span className="stripWatts">{power.watts.toFixed(2)} W</span>
+              {atlas && n.key === "read" && drives.length > 0 && (
+                <div className="drives">
+                  {["", ...drives].map((k) => (
+                    <button
+                      key={k}
+                      aria-pressed={focus === (k || "read")}
+                      onClick={() => {
+                        focusDrive(k);
+                        pickAstral(true);
+                      }}
+                    >
+                      {k ? "Disk " + k.split(".")[1] : "All disks"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <label>{m?.name ?? "Awaiting signal"}</label>
+              <div className="number">
+                {atlas && (
+                  <Usage metric={rows[focus]} node={n} animate={animate} />
                 )}
+                {fmt(value, n.unit)}
+                <small>
+                  {value != null ? n.unit : live ? m?.quality : state}
+                </small>
               </div>
-              <Usage metric={rows[node.key]} node={node} animate={animate} />
-              <Trace n={node} samples={frames} />
+              {graphicsMode && (n.key === "gpu" || n.key === "temp") && (
+                <button
+                  className="boardWatts"
+                  disabled={!power}
+                  title={
+                    power
+                      ? "Open NVIDIA power in Dashboard · " +
+                        power.driver +
+                        " · " +
+                        new Date(power.observed / 1000).toLocaleTimeString()
+                      : reason
+                  }
+                  onClick={() => {
+                    if (!power) return;
+                    openSettings(0);
+                    setPowerLane(power.key);
+                    go(2);
+                  }}
+                >
+                  <PlugZap size={18} />
+                  <span>
+                    NVIDIA power
+                    <small>
+                      {power
+                        ? "NVML · " + (power.age / 1e6).toFixed(1) + " s ago"
+                        : reason}
+                    </small>
+                  </span>
+                  {power && (
+                    <b>
+                      {power.watts.toFixed(2)} <small>W</small>
+                    </b>
+                  )}
+                </button>
+              )}
+              <div className="graph">
+                <Trace n={{ ...n, key: focus }} samples={frames} />
+              </div>
+              <div className="ticks">
+                <span>
+                  {observed.length
+                    ? "30 s · " +
+                      fmt(Math.min(...observed), n.unit) +
+                      " – " +
+                      fmt(Math.max(...observed), n.unit)
+                    : "−30 s"}
+                </span>
+                <span>
+                  {gpu?.ages[focus] != null
+                    ? (gpu.ages[focus] / 1e6).toFixed(1) + " s at last check"
+                    : b
+                      ? ((s!.age + elapsed) / 1000).toFixed(1) +
+                        " s at last check"
+                      : "Waiting"}
+                </span>
+              </div>
+              {n.key === "gpu" && power?.temperature && (
+                <button
+                  className="stat"
+                  onClick={() => inspect("temp")}
+                  title={
+                    "NVIDIA NVML · " +
+                    new Date(
+                      power.temperature.observed / 1000,
+                    ).toLocaleTimeString()
+                  }
+                >
+                  <span>NVIDIA GPU · NVML</span>
+                  <b>{power.temperature.value} °C</b>
+                </button>
+              )}
+              {extras.map(([id, v]) => (
+                <button key={id} className="stat" onClick={() => inspect(id)}>
+                  <span>{v.name}</span>
+                  <b>
+                    {fmt(rows[id]?.value, v.unit)} {v.unit}
+                  </b>
+                </button>
+              ))}
+              {n.key === "gpu" &&
+              rows.vtotal?.value &&
+              rows.vram?.value != null ? (
+                <div className="meter">
+                  <div
+                    style={{
+                      width: (100 * rows.vram.value) / rows.vtotal.value + "%",
+                    }}
+                  />
+                </div>
+              ) : null}
+              {gpuFocus && s?.observation && (
+                <div className="gpu-access">
+                  {gpu?.boards.map((board, i) => (
+                    <div key={i} className="stat">
+                      <span>{board.label}</span>
+                      <b title="Most recent Windows device power state">
+                        {board.state} · {(board.age / 1e6).toFixed(1)} s
+                      </b>
+                    </div>
+                  ))}
+                  <p className="note">
+                    {graphicsMode
+                      ? "Windows power state · D0 means awake. Engine usage needs consecutive awake samples."
+                      : "D0 means awake. Choose Graphics and apply for GPU usage and NVIDIA power."}
+                  </p>
+                  <button onClick={observation}>
+                    Graphics &amp; sensors <ArrowUpRight size={15} />
+                  </button>
+                </div>
+              )}
+              {notes[n.key] && !(n.key === "temp" && gpu?.gauges.temp) && (
+                <p className="note">{notes[n.key]}</p>
+              )}
+            </section>
+            <div className="source">
+              <Activity />
+              {m?.source} · {live ? m?.quality : state}
+            </div>
+            <button className="action" onClick={() => go(atlas ? 0 : 1)}>
+              {animate ? (
+                <Light text={atlas ? "Return to core" : "Explore in Atlas"} />
+              ) : atlas ? (
+                "Return to core"
+              ) : (
+                "Explore in Atlas"
+              )}
+              <ArrowUpRight />
             </button>
-          ))
+          </aside>
         )}
-      </div>)}
+      </main>
+      {!wild && page !== 2 && (
+        <div className="strip">
+          {atlas ? (
+            <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
+          ) : (
+            [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
+              <button
+                style={{ "--c": node.color } as CSSProperties}
+                key={node.key}
+                onClick={() => explore(node)}
+              >
+                <div>
+                  <label>
+                    <node.Icon />
+                    {node.label}
+                  </label>
+                  <b>
+                    {fmt(rows[node.key]?.value, node.unit)}{" "}
+                    <small>{node.unit}</small>
+                  </b>
+                  {node.key === "gpu" && power && (
+                    <span className="stripWatts">
+                      {power.watts.toFixed(2)} W
+                    </span>
+                  )}
+                </div>
+                <Usage metric={rows[node.key]} node={node} animate={animate} />
+                <Trace n={node} samples={frames} />
+              </button>
+            ))
+          )}
+        </div>
+      )}
       <footer>
         <span>
           <PlugZap />
@@ -779,7 +1033,7 @@ function App() {
         <details>
           <summary>Diagnostics</summary>
           <div className="diagnosticSheet">
-            <Diagnostics {...{stage,p,transition}}/>
+            <Diagnostics {...{ stage, p, transition }} />
             <Inventory data={capabilities} />
             <p>
               Schema {b?.version} · run {b?.run} · sample {b?.seq} · interval{" "}

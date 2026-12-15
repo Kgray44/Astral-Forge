@@ -34,7 +34,9 @@ function stoneShape(family, slot, detail) {
   const rock = carving(),
     trim = carving(),
     jewel = carving();
-  const base = new T.Color(shade);
+  const base = new T.Color(shade)
+    .multiplyScalar(2.55)
+    .add(new T.Color(0x35302b));
   const lip = new T.Color(binding);
   const width = 1.1;
   const height = 0.625;
@@ -49,17 +51,21 @@ function stoneShape(family, slot, detail) {
     return vec(
       Math.sign(u) * width * r * Math.abs(u) ** p,
       Math.sign(v) * height * r * Math.abs(v) ** p,
-      z,
+      z +
+        (r > 0.88
+          ? 0.018 * sin(19 * a + slot) + 0.009 * cos(41 * a - slot)
+          : 0),
     );
   }
   const n = 40 + detail * 12;
   rock.lathe(
     [
       [0, 0.2, 0],
-      [0.85, 0.2, base],
-      [0.89, 0.211, base.clone().multiplyScalar(2)],
-      [0.94, 0.19, base.clone().multiplyScalar(3.9)],
-      [1, 0.101, base.clone().multiplyScalar(2.7)],
+      [0.817, 0.2, base],
+      [0.84, 0.216, base.clone().multiplyScalar(0.4)],
+      [0.89, 0.243, base.clone().multiplyScalar(1.6)],
+      [0.94, 0.203, base.clone().multiplyScalar(2.45)],
+      [1, 0.101, base.clone().multiplyScalar(1.2)],
       [0.98, 0.04, base],
       [1, -0.036, base.clone().multiplyScalar(3.1)],
       [0.9, -0.155, base],
@@ -72,9 +78,10 @@ function stoneShape(family, slot, detail) {
   for (const sign of [0, Math.PI]) {
     trim.lathe(
       [
-        [0.83, 0.202, 0],
-        [0.85, 0.215, lip],
-        [0.866, 0.201, metal],
+        [0.822, 0.213, 0],
+        [0.842, 0.257, lip],
+        [0.868, 0.263, metal],
+        [0.886, 0.225, lip],
       ],
       n / 2,
       map,
@@ -98,8 +105,8 @@ function stoneShape(family, slot, detail) {
   for (let i = 0; i < lobes; i++) {
     const a = (TAU * (i + 0.22 * next())) / lobes;
     const start = map(a, 1.015, 0.075);
-    const kink = map(a + 0.037, 0.941, 0.201);
-    const end = map(a - 0.058, 0.75, 0.207);
+    const kink = map(a + 0.037, 0.941, 0.25);
+    const end = map(a - 0.058, 0.8, 0.229);
     trim.stem(start, kink, 0.027, 0.019, lip);
     trim.stem(kink, end, 0.019, 0.004, lip);
     if (["thermal", "gpu"].includes(family)) {
@@ -163,18 +170,18 @@ function engraved(
   // A dark bevel cuts the inside edge of each stem. Keep the baseline and
   // typographic bounds fixed when the reading goes from one to three digits.
   ctx.font =
-    "600 " +
+    (serif ? "600 " : "400 ") +
     size +
     "px " +
     (serif ? "Georgia, serif" : '"IBM Plex Mono", Consolas, monospace');
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#000";
-  ctx.lineWidth = 4;
+  ctx.lineWidth = size > 45 ? 9 : 5;
   ctx.strokeStyle = "#000";
   ctx.strokeText(str, x, y, width);
-  ctx.fillStyle = "#63584b";
-  ctx.fillText(str, x, y + 2, width);
+  ctx.fillStyle = "#84502c";
+  ctx.fillText(str, x, y + 3, width);
   ctx.fillStyle = ink;
   ctx.fillText(str, x, y, width);
 }
@@ -183,8 +190,7 @@ function inscribe(ctx, data, active) {
   const { label, reading, warning, quality } = data;
   const [, , accent] = stones[data.family];
   const hue = "#" + accent.toString(16).padStart(6, "0");
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, 600, 400);
+  ctx.clearRect(0, 0, 600, 400);
   const available =
     data.metric.value != null &&
     ["Measured", "Estimated", "Derived"].includes(quality);
@@ -214,17 +220,16 @@ function inscribe(ctx, data, active) {
   }
   ctx.stroke();
   ctx.globalAlpha = 1;
+  engraved(ctx, label, 300, 134, 53, 288, active ? "#ffebbb" : "#efd7a4", true);
   engraved(
     ctx,
-    label.toUpperCase(),
+    reading,
     300,
-    134,
-    49,
-    308,
-    active ? "#ffebbb" : "#efd7a4",
-    true,
+    205,
+    reading.length > 7 ? 71 : 80,
+    351,
+    available ? "#ffdda1" : "#b8b6ab",
   );
-  engraved(ctx, reading, 300, 205, 88, 426, available ? "#fff7da" : "#b8b6ab");
   engraved(
     ctx,
     warning ? "WARNING" : quality,
@@ -241,21 +246,30 @@ function inscription(grain, width, height) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const ctx = canvas.getContext("2d");
   const material = finish(grain);
   const mask = new T.CanvasTexture(canvas);
   mask.colorSpace = T.SRGBColorSpace;
   material.emissiveMap = mask;
   material.emissive.set(0xffffff);
-  material.emissiveIntensity = 1.65;
+  material.emissiveIntensity = 0.93;
   material.onBeforeCompile = (shader) => {
     // Suppress sun glare under the glyphs without tinting the rest of the face.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       `
       #include <emissivemap_fragment>
-      float ink = max(emissiveColor.r,max(emissiveColor.g,emissiveColor.b));
-      diffuseColor.rgb *= 1. - ink;
+      float cut = emissiveColor.a;
+      vec2 face = vEmissiveMapUv - .5;
+      // Packed mask alpha marks the chiseled recess, including its dark wall.
+      float worn = sampledDiffuseColor.r;
+      float patina = texture2D(map, vMapUv * 2.9 + .37).g;
+      float fleck = (.44 + worn) * (.64 + patina * .63);
+      float bevel = clamp(.95 + .42 * dFdy(cut) - .18 * dFdx(cut),.59,1.12);
+      diffuseColor.rgb *= (1. - cut*.95) * fleck * (.9 + face.y*.5);
+      roughnessFactor = mix(roughnessFactor,.47,cut);
+      totalEmissiveRadiance *= cut * bevel * (.72 + .42*patina);
+      totalEmissiveRadiance += diffuseColor.rgb * .105;
     `,
     );
   };
@@ -319,6 +333,7 @@ export function createTablet(parent, budget, materials, slot) {
     home.copy(location);
     const drift = frame.page === 0 && !active && !frame.selected ? 0.045 : 0;
     group.position.copy(home);
+    group.scale.setScalar(0.82 + (selected ? (0.18 * inspect) / 1.27 : 0));
     group.position.y += drift * sin(time * 0.69 + slot * 2.7);
     group.position.z += selected ? inspect : -inspect * 0.9;
     group.rotation.y = selected
@@ -329,7 +344,7 @@ export function createTablet(parent, budget, materials, slot) {
     const level = data.level;
     label.material.roughness =
       (shape === "gpu" ? 0.69 : 0.97) - weather.rain * 0.21;
-    label.material.emissiveIntensity = active ? 2.07 : 1.62;
+    label.material.emissiveIntensity = active ? 1.02 : 0.81;
     jewel.uniforms.energy.value = level == null ? 0 : 0.14 + intensity * level;
     jewel.uniforms.fill.value =
       level == null ? -1 : shape === "memory" ? level * 0.87 : 3;
@@ -388,7 +403,7 @@ function slabShapes(count) {
   body.lathe(
     [
       [0, 0.123, 0],
-      [0.94, 0.123, 0x252622],
+      [0.94, 0.123, 0x55534d],
       [0.98, 0.148, 0x61594b],
       [1, 0.066, 0x847660],
       [1, -0.123, 0x393734],
@@ -425,8 +440,7 @@ function slabShapes(count) {
 }
 
 function catalog(ctx, data, cores) {
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, 600, 400);
+  ctx.clearRect(0, 0, 600, 400);
   // Correct for the physically taller inscription surface.
   ctx.save();
   ctx.scale(1, 2 / 3);
