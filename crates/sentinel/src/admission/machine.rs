@@ -26,6 +26,12 @@ impl QualificationLease {
         Self::create(QUALIFICATION_NAME)
     }
 
+    /// A separate single native owner even within an admitted controller job.
+    /// This exclusion alone is never a substitute for the qualification slot.
+    pub fn acquire_observation() -> Result<Self, Fault> {
+        Self::create(r"Global\AstralForge.Observation.v1")
+    }
+
     fn create(name: &str) -> Result<Self, Fault> {
         let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         // SAFETY: terminated local name, default noninheritable security attributes.

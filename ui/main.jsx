@@ -1,185 +1,29 @@
-import {
-  Component,
-  useEffect,
-  useState,
-  useMemo,
-  useRef,
-  useId,
-  memo,
-} from "react";
+import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Cpu,
-  MemoryStick,
-  HardDrive,
   Radio,
-  Microchip,
   Orbit,
   ScanLine,
   Activity,
   Layers,
   ArrowUpRight,
   LayoutList,
-  Thermometer,
-  Waypoints,
   Pause,
   Play,
   ArrowLeft,
-  CircuitBoard,
   Monitor,
   PlugZap,
   Search,
 } from "lucide-react";
-import { Globe, Title, Loads } from "motion-kit";
+import { Title, Loads } from "motion-kit";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 
+import { nodes, Topology, Trace, fmt } from "./scene";
 const pdh = "Windows PDH",
   nv = "NVIDIA NVML",
   os = "Windows · psutil";
-const nodes = [
-  [
-    "busy",
-    "CPU",
-    Cpu,
-    "#78b8ff",
-    25,
-    21,
-    "Processor",
-    "Ryzen AI 7 350",
-    "%",
-    100,
-    pdh,
-    "Processor time",
-  ],
-  [
-    "gpu",
-    "GPU",
-    CircuitBoard,
-    "#5ef3ca",
-    75,
-    21,
-    "Discrete GPU",
-    "GeForce RTX 5070 Laptop",
-    "%",
-    100,
-    nv,
-    "GPU utilization",
-  ],
-  [
-    "memory",
-    "Memory",
-    MemoryStick,
-    "#c4a3ff",
-    15,
-    49,
-    "Memory",
-    "Physical memory",
-    "%",
-    100,
-    os,
-    "In use",
-  ],
-  [
-    "read",
-    "Storage",
-    HardDrive,
-    "#60e7ec",
-    85,
-    49,
-    "Storage",
-    "All disks · aggregate",
-    "MiB/s",
-    250,
-    os,
-    "Read rate",
-  ],
-  [
-    "rx",
-    "Network",
-    Radio,
-    "#7ecaff",
-    25,
-    78,
-    "Network",
-    "All interfaces",
-    "MiB/s",
-    16,
-    os,
-    "Receive rate",
-  ],
-  [
-    "zone",
-    "Thermal",
-    Thermometer,
-    "#ffb880",
-    75,
-    78,
-    "Thermal zone",
-    "ACPI zone · TZ01",
-    "°C",
-    100,
-    pdh,
-    "Zone temperature",
-  ],
-  [
-    "npuW",
-    "NPU",
-    Waypoints,
-    "#bca5ff",
-    50,
-    89,
-    "Neural processor",
-    "NPU compute accelerator",
-    "W",
-    10,
-    pdh,
-    "NPU meter",
-  ],
-  [
-    "igpu",
-    "iGPU",
-    Microchip,
-    "#94deff",
-    50,
-    10,
-    "Integrated GPU",
-    "Radeon 860M",
-    "%",
-    100,
-    pdh,
-    "Engine load",
-  ],
-].map(
-  ([
-    key,
-    label,
-    Icon,
-    color,
-    x,
-    y,
-    title,
-    model,
-    unit,
-    scale,
-    source,
-    metric,
-  ]) => ({
-    key,
-    label,
-    Icon,
-    color,
-    x,
-    y,
-    title,
-    model,
-    unit,
-    scale,
-    source,
-    metric,
-  }),
-);
 const extra = {
   busy: [
     ["cpuW", "CPU power", "W", pdh],
@@ -187,7 +31,7 @@ const extra = {
     ["mhz", "Reported frequency", "MHz", pdh],
   ],
   gpu: [
-    ["temp", "Temperature", "°C", nv],
+    ["temp", "Temperature", "Â°C", nv],
     ["power", "Board power", "W", nv],
     ["graphics", "Graphics clock", "MHz", nv],
     ["vram", "VRAM used", "MiB", nv],
@@ -216,266 +60,13 @@ const all = [
   ...nodes.map((n) => [n.key, n.metric, n.unit, n.source]),
   ...Object.values(extra).flat(),
   ["charge", "Battery charge", "%", os],
-  ["systemW", "System meter · unverified", "W", pdh],
+  ["systemW", "System meter Â· unverified", "W", pdh],
   ["igpuW", "Unassigned GPU meter", "W", pdh],
   ["reasons", "Clock reason mask", "", nv],
-  ["ceiling", "GPU maximum threshold", "°C", nv],
+  ["ceiling", "GPU maximum threshold", "Â°C", nv],
 ];
-const fmt = (v, u) =>
-  v == null
-    ? "—"
-    : v.toFixed(["MHz", "MiB", ""].includes(u) ? 0 : u === "MiB/s" ? 2 : 1);
 const plots = [nodes[0], nodes[1], nodes[2], nodes[5]];
 const empty = {};
-function Trace({ n, samples, big = false }) {
-  const id = useId();
-  const high = ["%", "°C"].includes(n.unit)
-    ? 100
-    : Math.max(1, ...samples.map((d) => d[n.key] || 0)) * 1.1;
-  const groups = [];
-  let last;
-  for (const d of samples) {
-    if (d[n.key] == null) {
-      last = null;
-      continue;
-    }
-    if (!last || d.t - last > 2.4) groups.push([]);
-    groups
-      .at(-1)
-      .push([300 + (d.t - samples.at(-1).t) * 10, 96 - (92 * d[n.key]) / high]);
-    last = d.t;
-  }
-  return (
-    <svg
-      className="trace"
-      viewBox="0 0 302 100"
-      preserveAspectRatio="none"
-      aria-hidden
-    >
-      <defs>
-        <linearGradient id={id} x2="0" y2="1">
-          <stop stopColor={n.color} stopOpacity=".4" />
-          <stop offset="1" stopColor={n.color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {groups.map((g, i) => (
-        <g key={i}>
-          <polygon
-            points={
-              g[0][0] + ",100 " + g.join(" ") + " " + g.at(-1)[0] + ",100"
-            }
-            fill={"url(#" + id + ")"}
-          />
-          <polyline
-            points={g.join(" ")}
-            fill="none"
-            stroke={n.color}
-            strokeWidth="1.65"
-            vectorEffect="non-scaling-stroke"
-          />
-          <circle cx={g.at(-1)[0]} cy={g.at(-1)[1]} r="2.7" fill={n.color} />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-class SafeGlobe extends Component {
-  state = { error: false };
-  static getDerivedStateFromError() {
-    return { error: true };
-  }
-  render() {
-    return this.state.error ? null : this.props.children;
-  }
-}
-const Sky = memo(function Sky() {
-  const stars = useMemo(() => {
-    let seed = 44;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    return Array.from({ length: 1800 }, (_, i) => {
-      const t = rand() * 6.28,
-        r = rand() ** 2 * 100 + 110;
-      const cloud = i > 900;
-      const x = cloud ? 400 + r * Math.cos(t) : rand() * 800,
-        y = cloud ? 300 + r * Math.sin(t) * 0.39 : rand() * 600;
-      return (
-        <circle
-          key={i}
-          cx={x}
-          cy={y}
-          r={rand() ** 4 * 1.1 + 0.24}
-          opacity={rand() * 0.76}
-          fill={i % 3 ? "#b1daff" : "#ad93ff"}
-        />
-      );
-    });
-  }, []);
-  return (
-    <svg
-      className="sky"
-      viewBox="0 0 800 600"
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden
-    >
-      <g transform="rotate(-17 400 300)">{stars}</g>
-    </svg>
-  );
-});
-// Composite small particles independently of the full SVG. Adjust speed in
-// place to avoid restarting each path when a fresh sample arrives.
-function Pulse({ m, value }) {
-  const ref = useRef(),
-    animation = useRef();
-  useEffect(() => {
-    const el = ref.current;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      const x = m.x * 8 - 400,
-        y = m.y * 6 - 300;
-      const frames = Array.from({ length: 41 }, (_, i) => {
-        const t = i / 40,
-          k = t * (1 - t);
-        return {
-          transform:
-            "translate(" +
-            ((t * x - 0.68 * k * y) * width) / 800 +
-            "px," +
-            ((t * y + 0.44 * k * x) * height) / 600 +
-            "px)",
-          opacity: Math.min(1, k * 9),
-        };
-      });
-      const a = animation.current;
-      const next = el.animate(frames, { duration: 6000, iterations: Infinity });
-      next.playbackRate = a?.playbackRate || 1;
-      next.currentTime = a?.currentTime ?? m.x * 61;
-      a?.cancel();
-      animation.current = next;
-    });
-    observer.observe(el.parentNode);
-    return () => {
-      observer.disconnect();
-      animation.current?.cancel();
-    };
-  }, [m]);
-  useEffect(() => {
-    const rate = 1 + 4 * Math.min(1, value / m.scale);
-    const id = requestAnimationFrame(() =>
-      animation.current?.updatePlaybackRate(rate),
-    );
-    return () => cancelAnimationFrame(id);
-  }, [value, m]);
-  return <div ref={ref} className="spark" style={{ color: m.color }} />;
-}
-function Topology({ samples, n, choose, live, flat, animate, compact, atlas }) {
-  const d = live ? samples.at(-1) || empty : empty;
-  return (
-    <div
-      className={"space " + (flat ? "flat " : "") + (atlas ? "focus" : "")}
-      style={{ "--x": n.x + "%", "--y": n.y + "%", "--focus": n.color }}
-    >
-      {!flat && (
-        <>
-          <Sky />
-          <svg
-            className="orbits"
-            viewBox="0 0 800 600"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            {[
-              [-20, 304, 155],
-              [28, 307, 150],
-              [0, 278, 234],
-              [0, 293, 245],
-              [0, 324, 267],
-            ].map(([a, rx, ry], i) => (
-              <ellipse
-                key={i}
-                cx="400"
-                cy="300"
-                rx={rx}
-                ry={ry}
-                transform={"rotate(" + a + " 400 300)"}
-                strokeDasharray={["", "", "", "1 6", "2 16"][i]}
-              />
-            ))}
-            {nodes.map((m) => {
-              const x = m.x * 8,
-                y = m.y * 6;
-              const path =
-                "M400 300 Q" +
-                ((400 + x) / 2 + (300 - y) * 0.34) +
-                " " +
-                ((300 + y) / 2 + (x - 400) * 0.22) +
-                " " +
-                x +
-                " " +
-                y;
-              return (
-                <g key={m.key} style={{ stroke: m.color }}>
-                  <path
-                    d={path}
-                    opacity={n === m ? 0.85 : 0.28}
-                    strokeWidth={n === m ? 2 : 1}
-                  />
-                </g>
-              );
-            })}
-          </svg>
-          {animate &&
-            nodes.map(
-              (m) =>
-                d[m.key] > 0 && <Pulse key={m.key} m={m} value={d[m.key]} />,
-            )}
-          <div className="sun">
-            <div className="corona" />
-            <div className="star" />
-            {animate && (
-              <SafeGlobe>
-                <Globe compact={compact} />
-              </SafeGlobe>
-            )}
-            <div className="ring" />
-            <div className="ring far" />
-            {atlas && (
-              <div className="lens" key={n.key}>
-                <n.Icon />
-                <label>{n.label}</label>
-                <strong>{fmt(d[n.key], n.unit)}</strong>
-                <small>{d[n.key] == null ? "Unavailable" : n.unit}</small>
-                <Trace n={n} samples={samples} big={false} lens />
-              </div>
-            )}
-          </div>
-        </>
-      )}
-      {nodes.map((m) => (
-        <button
-          key={m.key}
-          aria-label={m.label}
-          aria-pressed={m === n}
-          onClick={() => choose(m)}
-          className="node"
-          style={{ "--c": m.color, left: m.x + "%", top: m.y + "%" }}
-        >
-          <i>
-            <m.Icon size={19} />
-          </i>
-          <span>
-            {m.label}
-            <b>
-              {fmt(d[m.key], m.unit)}{" "}
-              <small>{d[m.key] != null ? m.unit : "N/A"}</small>
-            </b>
-          </span>
-          {flat && <Trace samples={samples} n={m} />}
-        </button>
-      ))}
-    </div>
-  );
-}
 function Detail({ n, samples, d, atlas, open, animate }) {
   const v = d[n.key],
     values = samples.map((b) => b[n.key]).filter((a) => a != null);
@@ -504,9 +95,9 @@ function Detail({ n, samples, d, atlas, open, animate }) {
           <Trace samples={samples} n={n} big />
         </div>
         <div className="ticks">
-          <span>−30 s</span>
+          <span>âˆ’30 s</span>
           <span>
-            Peak {values.length ? fmt(Math.max(...values), n.unit) : "—"}
+            Peak {values.length ? fmt(Math.max(...values), n.unit) : "â€”"}
           </span>
           <span>Latest</span>
         </div>
@@ -526,7 +117,7 @@ function Detail({ n, samples, d, atlas, open, animate }) {
         {notes[n.key] && <p className="note">{notes[n.key]}</p>}
         {atlas && (
           <p className="note">
-            30 s window · {values.length} readings ·{" "}
+            30 s window Â· {values.length} readings Â·{" "}
             {values.length
               ? "Mean " +
                 fmt(values.reduce((a, b) => a + b) / values.length, n.unit) +
@@ -538,7 +129,7 @@ function Detail({ n, samples, d, atlas, open, animate }) {
       </section>
       <div className="source">
         <Activity size={15} />
-        {n.source} · {v != null ? "Measured" : "Unavailable"}
+        {n.source} Â· {v != null ? "Measured" : "Unavailable"}
       </div>
       <button className="action" onClick={open}>
         {atlas ? "Return to core" : "Explore in Atlas"}{" "}
@@ -656,7 +247,7 @@ function App() {
         <div className="status">
           <strong className={live ? "on" : ""}>{status}</strong>
           <span>
-            {last ? new Date(last.t * 1000).toTimeString().slice(0, 8) : "—"}
+            {last ? new Date(last.t * 1000).toTimeString().slice(0, 8) : "â€”"}
           </span>
         </div>
       </header>
@@ -751,11 +342,11 @@ function App() {
             ? "Power unknown"
             : d.ac
               ? "AC power"
-              : "Battery"} · {d.charge == null ? "—" : d.charge + "%"}
+              : "Battery"} Â· {d.charge == null ? "â€”" : d.charge + "%"}
         </span>
         <span>
           <Radio />
-          Sentinel · {status} · 1 Hz target
+          Sentinel Â· {status} Â· 1 Hz target
         </span>
         <span>Read only</span>
       </footer>

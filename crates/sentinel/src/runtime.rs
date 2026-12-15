@@ -2,7 +2,7 @@
 //! Use Worker for FFI, crash-prone or potentially blocking adapters.
 use crate::{
     admission::{Budget, Conditions, Governor},
-    hub::Hub,
+    hub::{Committed, Hub},
     schedule::{Adaptive, Scheduler},
     sdk::fault_state,
     v1::*,
@@ -89,12 +89,16 @@ fn commit(
     hub.ingest(b)
 }
 
-pub type Dispatch = Vec<(String, Result<u64, Fault>)>;
+pub type Dispatch<T = u64> = Vec<(String, Result<T, Fault>)>;
+type HostReservation = (Budget, Option<(String, u64)>);
 pub struct Runtime {
     hub: Hub,
     scheduler: Scheduler,
     governor: Governor,
     slots: BTreeMap<String, Slot>,
+    // Host-owned resources (e.g. the native compatibility reader and Echo)
+    // must participate in the same admission decisions as supervised workers.
+    host: BTreeMap<u64, HostReservation>,
     now: Stamp,
 }
 fn health(state: Capability, last_fault: Option<Fault>) -> Health {
@@ -112,11 +116,67 @@ impl Runtime {
             scheduler,
             governor: Governor::default(),
             slots: BTreeMap::new(),
+            host: BTreeMap::new(),
             now,
         })
     }
+    /// Call advance with fresh conditions before reservation or delivery.
+    /// The caller stops the owned resource before releasing its lease.
+    pub fn reserve_host(&mut self, budget: Budget, c: &Conditions) -> Result<u64, Fault> {
+        let id = self.governor.admit(self.now.mono_us, budget.clone(), c)?;
+        self.host.insert(id, (budget, None));
+        Ok(id)
+    }
+    pub fn release_host(&mut self, id: u64) -> bool {
+        self.host.remove(&id).is_some() && self.governor.release(id)
+    }
+    pub fn host_valid(&self, id: u64, c: &Conditions) -> bool {
+        self.host.contains_key(&id) && !self.governor.revoked(self.now.mono_us, c).contains(&id)
+    }
+    /// Commit a single already-acquired host observation without polling it again.
+    /// A host lease cannot take over a worker's catalog or change provider names.
+    pub fn publish(
+        &mut self,
+        id: u64,
+        c: &Conditions,
+        catalog: Catalog,
+        batch: Batch,
+    ) -> Result<u64, Fault> {
+        if !self.host_valid(id, c) {
+            return Err(Fault::Denied);
+        }
+        let (budget, last) = self.host.get_mut(&id).ok_or(Fault::Denied)?;
+        if !budget
+            .activities
+            .contains(&crate::admission::Activity::Background)
+            || batch.stamp != self.now
+            || batch.provider != catalog.provider
+            || catalog.metrics.len() > budget.series as usize
+            || batch.samples.len() > budget.series as usize
+            || catalog
+                .conflicts
+                .iter()
+                .any(|k| !budget.exclusive.contains(k))
+            || self.slots.contains_key(&catalog.provider)
+            || last.as_ref().is_some_and(|(name, when)| {
+                name != &catalog.provider
+                    || self.now.mono_us.saturating_sub(*when) < budget.period_us
+            })
+        {
+            return Err(Fault::Conflict);
+        }
+        catalog.validate()?.check(&catalog, &batch)?;
+        *last = Some((catalog.provider.clone(), self.now.mono_us));
+        if self.hub.discover(&catalog.provider) != Ok(&catalog) {
+            self.hub.register(catalog)?;
+        }
+        self.hub.ingest(batch)
+    }
     pub fn scheduler(&self) -> &Scheduler {
         &self.scheduler
+    }
+    pub fn defer_initial(&mut self, p: &str) {
+        self.scheduler.defer_initial(p, self.now.mono_us);
     }
     pub fn cancel_series(&mut self, p: &str, id: &str) {
         self.scheduler.cancel(p, id);
@@ -134,7 +194,13 @@ impl Runtime {
         cancel: &Cancellation,
     ) -> Result<(), Fault> {
         cancel.check()?;
-        if !text(p) || self.slots.contains_key(p) {
+        if !text(p)
+            || self.slots.contains_key(p)
+            || self
+                .host
+                .values()
+                .any(|(_, last)| last.as_ref().is_some_and(|(name, _)| name == p))
+        {
             return Err(Fault::Conflict);
         }
         let lease = self
@@ -211,6 +277,30 @@ impl Runtime {
         cancel: &Cancellation,
         policy: Option<&dyn Adaptive>,
     ) -> Result<Dispatch, Fault> {
+        self.dispatch(now, c, cancel, policy, |_, cursor| Ok(cursor))
+    }
+
+    /// Same admission, scheduling and cancellation as tick. Capture each
+    /// successful commit before a later job can evict its cursor. At most
+    /// one checked batch per dispatched job, with shared catalogs. No I/O.
+    pub fn tick_records(
+        &mut self,
+        now: Stamp,
+        c: &Conditions,
+        cancel: &Cancellation,
+        policy: Option<&dyn Adaptive>,
+    ) -> Result<Dispatch<Committed>, Fault> {
+        self.dispatch(now, c, cancel, policy, Hub::capture)
+    }
+
+    fn dispatch<T>(
+        &mut self,
+        now: Stamp,
+        c: &Conditions,
+        cancel: &Cancellation,
+        policy: Option<&dyn Adaptive>,
+        capture: impl Fn(&Hub, u64) -> Result<T, Fault>,
+    ) -> Result<Dispatch<T>, Fault> {
         if cancel.check().is_err() {
             self.shutdown();
             return Err(Fault::Cancelled);
@@ -274,7 +364,8 @@ impl Runtime {
                         ids: job.ids,
                         stamp: now.clone(),
                     };
-                    commit(&mut self.hub, slot, &p, &request, b, job.gap)
+                    let cursor = commit(&mut self.hub, slot, &p, &request, b, job.gap)?;
+                    capture(&self.hub, cursor)
                 });
             if let Err(f) = result {
                 self.fault(&p, f)
@@ -286,6 +377,29 @@ impl Runtime {
             return Err(Fault::Cancelled);
         }
         Ok(out)
+    }
+    /// A single explicit request. Return its original committed cursor so
+    /// hosts can forward exactly the checked batch to storage and subscribers.
+    pub fn sample_once(
+        &mut self,
+        p: &str,
+        ids: Vec<String>,
+        cancel: &Cancellation,
+    ) -> Result<u64, Fault> {
+        if !self.hub.discover(p)?.modes.contains(&Mode::OnDemand) {
+            return Err(Fault::Unsupported);
+        }
+        let r = Request::Sample {
+            ids,
+            stamp: self.now.clone(),
+        };
+        let answer = self
+            .invoke(p, r, cancel, true)
+            .and_then(|(_, n)| n.ok_or(Fault::Invalid));
+        if let Err(f) = answer {
+            self.fault(p, f);
+        }
+        answer
     }
     fn invoke(
         &mut self,

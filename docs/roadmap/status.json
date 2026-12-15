@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-15",
   "implementationStarted": true,
   "sentinelContract": {
     "package": "T0",
@@ -9,7 +9,7 @@
     "status": "LOCALLY_VERIFIED",
     "scope": "Shared library, reference OS adapter, replay, isolation and Phase 1 import",
     "evidence": "docs/evidence/sentinel-v1.md",
-    "integration": "Phase 1 adoption and independent T8 qualification pending"
+    "integration": "Phase 1 desktop candidate uses Runtime and Hub. Independent T8 acceptance pending"
   },
   "echoAnalytics": {
     "package": "T7",
@@ -19,7 +19,7 @@
     "scope": "Echo library, offline report, configurable storage and concurrent reads. Hosted synthetic file tests through 10,000 active series.",
     "evidence": "docs/evidence/echo-t7.md",
     "durableEvidence": "docs/evidence/echo-durable.md",
-    "integration": "Single-writer T10 handoff documented. Live adoption, physical calibration and owner review pending"
+    "integration": "T10 desktop candidate writes new epochs with Echo. Physical calibration and owner acceptance pending"
   },
   "etwDiagnostics": {
     "package": "T5",
@@ -27,7 +27,8 @@
     "scope": "Isolated Sentinel v1 adapter and bounded CLI. Memory tracing and recovery locally verified.",
     "evidence": "docs/evidence/etw-t5.md",
     "permissions": "docs/evidence/etw-access-t5.md",
-    "integration": "One-shot T10 worker and read-only inventory implemented. T4 retains PresentMon. Privileged capture and integrated T8 qualification remain unverified."
+    "temporaryDiagnostic": "docs/evidence/etw-uac-t5.md",
+    "integration": "One-shot T10 diagnostic, read-only inventory and explicit per-request UAC implemented. T4 retains PresentMon. See the separate diagnostic receipt for event coverage. Integrated T8 qualification pending."
   },
   "sentinelProfiling": {
     "package": "T6",
@@ -36,15 +37,12 @@
     "evidence": "docs/evidence/profiling-t6.md",
     "integration": "Production host integration, live vendor profiling and independent qualification pending"
   },
-  "telemetryQualification": {
-    "package": "T8",
-    "status": "IN_PROGRESS",
-    "scope": "Pinned T0-T7 lab, Phase 1 and Explorer replay, machine exclusion, synthetic discovery through 100000 series",
-    "evidence": "docs/evidence/qualification-t8.md",
-    "matrix": "qualification/acceptance.json",
-    "providers": "qualification/registry.json",
-    "procedure": "docs/operations/qualification-t10.md",
-    "integration": "Integrated physical trials, stability, licensing and owner acceptance remain open"
+  "firstIgnition": {
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Brand assets, four-act film and standalone preview with simulated device events",
+    "ownerVisualReview": "Art direction selected. Native walkthrough pending",
+    "nativeIntegration": "IN_PROGRESS",
+    "evidence": "docs/evidence/first-ignition.md"
   },
   "phases": [
     {
@@ -54,14 +52,32 @@
       "scope": "Portable AC inventory, low-duty synthetic baselines and live First Light feasibility",
       "evidence": "docs/evidence/first-light.md",
       "decision": "docs/decisions/0001-first-light.md",
-      "ownerVisualReview": "PENDING",
+      "ownerVisualReview": "Initial visual direction approved for Phase 1",
       "homeCalibration": "EXTERNAL_BLOCKED",
       "reactBitsPro": "LOCALLY_VERIFIED"
     },
     {
       "id": 1,
       "name": "Ignite the Core",
-      "status": "PLANNED"
+      "status": "IN_PROGRESS",
+      "scope": "Native Windows collector, bounded raw history, tray and spatial observatory candidate",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "decision": "docs/decisions/0002-ignite-the-core.md",
+      "operations": "docs/operations/ignite-the-core.md",
+      "telemetryExplorer": {
+        "package": "T9",
+        "status": "LOCALLY_VERIFIED",
+        "scope": "Production frontend, offline recording replay, 18,011 recorded Windows descriptors and synthetic directory scaling",
+        "directoryEvidence": "docs/evidence/explorer-scale.md",
+        "evidence": "docs/evidence/telemetry-explorer.md",
+        "nativeProviderMigration": "IN_PROGRESS",
+        "physicalPerformance": "PENDING",
+        "ownerVisualReview": "OWNER_ACCEPTED"
+      },
+      "ownerVisualReview": "OWNER_ACCEPTED",
+      "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
+      "desktopIntegration": "5023814 integrates #16, #23, #28 and #30. Graphics adds PCI-bound NVIDIA watts and temperature. History keeps live Graphics active. Windows rotates bounded pages.",
+      "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {
       "id": 2,
@@ -99,10 +115,69 @@
       "status": "PLANNED"
     }
   ],
+  "nativeWindows": {
+    "package": "T1",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Read-only Sentinel v1 workers, bounded discovery, sampling policy and T9 catalog replay, T1.01 to T1.10",
+    "evidence": "docs/evidence/windows-native.md",
+    "registration": "crates/windows-native/registration.json",
+    "integration": "T10 reads display, audio and event snapshots on demand. Other groups excluded or held. Physical qualification pending"
+  },
   "externalGates": [
     "Connected cooling tray calibration",
     "Home external OLED characterization",
     "Home router/network characterization",
     "Verified OpenAI API entitlement and authorized live test"
-  ]
+  ],
+  "hardwareTelemetry": {
+    "track": "T2",
+    "status": "IMPLEMENTED",
+    "windowsBatteryAndNvme": "LOCALLY_VERIFIED",
+    "hwinfoSm2AndCpuReports": "LOCALLY_VERIFIED",
+    "thermalAdmissionAndLibreHardwareMonitor": "EXTERNAL_BLOCKED",
+    "evidence": "docs/evidence/hardware-t2.md"
+  },
+  "graphicsTelemetry": {
+    "package": "T3",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Standalone Sentinel v1 workers on the reference laptop and synthetic Intel coverage",
+    "evidence": "docs/evidence/gpu-t3.md",
+    "powerAware": {
+      "status": "IMPLEMENTED",
+      "scope": "Power-aware worker admission, T2 sensor exclusion, per-source costs and T10 sampling recommendations",
+      "evidence": "docs/evidence/gpu-power-t3.md"
+    },
+    "integration": "T10 binds passive PnP. Active vendor calls, isolated wake trials, independent electrical measurement and physical Intel qualification pending"
+  },
+  "sentinelGraphics": {
+    "package": "T4",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Sentinel frame provider, two live D3D9 recordings with independent call timing, PresentMon replay and comparison, Explorer tape imports, per-chain statistics, synthetic attribution and First Light frontend timing",
+    "evidence": "docs/evidence/graphics-t4.md",
+    "integration": "Shared collector adoption, physical routing validation and independent T8 qualification pending"
+  },
+  "telemetryQualification": {
+    "package": "T8",
+    "status": "IN_PROGRESS",
+    "scope": "Pinned T0-T7 lab, Phase 1 and Explorer replay, machine exclusion, synthetic discovery through 100000 series",
+    "evidence": "docs/evidence/qualification-t8.md",
+    "matrix": "qualification/acceptance.json",
+    "providers": "qualification/registry.json",
+    "procedure": "docs/operations/qualification-t10.md",
+    "integration": "Integrated physical trials, stability, licensing and owner acceptance remain open"
+  },
+  "telemetryFusion": {
+    "package": "T10",
+    "status": "IN_PROGRESS",
+    "contract": "Sentinel v1",
+    "profileVersion": 1,
+    "profiles": 10,
+    "scope": "Existing native desktop, shared acquisition, Echo history, registered Explorer views, verified T4 capture groups, provider cadence, delivery counters and supervised workers",
+    "operations": "docs/operations/fusion-t10.md",
+    "evidence": "docs/evidence/fusion-t10.md",
+    "physicalPerformance": "EXTERNAL_BLOCKED",
+    "independentAcceptance": "PENDING",
+    "ownerVisualReview": "OWNER_ACCEPTED",
+    "visualScope": "Licensed presentation only. Physical pacing, recovery and measurement remain open."
+  }
 }

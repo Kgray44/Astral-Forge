@@ -30,3 +30,9 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./examples/permissions.ps1
+      - name: Exercise enrollment and rollback without starting the service
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        shell: powershell
+        env:
+          AF_RUNNER_TYPE: ${{ runner.environment }}
+        run: ./Test-DiagnosticsInstaller.ps1

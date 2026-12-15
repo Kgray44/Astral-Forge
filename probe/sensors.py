@@ -12,6 +12,7 @@ import pynvml as nv
 from sensor_owners import SENSOR_TOOLS
 
 MiB = 1024**2
+AERO_GPU = "NVIDIA GeForce RTX 5070 Laptop GPU"
 
 
 def optional(read):
@@ -99,7 +100,7 @@ class Sentinel:
             net.bytes_sent,
         ]
 
-    def sample(self):
+    def sample(self, *, identify_gpu=False):
         start = time.monotonic()
         pdh.CollectQueryData(self.query)
         d = {
@@ -112,6 +113,11 @@ class Sentinel:
             d["zone"] = round(d["zone"] / 10 - 273.15, 2)
         h = self.gpu
         if h:
+            if identify_gpu:
+                # Identify the same NVML handle within this direct read.
+                d["nvml_device"] = nv.nvmlDeviceGetName(h)
+                if d["nvml_device"] != AERO_GPU:
+                    raise InterruptedError("GPU identity unavailable")
             d.update(
                 gpu=optional(lambda: nv.nvmlDeviceGetUtilizationRates(h).gpu),
                 temp=optional(lambda: nv.nvmlDeviceGetTemperature(h, 0)),
@@ -142,7 +148,9 @@ class Sentinel:
                 if 0.1 < now - last < 3
                 else None
             )
-        d.update(t=time.time(), age=time.monotonic() - start)
+        # Legacy age describes this synchronous call, not publisher freshness.
+        elapsed = time.monotonic() - start
+        d.update(t=time.time(), age=elapsed, collection_seconds=elapsed)
         return d
 
 

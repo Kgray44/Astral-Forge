@@ -11,6 +11,8 @@ export const Globe = memo(({ compact }) => (
     nodes={compact ? 540 : 1250}
     connections={4}
     spin={0.54}
+    interactive
+    draggable
     radius={0.426}
     lineOpacity={0.96}
     nodeSize={1.18}
@@ -32,6 +34,30 @@ export function Title({ text }) {
     />
   );
 }
+export const ParticleBar = memo(function ParticleBar({ value, color }) {
+  const data = useMemo(() => [{ label: "Usage", value }], [value]);
+  return (
+    <Chart
+      data={data}
+      max={100}
+      autoplay={false}
+      height={80}
+      barWidth={36}
+      spacing={5.2}
+      grain={4.4}
+      shape="circle"
+      pour="rain"
+      summary={false}
+      labels={false}
+      values={false}
+      surface={false}
+      baseline={false}
+      theme="dark"
+      accentColor={color}
+      interactive={false}
+    />
+  );
+});
 export function Loads({ cpu, gpu, ram }) {
   const data = useMemo(
     () => [

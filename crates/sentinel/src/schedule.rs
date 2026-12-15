@@ -104,6 +104,17 @@ impl Scheduler {
             dropped: 0,
         })
     }
+    /// Current scheduled periods after policy and descriptor checks, in microseconds.
+    /// Several lanes may share one provider. This query never advances a deadline.
+    pub fn periods_us(&self, provider: &str) -> Option<[u64; 2]> {
+        let mut periods = self
+            .lanes
+            .iter()
+            .filter(|((name, _), _)| name == provider)
+            .map(|(_, lane)| lane.period);
+        let first = periods.next()?;
+        Some(periods.fold([first, first], |[min, max], us| [min.min(us), max.max(us)]))
+    }
     pub fn configure(&mut self, hub: &Hub, p: &str, id: &str, period: u64) -> Result<(), Fault> {
         let c = hub.discover(p)?;
         let m = hub.descriptor(p, id)?;
@@ -128,6 +139,15 @@ impl Scheduler {
             },
         );
         Ok(())
+    }
+    /// For adapters whose discovery already reads a complete snapshot, wait
+    /// one requested period before the first scheduled read.
+    pub(crate) fn defer_initial(&mut self, p: &str, now: u64) {
+        for ((provider, _), lane) in &mut self.lanes {
+            if provider == p && lane.due == 0 {
+                lane.due = now.saturating_add(lane.period);
+            }
+        }
     }
     pub fn cancel(&mut self, p: &str, id: &str) {
         self.lanes.remove(&(p.into(), id.into()));

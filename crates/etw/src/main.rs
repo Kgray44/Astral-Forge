@@ -1,4 +1,6 @@
 //! Local diagnostic entry point. Summary only unless --events is supplied.
+#[cfg(windows)]
+mod verify;
 use astral_etw::*;
 use astral_sentinel::{
     admission::{Activity, Conditions, Governor},
@@ -32,27 +34,164 @@ fn ctrl_c(cancel: &Cancellation) -> Result<(), Fault> {
     }
     Ok(())
 }
+#[cfg(windows)]
+fn diagnostics_plan(
+    profiles: &[Profile],
+    verification: bool,
+    supervised: bool,
+    installed: bool,
+) -> Result<(), Fault> {
+    let cancel = Cancellation::default();
+    ctrl_c(&cancel)?;
+    if supervised {
+        verify::barrier(0, &cancel, 128)?;
+    }
+    let result = run_plan(profiles, verification, supervised, installed, &cancel);
+    if supervised {
+        // Keep the outer guard until the observer has closed its reader.
+        verify::barrier(255, &Cancellation::default(), 5)?;
+    }
+    result
+}
+
+#[cfg(windows)]
+fn run_plan(
+    profiles: &[Profile],
+    verification: bool,
+    supervised: bool,
+    installed: bool,
+    cancel: &Cancellation,
+) -> Result<(), Fault> {
+    let mut governor = Governor::default();
+    let origin = Instant::now();
+    let mut complete = true;
+    let mut batch = if installed {
+        Some(diagnostic::ServiceBatch::review(profiles, cancel)?)
+    } else {
+        None
+    };
+    for (i, &profile) in profiles.iter().enumerate() {
+        let index = (i + 1) as u8;
+        cancel.check()?;
+        if supervised && i > 0 {
+            // Settle only before a new prompt, with no elevated worker waiting.
+            let left = std::time::Duration::from_secs(180).saturating_sub(origin.elapsed());
+            verify::barrier(100 + index, cancel, left.as_secs().min(10))?;
+        }
+        if origin.elapsed() > std::time::Duration::from_secs(180) {
+            return Err(Fault::Timeout);
+        }
+        if verification && permissions(profile).elevated != Some(false) {
+            return Err(Fault::Denied);
+        }
+        let mut stimulus = None;
+        let mut lease = None;
+        let mut conditions = Conditions::default();
+        diagnostic::authorize(&mut conditions);
+        eprintln!("Requesting a single {profile:?} trace of up to 2 s. Ctrl+C cancels.");
+        if verification {
+            eprintln!(
+                "Verification enabled. A single local functional probe will run after activation."
+            );
+        }
+        let attempted_at = Instant::now();
+        let admit = |config: Config| {
+            if supervised {
+                verify::barrier(index, cancel, 3)?;
+            }
+            let mut budget = config.budget()?;
+            if origin.elapsed() > std::time::Duration::from_secs(180) {
+                return Err(Fault::Timeout);
+            }
+            if verification {
+                verify::budget(profile, &mut budget, &mut conditions)?;
+            }
+            lease =
+                Some(governor.admit(origin.elapsed().as_micros() as u64, budget, &conditions)?);
+            Ok(())
+        };
+        let ready = || {
+            if verification {
+                if supervised {
+                    eprintln!("T5 active {index}");
+                }
+                let result = verify::trigger(profile, cancel);
+                stimulus = Some(result.is_ok());
+                result?;
+            }
+            Ok(())
+        };
+        let result = match &mut batch {
+            Some(b) => b.request(profile, cancel, admit, ready),
+            None => diagnostic::request_with_signal(profile, cancel, admit, ready),
+        };
+        if supervised {
+            eprintln!("T5 end {index}");
+        }
+        if let Some(id) = lease {
+            governor.release(id);
+        }
+        let report = result.map_err(|failure| {
+            println!("{}", serde_json::json!({
+                "profile":profile, "outcome":"NoReport", "failure":failure, "probe_completed":stimulus,
+                "attempt_ms":attempted_at.elapsed().as_millis()
+            }));
+            failure.fault
+        })?;
+        println!(
+            "{}",
+            serde_json::json!({"outcome":report.outcome(),"report":report,"probe_completed":stimulus,
+                "attempt_ms":attempted_at.elapsed().as_millis()})
+        );
+        let outcome = report.outcome();
+        if outcome != "Observed" {
+            complete = false;
+        }
+        eprintln!("{profile:?} · {outcome}");
+        if !matches!(outcome, "Observed" | "MissingEvents" | "Incomplete")
+            || stimulus == Some(false)
+        {
+            return Err(report.fault.unwrap_or(Fault::Failed));
+        }
+    }
+    if complete {
+        Ok(())
+    } else {
+        Err(Fault::Unavailable)
+    }
+}
 fn run() -> Result<(), Fault> {
     let mut args = std::env::args().skip(1);
     let verb = args.next().unwrap_or_default();
     #[cfg(windows)]
-    if verb == "--etw-lease" {
-        return run_lease(
-            args.next()
-                .and_then(|s| s.parse().ok())
-                .ok_or(Fault::Invalid)?,
-        );
-    }
+    let _qualification = matches!(
+        verb.as_str(),
+        "capture" | "elevated" | "verify" | "verify-nine" | "--idle"
+    )
+    .then(astral_sentinel::admission::machine::QualificationLease::acquire)
+    .transpose()?;
     #[cfg(windows)]
-    let _qualification = matches!(verb.as_str(), "capture" | "--idle")
-        .then(astral_sentinel::admission::machine::QualificationLease::acquire)
-        .transpose()?;
+    if verb == "verify-nine" {
+        let supervised = match args.next().as_deref() {
+            None => false,
+            Some("--supervised") => true,
+            _ => return Err(Fault::Invalid),
+        };
+        let mut args = args.peekable();
+        let installed = supervised && args.next_if(|a| a == "--service").is_some();
+        let profiles = match args.next().as_deref() {
+            None => diagnostic::PROFILES.to_vec(),
+            Some("--only") if supervised => verify::subset(args)?,
+            _ => return Err(Fault::Invalid),
+        };
+        return diagnostics_plan(&profiles, true, supervised, installed);
+    }
     if verb == "--idle" && args.next().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--service] [--only PROFILE ...]] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -76,6 +215,10 @@ fn run() -> Result<(), Fault> {
             serde_json::to_string(&permissions(profile)).map_err(|_| Fault::Failed)?
         );
         return Ok(());
+    }
+    #[cfg(windows)]
+    if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
+        return diagnostics_plan(&[profile], verb == "verify", false, false);
     }
     if verb != "capture" {
         return Err(Fault::Invalid);
@@ -198,6 +341,10 @@ fn run() -> Result<(), Fault> {
     Ok(())
 }
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Some(code) = diagnostic::worker_exit(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        return ExitCode::from(code);
+    }
     if let Err(e) = run() {
         eprintln!("ETW diagnostic ended: {e:?}");
         ExitCode::FAILURE

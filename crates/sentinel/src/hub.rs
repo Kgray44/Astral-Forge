@@ -46,6 +46,14 @@ impl Entry {
             .ok_or(Fault::Unavailable)
     }
 }
+/// A checked observation for immediate forwarding. The catalog is shared
+/// with the original registration, even across hot history eviction.
+pub struct Committed {
+    pub cursor: u64,
+    pub catalog: Arc<Catalog>,
+    pub batch: Batch,
+}
+
 struct Record {
     cursor: u64,
     catalog: Arc<Catalog>,
@@ -144,6 +152,18 @@ impl Hub {
     pub fn descriptor(&self, provider: &str, id: &str) -> Result<&Descriptor, Fault> {
         let e = self.entries.get(provider).ok_or(Fault::Unavailable)?;
         e.index.metric(&e.catalog, id)
+    }
+    pub(crate) fn capture(&self, cursor: u64) -> Result<Committed, Fault> {
+        let r = self
+            .records
+            .back()
+            .filter(|r| r.cursor == cursor)
+            .ok_or(Fault::Unavailable)?;
+        Ok(Committed {
+            cursor,
+            catalog: r.catalog.clone(),
+            batch: r.batch.clone(),
+        })
     }
     pub fn evidence(&self, cursor: u64) -> Option<(&Catalog, &Batch)> {
         self.records

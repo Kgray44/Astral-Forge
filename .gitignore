@@ -24,3 +24,6 @@ target/
 __pycache__/
 .private/
 output/playwright/
+native/gen/
+*.quarantine
+*.sqlite-journal
