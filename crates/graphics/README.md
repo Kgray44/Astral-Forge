@@ -97,3 +97,5 @@ All statistics are derived locally on finite positive intervals in milliseconds.
 | refresh | Count observed display durations longer than one nominal refresh period plus 0.1 ms rounding tolerance. This is a budget comparison, not an actual missed VBlank. Requested sync interval, flags and tearing permission are retained. VRR engagement is unavailable. Irregular pacing and tearing permission cannot establish it |
 
 Only reported Intel XeSS-FG and AMD AFMF types count as generated. Repeated and unknown types are not assumed generated. Generated presentations, display events and application work can have different counts. Neither per-frame GPU wait nor an isolated display latency establishes a bottleneck.
+
+[Offline three-pair pacing comparison](docs/pacing.md) reads closed v2 study receipts only.

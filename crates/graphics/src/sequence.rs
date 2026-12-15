@@ -211,13 +211,12 @@ fn export(dir: &Path, m: Manifest) -> Result<VerifiedTape, Fault> {
     })
 }
 
-/// The host supplies an absolute local sequence.json path from its native picker.
-/// Only fixed filenames in the first run and its declared sibling are read.
-/// No historical, single-manifest or raw-stream fallback. Call off the UI thread.
-pub fn open_sequence(marker: &Path) -> Result<Vec<VerifiedTape>, Fault> {
+pub mod pacing;
+
+fn local_parent<'a>(marker: &'a Path, name: &str) -> Result<&'a Path, Fault> {
     require(
         marker.is_absolute()
-            && marker.file_name() == Some("sequence.json".as_ref())
+            && marker.file_name() == Some(name.as_ref())
             && !marker
                 .components()
                 .any(|c| matches!(c, Component::ParentDir)),
@@ -227,15 +226,23 @@ pub fn open_sequence(marker: &Path) -> Result<Vec<VerifiedTape>, Fault> {
         matches!(marker.components().next(),Some(Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_))),
     )?;
     let dir = marker.parent().ok_or(Fault::Invalid)?;
+    for ancestor in dir.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        plain(ancestor, true)?;
+    }
+    Ok(dir)
+}
+
+/// The host supplies an absolute local sequence.json path from its native picker.
+/// Only fixed filenames in the first run and its declared sibling are read.
+/// No historical, single-manifest or raw-stream fallback. Call off the UI thread.
+pub fn open_sequence(marker: &Path) -> Result<Vec<VerifiedTape>, Fault> {
+    let dir = local_parent(marker, "sequence.json")?;
     let root = dir.parent().ok_or(Fault::Invalid)?;
     let first = dir
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or(Fault::Invalid)?;
     require(run_id(first))?;
-    for ancestor in dir.ancestors().collect::<Vec<_>>().into_iter().rev() {
-        plain(ancestor, true)?;
-    }
     let receipt = read(marker, MARKER_LIMIT)?;
     let hashes: BTreeMap<String, String> = parse(&receipt)?;
     require((1..=2).contains(&hashes.len()) && hashes.contains_key(first))?;
