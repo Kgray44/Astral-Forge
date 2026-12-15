@@ -218,8 +218,38 @@ export class Stream {
     b.revision++;
   }
 }
+type ClockDomain = Pick<Batch["stamp"], "boot" | "run">;
+
+// An installed catalog alone says nothing about which clock produced a
+// reading. Only a sample from the current subscription can bind a live lane.
+export function liveClock(s: Series, activeRun: string) {
+  const p = s.latest;
+  const stamp = (p?.raw as { stamp?: ClockDomain } | undefined)?.stamp;
+  if (!activeRun || !stamp?.boot || p?.run !== activeRun || stamp.run !== activeRun)
+    return undefined;
+  return { boot: stamp.boot, run: activeRun };
+}
+
+// Offline consumers pass a lane already populated by Sentinel. The Dashboard
+// also supplies its subscription run so a retired lane cannot bind a request.
+export function historical(
+  page: EpochPage,
+  s: Series,
+  activeRun = s.latest?.run ?? "",
+) {
+  const clock = liveClock(s, activeRun);
+  if (!clock)
+    return { points: [], message: "Waiting for a sample in this session" };
+  return historyForSession(page, s, clock);
+}
+
 // Do not graft a predecessor's values onto a replacement device or new unit.
-export function historical(page: EpochPage, s: Series) {
+export function historyForSession(
+  page: EpochPage,
+  s: Series,
+  clock: ClockDomain,
+) {
+  check(clock.boot && clock.run);
   const points: Reading[] = [];
   const raw = s.raw as {
     provider_version: string;
@@ -227,10 +257,7 @@ export function historical(page: EpochPage, s: Series) {
     device: Catalog["devices"][number];
   };
   let excluded = 0;
-  const run = s.latest?.run ?? page.epochs.at(-1)?.batches.at(-1)?.stamp.run;
-  const boot =
-    (s.latest?.raw as { stamp?: { boot?: string } } | undefined)?.stamp?.boot ??
-    page.epochs.at(-1)?.batches.at(-1)?.stamp.boot;
+  const { boot, run } = clock;
   for (const { catalog, batches } of page.epochs) {
     const b = new Book(),
       wire = new Sentinel(b);

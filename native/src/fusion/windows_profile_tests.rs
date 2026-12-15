@@ -81,6 +81,47 @@ fn pressure_and_cancellation_do_not_dispatch_windows_work() {
     assert!(f.projection.directory.manifest().unwrap().is_empty());
 }
 
+#[test]
+fn manual_and_rotation_share_attempts_even_across_failed_epochs() {
+    let start = Instant::now();
+    let mut manual = WindowsStarts::default();
+    let period = Duration::from_secs(30);
+    for source in [Source::Display, Source::Audio, Source::Events] {
+        assert_eq!(manual.claim(source, start), Ok(()));
+    }
+    let mut rotating = std::mem::take(&mut manual);
+    for source in [Source::Display, Source::Audio, Source::Events] {
+        let before = start + period - Duration::from_micros(1);
+        assert_eq!(
+            rotating.claim(source, before),
+            Err(Duration::from_micros(1))
+        );
+        assert_eq!(rotating.claim(source, start + period), Ok(()));
+    }
+    manual = std::mem::take(&mut rotating);
+    assert_eq!(manual.claim(Source::Events, start + period), Err(period));
+    assert_eq!(manual.claim(Source::Events, start + period * 2), Ok(()));
+}
+
+#[test]
+fn fresh_windows_epoch_respects_cooldown_before_worker_discovery() {
+    let (mut f, c) = rotation();
+    let now = Instant::now();
+    for source in [Source::Display, Source::Audio, Source::Events] {
+        f.windows_starts.claim(source, now).unwrap();
+    }
+    // A missing executable would immediately register a fault if opened.
+    f.install = std::env::current_exe().unwrap();
+    for _ in 0..5 {
+        f.windows_step(&c, false, &mut |_, _| panic!("unexpected delivery"));
+        f.stamp.mono_us += SECOND;
+    }
+    for row in f.windows_states() {
+        let task = matches!(row.provider.as_str(), "windows.process" | "windows.thread");
+        assert_eq!(row.retry_ms.is_some(), task, "{}", row.provider);
+    }
+}
+
 fn page(sequence: u64, index: usize) -> Batch {
     Batch {
         provider: "windows.process".into(),

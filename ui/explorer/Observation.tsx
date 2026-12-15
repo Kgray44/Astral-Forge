@@ -221,7 +221,7 @@ export function Observation({ session }: { session: Session }) {
         {rotating.length > 0 && <p>
           {rotating.length} rotating groups · {rotating.reduce((sum,p) =>
             sum + (p.health?.diagnostics.selected ?? 0), 0)} selected across the latest pages.
-          A pass covers multiple pages. Retired tasks leave the live catalog.
+          Catalog shows the latest page of each group. A pass can cover many pages. Earlier pages age out of the live view.
         </p>}
         {session.error && <p role="alert">{session.error}</p>}
         {session.stream.providers.map((p) => (

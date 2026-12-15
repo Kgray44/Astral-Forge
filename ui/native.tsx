@@ -350,6 +350,18 @@ function App() {
       gpu: rows.gpu?.value ?? null, igpu: rows.igpu?.value ?? null,
       temp: rows.temp?.value ?? null }
   ] : history;
+  if (graphicsMode) {
+    for (const key of ["gpu", "igpu", "temp"]) {
+      if (gpu?.gauges[key]) continue;
+      const isTemp = key === "temp";
+      metrics[key] = {
+        name: isTemp ? "Node 0 temperature" : "Busiest engine",
+        device: gpu?.devices[isTemp ? "gpu" : key] ?? "pending." + key,
+        source: isTemp ? "Windows KMT" : "Windows DXCore",
+        value: null, unit: isTemp ? "°C" : "%", quality: "Missing",
+      };
+    }
+  }
   const drives = !atlas
     ? []
     : Object.keys(metrics).filter(
@@ -368,14 +380,14 @@ function App() {
           ? "Physical disks"
           : m?.device.split(".").slice(0, 2).join(" ") + " · " + m?.name,
       rx: "Adapters excluding loopback and filters",
-      temp: gpu?.labels.temp ?? "NVML inactive",
+      temp: gpu?.labels.temp ?? (graphicsMode ? "Waiting for a driver report" : "NVML inactive"),
       memory: "Physical memory",
       igpu: gpu?.labels.igpu ?? "Integrated graphics",
       npuW: "Neural processor",
     } as Record<string, string | undefined>
   )[n.key];
   const extras =
-    page === 2 || (gpuFocus && !gpu?.gauges[focus] && value == null)
+    page === 2 || (gpuFocus && !graphicsMode && value == null)
       ? []
       : Object.entries(metrics).filter(
           ([id, v]) =>
@@ -590,7 +602,7 @@ function App() {
               </span>
             </div>
             {extras.map(([id, v]) => (
-              <button key={id} className="stat" onClick={() => gpu?.gauges[id] ? go(2) : inspect(id)}>
+              <button key={id} className="stat" onClick={() => graphicsMode && gpuFocus ? go(2) : inspect(id)}>
                 <span>{v.name}</span>
                 <b>
                   {fmt(rows[id]?.value, v.unit)} {v.unit}
@@ -642,7 +654,7 @@ function App() {
       </main>
       {page!==2&&(<div className="strip">
         {atlas ? (
-          <Atlas n={n} metrics={metrics} live={live} inspect={(key) => gpu?.gauges[key] ? go(2) : inspect(key)} />
+          <Atlas n={n} metrics={metrics} live={live} inspect={(key) => graphicsMode && gpuFocus ? go(2) : inspect(key)} />
         ) : (
           [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
             <button

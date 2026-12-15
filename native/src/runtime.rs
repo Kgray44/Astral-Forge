@@ -1,7 +1,7 @@
 use crate::{
     archive::{self, Archive, Permit, Record},
     directory::Directory,
-    fusion::{Fusion, Subscription, Update},
+    fusion::{Fusion, Subscription, Update, WindowsStarts},
     metrics::{ticks, Batch},
     observation::{Policy, Selection, Source},
     store::{History, Limits, Request},
@@ -243,10 +243,16 @@ fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, perm
 }
 // Finish the outgoing epoch while its host still owns the storage budget.
 // Blocking is reserved for a transition or shutdown, never ordinary delivery.
-fn drain(fusion: &mut Option<Fusion>, events: &SyncSender<Event>, permit: &Permit) {
-    if fusion.is_none() {
+fn drain(
+    fusion: &mut Option<Fusion>,
+    events: &SyncSender<Event>,
+    permit: &Permit,
+    starts: &mut WindowsStarts,
+) {
+    let Some(active) = fusion.as_mut() else {
         return;
-    }
+    };
+    *starts = std::mem::take(&mut active.windows_starts);
     let (tx, ack) = mpsc::sync_channel(1);
     if events.send(Event::Drain(tx)).is_ok() {
         let _ = ack.recv();
@@ -268,14 +274,14 @@ fn sampler(
     let mut epoch = 0;
     let mut dropped = 0;
     // Scope cooldowns to the desktop lifetime, including profile changes.
-    let mut deadlines = std::collections::BTreeMap::new();
+    let mut starts = WindowsStarts::default();
     loop {
         let (paused, selection, generation) = {
             let s = state.lock().unwrap();
             (s.paused, s.observation, s.epoch)
         };
         if epoch != generation {
-            drain(&mut fusion, &events, &permit);
+            drain(&mut fusion, &events, &permit, &mut starts);
             epoch = generation;
             due = Instant::now();
         }
@@ -284,13 +290,15 @@ fn sampler(
             let result =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<(), Fault> {
                     if fusion.is_none() {
-                        fusion = Some(Fusion::new(
+                        let mut next = Fusion::new(
                             directory.clone(),
                             selection,
                             permit.clone(),
                             bytes,
                             cancel.clone(),
-                        )?);
+                        )?;
+                        next.windows_starts = std::mem::take(&mut starts);
+                        fusion = Some(next);
                     }
                     let flush = selection.policy()?.flush;
                     let loss = state.lock().unwrap().dropped;
@@ -309,7 +317,7 @@ fn sampler(
                     })
                 }));
             if !matches!(result, Ok(Ok(()))) {
-                drain(&mut fusion, &events, &permit);
+                drain(&mut fusion, &events, &permit, &mut starts);
                 if cancel.check().is_err() {
                     break;
                 }
@@ -367,12 +375,7 @@ fn sampler(
                             return Err(Fault::Denied);
                         }
                     }
-                    let t = Instant::now();
-                    if deadlines.get(&source).is_some_and(|until| *until > t) {
-                        return Err(Fault::Exhausted);
-                    }
                     let f = fusion.as_mut().ok_or(Fault::Unavailable)?;
-                    deadlines.insert(source, t + Duration::from_secs(source.period()));
                     let r = f.read_once(source)?;
                     let n = r.batch.samples.len();
                     let mut s = state.lock().map_err(|_| Fault::Failed)?;
@@ -396,7 +399,7 @@ fn sampler(
             _ => (),
         }
     }
-    drain(&mut fusion, &events, &permit);
+    drain(&mut fusion, &events, &permit, &mut starts);
 }
 impl Engine {
     pub fn start(path: PathBuf) -> Self {

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import { historical, type EpochPage } from "./stream.ts";
-import { priorLanes, sampleDetails, type PriorLane } from "./replay.ts";
+import { historical, liveClock, type EpochPage } from "./stream.ts";
+import { historyKey, priorLanes, sampleDetails, type PriorLane } from "./replay.ts";
 import type { History } from "../contract.ts";
 import {
   nativeReading,
@@ -140,18 +140,19 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
   const latest = book.live ? Date.now() * 1000 : book.last;
   const end = prior ? Math.max(duration, frozen ?? latest) : frozen ?? latest,
     start = end - duration;
-  const metricKeys = useMemo(
-    () => keys.map((k) => book.channels.get(k)),
-    [book, keys, book.catalog],
-  );
+  const metricKeys = keys.map((k) => book.channels.get(k));
+  const pins = retrieval ? historyKey(metricKeys, activeRun, prior) : "";
   // Invalidate old results during render, before effects or late IPC replies
   // can put a different time window or catalog under the selected heading.
   const request = useMemo(
-    () =>
-      retrieval
-        ? { start, end, metricKeys, prior, activeRun }
-        : undefined,
-    [retrieval, start, end, metricKeys, prior, activeRun],
+    () => {
+      if (!retrieval) return;
+      // Book retires old Series objects in place. Keep the bound sample
+      // and definition stable until this window's pending replies finish.
+      const snapshot = metricKeys.map((s) => s && { ...s, points: [] });
+      return { start, end, metricKeys: snapshot, prior, activeRun };
+    },
+    [retrieval, start, end, pins, prior, activeRun],
   );
   const [result, show] = useState<{
     request: typeof request;
@@ -187,6 +188,13 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
           continue;
         }
         if (s.provider !== "Phase 1" && s.provider !== "Astral Forge UI") {
+          if (!prior && !liveClock(s, activeRun)) {
+            lanes.set(s.key, {
+              points: [],
+              message: "Waiting for a sample in this session",
+            });
+            continue;
+          }
           try {
             const page = await invoke<EpochPage>("echo_series", {
               provider: s.provider,
@@ -195,7 +203,7 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
               end: Math.floor(end),
             });
             if (cancelled) return;
-            if (!prior) lanes.set(s.key, historical(page, s));
+            if (!prior) lanes.set(s.key, historical(page, s, activeRun));
             else if (page.truncated) {
               lanes.set(s.key, {
                 points: [],

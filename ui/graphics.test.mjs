@@ -97,6 +97,10 @@ test("DXCore adapter residency, isolated KMT temperature and expiry", () => {
   const temp = add(dxgi,device,"KMTQAITYPE_ADAPTERPERFDATA.Temperature",572,"deciC");
   assert.equal(view().gauges.vram.value,1024);
   assert.equal(view().gauges.temp.value,57.2);
+  const counter = add(summary,device,"busiest_engine_pct",null,"%");
+  counter.latest.quality = "Missing";
+  assert.equal(view().gauges.gpu,undefined);
+  assert.equal(view().gauges.temp.value,57.2);
   temp.age = 90e6;
   assert.equal(view().gauges.temp,undefined);
   temp.age = 0;

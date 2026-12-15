@@ -264,7 +264,26 @@ impl Drop for TraceLease {
     }
 }
 
+// Only the sampler owns this map. Transfer it across Fusion epochs, including
+// failed ticks, without retaining a worker, cursor, or previous run's readings.
+#[derive(Default)]
+pub(crate) struct WindowsStarts(BTreeMap<Source, Instant>);
+
+impl WindowsStarts {
+    fn claim(&mut self, source: Source, now: Instant) -> Result<(), Duration> {
+        if let Some(&until) = self.0.get(&source) {
+            if until > now {
+                return Err(until - now);
+            }
+        }
+        self.0
+            .insert(source, now + Duration::from_secs(source.period()));
+        Ok(())
+    }
+}
+
 pub struct Fusion {
+    pub(crate) windows_starts: WindowsStarts,
     trace: Option<TraceLease>,
     projection: Projection,
     host: Runtime,
@@ -436,6 +455,7 @@ impl Fusion {
             )?,
             gpu: gpu::Gate::for_profile(selection.profile),
             windows: windows::Rotation::default(),
+            windows_starts: WindowsStarts::default(),
             changes: Default::default(),
             lost_changes: 0,
             clock,
@@ -712,6 +732,9 @@ impl Fusion {
         if !self.policy.sources.contains(&s) || !s.manual() {
             return Err(Fault::Denied);
         }
+        self.windows_starts
+            .claim(s, Instant::now())
+            .map_err(|_| Fault::Exhausted)?;
         self.cancel.check()?;
         let now = metrics::ticks();
         let t = now * 1000;

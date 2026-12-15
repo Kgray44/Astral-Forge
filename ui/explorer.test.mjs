@@ -17,7 +17,7 @@ import {
   fileLimit,
 } from "./explorer/recordings.ts";
 import { Session, loadDashboards } from "./explorer/session.ts";
-import { priorLanes, sampleDetails } from "./explorer/replay.ts";
+import { historyKey, priorLanes, sampleDetails } from "./explorer/replay.ts";
 
 const identity = { provider: "fixture", provider_version: "1", generation: 1 };
 function catalog(n = 1) {
@@ -670,6 +670,7 @@ test("Echo history rejects replacement anchors and splits catalog epochs", () =>
   const book = new Book(),
     wire = new Sentinel(book);
   wire.catalog(catalog());
+  wire.batch(batch());
   const other = catalog();
   other.devices[0].anchor.Persistent = "new cpu";
   const result = historical(
@@ -758,6 +759,71 @@ test("history compares full definitions and clock domains across runs", () => {
   );
   assert.deepEqual(output.points, []);
   assert.match(output.message, /excluded/);
+});
+
+test("an unsampled replacement cannot bind ordinary History to an Echo reply", () => {
+  const book = new Book(true);
+  const wire = new Sentinel(book);
+  wire.catalog(catalog());
+  wire.batch(batch());
+  const old = book.channels.get(key);
+  const page = {
+    truncated: false,
+    epochs: [{ catalog: catalog(), batches: [batch()] }],
+  };
+  // A sampled lane is valid for offline replay, but not for another live run.
+  assert.equal(historical(page, old).points.length, 1);
+  assert.deepEqual(historical(page, old, "next").points, []);
+  assert.deepEqual(historical(page, old, "").points, []);
+  wire.catalog({ ...catalog(), generation: 2 });
+  const fresh = book.channels.get(key);
+  assert.equal(fresh.latest, undefined);
+  assert.deepEqual(historical(page, old).points, []);
+  assert.deepEqual(historical(page, fresh).points, []);
+  assert.deepEqual(historical(page, fresh, "next").points, []);
+  assert.deepEqual(historical(page, fresh, "r").points, []);
+  const explicit = priorLanes(page, fresh, "next");
+  assert.equal(explicit.get(JSON.stringify(["b", "r"])).points.length, 1);
+
+  const next = { ...batch(), generation: 2 };
+  next.stamp.run = "next";
+  wire.batch(next);
+  const other = structuredClone(next);
+  other.stamp.boot = "different-boot";
+  const c = { ...catalog(), generation: 2 };
+  page.epochs.unshift({ catalog: c, batches: [next] });
+  page.epochs.push({ catalog: c, batches: [other] });
+  const points = historical(page, fresh, "next").points;
+  assert.deepEqual(points.map((p) => p.raw.stamp), [next.stamp]);
+  const unbound = structuredClone(fresh);
+  delete unbound.latest.raw.stamp.boot;
+  assert.deepEqual(historical(page, unbound, "next").points, []);
+});
+
+test("history requests track pinned definitions and clocks, not catalog traffic", () => {
+  const book = new Book(true);
+  const wire = new Sentinel(book);
+  wire.catalog(catalog());
+  const pins = () => [book.channels.get(key)];
+  const current = () => historyKey(pins(), "r", false);
+  const waiting = current();
+  const prior = historyKey(pins(), "r", true);
+  wire.batch(batch());
+  const bound = current();
+  assert.notEqual(bound, waiting);
+  assert.notEqual(bound, prior);
+  assert.equal(historyKey(pins(), "r", true), prior);
+  wire.catalog({ ...catalog(), provider: "unrelated" });
+  wire.batch(batch(2, [sample("id0", { Gauge: 91 })]));
+  assert.equal(current(), bound);
+  assert.notEqual(historyKey(pins(), "another-run", false), bound);
+  assert.notEqual(historyKey([undefined], "r", false), bound);
+  const replacement = { ...catalog(), generation: 2 };
+  replacement.metrics[0].original_id = "other";
+  wire.catalog(replacement);
+  wire.batch({ ...batch(3), generation: 2 });
+  assert.notEqual(current(), bound);
+  assert.notEqual(historyKey(pins(), "r", true), prior);
 });
 
 test("a prior Dashboard session binds both clocks and never borrows a live sample", () => {

@@ -63,6 +63,13 @@ jobs:
           foreach ($group in "audio","events","display","process","thread") {
             New-Item -ItemType HardLink -Path "native/target/debug/astral-windows-$group.exe" -Target (Resolve-Path "native/target/debug/astral-windows.exe") -ErrorAction Stop
           }
+      - name: Verify two rotating Windows task pages through the staged desktop workers
+        timeout-minutes: 4
+        env:
+          AF_SMOKE_MEMORY: '1'
+          AF_HOSTED_WINDOWS_ROTATION: '1'
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: cargo test --locked --manifest-path native/Cargo.toml --lib --features smoke fusion::windows::hosted::installed_rotation -- --ignored --exact --nocapture
       - run: npm run check
       - uses: actions/setup-python@v5
         with:

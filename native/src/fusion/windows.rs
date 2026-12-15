@@ -569,6 +569,20 @@ impl Fusion {
             Ok(p) => p,
             Err(f) => return self.windows_failed(i, f),
         };
+        // Only charge a new page. The paired interval read above belongs
+        // to the same visit, even when its source is also a manual group.
+        if !task(GROUPS[i]) {
+            let Some(source) = Source::ALL
+                .into_iter()
+                .find(|s| s.manual() && s.id() == p.provider)
+            else {
+                return self.windows_failed(i, Fault::Invalid);
+            };
+            if let Err(wait) = self.windows_starts.claim(source, Instant::now()) {
+                self.windows.slots[i].due = now.saturating_add(wait.as_micros() as u64);
+                return;
+            }
+        }
         if let Err(f) = self.windows_open(i, &p, c) {
             self.windows_failed(i, f);
             return;
@@ -603,6 +617,9 @@ impl Fusion {
         }
     }
 }
+
+#[cfg(test)]
+mod hosted;
 
 #[cfg(test)]
 mod tests {

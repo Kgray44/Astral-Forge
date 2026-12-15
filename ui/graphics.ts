@@ -9,13 +9,14 @@ export type GraphicsView = {
   gauges: Record<string, Metric>;
   labels: Record<string, string>;
   ages: Record<string, number>;
+  devices: Record<string,string>;
   expires: number;
 };
 
 // Read the existing live subscription. Never join a PCI device to a boot LUID
 // by label or by vendor. The host owns the power gate and counter calculation.
 export function graphicsView(book: Book, stream: Stream, now: number): GraphicsView {
-  const view: GraphicsView = { boards: [], gauges: {}, labels: {}, ages: {}, expires: Infinity };
+  const view: GraphicsView = { boards: [], gauges: {}, labels: {}, ages: {}, devices: {}, expires: Infinity };
   if (!book.live || book.status !== "Live" || !stream.run || book.snapshot?.paused) return view;
   const enabled = (provider: string) => stream.providers.some(p =>
     p.provider === provider && p.status === "Active" && p.health?.state === "Available");
@@ -60,19 +61,24 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
         ids.some(x => x == null || !Number.isInteger(x) || x <= 0 || x >= 65535)) {
       view.gauges = {};
       view.labels = {};
+      view.devices = {};
       return view;
     }
     const key = i ? "igpu" : "gpu";
     if (usage.filter(other => book.channels.get(keyOf(engines, other.device + "/integrated"))?.latest?.number === i).length !== 1) continue;
     const value = field("busiest_engine_pct", "Gauge");
-    if (s.unit !== "%" || s.origin !== "Derived" || (complete !== 0 && complete !== 1) ||
-        value == null || !(value >= 0 && value <= 100)) continue;
-    view.ages[key] = age(s, 3e6)!;
+    // A missing load delta must not hide a valid, independently observed
+    // adapter gauge. Identity still has to match this exact live epoch.
     view.labels[key] = s.label;
-    view.gauges[key] = {
-      name: "Busiest engine" + (complete ? "" : " · partial coverage"),
-      source: "Windows DXCore", device: id, quality: "Derived", unit: "%", value
-    };
+    if (s.unit === "%" && s.origin === "Derived" && (complete === 0 || complete === 1) &&
+        value != null && value >= 0 && value <= 100) {
+      view.ages[key] = age(s, 3e6)!;
+      view.gauges[key] = {
+        name: "Busiest engine" + (complete ? "" : " · partial coverage"),
+        source: "Windows DXCore", device: id, quality: "Derived", unit: "%", value
+      };
+    }
+    view.devices[key] = id;
     const prefix = i ? "integrated." : "";
     const raw = "graphics.engines", dxgi = "graphics.dxgi";
     function sample(provider: string, name: string, unit: string) {

@@ -1,6 +1,34 @@
 import { requireValid as check, type Reading, type Series } from "./model.ts";
 import { anchor, type Batch, type Catalog } from "./sentinel.ts";
-import { historical, type EpochPage } from "./stream.ts";
+import { historyForSession, liveClock, type EpochPage } from "./stream.ts";
+
+// Ordered pins determine which queries to issue. Catalog updates on unrelated
+// providers and fresh values from the same clock must not restart a read.
+export function historyKey(
+  pins: (Series | undefined)[],
+  activeRun: string,
+  prior: boolean,
+) {
+  const definitions = pins.map((s) => {
+    if (!s) return null;
+    if (s.provider === "Phase 1" || s.provider === "Astral Forge UI")
+      return [s.key, s.provider, s.device, s.unit, s.source];
+    const raw = s.raw as {
+      provider_version: string;
+      device: Catalog["devices"][number];
+      descriptor: Catalog["metrics"][number];
+    };
+    return [
+      s.key,
+      s.provider,
+      raw.provider_version,
+      anchor(raw.device),
+      raw.descriptor,
+      prior ? null : liveClock(s, activeRun),
+    ];
+  });
+  return JSON.stringify([activeRun, prior, definitions]);
+}
 
 export type PriorLane = {
   boot: string;
@@ -39,11 +67,12 @@ export function priorLanes(page: EpochPage, series: Series, activeRun: string) {
         ),
     );
     if (run === activeRun) continue;
-    // Bind historical() to one homogeneous recorded clock domain. Keep
+    // Explicitly bind one homogeneous recorded clock domain. Keep
     // the pinned definition, anchor and provider-version checks unchanged.
-    const result = historical(
+    const result = historyForSession(
       { epochs: [epoch], truncated: false },
-      { ...series, latest: undefined },
+      series,
+      { boot, run },
     );
     const key = JSON.stringify([boot, run]);
     const lane: PriorLane = lanes.get(key) ?? { boot, run, last: 0, points: [] };
