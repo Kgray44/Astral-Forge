@@ -781,19 +781,37 @@ impl Fusion {
         c: &Conditions,
         mut deliver: impl FnMut(Option<metrics::Batch>, Record),
     ) -> Result<(), Fault> {
-        let results = self
-            .host
-            .tick(self.stamp.clone(), c, &self.cancel, Some(&self.adaptive))?;
+        let results =
+            self.host
+                .tick_records(self.stamp.clone(), c, &self.cancel, Some(&self.adaptive))?;
         for (p, r) in results {
             let Some(s) = self.active.keys().find(|s| s.id() == p).copied() else {
                 continue;
             };
             match r {
                 Err(f) => self.retire(s, f),
-                Ok(n) => {
-                    deliver(None, self.record(n)?);
+                Ok(committed) => {
+                    let n = committed.cursor;
+                    let record = Record {
+                        catalog: committed.catalog,
+                        batch: committed.batch,
+                    };
+                    // A directory or event projection failure cannot erase
+                    // a commit or suppress delivery for a healthy sibling.
+                    let projection = self.projection.update(&record.catalog, &record.batch);
+                    deliver(None, record);
+                    if let Err(fault) = projection {
+                        self.retire(s, fault);
+                        continue;
+                    }
                     if s == Source::Pnp {
-                        let (edges, lost) = self.graphics.changes()?;
+                        let (edges, lost) = match self.graphics.changes() {
+                            Ok(changes) => changes,
+                            Err(fault) => {
+                                self.retire(s, fault);
+                                continue;
+                            }
+                        };
                         self.lost_changes += u64::from(lost);
                         for e in edges {
                             if self.changes.len() == 64 {

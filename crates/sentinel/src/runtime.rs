@@ -2,7 +2,7 @@
 //! Use Worker for FFI, crash-prone or potentially blocking adapters.
 use crate::{
     admission::{Budget, Conditions, Governor},
-    hub::Hub,
+    hub::{Committed, Hub},
     schedule::{Adaptive, Scheduler},
     sdk::fault_state,
     v1::*,
@@ -89,7 +89,7 @@ fn commit(
     hub.ingest(b)
 }
 
-pub type Dispatch = Vec<(String, Result<u64, Fault>)>;
+pub type Dispatch<T = u64> = Vec<(String, Result<T, Fault>)>;
 type HostReservation = (Budget, Option<(String, u64)>);
 pub struct Runtime {
     hub: Hub,
@@ -277,6 +277,30 @@ impl Runtime {
         cancel: &Cancellation,
         policy: Option<&dyn Adaptive>,
     ) -> Result<Dispatch, Fault> {
+        self.dispatch(now, c, cancel, policy, |_, cursor| Ok(cursor))
+    }
+
+    /// Same admission, scheduling and cancellation as tick. Capture each
+    /// successful commit before a later job can evict its cursor. At most
+    /// one checked batch per dispatched job, with shared catalogs. No I/O.
+    pub fn tick_records(
+        &mut self,
+        now: Stamp,
+        c: &Conditions,
+        cancel: &Cancellation,
+        policy: Option<&dyn Adaptive>,
+    ) -> Result<Dispatch<Committed>, Fault> {
+        self.dispatch(now, c, cancel, policy, Hub::capture)
+    }
+
+    fn dispatch<T>(
+        &mut self,
+        now: Stamp,
+        c: &Conditions,
+        cancel: &Cancellation,
+        policy: Option<&dyn Adaptive>,
+        capture: impl Fn(&Hub, u64) -> Result<T, Fault>,
+    ) -> Result<Dispatch<T>, Fault> {
         if cancel.check().is_err() {
             self.shutdown();
             return Err(Fault::Cancelled);
@@ -340,7 +364,8 @@ impl Runtime {
                         ids: job.ids,
                         stamp: now.clone(),
                     };
-                    commit(&mut self.hub, slot, &p, &request, b, job.gap)
+                    let cursor = commit(&mut self.hub, slot, &p, &request, b, job.gap)?;
+                    capture(&self.hub, cursor)
                 });
             if let Err(f) = result {
                 self.fault(&p, f)

@@ -395,40 +395,175 @@ fn trace_revokes_on_unknown_reserve_or_lost_host() {
     }
 }
 
-#[test]
-fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
-    struct Leaf {
-        cat: Catalog,
-        batch: Batch,
-        fail: Option<Fault>,
-        rediscover: bool,
-    }
-    impl Provider for Leaf {
-        fn handle(&mut self, r: Request, _: &Cancellation) -> Response {
-            match r {
-                Request::Initialize => Ok(Reply::Ready),
-                Request::Discover => Ok(Reply::Catalog(self.cat.clone())),
-                Request::Sample { stamp, .. } => {
-                    if let Some(f) = self.fail {
-                        if f == Fault::Failed {
-                            panic!("test adapter panic");
-                        }
-                        return Err(f);
+struct Leaf {
+    cat: Catalog,
+    batch: Batch,
+    fail: Option<Fault>,
+    rediscover: bool,
+}
+impl Provider for Leaf {
+    fn handle(&mut self, r: Request, _: &Cancellation) -> Response {
+        match r {
+            Request::Initialize => Ok(Reply::Ready),
+            Request::Discover => Ok(Reply::Catalog(self.cat.clone())),
+            Request::Sample { stamp, .. } => {
+                if let Some(f) = self.fail {
+                    if f == Fault::Failed {
+                        panic!("test adapter panic");
                     }
-                    let mut b = self.batch.clone();
-                    b.stamp = stamp;
-                    Ok(Reply::Batch(b))
+                    return Err(f);
                 }
-                Request::Health => Ok(Reply::Health(Health {
-                    state: Capability::Available,
-                    last_fault: None,
-                    diagnostics: [("rediscover".into(), u32::from(self.rediscover))].into(),
-                })),
-                Request::Shutdown => Ok(Reply::Stopped),
-                _ => Err(Fault::Unsupported),
+                let mut b = self.batch.clone();
+                b.stamp = stamp;
+                Ok(Reply::Batch(b))
             }
+            Request::Health => Ok(Reply::Health(Health {
+                state: Capability::Available,
+                last_fault: None,
+                diagnostics: [("rediscover".into(), u32::from(self.rediscover))].into(),
+            })),
+            Request::Shutdown => Ok(Reply::Stopped),
+            _ => Err(Fault::Unsupported),
         }
     }
+}
+
+#[test]
+fn bounded_dispatch_separates_live_eviction_from_echo_delivery() {
+    use astral_echo::store::{Store, Tier};
+    // Two eligible workers, one dispatch. A one-record ring and a byte
+    // limit fitting only one record must both lose one *live* cursor.
+    for (slots, bytes, jobs, failure, expected, lost, dropped) in [
+        (96, 12 << 20, 8, None, 2, 0, 0),
+        (1, 12 << 20, 8, None, 2, 1, 0),
+        (96, 1, 8, None, 0, 0, 0),
+        (96, 12 << 20, 1, None, 1, 0, 1),
+        (96, 12 << 20, 8, Some(Fault::Timeout), 1, 0, 0),
+        (96, 12 << 20, 8, Some(Fault::Failed), 1, 0, 0),
+        (96, 12 << 20, 8, Some(Fault::Denied), 1, 0, 0),
+        (96, 4096, 8, None, 2, 1, 0),
+    ] {
+        let (mut f, c) = fixture();
+        f.host = Runtime::new(
+            Hub::new(slots, bytes).unwrap(),
+            Scheduler::new(jobs).unwrap(),
+            f.stamp.clone(),
+        )
+        .unwrap();
+        f.storage = None;
+        f.core = None;
+        f.leases(&c).unwrap();
+        let mut raw = f.clock.next(f.stamp.utc_us / 1000, f.stamp.mono_us / 1000);
+        raw.put("charge", "Battery", "battery", "%", "Fixture", Ok(50.));
+        for src in [Source::Pnp, Source::Platform] {
+            f.policy.sources.insert(src);
+            let id = src.id();
+            let (mut cat, mut batch) =
+                phase1::decode(&serde_json::to_vec(&raw).unwrap(), "fixture", 1).unwrap();
+            cat.provider = id.into();
+            batch.provider = id.into();
+            if bytes == 4096 {
+                cat.metrics[0].description = "x".repeat(480);
+                cat.metrics[0].name = "y".repeat(480);
+                cat.metrics[0].taxonomy = "z".repeat(480);
+                cat.metrics[0].semantics = "a".repeat(480);
+            }
+            // The Hub sets the gap on the first commit. The handoff
+            // must carry that normalized batch, never a raw worker reply.
+            batch.gap = false;
+            let fail = if src == Source::Pnp { failure } else { None };
+            f.host
+                .connect(
+                    id,
+                    Leaf {
+                        cat,
+                        batch,
+                        fail,
+                        rediscover: false,
+                    },
+                    background(SECOND, 1, &[]),
+                    &c,
+                    &f.cancel,
+                )
+                .unwrap();
+            f.host.configure(id, "charge", SECOND).unwrap();
+            f.active.insert(
+                src,
+                Active {
+                    expires: f.stamp.mono_us + TTL,
+                    cost: Duration::ZERO,
+                },
+            );
+        }
+        let mut records = Vec::new();
+        f.dispatch(&c, |core, r| {
+            assert!(core.is_none());
+            records.push(r)
+        })
+        .unwrap();
+        f.dispatch(&c, |_, _| panic!("same stamp delivered twice"))
+            .unwrap();
+        assert_eq!(records.len(), expected);
+        let page = f.read(Subscription::default()).unwrap().body;
+        assert_eq!(page.lost, lost);
+        assert_eq!(page.cursor, expected as u64);
+        assert_eq!(page.frames.len() + lost as usize, expected);
+        assert_eq!(page.skipped, 0);
+        assert_eq!(page.dropped, dropped);
+        assert!(!page.more);
+        assert!(f.host.host_valid(f.core.unwrap(), &c));
+        assert_eq!(f.projection.directory.manifest().unwrap().len(), expected);
+        if lost > 0 {
+            assert!(f.host.hub().evidence(1).is_none());
+        }
+        if let Some(fault) = failure {
+            assert_eq!(f.retry[&Source::Pnp].1, fault);
+            assert_eq!(records[0].batch.provider, Source::Platform.id());
+        }
+        if bytes == 1 {
+            assert_eq!(f.retry.len(), 2);
+            assert!(f.retry.values().all(|v| v.1 == Fault::Exhausted));
+        }
+
+        let mut echo = Store::memory(policy(Limits { days: 7, mib: 16 })).unwrap();
+        for record in &records {
+            assert!(record.batch.gap);
+            assert_eq!(record.batch.stamp, f.stamp);
+            assert_eq!(record.catalog.provider, record.batch.provider);
+            echo.append(
+                &record.catalog,
+                std::slice::from_ref(&record.batch),
+                Tier::Raw,
+                &f.cancel,
+            )
+            .unwrap();
+        }
+        let streams = echo.streams(0, 4).unwrap();
+        assert_eq!(streams.len(), expected);
+        for stream in streams {
+            let cat = echo.catalog(stream.id).unwrap();
+            let r = records.iter().find(|r| *r.catalog == cat).unwrap();
+            let page = echo
+                .history(
+                    stream.id,
+                    &Window {
+                        run: f.stamp.run.clone(),
+                        provider: Some(cat.provider),
+                        from_us: 0,
+                        through_us: f.stamp.mono_us,
+                        after: 0,
+                        limit: 4,
+                    },
+                    &f.cancel,
+                )
+                .unwrap();
+            assert_eq!(page.batches.as_slice(), std::slice::from_ref(&r.batch));
+        }
+    }
+}
+
+#[test]
+fn worker_faults_preserve_core_then_recover_in_a_new_epoch() {
     let (mut f, c) = fixture();
     let src = Source::Platform;
     f.policy.sources.insert(src);
