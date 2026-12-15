@@ -74,7 +74,28 @@ The second catalog refined 44 of the 349 current taxonomies, with unchanged orig
 
 In a separate passive watch the fixed Sentinel worker returned 96 good Tctl/Tdie readings in one generation over 193.16 seconds, 73.000–91.375 °C. The global publisher age ranged from 0.243 to 2.404 s. Read and catalog validation took a median 25.978 ms and nearest-rank p95 37.979 ms under uncontrolled background activity. Keep this separate from the three quiet starts. The private receipt is `captures/loss-2055.jsonl`. Sentinel shutdown returned Stopped and the child exited. New reader processes successfully reattached to the live producer. Both machine mutexes were released at 20:58 UTC. The external producer remained active.
 
-No live producer shutdown, forced freeze, loss and recovery, or actual 12-hour timeout occurred in this window. Only synthetic tests establish those failure responses. Verify at the next supervised normal producer exit and manual reactivation. An expired mapping is indistinguishable from other loss without owner context. No licensing workaround, permanent background session or hardware change.
+T8 subsequently observed both the external producer and map absent at 21:05:43 UTC. The original worker had already stopped. These observations cannot establish the time or cause of loss.
+
+### Follow-up · 2026-12-15 UTC
+
+Phase 1 and T8 cleared two bounded read-only checks at revision `138c703`. Both machine mutexes were held during each check. A thermal hold delayed startup until preflight passed. MythCool, HwMonitor64 and the RzPresentMon trace were absent at admission. An idle RzEngineMon process had been observed separately. A process inventory cannot rule out every external poller.
+
+| UTC | Private receipt | Discovery result | Shutdown |
+|---|---|---|---|
+| 00:04:54–00:05:20 | `captures/t2-lifecycle-1900.jsonl` | 12 Unavailable, zero producers. Stopped on a trace inventory error | Stopped, exit 0 |
+| 00:05:37–00:06:26 | `captures/t2-lifecycle-1905.jsonl` | 23 Unavailable, zero producers after fresh preflight | Stopped, exit 0 |
+
+T2 released both locks and confirmed no remaining HWiNFO or SM2 session at handoff. Neither check produced temperature data. A cold start without sharing is distinct from losing an active stream.
+
+**Recovery contract.** An isolated Windows mapping test exercises freeze, disappearance with the mutex still present, a closed header, same-tick republication and a newer tick. Deterministic reader and Sentinel Runtime fixtures cover clock rollback, Recover, rediscovery and clean shutdown. Once a poll has expired or its map was lost, the same reader rejects that tick and earlier ones even after rediscovery. A replacement worker has no such history. See the [integration guard](../../crates/hardware/README.md#t10-handoff-and-private-qualification).
+
+**Local verification.** Four focused regressions failed before the fix, including the Windows map exercise. All 25 tests passed after the fix, along with formatting, Clippy with warnings denied and the locked debug binary build. Only fixtures ran during the coordinated offline slot.
+
+At 00:20 UTC an attended preflight saw interactive activity, zone reports of 84.05–88.05 °C and GPU reports of 60–62 °C. First Light stopped on sensor loss before the SM2 worker could start. That verdict can mean missing, invalid or over-age input. It does not diagnose HWiNFO. The controller closed First Light and released both locks. No producer, shared map or T2 worker remained at 00:21:20 UTC.
+
+**Physical checks still open.** No forced freeze, supervised producer exit and manual restart within one live reader, or observed 12-hour timeout. The response to simulated loss does not establish which signal the installed vendor build emits on expiry. To check this, arrange an exclusive, attended observation around natural expiry with the owner confirming the session timing and UI state. Record the last advancing poll, nulls and quality during loss, then a new generation after loss and advancing polls after manual re-enablement. Preserve the gap. Never infer expiry from a missing map alone, adjust clocks or automate renewal.
+
+**Hosted Windows history.** On T8's pinned `138c703`, [one run](https://github.com/Kgray44/Astral-Forge/actions/runs/49399943868/job/152046702674) timed out on the PowerShell exit-code fixture before it could report Denied. [A subsequent run](https://github.com/Kgray44/Astral-Forge/actions/runs/49412146411/job/152090021913) passed all 22 tests at the same T2 pin. The cause is unresolved. The eight-second watchdog and failure expectations are unchanged.
 
 ## Before Sensors Status opened · 2026-12-14 UTC
 

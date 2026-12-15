@@ -216,6 +216,9 @@ pub struct Hardware {
     attempted: Option<Instant>,
     poll: Option<(u64, Instant)>,
     poll_mono_us: Option<u64>,
+    // Keep the last invalidated publisher tick across rediscovery and Recover.
+    // A fresh mapping handle alone cannot establish a fresh measurement.
+    retired_poll_us: Option<u64>,
 }
 impl Hardware {
     /// Libre requires explicit exclusive admission by the native host.
@@ -245,6 +248,7 @@ impl Hardware {
             attempted: None,
             poll: None,
             poll_mono_us: None,
+            retired_poll_us: None,
             gap: true,
             health: Health {
                 state: Capability::Unavailable,
@@ -290,6 +294,7 @@ impl Hardware {
                 self.health.last_fault = Some(e);
                 let key = if self.source == Source::Hwinfo && self.health.state == Capability::Gone
                 {
+                    self.retire_poll();
                     "mapping_closed_or_session_expired"
                 } else {
                     "read_errors"
@@ -334,6 +339,11 @@ impl Hardware {
         self.current = Some(next);
         Ok(changed)
     }
+    fn retire_poll(&mut self) {
+        if let Some((t, _)) = self.poll {
+            self.retired_poll_us = Some(self.retired_poll_us.unwrap_or(0).max(t));
+        }
+    }
     fn sample(&mut self, ids: Vec<String>, stamp: Stamp, c: &Cancellation) -> Response {
         if stamp.boot != self.boot
             || !valid(&stamp.run)
@@ -361,8 +371,9 @@ impl Hardware {
             return Err(Fault::Incompatible);
         }
         c.check()?;
-        let s = self.current.as_ref().ok_or(Fault::Unavailable)?;
-        let mut age = s.observed.elapsed().as_micros() as u64;
+        let current = self.current.as_ref().ok_or(Fault::Unavailable)?;
+        let mut age = current.observed.elapsed().as_micros() as u64;
+        let stale_us = current.cadence.stale_us;
         let mut invalid = match self.health.state {
             Capability::Available => None,
             Capability::Gone => Some(Quality::Gone),
@@ -382,18 +393,15 @@ impl Hardware {
             // A single publisher tick has a single acquisition instant. Recomputing
             // it against two clocks on each request can regress T0's live cursor.
             // Always check the conservative age before stabilizing the projection.
-            if invalid.is_none()
-                && age < s.cadence.stale_us
-                && age <= stamp.mono_us.min(stamp.utc_us)
-            {
-                if self.gap {
-                    self.poll_mono_us = None;
-                }
+            if invalid.is_none() && age < stale_us && age <= stamp.mono_us.min(stamp.utc_us) {
                 let anchor = *self.poll_mono_us.get_or_insert(stamp.mono_us - age);
                 age = stamp.mono_us.saturating_sub(anchor);
             }
         }
-        if invalid.is_none() && age >= s.cadence.stale_us {
+        let retired =
+            matches!((self.poll, self.retired_poll_us), (Some((t, _)), Some(last)) if t <= last);
+        if invalid.is_none() && (age >= stale_us || retired) {
+            self.retire_poll();
             invalid = Some(Quality::Stale);
             self.health.diagnostics.insert("stale".into(), 1);
         }
@@ -401,6 +409,7 @@ impl Hardware {
             invalid = invalid.or(Some(Quality::Unavailable));
             age = 0;
         }
+        let s = self.current.as_ref().ok_or(Fault::Unavailable)?;
         let samples = ids
             .into_iter()
             .map(|id| {
@@ -442,6 +451,7 @@ impl Provider for Hardware {
                 self.last = None;
                 self.poll = None;
                 self.poll_mono_us = None;
+                self.retired_poll_us = None;
                 self.health.state = Capability::Gone;
                 Ok(Reply::Stopped)
             }

@@ -38,6 +38,10 @@ Each emits a single UTF-8 T0 Tape to stdout only after checking replay equality 
 
 Use the catalog's device ID, original reading ID including statistic, original unit, type in the description, provenance and generation together. `[no unit]` represents an empty provider unit. Preserve unknown types. Prefer current over history for display. Require multiple advancing ticks, owner review of the original Sensors labels and a documented measurement location before promoting anything for admission. Keep Phase 1's zone and GPU safeguards independent. On loss, surface the quality, clear current values and retry discovery with bounded backoff. A session that expires requires owner action.
 
+On SM2 `Gone`, keep the admitted worker and retry `Request::Discover` within the lease. The next catalog must have a newer generation. Rebind the descriptors and configure subscriptions again. Wait for a newer poll before showing current values. A stale or lost tick remains invalid across rediscovery and `Recover` in this worker. A frozen poll can resume within its existing generation. Preserve the gap on the first usable batch.
+
+After a worker replacement, retain the last valid publisher time in the host within the same boot and run. Require advancing fresh polls again because a new process has no previous tick. A higher batch sequence or a new map alone cannot establish freshness. Treat a clock discontinuity as a break in comparisons. Never join unrelated clocks or use absence to diagnose a license timeout.
+
 ## Native integration
 
 On the [verified 8.48 catalog](../../docs/evidence/hardware-t2-catalog.md), display `f0000501.0:01000000.current` only after matching the original AMD Enhanced group, temperature type, Celsius unit, Tctl/Tdie label and live generation. Discover again on every host. Show Core0 through Core7 separately. Mark the fixed 100 °C CPU Core and 22 °C CCD1 readings as unresolved. Preserve their raw values for review, keep aggressive states closed and never suppress a possible overtemperature. Do not auto-select a generic temperature or the first sorted row. Retain both the independent zone and GPU gates.

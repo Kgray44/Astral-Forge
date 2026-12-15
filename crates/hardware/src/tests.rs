@@ -161,6 +161,132 @@ fn frozen_future_and_regressed_stamps() {
     assert!(next.gap && next.samples[0].value.is_some());
     assert_eq!(next.generation, first.generation);
 }
+fn poll_at<const T: u32>(_: Source, boot: &str, _: &Cancellation) -> Result<Snapshot, Fault> {
+    let mut frame = fixture(true);
+    set(&mut frame, 12, T);
+    hwinfo::decode(&frame, boot)
+}
+
+#[test]
+fn frozen_poll_stays_stale_across_clock_rollback_and_recovery() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    assert_eq!(batch(&mut h, 101).samples[0].quality, Quality::Good);
+    assert_eq!(batch(&mut h, 110).samples[0].quality, Quality::Stale);
+    for mono in [111, 112] {
+        if mono == 112 {
+            h.attempted = None;
+            assert_eq!(h.handle(Request::Recover, &c), Ok(Reply::Ready));
+            assert!(matches!(
+                h.handle(Request::Discover, &c),
+                Ok(Reply::Catalog(_))
+            ));
+        }
+        let mut r = request(mono);
+        if let Request::Sample { stamp, .. } = &mut r {
+            stamp.utc_us -= 9_000_000;
+        }
+        let Ok(Reply::Batch(b)) = h.handle(r, &c) else {
+            panic!()
+        };
+        assert!(b.gap);
+        assert_eq!(b.samples[0].quality, Quality::Stale);
+        assert_eq!(b.samples[0].value, None);
+    }
+    h.read = poll_at::<113>;
+    h.attempted = None;
+    let resumed = batch(&mut h, 114);
+    assert!(resumed.gap);
+    assert_eq!(resumed.samples[0].quality, Quality::Good);
+}
+
+#[test]
+fn closed_mapping_cannot_republish_a_previous_poll_as_fresh() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    let initial = batch(&mut h, 101);
+    h.read = |_, _, _| Err(Fault::Unavailable);
+    h.attempted = None;
+    let lost = batch(&mut h, 102);
+    assert_eq!(lost.samples[0].quality, Quality::Gone);
+    assert!(lost.gap && lost.samples[0].value.is_none());
+    h.read = source;
+    h.attempted = None;
+    assert_eq!(h.handle(request(103), &c), Err(Fault::Incompatible));
+    let Ok(Reply::Catalog(cat)) = h.handle(Request::Discover, &c) else {
+        panic!()
+    };
+    assert!(cat.generation > initial.generation);
+    let old = batch(&mut h, 104);
+    assert!(old.gap && old.samples[0].value.is_none());
+    assert_eq!(old.samples[0].quality, Quality::Stale);
+    h.read = poll_at::<105>;
+    h.attempted = None;
+    let fresh = batch(&mut h, 106);
+    assert!(fresh.gap && fresh.samples[0].value.is_some());
+    assert_eq!(fresh.generation, cat.generation);
+}
+
+#[test]
+fn runtime_recovers_through_discovery_only_after_a_new_sm2_poll() {
+    use astral_sentinel::{admission::Conditions, hub::Hub, runtime::Runtime, schedule::Scheduler};
+    // Emulate publisher events at the reader boundary. Never touch global
+    // objects or adjust the system clock, even on a Windows runner.
+    struct Reader(Hardware, std::vec::IntoIter<Read>);
+    impl Provider for Reader {
+        fn handle(&mut self, r: Request, c: &Cancellation) -> Response {
+            // Runtime uses explicit timestamps. Avoid sleeping for the real
+            // adapter's second rate limiter in this deterministic fixture.
+            self.0.attempted = None;
+            if matches!(r, Request::Discover | Request::Sample { .. }) {
+                self.0.read = self.1.next().unwrap();
+            }
+            self.0.handle(r, c)
+        }
+    }
+    let gone: Read = |_, _, _| Err(Fault::Unavailable);
+    let reads: Vec<Read> = vec![source, source, gone, gone, source, source, poll_at::<105>];
+    let h = Hardware::new(Source::Hwinfo, "b").unwrap();
+    let c = Cancellation::default();
+    let cond = Conditions::default();
+    let p = Source::Hwinfo.id();
+    let mut rt = Runtime::new(
+        Hub::new(8, 1 << 20).unwrap(),
+        Scheduler::new(1).unwrap(),
+        stamp(100),
+    )
+    .unwrap();
+    rt.connect(
+        p,
+        Reader(h, reads.into_iter()),
+        Source::Hwinfo.budget(),
+        &cond,
+        &c,
+    )
+    .unwrap();
+    let sample = |rt: &mut Runtime, t, quality| {
+        rt.advance(stamp(t), &cond).unwrap();
+        let Ok(Reply::Batch(b)) = rt.manage(p, request(t), &c) else {
+            panic!()
+        };
+        let s = &b.samples[0];
+        assert_eq!(s.quality, quality);
+        assert_eq!(s.value.is_some(), quality == Quality::Good);
+        assert!(b.gap);
+        b.generation
+    };
+    let initial = sample(&mut rt, 101, Quality::Good);
+    sample(&mut rt, 102, Quality::Gone);
+    assert_eq!(rt.manage(p, Request::Discover, &c), Err(Fault::Unavailable));
+    let Ok(Reply::Catalog(cat)) = rt.manage(p, Request::Discover, &c) else {
+        panic!()
+    };
+    assert!(cat.generation > initial);
+    assert_eq!(sample(&mut rt, 104, Quality::Stale), cat.generation);
+    assert_eq!(sample(&mut rt, 106, Quality::Good), cat.generation);
+    assert!(rt.shutdown().is_empty());
+}
+
 #[test]
 fn failed_poll_is_null_reconnect_requires_matching_generation() {
     for (fault, q) in [
@@ -185,7 +311,7 @@ fn failed_poll_is_null_reconnect_requires_matching_generation() {
         assert_eq!(b.samples[0].quality, q);
         assert_eq!(b.samples[0].value, None);
         assert_eq!(h.health.last_fault, Some(fault));
-        h.read = source;
+        h.read = poll_at::<102>;
         h.attempted = None;
         let c = Cancellation::default();
         assert_eq!(h.handle(request(102), &c), Err(Fault::Incompatible));
@@ -193,6 +319,7 @@ fn failed_poll_is_null_reconnect_requires_matching_generation() {
             panic!()
         };
         let next = batch(&mut h, 103);
+        assert_eq!(next.samples[0].quality, Quality::Good);
         assert!(next.gap && next.generation > b.generation && next.generation == cat.generation);
     }
 }

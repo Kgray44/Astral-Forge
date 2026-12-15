@@ -164,6 +164,7 @@ fn watch_cpu() -> Result<(), Fault> {
     let cancel = Cancellation::default();
     let mut runtime = Runtime::new(Hub::new(4, 32 * 1024 * 1024)?, Scheduler::new(4)?, stamp()?)?;
     let mut connected = false;
+    let mut rediscover = false;
     let mut previous = String::new();
     while start.elapsed() < Duration::from_secs(60) {
         let mut attempt = || -> Result<String, Fault> {
@@ -173,6 +174,19 @@ fn watch_cpu() -> Result<(), Fault> {
                 astral_hardware::shared_memory_available()?;
                 source.connect(&mut runtime, &now.boot, install, &conditions, &cancel)?;
                 connected = true;
+                rediscover = false;
+            }
+            if rediscover {
+                // Keep the same reader and its invalidated poll watermark while
+                // sharing is off. Only a rediscovered catalog can restore it.
+                match runtime.manage(p, Request::Discover, &cancel) {
+                    Ok(Reply::Catalog(_)) => rediscover = false,
+                    Err(Fault::Unavailable | Fault::Disconnected) => {
+                        return Ok("HWiNFO SM2 gone. No current CPU temperature.".into());
+                    }
+                    Err(e) => return Err(e),
+                    _ => return Err(Fault::Invalid),
+                }
             }
             let cat = runtime.hub().discover(p)?;
             let mut labels = std::collections::BTreeMap::new();
@@ -196,10 +210,11 @@ fn watch_cpu() -> Result<(), Fault> {
             };
             let mut lines = vec![];
             for sample in b.samples {
-                if matches!(
-                    sample.quality,
-                    Quality::Gone | Quality::Failed | Quality::Denied
-                ) {
+                if sample.quality == Quality::Gone {
+                    rediscover = true;
+                    return Ok("HWiNFO SM2 gone. No current CPU temperature.".into());
+                }
+                if matches!(sample.quality, Quality::Failed | Quality::Denied) {
                     return Err(Fault::Disconnected);
                 }
                 lines.push(format!(
