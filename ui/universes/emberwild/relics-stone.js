@@ -454,20 +454,32 @@ function satellite(parent, materials, slot, size) {
         ctx.clearRect(0, 0, 600, 400);
         sprig(ctx, topology ? 44 : 58, 1, 96);
         sprig(ctx, 352, -1, 90);
-        engraved(
-          ctx,
-          topology ? "Core " + core[1] : m.name,
-          300,
-          topology ? 90 : 117,
-          51,
-          topology ? 337 : 394,
-          "#f6dea4",
-          true,
-        );
+        // The bevel narrows above the centre. Keep longer names on two
+        // lines of the jasper face without altering the operator's label.
+        const split =
+          !topology &&
+          !d.key.startsWith("lp.") &&
+          m.name.length > 14 &&
+          m.name.match(/^(.{4,18})\s(.+)$/);
+        if (split) {
+          engraved(ctx, split[1], 300, 94, 40, 286, "#f6dea4", true);
+          engraved(ctx, split[2], 300, 137, 42, 344, "#f6dea4", true);
+        } else {
+          engraved(
+            ctx,
+            topology ? "Core " + core[1] : m.name,
+            300,
+            topology ? 90 : 122,
+            51,
+            topology ? 294 : 331,
+            "#f6dea4",
+            true,
+          );
+        }
         if (topology)
           engraved(ctx, "LP " + core[2], 300, 142, 38, 327, "#e1d8bc");
         number(ctx, box, d.reading, 211, 66, 453, "#ffdda1");
-        engraved(ctx, m.quality, 300, 291, 44, 352, "#b7edcd", true);
+        engraved(ctx, m.quality, 300, 287, 44, 313, "#b7edcd", true);
       });
       previous = key;
     }

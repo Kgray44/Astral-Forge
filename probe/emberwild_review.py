@@ -84,6 +84,8 @@ def review(args):
         page.set_default_timeout(30000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
+        if args.hosted:
+            page.on("pageerror", lambda e: print("Synthetic page error", e.stack, flush=True))
         page.on(
             "console",
             lambda m: print(m.text[:1400], flush=True) if m.type == "error" else None,
@@ -302,6 +304,9 @@ def review(args):
         capture("workshop", 1100)
         assert page.locator(".native").get_attribute("data-manuscript") == "bench"
         if args.hosted:
+            assert button("Season").evaluate(
+                "b => getComputedStyle(b).color === 'rgb(255, 244, 205)'"
+            )
             button("Sound").click()
             sound = page.get_by_label("Enable woodland audio")
             sound.check()
@@ -337,7 +342,20 @@ def review(args):
             )
             resources()
         page.reload()
-        rendered()
+        try:
+            page.wait_for_selector('.native[data-universe="emberwild"][data-profile="Gaming"]')
+            page.wait_for_selector(".status .on")
+            rendered()
+        except Exception:
+            if args.hosted:
+                page.screenshot(path=out / "restart-failure.jpg", quality=90)
+                print("Synthetic restart state", page.evaluate("""() => ({
+                    state: document.querySelector('.native')?.dataset,
+                    canvas: document.querySelector('.ew-canvas canvas')?.dataset,
+                    settings: localStorage.getItem("astral.universes.v1"),
+                    text: document.body.innerText.slice(0, 300)
+                })"""), errors, flush=True)
+            raise
         assert page.get_by_label("Quality", exact=True).input_value() == "Gaming"
         if args.hosted:
             # Keep receiving fresh publications. Only a change to the visible

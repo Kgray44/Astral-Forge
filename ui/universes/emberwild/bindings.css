@@ -136,6 +136,14 @@
     var(--dye);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 87%, 0 100%);
 }
+.app.native.emberwild
+  .ew-view
+  .ew-shop
+  .ew-bindings
+  button:is(:hover, [aria-pressed="true"]) {
+  color: #fff4cd;
+  text-decoration: none;
+}
 .app.native.emberwild .ew-shop .ew-bindings button[aria-pressed="true"] {
   --dye: #893415;
   --thread: #ffe9a0;
@@ -170,7 +178,11 @@
   .app.native.emberwild .ew-shop .ew-bindings button {
     clip-path: none;
   }
-  .app.native.emberwild .ew-shop .ew-bindings button[aria-pressed="true"] {
+  .app.native.emberwild
+    .ew-view
+    .ew-shop
+    .ew-bindings
+    button[aria-pressed="true"] {
     text-decoration: underline;
   }
 }

@@ -269,6 +269,12 @@ test("Emberwild relics", async (t) => {
       update();
       assert.ok(petals[0].material.emissiveMap.image.words.includes("Core 42"));
       assert.equal(petals.filter((m) => m.visible).length, 1);
+      const temperature = input.data.relics[0].details[4];
+      temperature.key = "die";
+      temperature.metric.name = "CPU die temperature";
+      update();
+      const face = petals[0].material.emissiveMap.image.words;
+      assert.ok(face.includes("CPU die") && face.includes("temperature"));
       input.journal = true;
       update();
       assert.ok(petals.every((m) => !m.visible));
