@@ -342,6 +342,143 @@
   font-style: italic;
 }
 
+/* The River catalog scrolls independently. Keep its ink and paper in the
+   flow of the page so scrolling entries never show behind the search. */
+.app.native.emberwild .explorer .row.filter {
+  position: static;
+  z-index: auto;
+  background: none;
+  color: #43210d;
+  border: 0;
+  border-radius: 0;
+}
+
+.app.native.emberwild .explorer .catalog-find .find {
+  min-width: 0;
+  padding: 0.18em 0.35em;
+  background: linear-gradient(90deg, #814c1712, #fff0c446 70%, transparent);
+  color: #70301c;
+  border-bottom: 1px solid #704324;
+}
+
+.app.native.emberwild .explorer .catalog-find .find input {
+  border: 0;
+  color: #162f28;
+  caret-color: #762812;
+}
+
+.app.native.emberwild .explorer .catalog-find .find input::placeholder {
+  color: #4c2916;
+  font-style: italic;
+  opacity: 1;
+}
+
+.app.native.emberwild .explorer .catalog-find .find:focus-within {
+  color: #073b30;
+  background: #fff4cb70;
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
+}
+
+/* Focus surrounds the magnifier and the writing space together. */
+.app.native.emberwild .explorer .catalog-find .find:focus-within input:focus {
+  outline: none;
+}
+
+/* Keep the native input and its label as a single target. In Windows
+   contrast themes the browser supplies the system checkbox and colors. */
+@media (forced-colors: none) {
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    box-sizing: border-box;
+    width: 1.26em;
+    height: 1.26em;
+    min-height: 0;
+    margin: 0 0.12em;
+    padding: 0;
+    font: inherit;
+    border: 1.5px solid #572c13;
+    border-radius: 0.24em 0.06em;
+    background: linear-gradient(145deg, #ac6a2940, #fff0bd85);
+    box-shadow:
+      inset 1px 1px 2px #53230752,
+      0 1px #fff0bf;
+    cursor: pointer;
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"]:is(:checked, :indeterminate) {
+    background: #0e4339;
+    box-shadow:
+      inset 0 0 0 1px #d99e4f,
+      0 1px #fff0bf;
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"]:checked::before {
+    content: "";
+    width: 0.91em;
+    height: 0.83em;
+    background: #fff3bf;
+    clip-path: polygon(1% 47%, 15% 36%, 38% 58%, 77% 8%, 100% 0, 39% 94%);
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"]:indeterminate::before {
+    content: "";
+    width: 0.7em;
+    height: 0.16em;
+    background: #fff3bf;
+    clip-path: none;
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"]:enabled:hover {
+    outline: 1px solid #743213;
+    outline-offset: 1px;
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"]:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  /* Retain the narrow brass groove with room to grab the knob. */
+  .app.native.emberwild .ew-shop input[type="range"] {
+    height: 1.55em;
+    background: linear-gradient(#4e2d10, #d4a157 75%, #fff1b7) center / 100% 5px
+      no-repeat;
+    box-shadow: none;
+  }
+}
+
+.app.native.emberwild
+  :is(.ew-shop, .ew-codex, .explorer)
+  input:is([type="checkbox"], [type="range"]):enabled:focus-visible {
+  outline: 2px solid #073b30;
+  outline-offset: 3px;
+}
+
+.app.native.emberwild .explorer input[type="range"] {
+  --ink: #301b0f;
+  --rule: #6d3b208c;
+  --rubric: #782516;
+  border: 0;
+  cursor: pointer;
+}
+
+.app.native.emberwild .explorer input[type="range"],
 .app.emberwild .ew-codex .ew-leaf input[type="range"] {
   display: block;
   appearance: none;
@@ -361,6 +498,7 @@
     center / 100% 1px no-repeat;
 }
 
+.app.native.emberwild .explorer input[type="range"]::-webkit-slider-thumb,
 .ew-codex input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   width: 1em;
@@ -374,6 +512,31 @@
   );
   transform: rotate(45deg);
   box-shadow: 1px 1px 2px #51281190;
+}
+
+@media (forced-colors: active) {
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="checkbox"] {
+    appearance: auto;
+    border: revert;
+    padding: revert;
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="range"] {
+    appearance: auto;
+    height: 1.55em;
+    background: none;
+    box-shadow: none;
+  }
+
+  .app.native.emberwild
+    :is(.ew-shop, .ew-codex, .explorer)
+    input[type="range"]::-webkit-slider-thumb {
+    all: revert;
+  }
 }
 
 .ew-codex .ew-reading {

@@ -122,7 +122,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
     map: plant ? null : grain,
     aoMap: contacts?.map ?? null,
     normalMap: scan?.normal ?? null,
-    normalScale: new T.Vector2(0.8, 0.8),
+    normalScale: new T.Vector2(1.04, 1.04),
     bumpMap: plant || budget.textures === 0 || scan?.normal ? null : grain,
     bumpScale: scan ? 0.22 : type === "bark" ? 1.43 : 0.98,
   });
@@ -198,7 +198,9 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
           vec3 scanColor=texture2D(albedo,vMapUv).rgb;
           relief = dot(scanColor,vec3(.28,.59,.13));
           vec3 tint = clamp(diffuseColor.rgb*7.1,vec3(.22),vec3(1.45));
-          diffuseColor.rgb=scanColor * mix(vec3(.69),tint,.65) * mix(.91,1.18,grainSample.r);
+          // Recover fine texture in the shade without lifting the entire scene.
+          vec3 fleck = scanColor * (1.0 + .24*(grainSample.b-.5));
+          diffuseColor.rgb=fleck * mix(vec3(.75),tint,.57) * mix(.91,1.18,grainSample.r);
           `
               : "diffuseColor.rgb *= mix(grainSample.r,relief*relief*1.54 + 0.075,fluted);"
           }
@@ -229,7 +231,12 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
               ? "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.g * vec3(2.19,0.55+0.47*spot,0.21),autumn);"
               : // Secondary scale and lichen break up the tiled base grain.
                 scan
-                ? "float grit = texture2D(map,vMapUv*.37+.18).r; float moss=smoothstep(.53,.76,.58*grit+.41*spot+.17*up); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.54,1.21,.48),moss*(1.-snow));"
+                ? `
+                  float grit = texture2D(map,vMapUv*.37+.18).r;
+                  float damp = 1.-smoothstep(.24,2.48,grovePos.y);
+                  float moss=smoothstep(.56,.82,.56*grit+.27*spot+.16*up+.13*grainSample.g+.18*damp*fluted);
+                  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.59,1.36,.56),moss*(1.-snow));
+                `
                 : "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.107,0.17,0.067) * grit, smoothstep(0.37,0.8,grit*spot + up*0.27 + 0.14*grainSample.g) * (1.0-autumn*0.57));",
             "diffuseColor.rgb *= 1.0 - 0.31*rain;",
             plant
@@ -238,8 +245,8 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
               vec2 projected = grovePos.xz + vec2(0.72,0.37)*grovePos.y;
               vec2 veil = texture2D(map,projected*0.12+0.26).rg;
               float gap = dot(veil,vec2(0.62,0.38));
-              float canopy = smoothstep(0.47,0.68,gap+0.13*(spot-0.5));
-              vec3 shade = vec3(0.37,0.53,0.65);
+              float canopy = smoothstep(0.441,0.652,gap+0.14*(spot-0.5)+.11*(grainSample.g-.5));
+              vec3 shade = vec3(0.43,0.574,0.683);
               vec3 patchLight = vec3(2.14,1.86,1.41);
               diffuseColor.rgb *= mix(shade,patchLight,canopy*(0.28+day*0.72)*(1.0-0.67*rain));
             `,

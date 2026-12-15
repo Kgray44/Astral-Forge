@@ -241,7 +241,7 @@
       return data;
     }
     async function verifyInspector() {
-      step = "inspect";
+      step = "select-memory";
       select(picker(), "memory");
       const details = () =>
         [...document.querySelectorAll(".ew-compass button")].find(
@@ -250,25 +250,46 @@
       await wait(
         () => picker()?.value === "memory" && (find(".ew-ledger") || details()),
       );
+      step = "open-journal";
       if (!find(".ew-ledger")) details().click();
       await wait(() => find(".ew-ledger strong"));
-      // The UI and these spot checks can observe adjacent batches. Accept
-      // only two distinct timestamps with their own exact numeric match.
-      const matched = new Set();
+      // A slow frame can leave the journal one publication behind the IPC
+      // reply. Match the two observers by UTC, with a bounded lifetime.
+      // Require two different sequences and timestamps and exact text.
+      const batches = new Map(),
+        matched = new Set();
       const deadline = now() + 14000;
+      let previousTime;
       while (now() < deadline && matched.size < 2) {
+        step = "validate-memory";
         const { latest: b } = await snapshot();
         const m = b.metrics.memory;
+        if (m.value != null) batches.set(new Date(b.utc).toISOString(), b);
+        step = "match-journal-" + matched.size;
         const ledger = find(".ew-ledger");
+        const stamp = ledger?.querySelector("strong + p + p")?.textContent;
+        const seen = batches.get(stamp);
         if (
-          m.value != null &&
-          ledger?.textContent.includes(new Date(b.utc).toISOString()) &&
-          ledger.querySelector("strong")?.textContent === m.value + " " + m.unit
-        )
-          matched.add(b.seq);
+          seen &&
+          stamp !== previousTime &&
+          visible() &&
+          picker()?.value === "memory" &&
+          ledger.getClientRects().length
+        ) {
+          const measurement = seen.metrics.memory;
+          step = "journal-value";
+          ensure(
+            ledger.querySelector("strong").textContent ===
+              measurement.value + " " + measurement.unit,
+          );
+          matched.add(seen.seq);
+          previousTime = stamp;
+        }
         if (matched.size < 2) await sleep(340);
       }
+      step = "match-journal-" + matched.size;
       ensure(matched.size === 2);
+      step = "close-journal";
       select(picker(), "");
       await wait(() => picker()?.value === "" && !find(".ew-ledger"));
     }

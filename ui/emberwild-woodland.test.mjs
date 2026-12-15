@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
+import { Batch, branch, seeded } from "./universes/emberwild/woodlandForms.js";
 import { createWoodland, level } from "./universes/emberwild/woodland.js";
 import { grove, shelf } from "./universes/emberwild/relics.js";
 
@@ -30,6 +31,34 @@ test("Footings stay on the dry apron and the stream clears the workbench", () =>
         assert.ok(y >= 0 && y < 0.03);
       }
     }
+});
+
+test("Distant slopes stay below the middle canopy at coarse spacing", () => {
+  for (let z = -40; z <= -8; z += 2)
+    for (let x = -26; x <= 26; x += 2) assert.ok(level(x, z) < 3.3);
+});
+
+test("Bark wraps with continuous lighting normals", () => {
+  const wood = new Batch();
+  const path = [
+    [0, 0, 0],
+    [0.41, 1, 0.2],
+    [0.75, 2, 0.15],
+  ];
+  const sides = 8;
+  branch(wood, path, [1, 0.72, 0.36], sides, new T.Color(0x725440), seeded(16));
+  const geometry = wood.geometry();
+  try {
+    const normal = geometry.getAttribute("normal");
+    for (let i = 0; i < path.length; i++) {
+      const start = i * (sides + 1);
+      const a = new T.Vector3().fromBufferAttribute(normal, start);
+      const b = new T.Vector3().fromBufferAttribute(normal, start + sides);
+      assert.ok(a.length() > 0.99 && a.distanceTo(b) < 1e-5);
+    }
+  } finally {
+    geometry.dispose();
+  }
 });
 
 function gravelContacts(scene, ground) {

@@ -1101,12 +1101,15 @@
   --line: #281004;
   --ice: #031d13;
 }
-.app.native.emberwild.ew-contrast
-  :is(.ew-choices, .ew-compass, .ew-heading, .status) {
+.app.native.emberwild.ew-contrast :is(.ew-choices, .ew-compass, .status) {
   color: #fff;
   background: #071008f0;
   border-radius: 8px;
   padding: 5px;
+}
+.app.native.emberwild.ew-contrast .ew-heading {
+  background-color: #071008f0;
+  border-bottom-right-radius: 26px;
 }
 @media (max-width: 1120px), (max-height: 660px) {
   .app.native.emberwild .ew-choices {

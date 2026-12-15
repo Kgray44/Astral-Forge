@@ -262,6 +262,12 @@
 .app.native.emberwild .ew-flow button {
   margin-left: 8px;
 }
+.app.native.emberwild .ew-shelf {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 0.25em;
+}
 .app.native.emberwild .ew-compass select {
   appearance: none;
   text-align: center;
@@ -277,10 +283,10 @@
 .app.native.emberwild .ew-compass label {
   min-width: 0;
 }
-.app.native.emberwild .ew-compass > button[aria-label$="artifacts"] {
+.app.native.emberwild .ew-shelf > button[aria-label$="artifacts"] {
   color: #ffc974;
 }
-.app.native.emberwild .ew-compass > button[aria-label$="artifacts"] svg {
+.app.native.emberwild .ew-shelf > button[aria-label$="artifacts"] svg {
   width: 22px;
   height: 22px;
 }
@@ -321,5 +327,18 @@
     width: max-content;
     max-width: 74vw;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 800px) {
+  .app.native.emberwild .ew-compass .ew-shelf > button {
+    padding: 4px 0;
+  }
+  .app.native.emberwild .ew-compass > button[aria-pressed]:first-child {
+    padding-inline: 9px;
+  }
+  .app.native.emberwild .ew-compass .ew-shelf > select {
+    padding-inline: 3px;
+    max-width: 19vw;
   }
 }

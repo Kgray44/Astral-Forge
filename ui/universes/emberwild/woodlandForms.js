@@ -16,6 +16,7 @@ export class Batch {
   rgb = [];
   uv = [];
   indices = [];
+  seams = [];
   vertex(x, y, z, color, gain, u, v) {
     this.xyz.push(x, y, z);
     this.rgb.push(color.r * gain, color.g * gain, color.b * gain);
@@ -32,6 +33,19 @@ export class Batch {
     geo.setAttribute("uv", new T.Float32BufferAttribute(this.uv, 2));
     geo.setIndex(this.indices);
     geo.computeVertexNormals();
+    // A wrapped bark UV needs two vertices but only one lighting normal.
+    if (this.seams.length) {
+      const normals = geo.getAttribute("normal");
+      const n = new T.Vector3(),
+        mate = new T.Vector3();
+      for (const [a, b] of this.seams) {
+        n.fromBufferAttribute(normals, a)
+          .add(mate.fromBufferAttribute(normals, b))
+          .normalize();
+        normals.setXYZ(a, n.x, n.y, n.z);
+        normals.setXYZ(b, n.x, n.y, n.z);
+      }
+    }
     geo.computeBoundingSphere();
     return geo;
   }
@@ -56,6 +70,8 @@ export function branch(batch, path, radii, sides, color, rand) {
     axis.addScaledVector(tangent, -axis.dot(tangent)).normalize();
     other.crossVectors(axis, tangent);
     const seam = rand();
+    const start = batch.xyz.length / 3;
+    batch.seams.push([start, start + sides]);
     for (let j = 0; j <= sides; j++) {
       const a = (2 * PI * j) / sides + 0.078 * i;
       const f = flutes[j % sides];
@@ -70,9 +86,10 @@ export function branch(batch, path, radii, sides, color, rand) {
         p.y + axis.y * dx + other.y * dz,
         p.z + axis.z * dx + other.z * dz,
         color,
-        (0.55 + 1.6 * (f - 0.77)) * (i === 0 ? 0.55 : 1),
-        (j / sides) * Math.max(1, Math.round(radii[0] * 2.9)) + rand() * 0.009,
-        distance * 0.48,
+        (0.66 + 1.11 * (f - 0.77)) * (i === 0 ? 0.48 : 1),
+        (j / sides) * Math.max(1, Math.round(radii[0] * 3.3)) +
+          0.025 * sin(i * 0.79),
+        distance * 0.69 + 0.022 * cos(a * 2),
       );
       if (i && j) batch.quad(idx - sides - 2, idx - 1, idx, idx - sides - 1);
     }
@@ -186,7 +203,7 @@ export function boulder(detail, random) {
     point.fromArray(radial, 3 * i);
     point.y *= 1.24;
     point
-      .addScaledVector(new T.Vector3().fromBufferAttribute(normals, i), 0.55)
+      .addScaledVector(new T.Vector3().fromBufferAttribute(normals, i), 0.31)
       .normalize();
     normals.setXYZ(i, point.x, point.y, point.z);
   }
@@ -263,19 +280,19 @@ export function fern(detail, rand) {
     const a = (TAU * j) / fronds + rand() * 0.39;
     const dx = cos(a),
       dz = sin(a);
-    const reach = 0.54 + rand() * 0.53;
-    const rise = 0.52 + rand() * 0.34;
+    const reach = 0.52 + rand() * 0.48;
+    const rise = 0.48 + rand() * 0.33;
     color.setHSL(
       0.219 + rand() * 0.079,
       0.32 + rand() * 0.16,
-      0.16 + rand() * 0.1,
+      0.224 + rand() * 0.093,
       T.SRGBColorSpace,
     );
     for (let k = 0; k <= teeth; k++) {
       const t = k / teeth;
       const x = reach * dx * t,
         z = reach * dz * t,
-        y = rise * sin(t * 2.27);
+        y = rise * sin(t * (2.11 + 0.49 * reach));
       const r = 0.014 - 0.011 * t;
       const light = 0.24 + 1.21 * t;
       const i = batch.vertex(x - dz * r, y, z + dx * r, stem, light, 0, t);
@@ -287,7 +304,7 @@ export function fern(detail, rand) {
           sign * (0.035 + 0.175 * sin(PI * t)) * (0.84 + rand() * 0.27);
         const mid = k === teeth ? 0.135 : 0.085;
         const fall = (rand() - 0.61) * 0.077;
-        const width = (0.012 + 0.018 * sin(t * PI)) * (1 - detail * 0.045);
+        const width = (0.016 + 0.032 * sin(t * PI)) * (1 - detail * 0.076);
         const tip = batch.vertex(
           x + dz * len + dx * mid,
           y + fall,

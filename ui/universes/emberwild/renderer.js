@@ -514,6 +514,7 @@ export function mount(canvas, input, budget, report, fail) {
       const frame = {
         page: input.page,
         selected: input.selected,
+        heart: input.heart,
         aspect: camera.aspect,
         weather: lighting(dt, motion),
         motion,
@@ -544,11 +545,15 @@ export function mount(canvas, input, budget, report, fail) {
       } else if (input.page >= 2) {
         const river = input.page === 2;
         const bench = input.sheet === "bench" && width >= 880 && height >= 570;
-        target.set(river ? -0.92 : bench ? 1.43 : 0, river ? 1.4 : 1.7, 0);
+        target.set(
+          river ? -1.05 : bench ? 1.43 : 0,
+          river ? 1.25 : 1.7,
+          river ? 0.61 : 0,
+        );
         eye.set(
-          river ? 1.6 : bench ? 2.82 : 0,
-          river ? 3.65 : 3.1,
-          river ? 7.65 : 6.4,
+          river ? 1.35 : bench ? 2.82 : 0,
+          river ? 3.47 : 3.1,
+          river ? 7.88 : 6.4,
         );
       } else {
         target.set(0, 2.45, 0);

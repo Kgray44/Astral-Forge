@@ -20,7 +20,7 @@ The Heart's energy is an artistic weighted mean. Normalize each available input 
 | Network | 6 | Greater of receive or transmit MiB/s, scaled by log(1 + rate) / log(1 + 128) |
 | Neural engine | 10 | Reported utilization / 100 when available. The NPU watt meter remains separate |
 
-Individual flows use the corresponding logarithmic scale independently. Reads and receive traffic move inward. Writes and transmit traffic move outward. An explicit zero stops that direction at once. Aggregate traffic excludes loopback and filter copies under the native policy. Per-device flows must share an identity and source to pair. Repeated disk lanes and any future adapter-specific lanes do not count a second time in the mean. Current Core exposes only aggregate network rates.
+Individual flows use the corresponding logarithmic scale independently. Reads and receive traffic travel from the Heart to the receiving instrument. Writes and transmit traffic travel from the instrument toward the Heart. An explicit zero stops that direction at once. Aggregate traffic excludes loopback and filter copies under the native policy. Per-device flows must share an identity and source to pair. Repeated disk lanes and any future adapter-specific lanes do not count a second time in the mean. Current Core exposes only aggregate network rates.
 
 Memory and aggregate charge use their own fractions. Processor and identified NVIDIA power saturate visually at 150 W, NPU power at 20 W and measured fan speed at 6,000 RPM. The unverified System and unassigned GPU meters stay informational. Cooling interface counts cannot drive fan motion. GPU temperature maps 25–95 °C to a local color range. All effects clamp to 0–1. These endpoints describe the artwork only and carry no safety meaning.
 

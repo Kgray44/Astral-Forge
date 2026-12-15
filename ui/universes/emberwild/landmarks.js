@@ -1,4 +1,5 @@
 import * as T from "three";
+import { brook } from "./woodlandAir.js";
 import {
   add,
   carving,
@@ -103,7 +104,7 @@ function castings(parent) {
 
 // One enamel face on the oak clock. Its horizontal scale follows the Core
 // timestamp in seconds. Neither wheel phase nor render cadence advances it.
-function waterClock(parent) {
+function waterClock(parent, indicate) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 400;
@@ -122,9 +123,10 @@ function waterClock(parent) {
     light = "#fff0c5",
     mint = "#85ffe5";
   const glaze = ctx.createLinearGradient(0, 0, 100, 400);
-  glaze.addColorStop(0, "#183c34");
-  glaze.addColorStop(0.6, "#061b20");
-  glaze.addColorStop(1, "#0d2926");
+  glaze.addColorStop(0, "#385846");
+  glaze.addColorStop(0.24, "#1a3b35");
+  glaze.addColorStop(0.66, "#0a2424");
+  glaze.addColorStop(1, "#234233");
   function etch(color, width, path) {
     ctx.beginPath();
     ctx.strokeStyle = color;
@@ -147,9 +149,20 @@ function waterClock(parent) {
     ctx.fillRect(0, 0, 1024, 400);
     ctx.textBaseline = "middle";
     ctx.lineCap = ctx.lineJoin = "round";
-    ctx.strokeStyle = "#c79145";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(11, 11, 1002, 378);
+    // Chased lines in the green enamel stop short of the graph's axes.
+    const fleck = random(541);
+    ctx.fillStyle = "#f6cf8021";
+    for (let i = 0; i < 340; i++)
+      ctx.fillRect(fleck() * 1024, fleck() * 400, 1 + fleck() * 6, 1.6);
+    etch("#d4ac66", 2, () => {
+      line(38, 88, 986, 88);
+      for (const x of [363, 677]) {
+        line(x, 42, x + 6, 56);
+        ctx.lineTo(x, 70);
+        ctx.lineTo(x - 6, 56);
+        ctx.lineTo(x, 42);
+      }
+    });
     etch(gold, 3, () => {
       for (const sx of [-1, 1])
         for (const sy of [-1, 1]) {
@@ -239,6 +252,7 @@ function waterClock(parent) {
       }
     });
     const last = samples.at(-1);
+    indicate(last.value == null ? null : Y(last.value));
     if (last.value != null) {
       const y = Y(last.value);
       etch(light, 7, () => {
@@ -257,7 +271,9 @@ function waterClock(parent) {
     priorQuality,
     priorTime;
   return (trace, channel, relic) => {
-    const { metric, quality, observed } = relic ?? {};
+    const metric = relic?.metric,
+      quality = relic?.quality,
+      observed = relic?.observed;
     // Smoothing can replace the relic wrapper on every draw. The immutable
     // metric and its trace change only at publication or channel selection.
     if (
@@ -317,6 +333,7 @@ function waterClock(parent) {
       text(quality, 962, 62, light, 48, 275, "right");
       plot(samples, end, unit);
     } else {
+      indicate(null);
       text(label + (unit ? " · " + unit : ""), 512, 140, gold, 70, 880);
       text(
         (!trusted && quality) || "Awaiting readings",
@@ -506,17 +523,67 @@ export function createLandmarks(scene) {
     spot.rotation.x = -PI / 2;
     spot.castShadow = spot.receiveShadow = false;
   }
-  // Sixteen buckets dip through the stream. The copper axle and its timber
-  // trestles stay fixed as the two iron-bound rims move together.
-  const race = frame(river, -3.26, 1.01, 0.76);
+  // The stream flows in +X. At this shaft height, the ends of the scoops
+  // travel 18 cm below the surface, clear of the bed and the two trestles.
+  const millX = -2.65;
+  const mill = frame(river, millX, 0, brook(millX));
+  const race = frame(mill, 0, 1.015, 0);
+  race.name = "Mill rotor";
+  const waterY = -0.055;
+  const wetOak = material(0x63371c, 0.095, 0.34, grain, 0x0c0702);
+  const gilding = material(0xffdc8c, 0.49, 0.26, pits, 0x825025);
   for (const side of [-1, 1]) {
     const z = 0.215 * side;
     put(race, hoop, edge, 0, 0, z, 1.045);
     put(race, ring, bronze, 0, 0, z + side * 0.065, 1.064);
     put(race, ring, brass, 0, 0, z + side * 0.063, 0.999);
     plate(race, wood, 0, 0, z, 0.25, 0.13);
+    plate(race, bronze, 0, 0, side * 0.287, 0.278, 0.055);
+    put(race, ring, gilding, 0, 0, side * 0.317, 0.254);
+    put(race, ring, patina, 0, 0, side * 0.282, 0.781);
     for (let i = 0; i < 8; i++) {
       const a = (i * TAU) / 8;
+      plate(
+        race,
+        brass,
+        0.204 * cos(a),
+        0.204 * sin(a),
+        side * 0.32,
+        0.027,
+        0.03,
+      );
+      plate(
+        race,
+        bronze,
+        0.781 * cos(a),
+        0.781 * sin(a),
+        side * 0.29,
+        0.066,
+        0.066,
+      );
+      plate(
+        race,
+        gilding,
+        0.781 * cos(a),
+        0.781 * sin(a),
+        side * 0.327,
+        0.032,
+        0.02,
+      );
+      for (const k of [-1, 1]) {
+        const b = a + 0.115 * k;
+        put(
+          race,
+          cube,
+          wetOak,
+          0.875 * cos(b),
+          0.875 * sin(b),
+          z,
+          0.325,
+          0.055,
+          0.076,
+        ).rotation.z = a + 0.72 * k;
+      }
       put(
         race,
         cube,
@@ -538,7 +605,14 @@ export function createLandmarks(scene) {
         0.03,
       );
     }
-    const brace = frame(river, -3.26, 0.43, 0.76 + side * 0.45);
+    const brace = frame(mill, 0, 0.43, side * 0.551);
+    put(brace, cube, wetOak, 0, -0.47, 0, 1.72, 0.18, 0.26);
+    for (const k of [-1, 1]) {
+      put(brace, post, wetOak, k * 0.666, -0.504, 0, 0.11, 0.94, 0.11);
+      put(brace, post, bronze, k * 0.666, -0.106, 0, 0.125, 0.075, 0.125);
+      put(brace, post, brass, k * 0.666, -0.07, 0, 0.121, 0.022, 0.121);
+      plate(brace, brass, k * 0.246, 0.53, 0.136, 0.044, 0.026);
+    }
     for (const k of [-1, 1])
       put(brace, cube, edge, k * 0.31, -0.06, 0, 1.64, 0.165, 0.17).rotation.z =
         PI / 2 + k * 0.45;
@@ -547,6 +621,27 @@ export function createLandmarks(scene) {
   }
   for (let i = 0; i < 16; i++) {
     const a = (i * TAU) / 16;
+    put(
+      race,
+      cube,
+      wetOak,
+      1.215 * cos(a + 0.063),
+      1.215 * sin(a + 0.063),
+      0,
+      0.101,
+      0.035,
+      0.535,
+    ).rotation.z = a + PI / 2;
+    for (const side of [-1, 1])
+      plate(
+        race,
+        brass,
+        1.19 * cos(a + 0.022),
+        1.19 * sin(a + 0.022),
+        0.266 * side,
+        0.027,
+        0.028,
+      );
     put(
       race,
       cube,
@@ -570,26 +665,281 @@ export function createLandmarks(scene) {
       0.52,
     ).rotation.z = a;
   }
-  plate(river, bronze, -3.26, 1.01, 0.76, 0.128, 1.45);
-  plate(river, brass, -3.26, 1.01, 1.47, 0.22, 0.118);
-  plate(river, patina, -3.26, 1.01, 1.55, 0.128, 0.07);
+  plate(mill, bronze, 0, 1.015, 0, 0.128, 1.45);
+  plate(mill, brass, 0, 1.015, 0.71, 0.22, 0.118);
+  plate(mill, patina, 0, 1.015, 0.79, 0.158, 0.07);
+  put(mill, ring, gilding, 0, 1.015, 0.831, 0.145);
+  plate(mill, bronze, 0, 1.015, 0.827, 0.088, 0.044);
+  gems(mill, 0, 1.015, 0.856, [
+    [0, -0.108, 0, 0.076, 0.216, 0, 0x77fed2, 0.076],
+  ]);
   castings(race);
-  for (const x of [-1.97, 1.97]) {
-    put(river, post, edge, x, 1, 0, 0.17, 2.82, 0.17);
-    for (const y of [0.42, 0.82, 2.34, 2.49])
-      put(river, post, brass, x, y, 0, 0.19, 0.071, 0.19);
-    put(river, post, bronze, x, 2.42, 0, 0.197, 0.084, 0.197);
-    gems(river, x, 2.52, 0, [[0, 0, 0, 0.139, 0.37, 0.03, 0x58e4be]]);
+  castings(mill);
+
+  // Broken wakes on the upstream and downstream sides of the submerged
+  // paddles. One static mesh per wake, independent of frame rate.
+  const foam = new T.MeshBasicMaterial({
+    color: 0xbaf7d9,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+  });
+  const bubbles = random(1946);
+  const wash = [];
+  for (const sign of [-1, 1]) {
+    const vertices = [];
+    for (let i = 0; i < 104; i++) {
+      const a = (bubbles() - 0.5) * 2.68;
+      const r = bubbles() ** 2;
+      const x = sign * (0.51 + (0.17 + r * (sign > 0 ? 0.88 : 0.39)) * cos(a));
+      const z = (0.25 + 0.25 * r) * sin(a);
+      const w = 0.011 + bubbles() * 0.056;
+      vertices.push(x - w, 0, z, x + w, 0, z + w * 0.22, x, 0, z + w * 0.56);
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(vertices, 3),
+    );
+    const crest = put(mill, geometry, foam, 0, waterY + 0.009, 0);
+    crest.castShadow = crest.receiveShadow = false;
+    crest.raycast = () => {};
+    wash.push(crest);
   }
-  put(river, cube, edge, 0, 1.65, 0, 3.84, 1.63, 0.22);
+  // A bowed pediment and turned feet on the dry bank. Orient the entire
+  // instrument towards the crossing so the enamel and its index stay aligned.
+  const dial = frame(river, 0.065, 0, 0.185);
+  dial.rotation.y = 0.165;
+  const cornice = new T.Shape();
+  cornice.moveTo(-1.95, 2.35);
+  cornice.lineTo(1.95, 2.35);
+  cornice.lineTo(1.95, 2.425);
+  cornice.absellipse(0, 2.425, 1.95, 0.705, 0, PI, false);
+  cornice.closePath();
+  put(
+    dial,
+    new T.ExtrudeGeometry(cornice, {
+      depth: 0.175,
+      bevelThickness: 0.024,
+      bevelSize: 0.035,
+      bevelSegments: 2,
+      curveSegments: 20,
+    }),
+    wetOak,
+    0,
+    0,
+    -0.065,
+  );
+  for (const r of [0.62, 0.721]) {
+    const curve = new T.CatmullRomCurve3(
+      Array.from(
+        { length: 33 },
+        (_, i) =>
+          new T.Vector3(
+            1.945 * cos((PI * i) / 32),
+            2.417 + r * sin((PI * i) / 32),
+            0.154,
+          ),
+      ),
+    );
+    put(
+      dial,
+      new T.TubeGeometry(curve, 48, r > 0.7 ? 0.044 : 0.013, 7, false),
+      r > 0.7 ? brass : gilding,
+      0,
+      0,
+      0,
+    );
+  }
+  // Brass leaf cuts sweep away from a translucent amber sun in the crown.
   for (const side of [-1, 1]) {
-    put(river, cube, wood, 0, 1.65 + side * 0.76, 0.102, 3.7, 0.131, 0.13);
-    put(river, cube, brass, 0, 1.65 + side * 0.71, 0.16, 3.52, 0.026, 0.035);
-    for (const y of [0.881, 2.42])
-      plate(river, brass, side * 1.73, y, 0.17, 0.065, 0.053);
+    for (let i = 0; i < 11; i++) {
+      const x = 0.395 + i * 0.114;
+      const len = 0.418 * Math.sqrt(1 - (x / 1.76) ** 2);
+      put(
+        dial,
+        cube,
+        i % 2 ? bronze : brass,
+        side * x,
+        2.462 + 0.49 * len,
+        0.165,
+        0.052,
+        len,
+        0.041,
+      ).rotation.z = -side * 0.518;
+      plate(
+        dial,
+        gilding,
+        side * (x + 0.078),
+        2.482 + len,
+        0.169,
+        0.023,
+        0.048,
+      );
+    }
   }
-  const clock = waterClock(river);
-  castings(river);
+  plate(dial, patina, 0, 2.757, 0.194, 0.36, 0.106);
+  put(dial, hoop, brass, 0, 2.757, 0.25, 0.335);
+  put(dial, ring, gilding, 0, 2.757, 0.25, 0.241);
+  for (let i = 0; i < 16; i++) {
+    const a = (i * PI) / 8;
+    put(
+      dial,
+      cube,
+      brass,
+      0.21 * cos(a),
+      2.757 + 0.21 * sin(a),
+      0.267,
+      i % 2 ? 0.12 : 0.208,
+      0.021,
+      0.025,
+    ).rotation.z = a;
+  }
+  gems(dial, 0, 2.757, 0.297, [
+    [0, -0.247, 0, 0.145, 0.496, 0, 0xffb444, 0.135],
+  ]);
+  for (const x of [-1.97, 1.97]) {
+    put(dial, post, edge, x, 1, 0, 0.17, 2.82, 0.17);
+    put(dial, post, patina, x, 0.124, 0, 0.255, 0.26, 0.255);
+    put(dial, post, bronze, x, 0.263, 0, 0.217, 0.069, 0.217);
+    put(dial, post, gilding, x, 0.287, 0, 0.223, 0.019, 0.223);
+    for (const y of [0.42, 0.82, 2.34, 2.49])
+      put(dial, post, brass, x, y, 0, 0.19, 0.071, 0.19);
+    put(dial, post, bronze, x, 2.42, 0, 0.197, 0.084, 0.197);
+    gems(dial, x, 2.52, 0, [[0, 0, 0, 0.139, 0.37, 0.03, 0x58e4be]]);
+    for (const dx of [-0.09, 0, 0.09])
+      put(
+        dial,
+        post,
+        bronze,
+        x + dx,
+        1.563,
+        dx ? 0.143 : 0.169,
+        0.021,
+        1.415,
+        0.021,
+      );
+  }
+  put(dial, cube, edge, 0, 1.65, 0, 3.84, 1.63, 0.22);
+  for (const side of [-1, 1]) {
+    put(dial, cube, wood, 0, 1.65 + side * 0.76, 0.102, 3.7, 0.131, 0.13);
+    put(dial, cube, brass, 0, 1.65 + side * 0.71, 0.16, 3.52, 0.026, 0.035);
+    put(dial, cube, gilding, side * 1.785, 1.65, 0.162, 0.035, 1.471, 0.061);
+    put(
+      dial,
+      cube,
+      bronze,
+      side * 1.43,
+      0.619,
+      0,
+      0.127,
+      0.737,
+      0.126,
+    ).rotation.z = side * 0.922;
+    for (let i = 0; i < 11; i++)
+      plate(
+        dial,
+        i % 2 ? brass : gilding,
+        side * (0.086 + i * 0.147),
+        0.882,
+        0.183,
+        i % 2 ? 0.018 : 0.034,
+        0.037,
+      );
+    for (const y of [0.881, 2.42])
+      plate(dial, brass, side * 1.73, y, 0.17, 0.065, 0.053);
+  }
+
+  // Twin sheaves carry an index with a suspended bronze plumb bob. Its
+  // travel is exactly opposite the index so the two strands keep their
+  // combined length. The pulley housing is static and the index only moves
+  // at a new publication, using the exact ordinate of the final trace point.
+  const suspension = frame(dial, 0, 0, 0.249);
+  const axle = 2.338,
+    indexX = 1.861,
+    loadX = 2.422;
+  put(dial, cube, edge, 2.12, axle, 0.024, 0.625, 0.154, 0.141);
+  put(dial, cube, bronze, 2.192, 2.201, 0.061, 0.428, 0.082, 0.091).rotation.z =
+    0.791;
+  for (const x of [indexX + 0.101, loadX - 0.101]) {
+    plate(dial, bronze, x, axle, 0.19, 0.101, 0.243);
+    put(dial, hoop, gilding, x, axle, 0.312, 0.095);
+    plate(dial, brass, x, axle, 0.33, 0.044, 0.04);
+  }
+  put(
+    dial,
+    cube,
+    gilding,
+    (indexX + loadX) / 2,
+    axle + 0.101,
+    0.249,
+    loadX - indexX - 0.202,
+    0.018,
+    0.018,
+  );
+  const indexCord = put(
+    suspension,
+    post,
+    gilding,
+    indexX,
+    0,
+    0,
+    0.009,
+    1,
+    0.009,
+  );
+  const loadCord = put(suspension, post, gilding, loadX, 0, 0, 0.009, 1, 0.009);
+  const hand = frame(suspension, indexX);
+  const bob = frame(suspension, loadX);
+  const tip = 3.55 * (955 / 1024 - 0.5);
+  const needle = put(
+    hand,
+    new T.ConeGeometry(0.053, indexX - tip, 6),
+    gilding,
+    (tip - indexX) / 2,
+    0,
+    -0.072,
+  );
+  needle.name = "Clock needle";
+  needle.rotation.z = PI / 2;
+  plate(hand, bronze, 0, 0, 0, 0.078, 0.162);
+  plate(hand, gilding, 0, 0, 0.09, 0.044, 0.04);
+  put(bob, peg, bronze, 0, -0.275, 0, 0.123, 0.192, 0.123);
+  put(bob, ring, brass, 0, -0.275, 0, 0.125).rotation.x = PI / 2;
+  put(
+    bob,
+    new T.ConeGeometry(0.097, 0.178, 10),
+    brass,
+    0,
+    -0.462,
+    0,
+  ).rotation.z = PI;
+  const link = new T.TorusGeometry(1, 0.174, 5, 12);
+  for (let i = 0; i < 4; i++)
+    put(
+      bob,
+      link,
+      gilding,
+      0,
+      -0.024 - i * 0.038,
+      0,
+      0.023,
+      0.034,
+      0.027,
+    ).rotation.y = i % 2 ? 1.1 : 0;
+  castings(bob);
+  const clock = waterClock(dial, (ordinate) => {
+    needle.visible = ordinate != null;
+    hand.position.y =
+      ordinate == null ? 0.846 : 1.65 + 1.395 * (0.5 - ordinate / 400);
+    bob.position.y = 3.05 - hand.position.y;
+    indexCord.position.y = (axle + hand.position.y) / 2;
+    indexCord.scale.y = axle - hand.position.y;
+    loadCord.position.y = (axle + bob.position.y) / 2;
+    loadCord.scale.y = axle - bob.position.y;
+  });
+  castings(dial);
 
   // Gilt signatures follow the curve of the binding. The left page carries
   // the archive device, the right follows the real Echo selection.
@@ -907,12 +1257,19 @@ export function createLandmarks(scene) {
       crystal.uniforms.heat.value = 0.29 * sun;
       crystal.uniforms.energy.value = 0.48 + 0.17 * sun;
       if (river.visible) {
-        race.rotation.z = time * 0.23;
-        clock(
-          trace,
-          channel,
-          data.relics.find((r) => r.id === channel),
-        );
+        // The lower rim follows the positive X flow of the stream.
+        race.rotation.z = time * 0.31;
+        foam.opacity = (0.39 + sun * 0.34) * (0.91 + 0.09 * sin(time * 4.96));
+        wash[0].scale.x = 1 + 0.063 * sin(time * 4.96);
+        wash[1].scale.x = 1 + 0.076 * cos(time * 4.96);
+        let signal;
+        for (let i = 0; i < data.relics.length; i++) {
+          if (data.relics[i].id === channel) {
+            signal = data.relics[i];
+            break;
+          }
+        }
+        clock(trace, channel, signal);
       }
       if (book.visible) {
         const changed = content(

@@ -429,44 +429,46 @@ export function Experience(props: Props) {
                   {heart ? "Show artifacts" : "Heart of the Forge"}
                 </button>
               )}
-              {data.relics.length > shelf && (
-                <button
-                  aria-label="Previous artifacts"
-                  disabled={!first}
-                  onClick={() => shift(-1)}
+              <span className="ew-shelf">
+                {data.relics.length > shelf && (
+                  <button
+                    aria-label="Previous artifacts"
+                    disabled={!first}
+                    onClick={() => shift(-1)}
+                  >
+                    <ChevronLeft />
+                  </button>
+                )}
+                <select
+                  aria-label="Inspect artifact"
+                  value={device?.id ?? ""}
+                  onChange={(e) => {
+                    setPortrait(false);
+                    select(e.target.value);
+                  }}
                 >
-                  <ChevronLeft />
-                </button>
-              )}
-              <select
-                aria-label="Inspect artifact"
-                value={device?.id ?? ""}
-                onChange={(e) => {
-                  setPortrait(false);
-                  select(e.target.value);
-                }}
-              >
-                <option value="">
-                  Inspect artifact
-                  {data.relics.length > shelf
-                    ? " · " + (first + 1) + "–" + (first + stones.length)
-                    : ""}
-                </option>
-                {data.relics.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label} · {r.reading} · {r.quality} · {r.metric.device}
+                  <option value="">
+                    Inspect artifact
+                    {data.relics.length > shelf
+                      ? " · " + (first + 1) + "–" + (first + stones.length)
+                      : ""}
                   </option>
-                ))}
-              </select>
-              {data.relics.length > shelf && (
-                <button
-                  aria-label="Next artifacts"
-                  disabled={first + shelf >= data.relics.length}
-                  onClick={() => shift(1)}
-                >
-                  <ChevronRight />
-                </button>
-              )}
+                  {data.relics.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label} · {r.reading} · {r.quality} · {r.metric.device}
+                    </option>
+                  ))}
+                </select>
+                {data.relics.length > shelf && (
+                  <button
+                    aria-label="Next artifacts"
+                    disabled={first + shelf >= data.relics.length}
+                    onClick={() => shift(1)}
+                  >
+                    <ChevronRight />
+                  </button>
+                )}
+              </span>
               {device && (
                 <>
                   {page === 0 && !folio && (

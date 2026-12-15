@@ -63,6 +63,7 @@ export type Weather = {
 };
 export type Frame = {
   journal?: boolean;
+  heart?: boolean;
   detailPage?: number;
   time: number;
   dt: number; // accumulated animation seconds and delta

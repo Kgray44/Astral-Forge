@@ -189,6 +189,39 @@ test("Emberwild relics", async (t) => {
     },
   );
   await t.test(
+    "inspection clears the sightline and removes covered ray targets",
+    () => {
+      const { scene, relics, input, update, pick } = create(1);
+      const present = () => {
+        const ids = new Set();
+        scene.traverseVisible((obj) => {
+          if (obj.userData.relicId) ids.add(obj.userData.relicId);
+        });
+        return [...ids];
+      };
+      input.selected = "0";
+      update();
+      assert.deepEqual(present(), ["0"]);
+      assert.equal(relics.focus("3"), null);
+      assert.equal(pick("0"), "0");
+      input.selected = "2";
+      input.page = 1;
+      update();
+      assert.deepEqual(present(), ["2"]);
+      assert.equal(pick("2"), "2");
+      input.selected = "";
+      input.page = 0;
+      input.heart = true;
+      update();
+      assert.deepEqual(present(), []);
+      input.heart = false;
+      update();
+      assert.equal(present().length, 8);
+      assert.equal(pick("3"), "3");
+      relics.dispose();
+    },
+  );
+  await t.test(
     "physical cores come from explicit IDs and ungrouped LPs stay unassigned",
     () => {
       const { scene, relics, input, update } = create(1);

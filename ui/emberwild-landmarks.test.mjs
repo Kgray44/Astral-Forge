@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
+import { brook } from "./universes/emberwild/woodlandAir.js";
 import { createLandmarks } from "./universes/emberwild/landmarks.js";
 
 // Synthetic display inputs and recorded Canvas2D commands. Geometry, texture
@@ -231,14 +232,40 @@ test("The clock clears stale ink and never substitutes another channel or an uno
   assert.equal(line(image), undefined);
 });
 
+test("The wheel crosses the waterline and the clock retracts its index when a reading expires", (t) => {
+  const show = sceneFor(t);
+  const sample = (busy) =>
+    show(2, {
+      trace: [{ t: 30, busy }],
+      data: {
+        relics: [
+          reading("busy", "CPU", busy, busy == null ? "Stale" : "Measured"),
+        ],
+      },
+    }).visible;
+  const zero = sample(0);
+  const race = zero.find((m) => m.parent.name === "Mill rotor")?.parent;
+  assert.ok(race);
+  const bounds = new T.Box3().setFromObject(race);
+  const origin = race.getWorldPosition(new T.Vector3());
+  assert.ok(Math.abs(origin.z - brook(origin.x)) < 1e-5);
+  assert.ok(bounds.min.y < -0.12 && bounds.max.y > 2);
+  const index = zero.find((m) => m.name === "Clock needle");
+  assert.ok(index);
+  const low = index.getWorldPosition(new T.Vector3()).y;
+  assert.ok(sample(100).includes(index));
+  assert.ok(index.getWorldPosition(new T.Vector3()).y > low + 0.5);
+  assert.ok(!sample(null).includes(index));
+});
+
 test("Only visible wheel, clock, lectern and sundial geometry accepts a pick", (t) => {
   const show = sceneFor(t);
   const towards = (x, y, z = 0) => {
-    const eye = new T.Vector3(1.6, 3.65, 7.65);
+    const eye = new T.Vector3(1.35, 3.47, 7.88);
     return new T.Raycaster(eye, new T.Vector3(x, y, z).sub(eye).normalize());
   };
   const { pick } = show(2);
-  const wheel = towards(-3.26, 1.01, 1.55),
+  const wheel = towards(-2.65, 1.015, brook(-2.65) + 0.86),
     face = towards(0, 1.65, 0.151);
   assert.equal(pick(wheel), true);
   assert.equal(pick(face), true);

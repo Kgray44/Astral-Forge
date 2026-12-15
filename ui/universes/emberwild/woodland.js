@@ -26,9 +26,14 @@ export function level(x, z) {
     0.078 * sin(x * 2.31 + z) +
     0.041 * sin(z * 3.7 + x) +
     0.022 * cos(z * 5.6 + x * 3.4);
-  const ridge = hill * (0.145 + 0.09 * sin(0.6 * x) + 0.055 * cos(z * 0.67));
+  // Bound the skyline. A distant ridge sampled by the coarse grid should
+  // roll behind the trunks, even at the widest spacing of the Eco mesh.
+  const ridge =
+    (1 - Math.exp(-hill * 0.115)) *
+    (1.85 + 0.64 * sin(x * 0.29 - z * 0.11) + 0.43 * cos(z * 0.24 + x * 0.17));
   // The instruments stand on the surviving course of the foundation.
-  const exposed = clamp(max(abs(x) - 5.45, -z - 1.48, z - 1.65));
+  const edge = clamp(max(abs(x) - 5.45, -z - 1.48, z - 1.65));
+  const exposed = edge * edge * (3 - 2 * edge);
   const bed = 0.014 + 0.053 * relief + exposed * (0.087 + relief + ridge);
   return bed * (1 - shore) - shore * 0.55;
 }
@@ -37,11 +42,11 @@ export function level(x, z) {
 // the pediment or root flare without an extra screen-space pass.
 function contactShade(x, z) {
   const dx = abs(x);
-  const pedestal = hypot(x, z) - 0.65;
+  const pedestal = hypot(x, z) - 0.26;
   const gate = hypot(dx - 4.43, z + 4.66 - 0.35 * Math.sign(x)) - 0.57;
   const trunks = hypot(dx - 7, z + 0.87) - 0.83;
   const glade = min(pedestal, gate, trunks);
-  return 0.41 + 0.59 * clamp(glade * 0.82);
+  return 0.61 + 0.39 * clamp(glade * 0.9);
 }
 
 function floor(batch, budget) {
@@ -75,9 +80,9 @@ function floor(batch, budget) {
         y,
         z,
         c,
-        contact * (0.68 + 0.47 * rand()),
-        x * 0.76,
-        z * 0.76,
+        contact * (0.85 + 0.29 * rand()),
+        x * 1.08 + 0.027 * sin(z * 2.8),
+        z * 1.08 + 0.025 * sin(x * 2.3),
       );
       if (col && r) batch.quad(i - cols.length - 1, i - cols.length, i, i - 1);
     }),
@@ -244,85 +249,112 @@ function ruins(stone, bark, sprays, budget) {
   }
 }
 
-function trees(bark, sprays, budget) {
+function trees(bark, sprays, budget, terrainHeight, contacts) {
   const timber = new T.Color(0x503c2e),
     ash = new T.Color(0x71634e),
     vine = new T.Color(0x40331f);
   function oak(x, z, r, lean, index, near) {
     const random = seeded(1990 + index);
-    const y = level(x, z) - 0.39;
-    const layers = near ? 10 : 5;
-    const sides = near ? 10 + budget.detail * 3 : 5 + budget.detail;
-    const height = (near ? 11.1 : 16.4) + random() * 7;
+    const y = terrainHeight(x, z) - 0.32;
+    const frame = index < 2;
+    const layers = near ? 11 : 7;
+    const sides = near ? 11 + budget.detail * 3 : 5 + budget.detail;
+    const height = (near ? 9.6 : 11.3) + random() * 5.4;
+    const bend = frame ? 0.18 : 0.48 + random() * 0.53;
+    const phase = index * 2.399;
+    if (near) contacts?.stamp(x, z, r * 2, r * 1.89, 0.94);
     const tone = timber.clone().lerp(ash, random() * 0.76);
     const pts = [],
       radii = [];
     for (let j = 0; j <= layers; j++) {
       const t = j / layers,
         p = t * t * 0.64 + t * 0.36;
-      const dx = (sin(t * 7 + index) * 0.43 + lean) * p;
+      const drift = bend * sin(t * 8.4 + phase) * sin(t * PI);
       pts.push([
-        x + dx + r * sin(t * 12) * 0.18,
+        x + lean * p + drift + r * sin(t * 12) * 0.13,
         y + p * height,
-        z + sin(index + 5 * t) * p,
+        z + bend * sin(phase + 5 * t) * sin(t * PI) + sin(index) * p,
       ]);
-      radii.push(r * (0.96 - t * 0.69 + 0.71 * Math.exp(-t * 16)));
+      radii.push(r * (0.94 - t * 0.68 + 0.46 * Math.exp(-t * 16)));
     }
     branch(bark, pts, radii, sides, tone, random);
     if (near) {
-      for (let j = 0; j < 8; j++) {
-        const a = (j * TAU) / 8 + random() * 0.61,
-          dx = cos(a) * r,
-          dz = sin(a) * r;
-        const path = [0.44, 1.1, 1.83, 2.71, 3.72].map((rr, k) => {
-          let u = x + dx * rr + sin(k * 2.14) * 0.21;
-          const v = z + dz * rr + cos(k * 2.76) * 0.19;
-          if (index < 2 && v > -1.65 && v < 1.82)
-            u = Math.sign(x) * max(abs(u), 5.72 + 0.13 * sin(k));
-          return [u, level(u, v) + [1.75, 0.82, 0.3, 0.12, -0.06][k] * r, v];
-        });
-        branch(
-          bark,
-          path,
-          [0.53, 0.48, 0.36, 0.22, 0.035].map((v) => v * r),
-          7,
-          tone,
-          random,
-        );
+      // Sink the flare into the drawn triangles. Let each tapered root
+      // reappear once above the moss before it passes below the soil.
+      for (let j = 0; j < 6; j++) {
+        const a = (j * TAU) / 6 + random() * 0.53;
+        const span = (2.2 + random() * 1.47) * r;
+        const path = [[...pts[2]]];
+        const widths = [0.42, 0.32, 0.24, 0.16, 0.092, 0.02].map((w) => w * r);
+        for (let k = 1; k <= 5; k++) {
+          const d = (0.14 + k * 0.172) * span;
+          const turn = a + 0.135 * sin(j + k * 1.62);
+          let u = x + cos(turn) * d;
+          const v = z + sin(turn) * d;
+          if (frame && v > -1.8 && v < 1.92)
+            u = Math.sign(x) * max(abs(u), 5.67 + 0.055 * k);
+          const width = widths[k];
+          path.push([
+            u,
+            terrainHeight(u, v) + width * (k === 1 ? 0.82 : 0.18) - 0.018 * k,
+            v,
+          ]);
+          contacts?.stamp(u, v, width * 1.8 + 0.13, width * 1.8 + 0.13, 0.78);
+        }
+        branch(bark, path, widths, 7, tone, random);
       }
-      for (let j = 0; j < 5; j++) {
-        const start = random() * TAU;
-        const path = Array.from({ length: 12 }, (_, k) => {
-          const angle = start + k * 0.32 + 0.27 * sin(k * 0.73);
-          const radius = r * (0.8 + 0.34 * Math.exp(-k * 0.71));
-          const t = k * 0.64;
-          return [
-            x + cos(angle) * radius + (lean * t) / height,
-            y + t,
-            z + sin(angle) * radius,
-          ];
-        });
+      // Follow the taper and bends of the actual trunk, then bury the
+      // tips. Smaller leaves gather where the climbing stems catch light.
+      const ivy = seeded(2023 + index);
+      for (let j = 0; j < 3; j++) {
+        const path = [];
+        const start = ((j + 0.24) * TAU) / 3;
+        for (let k = 0; k <= 12; k++) {
+          const u = k * 0.5;
+          const n = Math.floor(u);
+          const p = pts[n].map((v, i) => v + (pts[n + 1][i] - v) * (u - n));
+          const angle = start + 0.29 * k + 0.3 * sin(k * 0.74 + j);
+          const radius =
+            (k === 12 ? 0.25 : 0.98) *
+            (radii[n] + (radii[n + 1] - radii[n]) * (u - n));
+          p[0] += cos(angle) * radius;
+          p[2] += sin(angle) * radius;
+          path.push(p);
+          if (k > 1 && k < 12 && sin(angle) > 0.02 && (frame || k % 2)) {
+            const size = 0.36 + ivy() * 0.51;
+            sprays.push([
+              ...p,
+              size,
+              size,
+              size,
+              ivy() * 1.3 - 0.65,
+              ivy() * 0.7,
+              (k % 2 ? -1 : 1) * (0.95 + ivy() * 1.54),
+              ivy() < 0.56 ? 0x66793e : 0x47613a,
+            ]);
+          }
+        }
         branch(
           bark,
           path,
-          path.map((_, i) => 0.079 - 0.004 * i),
+          path.map((_, i) => 0.049 - i * 0.0037),
           4,
           vine,
           random,
         );
       }
     }
-    const count = near ? 4 + budget.plants : 2;
+    const count = near ? 3 + budget.plants : 2;
     for (let j = 0; j < count; j++) {
-      const start = near ? 5 + (j % 4) : 2 + (j % 3);
+      const start = near ? (frame ? 6 : 4) + (j % 3) : 1 + ((j + index) % 3);
       const [sx, sy, sz] = pts[start];
       const dx = (j % 2 ? -1 : 1) * (2.3 + random() * 2.3),
         dz = random() * 3.1 - (index < 2 ? 3.05 : 1.55);
-      const h = 1.3 + random() * 2.51;
+      const h = 0.71 + random() * 2.04;
       const path = [
         [sx, sy, sz],
-        [sx + dx * 0.31, sy + 1.13, sz + dz * 0.43],
-        [sx + dx * 0.71, sy + h * 0.63, sz + dz * 0.78],
+        [sx + dx * 0.31, sy + h * 0.49, sz + dz * 0.43],
+        [sx + dx * 0.71, sy + h * 0.62, sz + dz * 0.78],
         [sx + dx, sy + h, sz + dz],
       ];
       // A near bough bends continuously up from its socket. Keep the
@@ -352,7 +384,7 @@ function trees(bark, sprays, budget) {
         const u = (0.59 + 0.41 * foliage()) * (limb.length - 1);
         const n = Math.floor(u);
         const p = limb[n].map((v, i) => v + (limb[n + 1][i] - v) * (u - n));
-        const size = (near ? 1.16 : 2.2) + foliage() * 1.62;
+        const size = (near ? 0.95 : 1.48) + foliage() * 1.11;
         const tilt =
           (k % 2 ? -1 : 1) * (0.68 + foliage() * (index < 2 ? 0.65 : 1.5));
         const shade = [0x7f9444, 0x3d633a, 0x9aab59, 0x467e53][
@@ -374,19 +406,59 @@ function trees(bark, sprays, budget) {
   // These six trunks determine the principal sightlines. Distant rows
   // get lower radial resolution and no buttress or vine geometry.
   const old = [
-    [-6.87, -0.87, 0.97, 1.4],
-    [7.12, -0.86, 1.18, -1.4],
-    [-8.2, -5.4, 1.35, 2.8],
-    [7.5, -6.6, 1.42, -1.84],
-    [-3.54, -9.8, 0.81, -1.6],
-    [3.36, -9.58, 0.85, 1.41],
+    [-6.87, -0.87, 0.81, 1.4],
+    [7.12, -0.86, 0.95, -1.4],
+    [-8.2, -5.4, 0.94, 2.8],
+    [7.5, -6.6, 0.83, -1.84],
+    [-3.67, -10.8, 0.49, -3.36],
+    [4.34, -10.18, 0.57, 2.14],
   ];
   old.forEach((tree, i) => oak(...tree, i, true));
   const rand = seeded(0xb38f);
-  for (let i = 0; i < 31 + budget.detail * 14; i++) {
+  for (let i = 0; i < 22 + budget.detail * 12; i++) {
     const z = -8.3 - rand() * 32;
     const x = (rand() - 0.5) * (12 - z * 1.31);
-    oak(x, z, 0.13 + rand() * 0.53, rand() * 4 - 2.01, i + 10, false);
+    oak(x, z, 0.1 + rand() * 0.36, rand() * 6.5 - 3.25, i + 10, false);
+  }
+  // Coppiced hazel occupies the open band below the high canopy.
+  // Thin, leaning forks keep gaps for the distant shafts of daylight.
+  const sapling = seeded(0x8521);
+  for (const [x, z, h] of [
+    [-6.1, -3.69, 2.4],
+    [-2.36, -7.9, 3.6],
+    [2.7, -6.47, 2.76],
+    [5.97, -3.14, 2.34],
+    [-0.95, -13.3, 3.8],
+  ]) {
+    const ground = terrainHeight(x, z);
+    contacts?.stamp(x, z, 0.49, 0.45, 0.63);
+    for (let j = 0; j < 3; j++) {
+      const dx = (j - 1) * (0.95 + sapling() * 0.77);
+      const dz = sapling() * 1.48 - 0.74;
+      const rise = h * (1 - abs(j - 1) * 0.21 + sapling() * 0.19);
+      const stem = [
+        [x, ground - 0.13, z],
+        [x + 0.14 * dx - 0.08, ground + rise * 0.33, z + dz * 0.28],
+        [x + 0.71 * dx + 0.13, ground + rise * 0.63, z + dz * 0.87],
+        [x + dx, ground + rise, z + dz],
+      ];
+      branch(bark, stem, [0.092, 0.064, 0.032, 0.005], 5, ash, sapling);
+      for (let k = 0; k < 3 + budget.plants; k++) {
+        const u = k / (2 + budget.plants);
+        const p = stem[2].map((v, i) => v + (stem[3][i] - v) * u);
+        const size = 0.79 + sapling() * 0.84;
+        sprays.push([
+          ...p,
+          size,
+          size,
+          size,
+          sapling() * 2.9 - 1.45,
+          sapling() - 0.5,
+          (k % 2 ? -1 : 1) * (0.28 + sapling() * 1.33),
+          sapling() < 0.5 ? 0x567340 : 0x859846,
+        ]);
+      }
+    }
   }
   // Two close boughs frame the gate. Fine forks and drooping leaves
   // follow the underside and stop above the instruments at both sides.
@@ -483,18 +555,19 @@ function undergrowth(
   terrainHeight,
 ) {
   const stones = [],
+    outcrops = [],
     fernbeds = [],
     sedges = [];
   const rand = seeded(0xccc7);
   const stone = (x, z, r) => {
     if (abs(x) < 5.58 + r && z > -1.57 - r && z < 1.67 + r) return;
     contacts?.stamp(x, z, 1.52 * r, 1.43 * r, 0.94);
-    stones.push([
+    (r > 0.43 ? outcrops : stones).push([
       x,
       terrainHeight(x, z) - 0.019 - r * 0.135,
       z,
       r,
-      r * (0.6 + 0.54 * rand()),
+      r * (0.56 + 0.36 * rand()),
       r * (0.7 + 0.46 * rand()),
       rand() * PI,
       rand() * 0.23,
@@ -502,16 +575,16 @@ function undergrowth(
       rand() < 0.5 ? 0xe7ddc1 : 0xccd8cd,
     ]);
   };
-  for (let i = 0; i < 143 + budget.detail * 56; i++) {
+  for (let i = 0; i < 112 + budget.detail * 42; i++) {
     const x = (rand() - 0.5) * 21,
       z = brook(x) + (rand() < 0.5 ? -1 : 1) * bank(x) * (0.52 + 0.73 * rand());
     stone(x, z, 0.044 + rand() ** 3 * 0.37);
   }
-  for (let i = 0; i < 88 + budget.detail * 18; i++) {
+  for (let i = 0; i < 47 + budget.detail * 12; i++) {
     const x = (rand() - 0.5) * 28,
       z = -11 + rand() * 14;
     if (hypot(x, z) < 3.6) continue;
-    stone(x, z, 0.19 + rand() ** 2 * min(2.56, hypot(x, z) * 0.16));
+    stone(x, z, 0.19 + rand() ** 2 * min(1.49, hypot(x, z) * 0.11));
   }
   const plant = (list, x, z, r) => {
     contacts?.stamp(x, z, r * 0.54, r * 0.44, 0.81);
@@ -529,8 +602,18 @@ function undergrowth(
     ]);
   };
   for (const [x, z, r] of [
-    [-4.38, 2.94, 1.14],
-    [4.38, 2.97, 1.2],
+    [-3.63, 3.29, 1.04],
+    [3.78, 3.37, 1.08],
+    [-2.71, 3.15, 0.74],
+    [2.45, 3.31, 0.82],
+    [-4.96, 1.14, 0.82],
+    [5.15, 1.25, 0.74],
+    [-3.31, 1.57, 0.54],
+    [3.18, 1.58, 0.51],
+    [-5.18, -0.89, 1.18],
+    [5.25, -0.97, 1.04],
+    [-1.37, -1.66, 0.93],
+    [1.21, -1.81, 0.87],
     [-2.71, -2.24, 1.21],
     [2.74, -2.41, 1.14],
     [-4.68, -2.61, 1.27],
@@ -539,7 +622,7 @@ function undergrowth(
     [-1.89, -2.61, 1.21],
   ])
     plant(fernbeds, x, z, r);
-  for (let i = 0; i < 92 + budget.plants * 61; i++) {
+  for (let i = 0; i < 46 + budget.plants * 52; i++) {
     const x = (rand() - 0.5) * 18,
       z = -8.3 + rand() * 12.2;
     if (
@@ -548,22 +631,36 @@ function undergrowth(
       (abs(x) < 5.87 && z > -1.97)
     )
       continue;
-    const r = 0.37 + rand() * 0.68;
+    const r = 0.55 + rand() * 0.95;
     if (i % 3 === 0) plant(fernbeds, x, z, r * 1.12);
-    for (let j = 0; j < 3 + budget.plants; j++) {
+    for (let j = 0; j < 2 + budget.plants; j++) {
       const u = x + rand() * 1.48 - 0.74,
         v = z + rand() * 1.25 - 0.66;
       if (abs(u) > 5.7 || v < -1.7)
         plant(sedges, u, v, r * (0.52 + rand() * 0.62));
     }
   }
+  // Low clumps flank the footpath. Taller wet sedges are on the
+  // opposite bank, far enough from the working faces of the relics.
+  const bankGrowth = seeded(0x374e);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 16 + budget.plants * 9; i++) {
+      const x = side * (1.25 + bankGrowth() * 4.12);
+      const near = i % 3 === 0;
+      const z = near
+        ? brook(x) + bank(x) * (1.02 + 0.21 * bankGrowth())
+        : 1.48 + 0.27 * bankGrowth();
+      const size = (0.21 + 0.34 * bankGrowth()) * (near ? 1.76 : 1);
+      plant(sedges, x, z, size);
+    }
+  }
   // New growth behind the ferns and on damp gravel at the water's edge.
   const buds = seeded(0x40ab);
-  for (let i = 0; i < 80 + budget.plants * 29; i++) {
+  for (let i = 0; i < 52 + budget.plants * 28; i++) {
     const x = buds() * 15 - 7.5;
-    const z = i % 3 ? -1.94 - buds() * 4.9 : brook(x) + bank(x) * 0.94;
+    const z = i % 3 ? -2.18 - buds() * 7.7 : brook(x) + bank(x) * 1.07;
     if (hypot(x, z) < 1.64) continue;
-    const r = (z > 0 ? 0.23 : 0.43 + buds() * 0.84) * (0.73 + buds() * 0.36);
+    const r = (z > 0 ? 0.41 : 0.78 + buds() * 1.39) * (0.73 + buds() * 0.36);
     sprays.push([
       x,
       terrainHeight(x, z) - 0.04,
@@ -578,11 +675,12 @@ function undergrowth(
     ]);
   }
   const sprayGeo = shoot(budget.plants, buds);
+  instances(scene, boulder(0, rand), rockMaterial, stones, budget.shadows);
   instances(
     scene,
-    boulder(budget.detail >= 2 ? 1 : 0, rand),
+    boulder(budget.detail > 1 ? 2 : 1, rand),
     rockMaterial,
-    stones,
+    outcrops,
     budget.shadows,
   );
   instances(
@@ -620,9 +718,8 @@ export function createWoodland(scene, budget, scans) {
       for (const [x, z] of sockets)
         contacts.stamp(x * side, z, 0.81, 0.73, 0.98, 1);
       contacts.stamp(4.43 * side, -4.66 + side * 0.35, 1.52, 1.43, 0.95);
-      contacts.stamp(7 * side, -0.87, 2.05, 1.94, 0.98);
     }
-    contacts.stamp(0, 0, 1.85, 1.71, 0.97);
+    contacts.stamp(0, 0, 1.47, 1.31, 0.64);
   }
   const material = (kind, atlas) =>
     surface(uniforms, grain, kind, budget, atlas, scans?.[kind]);
@@ -633,7 +730,7 @@ export function createWoodland(scene, budget, scans) {
     sprays = [];
   const terrainHeight = floor(ground, budget);
   ruins(stone, bark, sprays, budget);
-  trees(bark, sprays, budget);
+  trees(bark, sprays, budget, terrainHeight, contacts);
   for (const [batch, mat] of [
     [ground, material("floor", contacts)],
     [stone, rock],
@@ -671,16 +768,24 @@ export function createWoodland(scene, budget, scans) {
       data,
       intensity,
       page = 0,
+      heart = false,
+      selected = "",
       dt = 0,
       motion = false,
     }) {
-      const target = page === 0 ? 1 : 0;
+      const target = page === 0 && !heart && !selected ? 1 : 0;
       contact =
         !motion || contact == null
           ? target
           : contact + (target - contact) * (1 - Math.exp(-dt * 8));
       uniforms.socketShade.value = contact;
-      uniforms.heartGlow.value = page === 0 ? 1 : page === 1 ? 0.45 : 0;
+      uniforms.heartGlow.value = selected
+        ? 0
+        : page === 0
+          ? 1
+          : page === 1
+            ? 0.45
+            : 0;
       uniforms.groveTime.value = time;
       uniforms.day.value = weather.sun;
       uniforms.rain.value = weather.rain;

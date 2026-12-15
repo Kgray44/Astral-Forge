@@ -206,7 +206,9 @@ export function createRelics(scene, budget) {
     hover = null,
     selected = "",
     archive = null,
-    aisle = 0;
+    aisle = 0,
+    descent = 0,
+    shrineDepth = 0;
   return {
     update(frame) {
       root.visible = frame.page < 2;
@@ -226,17 +228,35 @@ export function createRelics(scene, budget) {
         1,
       );
       const reveal = aisle * aisle * (3 - 2 * aisle);
-      alcoves.visible = reveal > 0;
+      selected = frame.selected;
+      // Lower the other mounts into the sanctuary when an object is lifted.
+      // Keep the housing in place for a direct switch between two readings.
+      const close = !!selected || !!frame.heart;
+      descent = frame.motion
+        ? T.MathUtils.clamp(descent + (close ? 1 : -1) * frame.dt * 3.1, 0, 1)
+        : Number(close);
+      const lowered = descent * descent * (3 - 2 * descent);
+      shrineDepth = frame.motion
+        ? T.MathUtils.clamp(
+            shrineDepth + (selected ? 1 : -1) * frame.dt * 3.1,
+            0,
+            1,
+          )
+        : Number(!!selected);
+      const retract = shrineDepth * shrineDepth * (3 - 2 * shrineDepth);
+      alcoves.visible = reveal > 0 && lowered < 1;
       alcoves.position.z = -2.7 * (1 - reveal);
-      alcoves.position.y = -4.9 * (1 - reveal);
+      alcoves.position.y = -5.25 * (1 - reveal * (1 - lowered));
+      // Leave the point light enrolled while the seed is underground so a
+      // change in the light count cannot force a shader rebuild mid-flight.
+      shrine.position.y = -4.9 * retract;
       shrine.position.z = -2.15 * reveal;
       shrine.scale.setScalar(1 - 0.22 * reveal);
       seal(frame);
-      feet.visible = reveal < 1;
-      feet.position.y = -4.95 * reveal;
+      feet.visible = reveal < 1 && lowered < 1;
+      feet.position.y = -5.25 * (reveal + lowered - reveal * lowered);
       feet.position.z = -1.62 * reveal;
-      selected = frame.selected;
-      inspectionLight.intensity = selected ? 1.09 : 0;
+      inspectionLight.intensity = 1.09 * retract;
       const rows = frame.data.relics;
       targets.length = 0;
       let record;
@@ -251,8 +271,11 @@ export function createRelics(scene, budget) {
           T.MathUtils.lerp(y, shelf[pair][1], reveal),
           T.MathUtils.lerp(z, shelf[pair][2], reveal),
         );
-        slot.update(frame, d, hover, home);
-        if (!d) continue;
+        const lifted = d && d.id === selected;
+        const drop = lifted ? 0 : lowered;
+        home.y -= 5.25 * drop;
+        slot.update(frame, drop < 1 ? d : undefined, hover, home);
+        if (!slot.group.visible || (!lifted && close)) continue;
         targets.push(...slot.parts);
         if (d.id === selected) {
           record = d;
