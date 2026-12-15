@@ -59,7 +59,7 @@ def collect(ctx, page):
     while not complete and time.monotonic() < deadline:
         page.wait_for_timeout(40)
     session.detach()
-    require(not overflow and len(complete) == 1 and not complete[0].get("dataLossOccurred"),
+    require(not overflow and len(complete) == 1 and complete[0].get("dataLossOccurred") is False,
             "missing or partial renderer trace")
     return events, marks
 
@@ -122,11 +122,16 @@ def scene_qpc(events, marks, hz):
         require(positive(e["ts"]), "invalid trace time")
         if not begin < e["ts"] < end:
             continue
-        require(e["ph"] == "X" and positive(e["tid"]), "invalid submission")
+        require(e["ph"] == "X" and positive(e["tid"])
+                and "graphics.pipeline" in e["cat"].split(","), "invalid submission")
         frame = data.get("surface_frame_trace_id")
         if isinstance(frame, str):
             frame = int(frame, 16 if frame.startswith("0x") else 10)
-        require(positive(frame) and frame not in frames, "ambiguous frame identifier")
+        require(type(frame) is int, "submission ID missing or mistyped")
+        # ChromeGraphicsPipeline.surface_frame_trace_id is a signed int64.
+        require(-(1 << 63) <= frame < (1 << 63) and frame not in (0, -1),
+                "invalid submission ID")
+        require(frame not in frames, "duplicate submission ID")
         frames.add(frame)
         threads.add(e["tid"])
         stamps.append(e["ts"])
@@ -154,9 +159,9 @@ def test_mapping():
         marks[name] = (10 * t + 900, 10 * t + 1100)
         events.append(dict(name=name, pid=1, tid=2, ts=t, cat="blink.user_timing"))
     for i, t in enumerate((1_100_000, 2_900_000)):
-        events.append(dict(name="Graphics.Pipeline", pid=1, tid=3, ts=t, ph="X", args={
+        events.append(dict(name="Graphics.Pipeline", pid=1, tid=3, ts=t, ph="X", cat="graphics.pipeline", args={
             "chrome_graphics_pipeline": {"step": "STEP_SUBMIT_COMPOSITOR_FRAME",
-                                         "surface_frame_trace_id": i + 1}}))
+                                         "surface_frame_trace_id": -10 + i}}))
     require(scene_qpc(events[::-1], marks, hz) == ([11_001_000, 29_001_000], 13),
             "fixture conversion failed")
     for mutation in (events[1:], events + events[:1], events + events[-1:],
@@ -164,7 +169,7 @@ def test_mapping():
                      [dict(events[0], pid=2)] + events[1:],
                      [dict(events[0], ts=999_950)] + events[1:],
                      *[events[:-1] + [dict(events[-1], **change)] for change in (
-                         dict(pid=2), dict(tid=4), dict(ph="I"), dict(ts=1_100_000),
+                         dict(pid=2), dict(cat="other"), dict(tid=4), dict(ph="I"), dict(ts=1_100_000),
                          dict(args=events[-2]["args"]), dict(ts=2_000_000))]):
         try:
             scene_qpc(mutation, marks, hz)
@@ -174,6 +179,15 @@ def test_mapping():
 
 
 def check(events, marks):
+    pid = next(e["pid"] for e in events if e.get("name") in marks)
+    ids = [v.get("surface_frame_trace_id") for e in events
+           if e.get("name") == "Graphics.Pipeline" and e.get("pid") == pid
+           and (v := e["args"].get("chrome_graphics_pipeline", {})).get("step")
+           == "STEP_SUBMIT_COMPOSITOR_FRAME"]
+    print("Submission IDs total, distinct, strings, signed-negative, missing, unsafe numeric",
+          len(ids), len(set(ids)), sum(type(i) is str for i in ids),
+          sum(type(i) is int and i < 0 for i in ids), ids.count(None),
+          sum(type(i) is int and abs(i) >= 2**53 for i in ids), flush=True)
     ticks, error_us = scene_qpc(events, marks, frequency())
     print("Mapped renderer submissions", len(ticks), "clock bound us", error_us,
           "bracketed marks", len(marks), flush=True)
