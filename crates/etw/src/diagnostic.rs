@@ -16,6 +16,7 @@ pub const PROFILES: [Profile; 9] = [
     Profile::DiskRequests,
 ];
 pub const DURATION_MS: u32 = 2000;
+pub(crate) const FAULTS_WINDOW_US: u32 = 100_000;
 
 pub fn config(profile: Profile) -> Result<Config, Fault> {
     if !PROFILES.contains(&profile) {
@@ -94,8 +95,43 @@ impl Report {
             limit_reached: false,
         }
     }
+    fn complete_faults_window(&self) -> bool {
+        let d = &self.diagnostics;
+        let (Some(&setup), Some(&elapsed), Some(&raw)) = (
+            d.get("faults.setup_us"),
+            d.get("faults.elapsed_us"),
+            d.get("aggregate.callbacks"),
+        ) else {
+            return false;
+        };
+        let within_total = |first: &str, second: &str| {
+            d.get(first)
+                .zip(d.get(second))
+                .is_some_and(|(a, b)| a.saturating_add(*b) <= raw)
+        };
+        let limit = u64::from(FAULTS_WINDOW_US);
+        self.profile == Profile::Faults
+            && d.contains_key("aggregate.decoded")
+            && d.get("faults.window_us") == Some(&FAULTS_WINDOW_US)
+            && d.get("faults.overrun_us") == Some(&0)
+            && d.get("faults.outer_expired") == Some(&0)
+            && self.active_us.is_some_and(|us| (1..=limit).contains(&us))
+            && setup <= DURATION_MS * 1000 - FAULTS_WINDOW_US
+            && setup <= elapsed
+            && elapsed <= DURATION_MS * 1000
+            && d.contains_key("faults.stop_us")
+            && d.contains_key("faults.drain_us")
+            && within_total("faults.before_begin", "faults.after_end")
+            && within_total("faults.other_source", "faults.other_id")
+            && !d.contains_key("ControlTraceW.flush")
+    }
     fn complete_counts(&self) -> bool {
         let d = &self.diagnostics;
+        // Legacy workers have no faults.* section. Never grade a partial
+        // short-window receipt as a legacy capture or hide an overrun.
+        if d.keys().any(|k| k.starts_with("faults.")) && !self.complete_faults_window() {
+            return false;
+        }
         if !d
             .keys()
             .any(|k| k.starts_with("aggregate.") || k.starts_with("header."))
@@ -257,6 +293,68 @@ mod tests {
         assert_eq!(r.outcome(), "Incomplete");
         r.diagnostics.insert("ControlTraceW.flush".into(), 0);
         r.diagnostics.insert("aggregate.callbacks".into(), 131072);
+        assert_eq!(r.outcome(), "Incomplete");
+    }
+
+    #[test]
+    fn shortened_faults_still_requires_clean_delivery_through_drain() {
+        let mut r = Report::empty(Profile::Faults);
+        r.session_clear = true;
+        r.restored = true;
+        r.loss = Some(Loss::default());
+        r.active_us = Some(100_000);
+        r.counts.insert("fault.transition".into(), 2048);
+        for (key, value) in [
+            ("watchdog.confirmed", 1),
+            ("ControlTraceW.stop", 0),
+            ("StartTraceW", 0),
+            ("aggregate.headers", 2048),
+            ("aggregate.decoded", 2048),
+            ("aggregate.callbacks", 131071),
+            ("aggregate.target_stop", 0),
+            ("aggregate.target_met", 1),
+            ("header.Fault.10.v2", 2048),
+            ("faults.window_us", 100_000),
+            ("faults.setup_us", 420_000),
+            ("faults.elapsed_us", 520_000),
+            ("faults.before_begin", 10),
+            ("faults.after_end", 24000),
+            ("faults.other_source", 40000),
+            ("faults.other_id", 3),
+            ("faults.stop_us", 30_000),
+            ("faults.drain_us", 10_000),
+            ("faults.outer_expired", 0),
+            ("faults.overrun_us", 0),
+        ] {
+            r.diagnostics.insert(key.into(), value);
+        }
+        assert_eq!(r.outcome(), "Observed");
+        for (key, value) in [
+            ("aggregate.callbacks", 131072),
+            ("aggregate.callbacks", 150000),
+            ("faults.overrun_us", 1),
+            ("faults.outer_expired", 1),
+            ("faults.window_us", 100_001),
+            ("faults.setup_us", 1_900_001),
+            ("faults.elapsed_us", 2_000_001),
+            ("faults.after_end", 131071),
+            ("ControlTraceW.flush", 0),
+        ] {
+            let mut failed = r.clone();
+            failed.diagnostics.insert(key.into(), value);
+            assert_eq!(failed.outcome(), "Incomplete");
+        }
+        for us in [0, 100_001] {
+            r.active_us = Some(us);
+            assert_eq!(r.outcome(), "Incomplete");
+        }
+        r.active_us = Some(85_000);
+        r.diagnostics.insert("aggregate.target_stop".into(), 1);
+        assert_eq!(r.outcome(), "Observed");
+        r.loss.as_mut().unwrap().dropped = 1;
+        assert_eq!(r.outcome(), "Incomplete");
+        r.loss.as_mut().unwrap().dropped = 0;
+        r.diagnostics.remove("faults.drain_us");
         assert_eq!(r.outcome(), "Incomplete");
     }
 
