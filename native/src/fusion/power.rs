@@ -19,12 +19,12 @@ const FRAME_BYTES: usize = 64 << 10;
 
 // A failed setup consumes an attempt too. Extend the same process-wide
 // deadline through cleanup so even a very slow call cannot cause a burst.
-static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+static NEXT_ATTEMPT: Mutex<Option<Instant>> = Mutex::new(None);
 fn claim(slot: &mut Option<Instant>, now: Instant) -> bool {
-    if slot.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_micros(PERIOD)) {
+    if slot.is_some_and(|deadline| now < deadline) {
         return false;
     }
-    *slot = Some(now);
+    *slot = Some(now + Duration::from_micros(PERIOD));
     true
 }
 
@@ -379,17 +379,18 @@ impl Fusion {
         if deadline != tick + gpu::PERIOD || tick == self.last_attempt || tick < self.watts.next {
             return None;
         }
-        let claimed = LAST
+        let claimed = NEXT_ATTEMPT
             .lock()
             .is_ok_and(|mut slot| claim(&mut slot, Instant::now()));
         if !claimed {
             return None;
         }
         let result = self.power_attempt(deadline);
-        if let Ok(mut slot) = LAST.lock() {
-            *slot = Some(Instant::now());
-        }
         let retry = if result.is_ok() { PERIOD } else { 30 * SECOND };
+        if let Ok(mut slot) = NEXT_ATTEMPT.lock() {
+            // Keep the failure delay across profile changes and pauses.
+            *slot = Some(Instant::now() + Duration::from_micros(retry));
+        }
         self.watts.next = metrics::ticks() * 1000 + retry;
         match result {
             Ok(record) => {
@@ -492,6 +493,9 @@ mod tests {
         assert!(claim(&mut slot, t));
         assert!(!claim(&mut slot, t + Duration::from_micros(PERIOD - 1)));
         assert!(claim(&mut slot, t + Duration::from_micros(PERIOD)));
+        slot = Some(t + Duration::from_secs(30));
+        assert!(!claim(&mut slot, t + Duration::from_secs(29)));
+        assert!(claim(&mut slot, t + Duration::from_secs(30)));
     }
 
     fn fixture() -> (Catalog, Batch) {

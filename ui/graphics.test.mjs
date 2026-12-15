@@ -18,7 +18,7 @@ function fixture() {
   function add(provider, device, suffix, number, unit, kind = "Gauge") {
     const id = device + "/" + suffix;
     const row = {
-      provider, id, unit, device, kind, domain:"Gpu", label:"Board " + device,
+      key:keyOf(provider,id), provider, id, unit, device, kind, domain:"Gpu", label:"Board " + device,
       source: provider === summary ? "dxcore" : provider.split(".")[1],
       origin: "Derived", canonical: JSON.stringify(["Gpu","Boot","first",device]),
       state: "Available", stale: provider === power ? 15e6 : provider === dxgi ? 90e6 : 3e6,

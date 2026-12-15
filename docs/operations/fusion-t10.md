@@ -88,7 +88,7 @@ The unscheduled DXGI worker can remain idle under a bounded 300-second lease. In
 
 ### Reading NVIDIA watts
 
-Select **Signals → Observation → Graphics** and apply it, or launch a new desktop process with `astral-forge.exe --graphics`. An ordinary start still selects Standard. Graphics requests NVIDIA watts automatically with the normal Windows account. The app's Windows diagnostics approval controls only the selected trace. It grants no additional GPU readings.
+Select **Signals → Observation → Graphics** and apply it, or launch a new desktop process with `astral-forge.exe --graphics`. An ordinary start still selects Standard. Graphics requests NVIDIA watts automatically with the normal Windows account. Closing the window keeps Graphics collecting in the tray. Pause collection, apply Standard, or choose **Exit Astral Forge** in the tray to stop wattage reads. The app's Windows diagnostics approval controls only the selected trace. It grants no additional GPU readings.
 
 Look for watts on the GPU strip and inspector. Select the readout to inspect the raw milliwatt signal. Each successful sample binds the driver version, PCI address and packed device identity to a single NVIDIA display under the current boot. The display divides `nvmlDeviceGetPowerUsage` by 1,000. The UTC field records query return, with upstream sensor age and averaging unspecified. This is a driver report with no independent electrical or thermal qualification.
 
