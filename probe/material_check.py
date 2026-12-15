@@ -18,29 +18,46 @@ def verify(browser, index, center, output):
           localStorage.setItem('ignition.centerpiece','{center}');
           localStorage.setItem('ignition.depth','spatial');
         """)
+        page.add_init_script("""{
+          const proto = WebGL2RenderingContext.prototype;
+          const draw = proto.drawArrays;
+          window.orbitDraws = {deck:0, globe:0};
+          proto.drawArrays = function(...args) {
+            if (this.canvas.matches('.world')) window.orbitDraws.globe++;
+            if (this.canvas.matches('.consoleGlass')) window.orbitDraws.deck++;
+            return draw.apply(this, args);
+          };
+        }""")
         page.goto(index)
         deck = page.locator(".platform .consoleGlass[data-ready]")
         deck.wait_for()
         page.evaluate("document.fonts.ready")
         page.wait_for_timeout(1300)
         page.screenshot(path=output / f"{center}.png")
+        if center == "starforge":
+            page.locator(".barrel[data-ready]").wait_for()
         if center == "globe":
             surface = page.locator(".world[data-ready]")
             surface.wait_for()
             rect = surface.bounding_box()
             x, y = rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2
+            count = page.evaluate("window.orbitDraws.deck")
             page.mouse.move(x, y)
             page.mouse.down()
             page.mouse.move(x + 85, y + 35, steps=5)
             assert page.locator(".shell[data-grabbed]").count() == 1
             page.mouse.up()
             assert not page.locator(".shell[data-grabbed]").count()
+            assert page.evaluate("window.orbitDraws.deck") == count > 0
             page.set_viewport_size({"width": 1152, "height": 720})
             page.wait_for_timeout(650)
             page.screenshot(path=output / "compact.png")
             surface.evaluate("(c) => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
             surface.wait_for(state="detached")
-            assert page.locator(".meridian").is_visible()
+            assert page.locator(".meridian").evaluate("el=>getComputedStyle(el).opacity==='1'")
+            stopped = page.evaluate("window.orbitDraws.globe")
+            page.wait_for_timeout(250)
+            assert page.evaluate("window.orbitDraws.globe") == stopped > 1
         deck.evaluate("(c) => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
         deck.wait_for(state="detached")
         assert page.locator(".platform > svg").evaluate("el=>getComputedStyle(el).opacity==='1'")

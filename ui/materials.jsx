@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useRef } from "react";
 import { alloy } from "./alloy";
-import { ocean, survey } from "./ocean";
+import { iris, ocean, survey } from "./ocean";
 
 const triangle = `#version 300 es
 out vec2 uv;
@@ -115,7 +115,7 @@ function bake(gl, program, dispose) {
   gl.generateMipmap(gl.TEXTURE_2D);
 }
 
-function spin(canvas, draw, dispose) {
+function spin(canvas, draw, dispose, compact) {
   let yaw = .45, tilt = .12, cloud = 0, velocity = 0, drag;
   let last = performance.now(), frame;
   function paint() {
@@ -123,7 +123,7 @@ function spin(canvas, draw, dispose) {
   }
   function update(now) {
     frame = requestAnimationFrame(update);
-    if (now - last < (drag || Math.abs(velocity) > .2 ? 0 : 32)) return;
+    if (now - last < (drag || Math.abs(velocity) > .2 ? 0 : compact.current ? 48 : 32)) return;
     const dt = Math.min(.075, (now - last) / 1000);
     last = now;
     if (!drag) {
@@ -164,8 +164,9 @@ function spin(canvas, draw, dispose) {
   return paint;
 }
 
-export const Planet = memo(function Planet() {
-  const ref = useRef();
+export const Planet = memo(function Planet({ compact }) {
+  const ref = useRef(), budget = useRef(compact);
+  useLayoutEffect(() => { budget.current = compact; }, [compact]);
   useLayoutEffect(() => renderer(ref.current, (gl, program, fit, dispose) => {
     bake(gl, program, dispose);
     const { draw, location } = program(ocean);
@@ -173,8 +174,17 @@ export const Planet = memo(function Planet() {
     const paint = spin(ref.current, (yaw, tilt, cloud) => {
       gl.uniform3f(phase, yaw, tilt, cloud);
       draw();
-    }, dispose);
+    }, dispose, budget);
     fit(480, paint);
   }), []);
   return <canvas className="astral-shell world" ref={ref} aria-hidden="true" />;
+});
+
+export const Barrel = memo(function Barrel() {
+  const ref = useRef();
+  useLayoutEffect(() => renderer(ref.current, (gl, program, fit) => {
+    const { draw } = program(iris);
+    fit(480, () => draw());
+  }), []);
+  return <canvas className="barrel" ref={ref} aria-hidden="true" />;
 });

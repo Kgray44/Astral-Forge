@@ -65,7 +65,7 @@ void rim(vec2 p,float R,float tilt,float width,float height,vec3 tint,float lit,
   if(p.y>0. && abs(p.x)<R+aa) {
     float h=y/height;
     float mask=edge(abs(p.x)-R)*edge(-y)*edge(y-height);
-    vec3 wall=metal(side,radial,brush,.41)*(.22+.4*step(.64,h));
+    vec3 wall=metal(side,radial,brush,.41)*(.33+.46*step(.64,h));
     wall+=strip(y-height+.6,.45)*vec3(.35,.43,.52);
     wall+=strip(y-height*.43,.57)*mix(.36*tint,1.3*tint,slot)*lit;
     wall+=slot*fall(h-.45,.31)*tint*.19*lit;
@@ -77,12 +77,13 @@ void rim(vec2 p,float R,float tilt,float width,float height,vec3 tint,float lit,
   vec3 n=normalize(top+side*(u<width*.5 ? 1. : -1.)*bevel*1.65);
   vec3 base=metal(n,radial,brush,.27);
   float t=u/width;
-  base*=.64+.36*bevel;
-  base+=vec3(.48,.56,.62)*strip(u-.9,.47);
+  base*=.61+.39*bevel;
+  base+=vec3(.26,.21,.14)*fall(radial.x-.6*radial.y-.28,.11)*bevel;
+  base+=vec3(.38,.45,.53)*strip(u-.9,.47)*(.25+.75*pow(.5+.5*cos(a*tau*3.+.8),4.));
   base*=1.-.56*strip(u-width*.66,width*.105);
   float tick=abs(fract(a*divisions)-.5);
   float index=step(.8,fract(a*divisions/4.));
-  base+=vec3(.6,.69,.8)*(1.-smoothstep(.027,.136,tick))*strip(t-.31,.065+.083*index);
+  base+=vec3(.34,.43,.51)*(1.-smoothstep(.027,.136,tick))*strip(u-width*.31,width*(.065+.083*index));
   float line=strip(u-width*.67,.61);
   vec3 accent=mix(tint,bronze,step(.935,fract(a*3.+.14))*step(125.,R));
   base+=accent*lit*(.12*fall(u-width*.67,3.)+line*(.36+.9*slot));
@@ -93,7 +94,7 @@ void main(){
   aa=max(.42,420./resolution.x);
   vec2 plane=vec2(p.x,p.y/.605);
   float r=length(plane);
-  float a=atan(plane.y,plane.x);
+  float a=atan(plane.y,plane.x+.0001);
   result=vec4(0.);
   float radius=r+noiseAt(floor(gl_FragCoord.xy))*.6;
   // Smoky, translucent sapphire with etched radial divisions, shadow
@@ -155,10 +156,11 @@ void main(){
   rim(c-vec2(0.,-6.),120.,.444,14.,10.,bronze,.75,96.);
   rim(c-vec2(0.,-13.),103.,.444,16.,12.,ice,1.1,88.);
   float lens=length(vec2(p.x,p.y/.403));
-  over(vec3(.014,.039,.068)+ice*.16*fall(lens-71.,9.),edge(lens-85.));
+  over(vec3(.014,.039,.068)+ice*.31*fall(lens-71.,6.)+ice*.12*strip(lens-58.,.93),edge(lens-85.));
   shine(ice,.86*strip(lens-78.,1.25)+.24*fall(lens-76.,4.)+.66*fall(lens,32.));
   float z=max(0.,-p.y);
+  shine(ice,.55*exp(-abs(p.x)*.071-z*.024)*edge(p.y)+.5*fall(lens,7.));
   float shaft=p.x/(41.+z*.34);
-  shine(ice,.42*exp(-shaft*shaft*2.-z*.018)*edge(p.y)+.35*fall(lens,14.));
+  shine(ice,.72*exp(-shaft*shaft*2.-z*.021)*edge(p.y)+.35*fall(lens,14.));
   outColor=clamp(result,0.,1.);
 }`;

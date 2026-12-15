@@ -63,3 +63,19 @@
 .native.spatial-ui .strip > button[aria-pressed=true] {
   box-shadow: var(--inlay), 0 1px var(--c), 0 4px #293b4b, 0 5px #7b92a6, 0 12px 24px #000a;
 }
+
+.native.spatial-ui .space:not(.flat) .sun { top: 28.5%; }
+.native.spatial-ui .sun .barrel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.native.spatial-ui .sun:has(.barrel[data-ready]) :is(.star,.corona) { opacity: 0; }
+.native.spatial-ui .space .sun .arrival {
+  inset: 2%;
+  mask-image: radial-gradient(circle, black 27%, #0009 42%, transparent 50%);
+}
+.native.spatial-ui .sun .arrival .vector { width: 65%; inset: 11% 17.5%; }
+.native.spatial-ui .shell:has(.world:not([data-ready])) .meridian { opacity: 1; }
+.native.spatial-ui .space:not(.flat) .node small { color: #c2d6e6; }

@@ -92,3 +92,35 @@ void main(){
   float halo=smoothstep(-.69,.74,sun);
   outColor=mix(vec4(blue*halo,halo),vec4(rgb,1.),cover);
 }`;
+
+// A polished optical barrel around the original First Ignition artwork.
+// Shallow grooves follow the face rather than the projection plane.
+export const iris = `
+void main(){
+  vec2 q=(uv-.5)*2.33;
+  float r=length(q);
+  float angle=atan(q.y,q.x+.0001);
+  float w=1./resolution.x;
+  vec3 n=vec3(q,sqrt(max(0.,1.-r*r)));
+  float phase=angle+.42;
+  float bands=.5+.5*cos(phase*5.+r*.64);
+  float groove=.54+.46*cos(r*306.);
+  float spec=pow(bands,5.);
+  vec3 steel=vec3(.09,.12,.15)+vec3(.56,.64,.74)*spec;
+  steel+=vec3(.84,.52,.24)*pow(.5+.5*sin(angle*3.-1.4),27.);
+  float teeth=smoothstep(.64,.93,cos(angle*108.));
+  vec3 tint=vec3(.19,.68,1.);
+  vec3 face=steel*(.35+.44*groove);
+  face+=steel*.57*smoothstep(.962,.998,r);
+  face*=1.-.72*smoothstep(.008,.012,.035-abs(r-.89));
+  face+=tint*teeth*.64*(1.-smoothstep(.019,.03,abs(r-.89)));
+  face+=tint*.91*exp(-abs(r-.805)*168.);
+  float flare=pow(max(0.,dot(n,normalize(vec3(-.51,.45,.74)))),83.);
+  vec3 glass=vec3(.012,.027,.049)+tint*(.19*pow(r,4.)+.86*exp(-6.*r));
+  glass+=vec3(.53,.74,1.)*(.68*flare+.13*exp(-abs(q.x+q.y*.36+.54)*7.));
+  glass+=tint*(.38*exp(-abs(r-.72)*90.)+.16*exp(-abs(r-.67)*84.));
+  glass+=vec3(1.,.93,.75)*.7*exp(-abs(q.y)*92.-abs(q.x)*2.);
+  vec3 rgb=mix(glass,face,smoothstep(.767,.78,r));
+  float coverage=1.-smoothstep(1.-2.*w,1.+2.*w,r);
+  outColor=vec4(rgb,1.)*coverage;
+}`;

@@ -1,4 +1,4 @@
-import { Planet } from "./materials";
+import { Barrel, Planet } from "./materials";
 import { Component, useMemo, useRef, useEffect, useId, memo } from "react";
 import {
   Cpu,
@@ -381,7 +381,7 @@ function Topology({
     >
       {!flat && (
         <>
-          {native ? <SafeGlobe>{environment}</SafeGlobe> : <Sky />}
+          {native ? !depth && <SafeGlobe>{environment}</SafeGlobe> : <Sky />}
           {depth ? <Platform active={animate} layout={layout} selected={n} data={d} /> : <svg
             className="orbits"
             viewBox="0 0 800 600"
@@ -455,11 +455,13 @@ function Topology({
             {globe ? (
               <GlobeGrip key={String(depth)} active={animate}>
                 <Meridian />
-                {animate && <SafeGlobe>{depth ? <Planet /> : <Globe compact={compact} />}</SafeGlobe>}
+                {animate && <SafeGlobe>{depth ? <Planet compact={compact} /> : <Globe compact={compact} />}</SafeGlobe>}
               </GlobeGrip>
             ) : animate && !native && (
               <SafeGlobe><Globe compact={compact} /></SafeGlobe>
             )}
+            {depth && !globe && animate && <Barrel />}
+            {native && depth && <SafeGlobe>{environment}</SafeGlobe>}
             <div className="ring" />
             <div className="ring far" />
             {depth && (
