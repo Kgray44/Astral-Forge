@@ -93,7 +93,30 @@ T2 released both locks and confirmed no remaining HWiNFO or SM2 session at hando
 
 At 00:20 UTC an attended preflight saw interactive activity, zone reports of 84.05–88.05 °C and GPU reports of 60–62 °C. First Light stopped on sensor loss before the SM2 worker could start. That verdict can mean missing, invalid or over-age input. It does not diagnose HWiNFO. The controller closed First Light and released both locks. No producer, shared map or T2 worker remained at 00:21:20 UTC.
 
-**Physical checks still open.** No forced freeze, supervised producer exit and manual restart within one live reader, or observed 12-hour timeout. The response to simulated loss does not establish which signal the installed vendor build emits on expiry. To check this, arrange an exclusive, attended observation around natural expiry with the owner confirming the session timing and UI state. Record the last advancing poll, nulls and quality during loss, then a new generation after loss and advancing polls after manual re-enablement. Preserve the gap. Never infer expiry from a missing map alone, adjust clocks or automate renewal.
+### Live restart verified · 2026-12-15 UTC
+
+**One Sentinel v1 worker survived the owner's full HWiNFO exit and restart.** The fixed `hardware-hwinfo` leaf from `c16b582` remained running while the producer process changed. Both catalogs had 19 groups and 1,396 series. The controller matched the Ryzen AI 7 350 Enhanced group, label, taxonomy, original °C unit and `f0000501.0:01000000.current` on each discovery. Only that CPU report was sampled. This verifies the worker protocol on this host. It does not verify the desktop UI or every series across restart.
+
+| UTC | Sentinel sequence | Generation | Evidence |
+|---|---|---|---|
+| 02:59:39–03:01:36 | No batch | None | 59 Unavailable discovery replies before the first feed |
+| 03:01:38–03:01:52 | 1–8 | 1 | Eight Good readings, 86.125–89.625 °C, ages 1.145–1.386 s. Initial gap |
+| 03:01:54 | 9 | 1 | Gone, null value, gap, health Gone with last fault Unavailable and one loss diagnostic. The outgoing process was still visible |
+| 03:01:56–03:02:06 | No batch | Between catalogs | Six Unavailable discovery replies. The old process exited and a different one appeared |
+| 03:02:08–03:02:14 | 10–13 | 2 | First recovered batch marked a gap. Four Good readings, 87.750–91.250 °C, ages 0.775–1.865 s |
+| 03:02:14 | Shutdown | 2 | Stopped and exit 0. The owner exited the second producer. Both locks, map, producer mutex and processes confirmed absent by 03:02:38 |
+
+The private receipt is `captures/t2-lifecycle-2159.jsonl`. Verify the worker ID stays fixed, the two producer IDs differ, and sequences 1, 9 and 10 alone mark gaps. Subtract sample age from batch UTC for each Good value. The last pre-exit poll was 03:01:51 and the first resumed poll 03:02:08. The latter advanced by 1, 2 and 2 seconds on subsequent reads. Never fill that 17-second break or treat equal temperatures on advancing ticks as a freeze.
+
+T8 independently matched the private receipt’s SHA-256 digest, the 12 Good values, the null at sequence 9 and the new generation at sequence 10.
+
+**Admission and prior attempts.** T8 and Phase 1 coordinated exclusive access. The controller held the qualification and low-level mutexes through cleanup. First Light passed on AC with zone 82.05 °C and GPU 58 °C, then closed before the worker started. No workload ran. The earlier `t2-lifecycle-2147.jsonl` had 41 Unavailable replies without a producer. The next `t2-lifecycle-2154.jsonl` ended after 16 Unavailable replies when the Windows trace inventory failed with `0x80071068`. Both workers stopped cleanly. Neither attempt established live recovery.
+
+For the successful window the standard token had Performance Log Users enabled. Two [QueryAllTracesW](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-queryalltracesw) snapshots bracketed a successful `logman query -ets`. All 35 session names matched after case folding. The separate offline comparison had matched 36 of 36. Native enumeration during observation returned 35–36 sessions with no detected conflict. Keep process and lease checks because this API excludes private logging sessions. Stop on incomplete inventory or error.
+
+**Freshness limit.** None of the 12 new Good samples met a nominal 600 ms cutoff. In the earlier tapes the counts were 0/6 and 3/6, and in the longer watch 12/96. The global poll's whole-second precision cannot certify individual sensor age. Retain the existing independent thermal gates.
+
+**Still unverified on hardware.** The owner exited the application normally. The real 12-hour non-Pro sharing cutoff and an actual producer freeze were not observed. Loss alone cannot identify licensing as the cause. Frozen and expired input responses remain fixture evidence. A natural expiry check requires independent session timing and owner confirmation of the UI state. Never alter clocks, force a freeze or automate renewal.
 
 **Hosted Windows history.** On T8's pinned `138c703`, [one run](https://github.com/Kgray44/Astral-Forge/actions/runs/49399943868/job/152046702674) timed out on the PowerShell exit-code fixture before it could report Denied. [A subsequent run](https://github.com/Kgray44/Astral-Forge/actions/runs/49412146411/job/152090021913) passed all 22 tests at the same T2 pin. The cause is unresolved. The eight-second watchdog and failure expectations are unchanged.
 
