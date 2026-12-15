@@ -62,6 +62,7 @@ def launch(arm, db, env):
     with qualification_lease():
         require(capacity(), "lost disk capacity")
         p = enrolled_process([Path("native/target/debug/astral-forge.exe")], env)
+        failures = []
         try:
             identity = (p.pid, p.create_time())
             deadline = time.monotonic() + 45
@@ -91,7 +92,8 @@ def launch(arm, db, env):
             require(digest, "missing dashboard result")
             print(arm, "Dashboard assertion complete", flush=True)
             time.sleep(2)
-            require(win32process.GetWindowThreadProcessId(owned)[1] == p.pid,
+            require(win32process.GetWindowThreadProcessId(owned)[1] == p.pid
+                    and win32gui.GetWindowText(owned) == title,
                     "lost main window")
             win32gui.PostMessage(owned, win32con.WM_CLOSE, 0, 0)
             for _ in range(80):
@@ -107,6 +109,8 @@ def launch(arm, db, env):
             else:
                 raise RuntimeError("window did not drain to tray")
             time.sleep(1)
+        except BaseException as exc:
+            failures.append(exc)
         finally:
             try:
                 require(p.poll() is None, "premature shutdown")
@@ -120,8 +124,15 @@ def launch(arm, db, env):
                     time.sleep(1)
                     tray(p, "Exit Astral Forge")
                 require(p.wait(timeout=8) == 0, "shutdown failure")
+            except BaseException as exc:
+                failures.append(exc)
             finally:
-                close_job(p)
+                try:
+                    close_job(p)
+                except BaseException as exc:
+                    failures.append(exc)
+        if failures:
+            raise BaseExceptionGroup("cold restart failed", failures)
     require(capacity(), "lost postflight capacity")
     closed(db)
     print(arm, "process exited, job empty and closed Echo integrity verified", flush=True)
