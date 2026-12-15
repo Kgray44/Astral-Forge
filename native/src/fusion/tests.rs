@@ -120,6 +120,42 @@ fn host_projection_and_replacement() {
 #[test]
 #[ignore = "a private native.jsonl and admitted storage on both volumes are required"]
 fn recorded_restart() {
+    replay_phase1(Replay::Direct);
+}
+
+enum Replay {
+    Direct,
+    Write,
+    Reopen(u32),
+}
+
+#[test]
+#[ignore = "private Phase 1 recording, isolated TEMP and admitted storage required"]
+fn queued_restart() {
+    if std::env::var_os("AF_QUEUED_CHILD").is_some() {
+        replay_phase1(Replay::Write);
+        return;
+    }
+    // Only the child can submit records. The reader starts after the writer
+    // has joined and its entire process has exited successfully.
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "fusion::tests::queued_restart",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env("AF_QUEUED_CHILD", "1")
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    assert!(child.wait().unwrap().success());
+    replay_phase1(Replay::Reopen(pid));
+}
+
+fn replay_phase1(mode: Replay) {
+    use crate::runtime::tests::{write_recording, ReplayQueue};
     let path = std::env::var_os("AF_PHASE1_REPLAY").expect("Recording required");
     let file = std::fs::File::open(path).unwrap();
     assert!(file.metadata().unwrap().len() <= 2 << 20);
@@ -132,12 +168,21 @@ fn recorded_restart() {
         .map(|l| serde_json::from_slice(l).unwrap())
         .collect();
     assert!((1..=32).contains(&frames.len()));
-    let path = std::env::temp_dir().join(format!(
-        "af-t10-{}-{}.sqlite",
-        std::process::id(),
-        metrics::ticks()
-    ));
-    assert!(!path.exists() && !echo_path(&path).exists());
+    let dir = std::env::temp_dir();
+    let path = match mode {
+        Replay::Direct => dir.join(format!(
+            "af-t10-{}-{}.sqlite",
+            std::process::id(),
+            metrics::ticks()
+        )),
+        Replay::Write => dir.join(format!("af-queue-{}.sqlite", std::process::id())),
+        Replay::Reopen(pid) => dir.join(format!("af-queue-{pid}.sqlite")),
+    };
+    assert!(!path.exists());
+    assert_eq!(
+        echo_path(&path).try_exists().unwrap(),
+        matches!(mode, Replay::Reopen(_))
+    );
     let limits = Limits { days: 7, mib: 16 };
     let mut f = Fusion::new(
         Directory::default(),
@@ -148,6 +193,8 @@ fn recorded_restart() {
     )
     .unwrap();
     f.leases(&conditions()).unwrap();
+    assert!(f.storage.is_some());
+    let mut pending = Vec::new();
     let mut archive = Archive::new(path.clone(), limits, f.permit.clone());
     // Keep real disk admission on the host clock. Replay only recorded
     // batches in a separate historical clock domain, with no live sampler.
@@ -229,24 +276,32 @@ fn recorded_restart() {
             nulls += usize::from(m.value.is_none());
         }
         saved.push(measured.clone());
-        archive.append(&[record]).unwrap();
+        match mode {
+            Replay::Direct => archive.append(&[record]).unwrap(),
+            Replay::Write => pending.push(record),
+            Replay::Reopen(_) => (),
+        }
     }
     drop(archive);
+    if matches!(mode, Replay::Write) {
+        write_recording(path, limits, f.permit.clone(), pending);
+        return;
+    }
+    let reader = matches!(mode, Replay::Reopen(_))
+        .then(|| ReplayQueue::new(path.clone(), limits, f.permit.clone()));
     let mut db = Archive::new(path.clone(), limits, f.permit.clone());
-    let mut restored = 0;
+    let mut restored = std::collections::BTreeSet::new();
     for id in frames
         .iter()
         .flat_map(|b| b.metrics.keys())
         .collect::<std::collections::BTreeSet<_>>()
     {
-        let page = db
-            .series(
-                CORE,
-                id,
-                frames[0].utc * 1000 - 1,
-                frames.last().unwrap().utc * 1000,
-            )
-            .unwrap();
+        let start = frames[0].utc * 1000 - 1;
+        let end = frames.last().unwrap().utc * 1000;
+        let page = match &reader {
+            Some(queue) => queue.series(id, start, end),
+            None => db.series(CORE, id, start, end).unwrap(),
+        };
         assert!(!page.truncated);
         for group in &page.epochs {
             for b in &group.batches {
@@ -263,13 +318,18 @@ fn recorded_restart() {
                     &b.samples[0]
                 );
                 assert_eq!(orig.gap, b.gap);
-                restored += 1;
+                assert_eq!(b.samples.len(), 1);
+                assert!(restored.insert((id, b.generation, b.sequence, b.stamp.mono_us)));
             }
         }
         history.push(page);
     }
-    assert_eq!(count, restored);
+    assert_eq!(count, restored.len());
     drop(db);
+    if let Some(queue) = reader {
+        let status = queue.close();
+        assert_eq!((status.saved, status.dropped, status.faults), (0, 0, 0));
+    }
     explorer(&replay, &updates, &history, count, nulls);
     eprintln!(
         "T9 checked live projection and reopened {} batches / {} samples / {} nulls / {} epochs / {} bytes",

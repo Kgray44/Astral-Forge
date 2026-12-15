@@ -244,3 +244,117 @@ fn saturated_writer_recovers_and_distinguishes_disconnect() {
     assert_eq!(state.losses.writer_closed, 1);
     assert_eq!(state.losses.append_failed + state.losses.failed_ticks, 0);
 }
+
+// Scoped test harness for the real writer. No sampler or hardware thread.
+// Each query goes through the same bounded channel as Engine::series.
+pub(crate) struct ReplayQueue {
+    state: State,
+    tx: SyncSender<Event>,
+    thread: Option<JoinHandle<()>>,
+}
+impl ReplayQueue {
+    pub(crate) fn new(path: PathBuf, limits: Limits, permit: Permit) -> Self {
+        let (tx, rx) = mpsc::sync_channel(16);
+        let state = State::new(Mutex::new(Snapshot::default()));
+        let shared = state.clone();
+        let thread = thread::spawn(move || writer(path, limits, shared, rx, permit));
+        Self {
+            state,
+            tx,
+            thread: Some(thread),
+        }
+    }
+    fn submit(&self, record: Record) {
+        enqueue(&self.tx, &mut self.state.lock().unwrap(), record, 5).unwrap();
+    }
+    pub(crate) fn series(&self, id: &str, start: u64, end: u64) -> SeriesPage {
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.tx
+            .try_send(Event::Series(
+                crate::observation::CORE.into(),
+                id.into(),
+                start,
+                end,
+                tx,
+            ))
+            .unwrap();
+        rx.recv_timeout(Duration::from_secs(3)).unwrap().unwrap()
+    }
+    pub(crate) fn close(mut self) -> Snapshot {
+        self.tx.send(Event::Stop).unwrap();
+        self.thread.take().unwrap().join().unwrap();
+        let snapshot = self.state.lock().unwrap().clone();
+        snapshot
+    }
+}
+impl Drop for ReplayQueue {
+    fn drop(&mut self) {
+        if let Some(thread) = self.thread.take() {
+            let _ = self.tx.send(Event::Stop);
+            let _ = thread.join();
+        }
+    }
+}
+
+pub(crate) fn write_recording(path: PathBuf, limits: Limits, permit: Permit, records: Vec<Record>) {
+    let count = records.len() as u64;
+    assert!(count >= 2);
+    let mut items = records.into_iter();
+    let first = items.next().unwrap();
+    let id = first.batch.samples[0].id.clone();
+    let t = first.batch.stamp.utc_us;
+    let expected = first.batch.samples[0].clone();
+
+    // A denied first write must neither open a file nor consume the
+    // subsequent admitted writer's reservation.
+    let denied = ReplayQueue::new(path.clone(), limits, Permit::default());
+    denied.submit(Record {
+        catalog: first.catalog.clone(),
+        batch: first.batch.clone(),
+    });
+    let status = denied.close();
+    assert_eq!(
+        (status.saved, status.dropped, status.losses.append_failed),
+        (0, 1, 1)
+    );
+    assert!(status.storage.contains("suspended"));
+    assert!(!archive::echo_path(&path).exists());
+
+    let queue = ReplayQueue::new(path, limits, permit.clone());
+    queue.submit(first);
+    // A read behind the first sample sees committed data only.
+    let pending = queue.series(&id, t - 1, t);
+    assert!(pending.epochs.is_empty() && !pending.truncated);
+    queue.tx.send(Event::Flush).unwrap();
+    let committed = queue.series(&id, t - 1, t);
+    assert_eq!(committed.epochs.len(), 1);
+    let batches = &committed.epochs[0].batches;
+    assert_eq!(batches.len(), 1);
+    assert_eq!(
+        batches[0].samples.as_slice(),
+        std::slice::from_ref(&expected)
+    );
+
+    for (i, record) in items.enumerate() {
+        queue.submit(record);
+        // Keep even the largest allowed replay below channel capacity.
+        if i % 8 == 7 {
+            assert_eq!(queue.series(&id, t - 1, t).epochs.len(), 1);
+        }
+    }
+    let (tx, rx) = mpsc::sync_channel(1);
+    queue.tx.send(Event::Drain(tx)).unwrap();
+    rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(permit.load(std::sync::atomic::Ordering::Acquire), 0);
+    let status = queue.close();
+    assert_eq!(
+        (
+            status.saved,
+            status.echo_batches,
+            status.dropped,
+            status.faults
+        ),
+        (count, count, 0, 0)
+    );
+    eprintln!("Queued replay confirmed denied write, pending read, flush, drain and {count} saved batches");
+}

@@ -190,6 +190,20 @@ Run `cargo test --locked --manifest-path native/Cargo.toml --lib bounded_dispatc
 
 These tests use injected workers. They cannot establish installed write performance, physical sensor continuity or independent acceptance. The frozen `90be3f7` package and the earlier physical attempts predate this change.
 
+### Desktop writer across a process boundary
+
+On 15 December 2026 at 03:35 UTC the Windows library built from `1f60f74` plus this test change passed 33 ordinary tests. The opt-in [queued restart test](../../native/src/fusion/tests.rs) then passed separately for all three Phase 1 inputs in the [T8 restart receipt](qualification-t8-restart.json). The new library test executable had SHA-256 `9ac31fb9678b258fb39122f8bd2384ec060f3f72f65272fc9a40367a0ac10962`. The staged desktop, workers and original library test executable were preserved separately.
+
+| Recording | Batches saved and reopened | Samples | Nulls | Catalog epochs | Closed bytes |
+|---|---:|---:|---:|---:|---:|
+| phase1-a | 6 | 324 | 49 | 2 | 77,824 |
+| phase1-b | 2 | 108 | 33 | 2 | 69,632 |
+| phase1-c | 12 | 648 | 73 | 2 | 81,920 |
+
+Each child process decoded the original readings, published them through Sentinel and used the [desktop writer](../../native/src/runtime.rs). With no write permit, the first batch produced one failed append, one drop and no database. A new writer with a valid storage lease used the normal 16-entry channel and five-second flush policy. A queued series query returned no pending data. Explicit flush made exactly one sample visible for the chosen metric. Drain committed the remaining buffered batches and revoked the permit. All admitted writes succeeded without drops or faults.
+
+After the child exited, the parent took a fresh T0 storage lease and read every series through a new writer channel without submitting any data. Across all three files, 1,080 unique observations including 155 nulls matched the input and the Sentinel records, with sequence, epoch, stamps and gap flags checked. T9 checked 54 cached rows per recording and hid 50 more values in each expiry exercise. Scratch was empty after cleanup. The recordings remain excluded from physical qualification. This verifies orderly process exit and disk readback. Abrupt desktop termination, foreground relaunch, live provider recovery and performance still need separate evidence.
+
 ## Attended Standard walkthrough
 
 Two attempts on 14 December local time used the regular `8043907` public debug stage. The [journey controller](https://github.com/Kgray44/Astral-Forge/blob/7cbce2f/probe/native_check.py) changed only `native_check.py` in the eight-file controller overlay. Its receipt SHA-256 is `be2ccfd0995f8048995895863aeffedc4f5b704a61565bbff346eedd914a9161`. T8 independently verified all seven x64 executables and seventeen inputs. Both attempts are **interrupted**. The existing approval was for a bounded foreground walkthrough only. The controller used a below-normal priority Windows job with an 8% host CPU cap and captured only the owned application. A separate reserve check covered 1,280 MiB on C and 256 MiB on D before the controller’s own 768/256 MiB check.
