@@ -11,6 +11,7 @@ fn main() {
                 "native/nvidia.cpp",
                 "native/other.cpp",
                 "native/intel_fixture.cpp",
+                "native/process_fixture.cpp",
             ])
             .compile("graphics");
         for lib in ["dxgi", "gdi32", "user32", "setupapi", "version"] {

@@ -84,14 +84,16 @@ struct Process {
     HANDLE h;
     u64 birth = 0;
     explicit Process(u32 pid, u64 before)
-        : h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
-        FILETIME a, b, c, d;
-        if (h && GetProcessTimes(h, &a, &b, &c, &d) && filetime(a) <= before && !filetime(b))
-            birth = filetime(a);
+        : h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid)) {
+        // GetProcessTimes leaves the exit time undefined for live processes.
+        // Only consume creation time. Check liveness on this same object, never by PID.
+        FILETIME created, exited, kernel, user;
+        if (h && GetProcessTimes(h, &created, &exited, &kernel, &user) &&
+            filetime(created) < before && WaitForSingleObject(h, 0) == WAIT_TIMEOUT)
+            birth = filetime(created);
     }
     bool current() const {
-        FILETIME a, b, c, d;
-        return birth && GetProcessTimes(h, &a, &b, &c, &d) && filetime(a) == birth && !filetime(b);
+        return birth && WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
     }
     Process(const Process &) = delete;
     ~Process() {

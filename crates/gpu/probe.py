@@ -2,6 +2,7 @@
 import json
 import queue
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -21,7 +22,10 @@ class Worker:
         if source not in SOURCES or not __debug__:
             raise RuntimeError("worker validation required")
         self.source = source
-        self.child = subprocess.Popen([EXE, source, BOOT], stdin=subprocess.PIPE,
+        self.start([EXE, source, BOOT])
+
+    def start(self, command):
+        self.child = subprocess.Popen(command, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.requests = queue.Queue(maxsize=1)
         self.responses = queue.Queue(maxsize=1)
@@ -51,6 +55,16 @@ class Worker:
 
     def call(self, body):
         request = json.dumps(dict(version=1, body=body), separators=(",", ":")).encode() + b"\n"
+        data = self.transfer(request)
+        response = json.loads(data)
+        if response["version"] != 1:
+            raise RuntimeError("unsupported protocol version")
+        result = response["body"]
+        if "Err" in result:
+            raise RuntimeError(result["Err"])
+        return result["Ok"]
+
+    def transfer(self, request):
         if len(request) > MAX_FRAME:
             raise RuntimeError("oversize worker request")
         try:
@@ -61,13 +75,7 @@ class Worker:
             raise TimeoutError("worker exchange deadline") from e
         if not data or len(data) > MAX_FRAME or not data.endswith(b"\n"):
             raise RuntimeError("invalid worker frame or disconnect")
-        response = json.loads(data)
-        if response["version"] != 1:
-            raise RuntimeError("unsupported protocol version")
-        result = response["body"]
-        if "Err" in result:
-            raise RuntimeError(result["Err"])
-        return result["Ok"]
+        return data
 
     def __enter__(self):
         return self
@@ -121,3 +129,22 @@ class Worker:
                 assert self.child.wait(timeout=2) == 0
         finally:
             self.stop()
+
+
+BRIDGE = EXE.with_name("gpu-admission.exe" if sys.platform == "win32" else "gpu-admission")
+
+
+class Governor(Worker):
+    """A single T0 Governor in a hardware-free child for the whole window."""
+    def __init__(self):
+        self.start([BRIDGE])
+
+    def authorize(self, op, conditions):
+        reply = self.transfer(json.dumps([op, *conditions]).encode() + b"\n")
+        if reply.strip() != b"ok":
+            raise RuntimeError("T0 denied " + op + " " + reply[:64].decode("ascii"))
+        if op == "done" and self.child.wait(timeout=2):
+            raise RuntimeError("T0 shutdown failed")
+
+    def __exit__(self, *_):
+        self.stop()
