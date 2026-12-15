@@ -136,7 +136,29 @@ test("NVML driver watts require one fresh, byte-matched PCI identity, never an e
   assert.equal(view().power.watts,12.345);
   assert.equal(view().power.key, keyOf(provider,report.id));
   assert.equal(view().boards.length,3);
+  assert.equal(view().gauges.temp,undefined);
+  assert.equal(view().archive.gpuWatts.divisor,1000);
+  const temp=supply("nvmlDeviceGetTemperature[0]",61,"C");
+  const acquired=supply("temperature.observed_utc_us",utc.latest.number+20,"us");
+  acquired.origin="OperatingSystem";
+  assert.equal(view().gauges.temp.value,61);
+  assert.equal(view().archive.temp.series.key,temp.key);
+  for (const [obj,key,bad] of [
+    [temp.latest,"number",0],[temp.latest,"number",151],[temp.latest,"number",null],
+    [temp.latest,"quality","Unsupported"],[temp.latest,"quality","Denied"],
+    [temp,"unit","deciC"],[temp,"canonical","another device"],[temp,"age",15e6],
+    [acquired.latest,"number",utc.latest.number-1],[acquired.latest,"seq",10],
+    [acquired,"origin","DriverReport"],[acquired.latest,"quality","Invalid"],
+  ]) {
+    const old=obj[key];
+    obj[key]=bad;
+    assert.equal(view().gauges.temp,undefined,key);
+    assert.equal(view().power.watts,12.345);
+    obj[key]=old;
+  }
   stream.providers[0].status="Stale";
+  assert.equal(view().gauges.temp.value,61);
+  assert.equal(view().gauges.temp.device,device);
   assert.equal(view().power.watts,12.345);
   report.age=14e6;
   assert.equal(view(999).power.watts,12.345);
@@ -154,6 +176,7 @@ test("NVML driver watts require one fresh, byte-matched PCI identity, never an e
     const original=obj[key];
     obj[key]=bad;
     assert.equal(view().power, undefined,key);
+    assert.equal(view().gauges.temp,undefined,key);
     obj[key]=original;
   }
   report.latest.number=0;

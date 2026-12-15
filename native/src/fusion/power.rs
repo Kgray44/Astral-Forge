@@ -1,17 +1,20 @@
-//! Graphics-only driver power. A fresh PnP frame opens a short admission
+//! Graphics-only driver power and optional GPU temperature. A fresh PnP frame opens a short admission
 //! window. Only the isolated T3 leaf owns LowLevel.v1 and touches NVML.
 use super::*;
 use astral_gpu::Source as GpuSource;
 use astral_sentinel::admission::Budget;
 
 const PROVIDER: &str = "graphics.nvml-power";
-const FIELDS: [&str; 5] = [
+const FIELDS: [&str; astral_gpu::power::FIELD_COUNT] = [
     "nvmlDeviceGetPowerUsage",
     "nvmlDeviceGetPciInfo_v3.busId",
     "nvmlDeviceGetPciInfo_v3.pciDeviceId",
     "nvmlSystemGetDriverVersion",
     "power.observed_utc_us",
+    "nvmlDeviceGetTemperature[0]",
+    "temperature.observed_utc_us",
 ];
+const UNITS: [&str; FIELDS.len()] = ["mW", "enum", "id", "enum", "us", "C", "us"];
 const PERIOD: u64 = 5 * SECOND;
 const STALE: u64 = 3 * PERIOD;
 const TIMEOUT: u64 = 450_000;
@@ -110,9 +113,14 @@ fn schema(cat: &Catalog, key: &str, boot: &str) -> Result<(), Fault> {
                 } else {
                     Kind::Gauge
                 })
-            || m.unit != ["mW", "enum", "id", "enum", "us"][i]
+            || m.unit != UNITS[i]
             || m.original_unit != m.unit
-            || (i == 0 && m.class != Class::DriverReport)
+            || m.class
+                != (if matches!(i, 4 | 6) {
+                    Class::OperatingSystem
+                } else {
+                    Class::DriverReport
+                })
         {
             return Err(Fault::Incompatible);
         }
@@ -127,13 +135,19 @@ fn readings(b: &Batch, key: &str, now: u64) -> Result<(), Fault> {
     {
         return Err(Fault::Incompatible);
     }
-    let value = |i: usize| {
+    let sample = |i: usize| {
         let id = format!("{key}/{}", FIELDS[i]);
         b.samples
             .iter()
-            .find(|s| s.id == id && s.quality == Quality::Good && s.age_us == 0)
-            .and_then(|s| s.value.as_ref())
+            .find(|s| s.id == id && s.age_us == 0 && s.interval_us == 0 && s.uncertainty.is_none())
             .ok_or(Fault::Unavailable)
+    };
+    let value = |i: usize| {
+        let s = sample(i)?;
+        if s.quality != Quality::Good {
+            return Err(Fault::Unavailable);
+        }
+        s.value.as_ref().ok_or(Fault::Unavailable)
     };
     let expected = bus(key)?;
     let integer = |v: &Value| match v {
@@ -148,13 +162,36 @@ fn readings(b: &Batch, key: &str, now: u64) -> Result<(), Fault> {
         || packed & 0xffff != 0x10de
         || !(1..0xffff).contains(&(packed >> 16))
         || !matches!(value(3)?, Value::Enumeration(text) if !text.trim().is_empty())
-        || !matches!(value(4)?, Value::Gauge(n) if n.fract() == 0.
-            && *n >= b.stamp.utc_us as f64 && *n <= now.saturating_add(999) as f64
-            && *n - (b.stamp.utc_us as f64) < gpu::PERIOD as f64)
     {
         return Err(Fault::Incompatible);
     }
-    Ok(())
+    let receipt = |i| match value(i)? {
+        Value::Gauge(n)
+            if n.fract() == 0.
+                && *n >= b.stamp.utc_us as f64
+                && *n <= now.saturating_add(999) as f64
+                && *n - (b.stamp.utc_us as f64) < gpu::PERIOD as f64 =>
+        {
+            Ok(*n)
+        }
+        _ => Err(Fault::Incompatible),
+    };
+    let watts_at = receipt(4)?;
+    let (temp, at) = (sample(5)?, sample(6)?);
+    if temp.quality != at.quality {
+        return Err(Fault::Incompatible);
+    }
+    match temp.quality {
+        Quality::Good if (1..=150).contains(&integer(value(5)?)?) && receipt(6)? >= watts_at => {
+            Ok(())
+        }
+        Quality::Unsupported | Quality::Denied | Quality::Invalid
+            if temp.value.is_none() && at.value.is_none() =>
+        {
+            Ok(())
+        }
+        _ => Err(Fault::Incompatible),
+    }
 }
 
 // T0 admits the budget before Initialize. Close the leaf before returning
@@ -478,7 +515,7 @@ mod tests {
         c.ac = true;
         let mut g = Governor::default();
         let b = scoped(Profile::Graphics, &mut c, Ok(())).unwrap();
-        assert_eq!((b.series, b.period_us), (5, PERIOD));
+        assert_eq!((b.series, b.period_us), (FIELDS.len() as u32, PERIOD));
         assert_eq!(
             g.admit(0, b.clone(), &conditions_fixture()),
             Err(Fault::Denied)
@@ -499,11 +536,11 @@ mod tests {
     }
 
     fn fixture() -> (Catalog, Batch) {
-        let mut c = crate::directory::fixture::catalog(0, 5, 1);
+        let mut c = crate::directory::fixture::catalog(0, FIELDS.len(), 1);
         c.provider = PROVIDER.into();
         c.modes = vec![Mode::OnDemand];
         c.conflicts = GpuSource::NvmlPower
-            .budget(PERIOD, PERIOD, 5)
+            .budget(PERIOD, PERIOD, FIELDS.len() as u32)
             .unwrap()
             .exclusive;
         let device = &mut c.devices[0];
@@ -534,13 +571,19 @@ mod tests {
             ("id", Value::Gauge(0x123410de_u32 as f64)),
             ("enum", Value::Enumeration("fixture".into())),
             ("us", Value::Gauge(1000.0)),
+            ("C", Value::Gauge(64.0)),
+            ("us", Value::Gauge(1100.0)),
         ];
         for ((m, (unit, value)), field) in c.metrics.iter_mut().zip(values).zip(FIELDS) {
             m.id = format!("{KEY}/{field}");
             m.original_id = field.into();
             m.source = "nvml-power".into();
             m.device = KEY.into();
-            m.class = Class::DriverReport;
+            m.class = if unit == "us" {
+                Class::OperatingSystem
+            } else {
+                Class::DriverReport
+            };
             m.unit = unit.into();
             m.original_unit = unit.into();
             m.kind = if unit == "enum" {
@@ -567,7 +610,7 @@ mod tests {
     }
 
     #[test]
-    fn watts_bind_all_five_fields_to_one_boot_and_pci_address() {
+    fn snapshot_binds_all_fields_to_one_boot_and_pci_address() {
         let (mut c, b) = fixture();
         schema(&c, KEY, "fixture").unwrap();
         readings(&b, KEY, 1000).unwrap();
@@ -580,16 +623,57 @@ mod tests {
             (2, Value::Gauge(0x12341002_u32 as f64)),
             (3, Value::Enumeration("".into())),
             (4, Value::Gauge(999.0)),
+            (5, Value::Gauge(0.0)),
+            (5, Value::Gauge(64.5)),
+            (5, Value::Gauge(151.0)),
+            (6, Value::Gauge(999.0)),
+            (6, Value::Gauge(2000.0)),
         ] {
             let mut altered = b.clone();
             altered.samples[i].value = Some(wrong);
             assert!(readings(&altered, KEY, 1000).is_err());
         }
-        for i in 0..5 {
+        for i in 0..FIELDS.len() {
             let mut bad = b.clone();
             bad.samples[i].expire(Quality::Missing);
             assert!(readings(&bad, KEY, 1000).is_err());
         }
+    }
+
+    #[test]
+    fn temperature_requires_own_receipt_or_a_matched_null_pair() {
+        let (mut c, mut b) = fixture();
+        c.metrics[5].unit = "deciC".into();
+        assert!(schema(&c, KEY, "fixture").is_err());
+        b.samples[4].value = Some(Value::Gauge(1101.0));
+        assert!(readings(&b, KEY, 1000).is_err());
+        b.samples[4].value = Some(Value::Gauge(1100.0));
+        readings(&b, KEY, 1000).unwrap();
+        for q in [Quality::Unsupported, Quality::Denied, Quality::Invalid] {
+            let mut nullable = b.clone();
+            nullable.samples[5].expire(q);
+            assert!(readings(&nullable, KEY, 1000).is_err());
+            nullable.samples[6].expire(q);
+            readings(&nullable, KEY, 1000).unwrap();
+            nullable.samples[5].value = Some(Value::Gauge(64.0));
+            assert!(readings(&nullable, KEY, 1000).is_err());
+        }
+        for q in [
+            Quality::Missing,
+            Quality::Stale,
+            Quality::Gone,
+            Quality::Failed,
+        ] {
+            b.samples[5].expire(q);
+            b.samples[6].expire(q);
+            assert!(readings(&b, KEY, 1000).is_err());
+        }
+        b.samples[5].expire(Quality::Denied);
+        b.samples[6].expire(Quality::Unsupported);
+        assert!(readings(&b, KEY, 1000).is_err());
+        b.samples[6].expire(Quality::Denied);
+        b.samples[6].age_us = 1;
+        assert!(readings(&b, KEY, 1000).is_err());
     }
 
     struct Fake {

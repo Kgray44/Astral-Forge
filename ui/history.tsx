@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { graphicsQuery } from "./graphicsHistory";
+import type { GraphicsLane } from "./graphics";
+import type { EpochPage } from "./explorer/stream";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import {
@@ -13,15 +16,26 @@ const time = (t: number) => new Date(t).toLocaleTimeString();
 export function Archive({
   metrics,
   id,
-  select,
+  select, graphicsMode, lanes, activeRun,
 }: {
+  graphicsMode: boolean;
+  lanes?: Record<string, GraphicsLane>;
+  activeRun: string;
   metrics: Record<string, Metric>;
   id: string;
   select: (k: string) => void;
 }) {
   const [end, seek] = useState(Date.now);
   const [span, setSpan] = useState(60000);
-  const [data, set] = useState<History>();
+  const [data, set] = useState<History & {message?: string}>();
+  const query = graphicsMode ? graphicsQuery(lanes?.[id], activeRun) : undefined;
+  const graphics = graphicsMode && (!!query || /^(gpu|igpu|gpuWatts|temp|kmtTemp|vram|shared|committed|graphics|memoryClock|vtotal|integrated\..+)$/.test(id));
+  const options = {...metrics};
+  if (graphicsMode) {
+    for (const [key, m] of Object.entries(options))
+      if (m.source === "NVIDIA NVML" && !lanes?.[key]) delete options[key];
+  }
+  if (lanes?.gpuWatts) options.gpuWatts = lanes.gpuWatts.metric;
   const [error, fail] = useState("");
   const [index, scrub] = useState(0);
   const start = end - span;
@@ -29,7 +43,12 @@ export function Archive({
     let valid = true;
     set(undefined);
     fail("");
-    invoke<History>("history", { id, start, end }).then(
+    if (graphics && !query) return;
+    const request = query
+      ? invoke<EpochPage>("echo_series", {provider:query.provider, id:query.id,
+          start:start*1000, end:end*1000}).then(query.project)
+      : invoke<History>("history", { id, start, end });
+    request.then(
       (h) => {
         if (valid) {
           set(h);
@@ -43,10 +62,10 @@ export function Archive({
     return () => {
       valid = false;
     };
-  }, [start, end, id]);
+  }, [start, end, id, graphics, query?.key]);
   const points = data?.points ?? [];
   const current = points[index];
-  const { lane, metric, excluded } = historyLane(points, index, metrics[id]);
+  const { lane, metric, excluded } = historyLane(points, index, options[id]);
   const values = lane.flatMap((p) =>
     p.metric?.value == null ? [] : [p.metric.value],
   );
@@ -66,7 +85,8 @@ export function Archive({
           value={id}
           onChange={(e) => select(e.target.value)}
         >
-          {Object.entries(metrics).map(([key, m]) => (
+          {!options[id] && <option value={id}>{id} · waiting</option>}
+          {Object.entries(options).map(([key, m]) => (
             <option key={key} value={key}>
               {m.name} · {m.device}
             </option>
@@ -107,12 +127,15 @@ export function Archive({
         </button>
       </div>
       <label>
-        Historical · {new Date(end).toLocaleDateString()} · Local time
+        {graphics ? "Current Graphics session" : "Historical"} · {new Date(end).toLocaleDateString()} · Local time
       </label>
       <h2>
         {metric?.name} <small>{metric?.unit}</small>
       </h2>
-      {error ? (
+      {data?.message && <p role="status">{data.message}</p>}
+      {graphics && !query ? (
+        <p>Waiting for a current Graphics reading to identify the device.</p>
+      ) : error ? (
         <p role="alert">{error}</p>
       ) : !data ? (
         <p>Reading local history…</p>

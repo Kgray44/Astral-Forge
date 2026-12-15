@@ -62,7 +62,7 @@ The [policy implementation](../../native/src/observation.rs) rejects unknown ver
 | Dormant | Off | None | 0 | Off | None |
 | Passive | 2 | Saver cadence | 1,024 | 10 | None |
 | Standard | 1 | None | 2,048 | 5 | None |
-| Graphics | 1 | DXCore engines, serialized DXGI and KMT, NVIDIA driver watts | 2,048 | 5 | None |
+| Graphics | 1 | DXCore engines, serialized DXGI and KMT, NVIDIA driver watts and temperature | 2,048 | 5 | None |
 | Windows | 1 | Process, thread, display, audio and event rotation | 4,096 | 5 | None |
 | Engineering | 1 | Battery details, display, events, audio | 6,144 | 3 | PresentMon, ETW, profiling |
 | Gaming | 1 | Display | 2,048 | 8 | PresentMon |
@@ -86,11 +86,13 @@ Open **Settings → Sensors & Windows diagnostics** or **Signals → Observation
 
 The unscheduled DXGI worker can remain idle under a bounded 300-second lease. Include that process in resource accounting. Only a spare interval after healthy engine collection permits discovery or a single request. Discovery, attempts and reconnects share a 60-second floor, so temperature and capacity can take over a minute to appear. A KMT node 0 reading is an isolated driver observation. Zero is ambiguous. Expiry, missing support or mismatched identity hides it. Neither temperature nor the Windows power state establishes thermal protection or a wake-free read. CPU die temperature remains unavailable.
 
-### Reading NVIDIA watts
+### Reading NVIDIA watts and temperature
 
-Select **Signals → Observation → Graphics** and apply it, or launch a new desktop process with `astral-forge.exe --graphics`. An ordinary start still selects Standard. Graphics requests NVIDIA watts automatically with the normal Windows account. Closing the window keeps Graphics collecting in the tray. Pause collection, apply Standard, or choose **Exit Astral Forge** in the tray to stop wattage reads. The app's Windows diagnostics approval controls only the selected trace. It grants no additional GPU readings.
+Select **Signals → Observation → Graphics** and apply it, or launch a new desktop process with `astral-forge.exe --graphics`. An ordinary start still selects Standard. Graphics requests NVIDIA watts and GPU temperature automatically with the normal Windows account. Closing the window keeps Graphics collecting in the tray. Pause collection, apply Standard, or choose **Exit Astral Forge** in the tray to stop wattage reads. The app's Windows diagnostics approval controls only the selected trace. It grants no additional GPU readings.
 
-Look for watts on the GPU strip and inspector. Select the readout to inspect the raw milliwatt signal. Each successful sample binds the driver version, PCI address and packed device identity to a single NVIDIA display under the current boot. The display divides `nvmlDeviceGetPowerUsage` by 1,000. The UTC field records query return, with upstream sensor age and averaging unspecified. This is a driver report with no independent electrical or thermal qualification.
+Look for watts on the GPU strip and inspector. Select the readout to inspect the raw milliwatt signal. Each successful sample binds the driver version, PCI address and packed device identity to a single NVIDIA display under the current boot. The display divides `nvmlDeviceGetPowerUsage` by 1,000. The same PCI-bound visit queries `nvmlDeviceGetTemperature[0]` in °C. Unsupported temperature, access denial or an invalid temperature leaves the power reading available. The two UTC fields record each query return, with upstream sensor age and averaging unspecified. This is a driver report with no independent electrical or thermal qualification.
+
+GPU Temp prefers the driver report. A Windows KMT node temperature stays bound to the Windows adapter and has its own source and expiry. The History tab keeps the live inspector subscribed. For a Graphics signal it reads committed Echo data for that provider and descriptor in the current run and boot. A missing sample stays a gap. Use Latest to refresh the time window. Independent NVIDIA samples appear as isolated points. Older five-field power records contain no NVIDIA temperature.
 
 The short-lived reader uses the existing T0 low-level budget and owns the machine sensor lock through NVML cleanup. It never lists GPU clients. Two fresh complete D0 observations, AC power and absence of competing sensor owners are required. Requests are serialized with the other graphics work, spaced by at least five seconds, with a 30-second hold after an error. No engine percentage is required. Each reading stands alone. Holds, cancellation, identity loss and expiry at 15 seconds remove the displayed watts. Leave other hardware monitors closed for this view. There is no Radeon wattage estimate or fallback to the legacy Core NVML path.
 

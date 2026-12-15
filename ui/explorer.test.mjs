@@ -666,6 +666,29 @@ test("production page preserves stale age, cursor loss, health and restarted gen
   assert.equal(book.channels.get(key).latest.run, "b");
   assert.throws(() => stream.consume(page("b", 4, 0, 2, null), 0));
 });
+test("Graphics History preserves stored gaps and units and never crosses runs", async () => {
+  const {graphicsQuery} = await import("./graphicsHistory.ts");
+  const book=new Book(), wire=new Sentinel(book);
+  const c=catalog();
+  wire.catalog(c);
+  const a=batch(1,[sample("id0",{Gauge:21720})]);
+  a.gap=true;
+  wire.batch(a);
+  const series=book.channels.get(key);
+  const lane={series,divisor:1000,metric:{name:"Driver power",device:"d",source:"fixture",unit:"W",quality:"Derived",value:999}};
+  const query=graphicsQuery(lane,"r");
+  assert.equal(graphicsQuery(lane,"other"),undefined);
+  const retired=structuredClone(a);
+  retired.stamp.boot="other";
+  const data=query.project({epochs:[{catalog:c,batches:[a]},{catalog:c,batches:[retired]}],truncated:false});
+  assert.equal(data.points.length,1);
+  assert.equal(data.points[0].metric.value,21.72);
+  assert.equal(data.points[0].utc,999.9);
+  assert.equal(data.points[0].gap,true);
+  assert.match(data.message,/excluded/);
+  assert.equal(query.key,graphicsQuery({...lane,series:{...series,raw:{...series.raw,generation:9}}},"r").key);
+});
+
 test("Echo history rejects replacement anchors and splits catalog epochs", () => {
   const book = new Book(),
     wire = new Sentinel(book);

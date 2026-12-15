@@ -352,3 +352,90 @@
 @media (max-width: 970px) {
   .spatial-ui .strip > button { transform: none; }
 }
+
+/* Size the instrument bay from the window. Detailed adapters scroll inside
+   the inspector, never increasing the orbit height or displacing the rail. */
+.native.app:not(.explorer-page) {
+  height: 100dvh;
+  min-height: 0;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: auto minmax(0,1fr) auto auto;
+}
+.native:not(.explorer-page) header { min-height: clamp(54px, 8vh, 72px); }
+.native:not(.explorer-page) footer { min-height: clamp(32px, 4.5vh, 41px); }
+.native:not(.explorer-page) main {
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0,1fr) clamp(302px, 27vw, 460px);
+  grid-template-rows: minmax(0,1fr);
+}
+.native:not(.explorer-page) article { height: auto; min-height: 0; min-width: 0; }
+.native aside { min-height: 0; min-width: 0; }
+.native aside > section {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-color: #4788a3 transparent;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.native aside > :is(.kicker,.source,.action) { flex-shrink: 0; }
+.native aside .stat { gap: 8px; }
+.native aside .stat b { white-space: nowrap; }
+.native aside .name i { flex: none; }
+.native aside .ticks { flex-wrap: wrap; }
+.native.spatial-ui .graph { margin-inline: 2%; }
+.native aside:has(.gpu-access) {
+  gap: clamp(7px, 1.1vh, 14px);
+  padding: clamp(10px, 1.55vh, 20px) clamp(14px, 1.55vw, 30px);
+}
+.native aside:has(.gpu-access) .kicker { padding-bottom: 8px; }
+.native aside:has(.gpu-access) .name { margin-bottom: 9px; }
+.native aside:has(.gpu-access) .number { font-size: clamp(32px, 5vh, 50px); }
+.native aside:has(.gpu-access) .stat { padding-block: clamp(4px, .58vh, 8px); }
+.native aside:has(.gpu-access) .graph { height: clamp(52px, 7.6vh, 112px); }
+.native aside:has(.gpu-access) .ticks { margin-block: 5px; }
+.native .boardWatts { margin-block: 4px 10px; padding: 6px; }
+.native .gpu-access .note { margin-block: 3px; }
+.native .gpu-access button { padding-block: 5px; }
+.native .strip:has(>button) { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.native .strip > button { min-width: 0; }
+.native article:has(> .archive) { display:flex; flex-direction:column; }
+.native .archive { min-height: 0; overflow: auto; scrollbar-color: #4788a3 transparent; }
+.native .archive :is(select,input) { min-width: 0; max-width: 100%; }
+.native .archive .options { flex-wrap: wrap; }
+@media (max-width: 970px) {
+  .native:not(.explorer-page) main {
+    grid-template-columns: minmax(0,1fr) clamp(224px,32vw,300px);
+  }
+  .native:not(.explorer-page) :is(header,footer) { padding-block: 4px; gap: 5px; }
+  .native:not(.explorer-page) nav { order: 3; width: 100%; height: 36px; justify-content: space-evenly; }
+  .native aside, .native aside:has(.gpu-access) { padding: 10px; gap: 8px; }
+  .native aside .stat, .native aside .gpu-access .stat { font-size: 11px; }
+  .native .boardWatts { flex-wrap: wrap; }
+  .native .boardWatts b { font-size: 16px; }
+  .native .strip > button { padding: 6px 8px; gap: 4px; }
+  .native .strip > button .trace { display: none; }
+  .native .strip > button b { font-size: 18px; }
+  .native .space:not(.flat) .node { padding: 3px; min-width: 0; gap: 3px; }
+  .native .space:not(.flat) .node i { display:none; }
+  .native .space:not(.flat) .node span { font-size: 10px; }
+  .native .space:not(.flat) .node b { font-size: 14px; }
+  .native .space:not(.flat) .node small { font-size: 9px; }
+}
+@media (max-width: 970px), (max-height: 740px) {
+  .native:not(.explorer-page) .tools { padding: 10px 1.6vw 0; gap: 5px; }
+  .native .tools h1 { font-size: 21px; }
+  .native .tools label { font-size: 10px; letter-spacing: .8px; }
+  .native .flat { gap: 6px; }
+  .native .flat .node { min-height: 0; padding: 5px; }
+  .native .strip > button { padding-block: 6px; }
+  .native .number { font-size: 32px; }
+  .native aside .kicker { padding-bottom: 6px; }
+}
+.native .subsystems { max-height: min(190px, 19vh); }
+@media (max-height: 740px), (max-width: 970px) {
+  .native .space.flat { inset: 70px 2vw 8px; grid-template-rows: repeat(4,minmax(0,1fr)); }
+  .native .space.flat .trace { max-height: 100%; min-width: 0; }
+  .native .space.flat .node { min-width: 0; }
+  .native .archive { top: 64px; }
+}

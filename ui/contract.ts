@@ -65,7 +65,7 @@ export interface Snapshot {
 }
 export interface Point {
   utc: number;
-  run: number;
+  run: number | string;
   seq: number;
   gap: boolean;
   metric?: Metric | null;

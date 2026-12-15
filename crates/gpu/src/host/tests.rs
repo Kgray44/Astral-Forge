@@ -363,7 +363,7 @@ fn active_results_require_unbroken_power_and_recovery() {
 }
 
 #[test]
-fn power_only_standard_requires_fresh_display_pair_and_unique_nvidia_target() {
+fn power_snapshot_standard_requires_fresh_display_pair_and_unique_nvidia_target() {
     let profile = Profile::Standard;
     assert_eq!(profile.period(Source::NvmlPower), Some(5 * STEP));
     assert_eq!(profile.period(Source::Nvml), None);

@@ -127,6 +127,113 @@ def catalog_file(provider, count, generation=1):
     )
 
 
+# Synthetic IPC only. Exercise the production subscription, provider-specific
+# Echo route and full inspector together, without tapping a hardware reader.
+graphics_fixture = """
+localStorage.setItem('ignition.preference','Instant');
+localStorage.setItem('ignition.centerpiece','globe');
+localStorage.setItem('ignition.depth','spatial');
+const invokeFixture = window.__TAURI_INTERNALS__.invoke;
+const pci='pci.4318.0.11.0.0', luid='luid.17';
+const board='NVIDIA GeForce RTX 5070 Laptop GPU';
+const snapshots=[];
+window.pulls=0;
+window.__TAURI_INTERNALS__.invoke=async (method,args)=>{
+  if(method==='snapshot') {
+    const s=await invokeFixture(method,args);
+    s.latest.metrics.gpu.value=null;
+    s.observation={version:1, profile:'Graphics', adaptive:false, custom_seconds:1, sensors:false};
+    return s;
+  }
+  if(method==='echo_series'){
+    const epochs=snapshots.filter(f=>f.batch.provider===args.provider &&
+       f.batch.stamp.utc_us<=args.end && f.batch.stamp.utc_us>=args.start &&
+       f.batch.samples.some(s=>s.id===args.id)).map(f=>({catalog:f.catalog,batches:[f.batch]}));
+    return {truncated:false,epochs};
+  }
+  if(method!=='telemetry') return invokeFixture(method,args);
+  const seq=++window.pulls, now=Date.now()*1000;
+  const frames=[],providers=[];
+  function packet(provider,source,rows){
+    const identity={provider,provider_version:'1',generation:seq};
+    const devices=[],metrics=[],samples=[];
+    for(const [device,suffix,x,unit,origin='OperatingSystem'] of rows){
+      if(!devices.some(d=>d.local_id===device))devices.push({kind:'Gpu',local_id:device,
+        anchor:{Boot:{boot:'boot',key:device}},state:'Available',label:device==='amd'?'AMD Radeon(TM) Graphics':board});
+      const id=device+'/'+suffix,kind=typeof x==='string'?'Enumeration':typeof x==='boolean'?'Boolean':'Gauge';
+      metrics.push({id,original_id:suffix,source,device,name:suffix,kind,unit,original_unit:unit,
+        taxonomy:'gpu.test',semantics:'fixture',description:'synthetic',state:'Available',
+        class:origin,verification:'Synthetic',cadence:{min_us:1,default_us:1e6,max_us:1e7,stale_us:15e6}});
+      samples.push({id,value:{[kind]:x},interval_us:1e6,quality:'Good',age_us:0,uncertainty:null});
+    }
+    const catalog={...identity,devices,metrics,modes:['Poll'],dependencies:{},privileges:{},conflicts:[]};
+    const batch={...identity,stamp:{boot:'boot',run:'test',mono_us:seq*1e6,utc_us:now},sequence:seq,
+      gap:source==='nvml-power',samples};
+    frames.push({catalog,batch});
+    providers.push({provider,status:'Active',health:{state:'Available',diagnostics:{},last_fault:null},metrics:metrics.length});
+  }
+  packet('graphics.pnp','pnp',[pci,'amd'].map(d=>[d,'SPDRP_DEVICE_POWER_DATA.PD_MostRecentPowerState','D0','id']));
+  packet('graphics.engines.summary','dxcore',[[luid,'integrated',false,'bool'],[luid,'complete',false,'bool'],
+    [luid,'vendor_id',4318,'id'],[luid,'device_id',123,'id'],[luid,'busiest_engine_pct',37,'%','Derived']]);
+  packet('graphics.engines','engines',[
+    [luid,'DXCore.node[0].AdapterMemoryFrequencyHertz',1101e6,'Hz'],
+    [luid,'DXCore.node[0].engine[0].AdapterEngineFrequencyHertz',1935e6,'Hz'],
+    ...['dedicated.AdapterMemoryUsageBytes.resident','shared.AdapterMemoryUsageBytes.resident',
+      'dedicated.AdapterMemoryUsageBytes.committed'].map(k=>[luid,'DXCore.node[0].'+k,2**30,'B'])]);
+  packet('graphics.nvml-power','nvml-power',[
+    [pci,'nvmlDeviceGetPowerUsage',21720,'mW','DriverReport'],
+    [pci,'nvmlDeviceGetTemperature[0]',61,'C','DriverReport'],
+    [pci,'nvmlDeviceGetPciInfo_v3.pciDeviceId',0x123410de,'id'],
+    [pci,'nvmlDeviceGetPciInfo_v3.busId','00000000:0B:00.0','id'],
+    [pci,'nvmlSystemGetDriverVersion','fixture','id'],
+    [pci,'power.observed_utc_us',now-10,'us'],[pci,'temperature.observed_utc_us',now,'us']]);
+  snapshots.push(...frames);
+  return {version:1,body:{run:'test',cursor:args.after+frames.length,frames,providers,
+    mono_us:seq*1e6,skipped:0,dropped:0,lost:0}};
+};
+"""
+
+
+def verify_graphics_history(browser, index):
+    with browser.new_context(offline=True, viewport={"width":1440,"height":900},
+                             device_scale_factor=1.25) as ctx:
+        page = ctx.new_page()
+        page.set_default_timeout(8500)
+        page.add_init_script(transport + graphics_fixture)
+        page.goto(index)
+        page.wait_for_selector(".boardWatts b")
+        page.evaluate("document.fonts.ready")
+        page.wait_for_timeout(600)
+        for w, h in [(1440,900),(1280,720),(1024,660),(971,700),(820,700),
+                     (640,600),(1920,1080),(1440,900)]:
+            page.set_viewport_size({"width":w,"height":h})
+            issues = page.evaluate("""() => {
+              const root=document.documentElement, section=document.querySelector('aside section');
+              const errors=[];
+              if(root.scrollHeight>innerHeight+1 || root.scrollWidth>innerWidth+1)
+                errors.push(['page',root.scrollWidth,root.scrollHeight]);
+              if(section.scrollWidth>section.clientWidth+1) errors.push('inspector');
+              for(const el of document.querySelectorAll('footer,.strip,aside .action,.node,.caption button')){
+                const r=el.getBoundingClientRect();
+                if(r.bottom>innerHeight+1 || r.top<0 || r.left< -1 || r.right>innerWidth+1)
+                  errors.push([el.className,r.toJSON()]);
+              }
+              return errors;
+            }""")
+            assert not issues, (w, h, issues)
+        page.locator("nav").get_by_text("History", exact=True).click()
+        page.wait_for_selector(".archive .graph circle")
+        before = page.evaluate("window.pulls")
+        page.wait_for_function("n=>window.pulls>n+1", arg=before)
+        assert "37" in page.locator("aside .number").inner_text()
+        assert "21.72" in page.locator("aside .boardWatts").inner_text()
+        for key, value in [("temp","61"), ("gpuWatts","21.72"), ("vram","1024")]:
+            page.get_by_label("Historical signal").select_option(key)
+            page.wait_for_function("""v=>document.querySelector('.archive .stat b')
+                                     ?.innerText.includes(v)""", arg=value)
+        print("Graphics fixture passed resizing, live History and Echo conversions", flush=True)
+
+
 def verify_ring_lighting(browser, index):
     # Headless fixture only. Remove the independently moving fog and raised
     # UI from the comparison without changing the deck's paint or transform.
@@ -191,6 +298,7 @@ def run(args):
             args=["--disk-cache-size=8388608"],
         )
         if args.hosted:
+            verify_graphics_history(browser, Path("dist/native/index.html").resolve().as_uri())
             verify_ring_lighting(browser, Path("dist/native/index.html").resolve().as_uri())
         viewport = {"width": 1440, "height": 900}
         video = (

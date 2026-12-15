@@ -87,7 +87,7 @@ const icons = [Orbit, Layers, Activity, History];
 const notes: Record<string, string> = {
   busy: "Reported frequency is a Windows counter. Effective clocks and die temperature are unavailable.",
   read: "Windows physical disk numbers can change after reconnecting a drive. Rates include cached activity.",
-  temp: "Graphics checks for a driver temperature after at least 60 s of awake operation. Some drivers omit it.",
+  temp: "Graphics checks NVIDIA temperature alongside watts. Windows node temperatures can take over a minute.",
   rx: "Network rates exclude loopback and filter copies. Virtual adapters remain included. Arrows show receive and transmit activity.",
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
 
@@ -152,7 +152,8 @@ function useFeed(session: Session) {
           b.seq !== prev.seq + 1 ||
           prev.metrics.gpu?.device !== b.metrics.gpu?.device ||
           prev.metrics.igpu?.device !== b.metrics.igpu?.device ||
-          prev.metrics.temp?.device !== b.metrics.temp?.device;
+          prev.metrics.temp?.device !== b.metrics.temp?.device ||
+          prev.metrics.temp?.source !== b.metrics.temp?.source;
         // The scene never reads the full catalog. Keep its 30-second buffer small.
         const frame: Frame = { t: b.utc / 1000, gap };
         for (const k in b.metrics) {
@@ -333,7 +334,7 @@ function App() {
       moving(visible, reduce, still || film.quiet, flat);
   const gpuFocus = ["gpu", "igpu", "temp"].includes(n.key);
   const graphicsMode = s?.observation?.profile === "Graphics";
-  const overview = visible && !film.opening && page < 2 && (graphicsMode || gpuFocus);
+  const overview = visible && !film.opening && page !== 2 && (graphicsMode || gpuFocus);
   useEffect(() => overview ? session.watchOverview() : undefined, [overview, session]);
   const [, refresh] = useState(0);
   const now = performance.now();
@@ -362,9 +363,9 @@ function App() {
       if (gpu?.gauges[key]) continue;
       const isTemp = key === "temp";
       metrics[key] = {
-        name: isTemp ? "Node 0 temperature" : "Busiest engine",
+        name: isTemp ? "GPU temperature" : "Busiest engine",
         device: gpu?.devices[isTemp ? "gpu" : key] ?? "pending." + key,
-        source: isTemp ? "Windows KMT" : "Windows DXCore",
+        source: isTemp ? "Graphics" : "Windows DXCore",
         value: null, unit: isTemp ? "°C" : "%", quality: "Missing",
       };
     }
@@ -470,7 +471,7 @@ function App() {
               <button
                 key={name}
                 aria-pressed={page === i}
-                onClick={() => { openSettings(0); setPowerLane(undefined); go(i); }}
+                onClick={() => { openSettings(0); setPowerLane(undefined); if (i === 3 && graphicsMode && gpuFocus) select(n.key); go(i); }}
               >
                 <Icon />
                 {name}
@@ -524,7 +525,8 @@ function App() {
             )}
           </div>
           {page === 3 ? (
-            <Archive metrics={b?.metrics ?? {}} id={id} select={select} />
+            <Archive metrics={metrics} id={id} select={select} graphicsMode={graphicsMode}
+              lanes={gpu?.archive} activeRun={session.stream.run} />
           ) : page === 2 ? (
             <Explorer powerLane={powerLane} observationRequest={request} {...{ session, visible, animate, inspect }} />
           ) : (
@@ -624,8 +626,14 @@ function App() {
                   : "Waiting"}
               </span>
             </div>
+            {n.key === "gpu" && power?.temperature && (
+              <button className="stat" onClick={() => inspect("temp")}
+                title={"NVIDIA NVML · " + new Date(power.temperature.observed / 1000).toLocaleTimeString()}>
+                <span>NVIDIA GPU · NVML</span><b>{power.temperature.value} °C</b>
+              </button>
+            )}
             {extras.map(([id, v]) => (
-              <button key={id} className="stat" onClick={() => graphicsMode && gpuFocus ? go(2) : inspect(id)}>
+              <button key={id} className="stat" onClick={() => inspect(id)}>
                 <span>{v.name}</span>
                 <b>
                   {fmt(rows[id]?.value, v.unit)} {v.unit}
@@ -677,7 +685,7 @@ function App() {
       </main>
       {page!==2&&(<div className="strip">
         {atlas ? (
-          <Atlas n={n} metrics={metrics} live={live} inspect={(key) => graphicsMode && gpuFocus ? go(2) : inspect(key)} />
+          <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
         ) : (
           [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
             <button

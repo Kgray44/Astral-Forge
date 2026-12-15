@@ -3,8 +3,10 @@ import { current, keyOf, type Book, type Series } from "./explorer/model.ts";
 import type { Stream } from "./explorer/stream.ts";
 
 export const wattsProvider = "graphics.nvml-power";
+const temperatureId = "nvmlDeviceGetTemperature[0]";
+export type GraphicsLane = {series: Series; divisor:number; metric:Metric};
 const wattId = "nvmlDeviceGetPowerUsage";
-export type Power = {key:string; watts:number; device:string; age:number; expires:number; driver:string; observed:number};
+export type Power = {key:string; watts:number; device:string; age:number; expires:number; driver:string; observed:number; temperature?:{series:Series; value:number; observed:number; age:number}};
 
 // This is one instantaneous driver report. Its electrical scope and sampling
 // window are vendor defined. Never infer board watts from D0, load or a TDP.
@@ -43,7 +45,18 @@ function readPower(book: Book, stream: Stream, board: Series, now: number): Powe
       pci == null || !Number.isInteger(pci) || pci < 65536 || pci >= 0xffff0000 ||
       pci % 65536 !== 4318 || id !== address || !driver?.trim() ||
       observed == null || !Number.isSafeInteger(observed) || observed <= 0) return;
-  return { key: watt.key, watts: mw / 1000, device: key, age, expires: now + (15e6-age)/1000, driver, observed };
+  const power: Power = { key: watt.key, watts: mw / 1000, device: key, age, expires: now + (15e6-age)/1000, driver, observed };
+  // Older catalogs contain watts alone. Never substitute another board's
+  // temperature or let a missing optional sensor invalidate the power report.
+  const series = from(temperatureId), clock = from("temperature.observed_utc_us");
+  const value = field(temperatureId,"Gauge")?.number;
+  const sampled = field("temperature.observed_utc_us","Gauge")?.number;
+  if (series?.origin === "DriverReport" && series.unit === "C" &&
+      clock?.origin === "OperatingSystem" && clock.unit === "us" &&
+      value != null && Number.isInteger(value) && value > 0 && value <= 150 &&
+      sampled != null && Number.isSafeInteger(sampled) && sampled >= observed)
+    power.temperature = { series, value, observed: sampled, age };
+  return power;
 }
 
 const engines = "graphics.engines.summary", pnp = "graphics.pnp";
@@ -52,6 +65,7 @@ export type GraphicsView = {
   boards: Board[];
   power?: Power;
   powerStatus?: string;
+  archive: Record<string, GraphicsLane>;
   gauges: Record<string, Metric>;
   labels: Record<string, string>;
   ages: Record<string, number>;
@@ -62,7 +76,7 @@ export type GraphicsView = {
 // Read the existing live subscription. Never join a PCI device to a boot LUID
 // by label or by vendor. The host owns the power gate and counter calculation.
 export function graphicsView(book: Book, stream: Stream, now: number): GraphicsView {
-  const view: GraphicsView = { boards: [], gauges: {}, labels: {}, ages: {}, devices: {}, expires: Infinity };
+  const view: GraphicsView = { boards: [], archive: {}, gauges: {}, labels: {}, ages: {}, devices: {}, expires: Infinity };
   if (!book.live || book.status !== "Live" || !stream.run || book.snapshot?.paused) return view;
   const enabled = (provider: string) => stream.providers.some(p =>
     p.provider === provider && p.status === "Active" && p.health?.state === "Available");
@@ -101,10 +115,26 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
   if (graphics && awake && targets.length === 1 && enabled(wattsProvider)) {
     view.power = readPower(book, stream, targets[0], now);
     if (!view.power) view.powerStatus = "Waiting for a fresh, identified NVIDIA sample";
-    else view.expires = Math.min(view.expires, view.power.expires);
+    else {
+      const p = view.power;
+      view.expires = Math.min(view.expires, p.expires);
+      view.archive.gpuWatts = {series: book.channels.get(p.key)!, divisor:1000,
+        metric:{name:"NVIDIA power", source:"NVIDIA NVML", unit:"W", device:p.device,
+          quality:"Derived", value:p.watts}};
+      if (p.temperature) {
+        const t = p.temperature;
+        view.gauges.temp = {name:"NVIDIA GPU temperature", source:"NVIDIA NVML",
+          unit:"°C", device:p.device, quality:"Measured", value:t.value};
+        view.labels.temp = targets[0].label;
+        view.ages.temp = t.age;
+        view.expires = Math.min(view.expires, now + (15e6-t.age)/1000);
+        view.archive.temp = {series:t.series, divisor:1, metric:view.gauges.temp};
+      }
+    }
   }
   if (!awake || !view.boards.length || !usage.length) return view;
 
+  const pciOnly = {gauges:{...view.gauges}, labels:{...view.labels}, archive:{...view.archive}, ages:{...view.ages}};
   for (const s of usage) {
     const id = s.device, r = s.latest;
     const field = (suffix: string, kind: string) => {
@@ -118,10 +148,7 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
     const ids = [field("vendor_id", "Gauge"), field("device_id", "Gauge")];
     if (!/^luid\.[1-9]\d*$/.test(id) || !(i === 1 || i === 0) ||
         ids.some(x => x == null || !Number.isInteger(x) || x <= 0 || x >= 65535)) {
-      view.gauges = {};
-      view.labels = {};
-      view.devices = {};
-      return view;
+      return { ...view, ...pciOnly, devices:{} };
     }
     const key = i ? "igpu" : "gpu";
     if (usage.filter(other => book.channels.get(keyOf(engines, other.device + "/integrated"))?.latest?.number === i).length !== 1) continue;
@@ -137,6 +164,7 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
         source: "Windows DXCore", device: id, quality: "Derived", unit: "%", value
       };
     }
+    if (view.gauges[key]) view.archive[key] = {series:s, divisor:1, metric:view.gauges[key]};
     view.devices[key] = id;
     const prefix = i ? "integrated." : "";
     const raw = "graphics.engines", dxgi = "graphics.dxgi";
@@ -150,12 +178,14 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
           !(row.latest.number >= 0 && Number.isFinite(row.latest.number)) ||
           age(row, provider === raw ? 3e6 : 90e6) == null) return;
       if (provider === raw && (row.latest.gap || row.latest.mono !== r?.mono)) return;
-      return row.latest;
+      return { ...row.latest, series:row };
     }
-    function put(metric: string, name: string, unit: string, value: number, source: string) {
-      view.gauges[prefix + metric] = {
-        name, device: id, unit, source, quality: "Derived", value
+    function put(metric: string, name: string, unit: string, row: NonNullable<ReturnType<typeof sample>>, divisor:number, source:string) {
+      const alias = prefix + metric;
+      view.gauges[alias] = {
+        name, device: id, unit, source, quality: "Derived", value:row.number! / divisor
       };
+      view.archive[alias] = {series:row.series, divisor, metric:view.gauges[alias]};
     }
     const node = "DXCore.node[0].";
     for (const [suffix, metric, name] of [
@@ -163,13 +193,13 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
       ["shared.AdapterMemoryUsageBytes.resident", "shared", "Shared resident"],
       ["dedicated.AdapterMemoryUsageBytes.committed", "committed", "Dedicated committed"],
     ]) {
-      const bytes = sample(raw, node + suffix, "B")?.number;
-      if (bytes != null) put(metric, name, "MiB", bytes / 1048576, "Windows DXCore");
+      const bytes = sample(raw, node + suffix, "B");
+      if (bytes) put(metric, name, "MiB", bytes, 1048576, "Windows DXCore");
     }
-    const hz = sample(raw, node + "AdapterMemoryFrequencyHertz", "Hz")?.number;
-    if (hz) put("memoryClock", "Memory clock", "MHz", hz / 1e6, "Windows DXCore");
-    const clock = sample(raw, node + "engine[0].AdapterEngineFrequencyHertz", "Hz")?.number;
-    if (clock) put("graphics", "Engine 0 clock", "MHz", clock / 1e6, "Windows DXCore");
+    const hz = sample(raw, node + "AdapterMemoryFrequencyHertz", "Hz");
+    if (hz?.number) put("memoryClock", "Memory clock", "MHz", hz, 1e6, "Windows DXCore");
+    const clock = sample(raw, node + "engine[0].AdapterEngineFrequencyHertz", "Hz");
+    if (clock?.number) put("graphics", "Engine 0 clock", "MHz", clock, 1e6, "Windows DXCore");
 
     // On-demand KMT snapshots are independent gauges. They always mark a
     // gap. Join only within the matching boot, LUID and PCI identity batch.
@@ -179,10 +209,14 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
         vendor.seq !== device.seq || vendor.mono !== device.mono) continue;
     const capacity = sample(dxgi, "DXGI_ADAPTER_DESC1.DedicatedVideoMemory", "B");
     if (capacity?.seq === vendor.seq && capacity.mono === vendor.mono && capacity.number != null)
-      put("vtotal", "Dedicated capacity", "MiB", capacity.number / 1048576, "Windows DXGI");
+      put("vtotal", "Dedicated capacity", "MiB", capacity, 1048576, "Windows DXGI");
     const temperature = sample(dxgi, "KMTQAITYPE_ADAPTERPERFDATA.Temperature", "deciC");
     if (temperature?.seq === vendor.seq && temperature.mono === vendor.mono && temperature.number) {
-      put("temp", "Node 0 temperature", "°C", temperature.number / 10, "Windows KMT");
+      if (!i && view.power?.temperature) {
+        put("kmtTemp", "Windows node 0", "°C", temperature, 10, "Windows KMT");
+        continue;
+      }
+      put("temp", "Node 0 temperature", "°C", temperature, 10, "Windows KMT");
       view.labels[prefix + "temp"] = s.label;
       view.ages[prefix + "temp"] = age(book.channels.get(keyOf(dxgi, id + "/KMTQAITYPE_ADAPTERPERFDATA.Temperature"))!, 90e6)!;
     }

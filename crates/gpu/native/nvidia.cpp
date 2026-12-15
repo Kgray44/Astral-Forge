@@ -1,4 +1,5 @@
 #include "read.hpp"
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 
@@ -403,7 +404,7 @@ void nvapi(Sink &s) {
     }
 }
 
-// Explicit PCI-targeted, power-only path. No count, index, name, utilization,
+// Explicit PCI-targeted power and GPU temperature path. No count, index, name, utilization,
 // limit, client, topology or tuning functions are resolved by this entry point.
 void require_power_owner();
 namespace {
@@ -411,8 +412,13 @@ struct PowerReading {
     u32 packed, mw;
     char driver[128];
     u64 observed;
+    u32 temperature;
+    State temperature_state;
+    u64 temperature_observed;
 };
-static_assert(sizeof(PowerReading) == 144);
+static_assert(sizeof(PowerReading) == 160 && offsetof(PowerReading, observed) == 136 &&
+              offsetof(PowerReading, temperature) == 144 && offsetof(PowerReading, temperature_state) == 148 &&
+              offsetof(PowerReading, temperature_observed) == 152);
 
 struct PowerSession {
     Library dll{L"nvml.dll"};
@@ -445,6 +451,27 @@ struct PowerSession {
         require_power_owner();
         if (!open)
             throw q;
+    }
+    void gpu_temperature(Handle device, PowerReading &value) {
+        // Same compatibility symbol and NVML_TEMPERATURE_GPU selector as the full reader.
+        auto read = dll.find<int (*)(Handle, unsigned, u32 *)>("nvmlDeviceGetTemperature");
+        value.temperature_state = unsupported;
+        if (!read)
+            return;
+        u32 degrees = 0;
+        require_power_owner();
+        State q = nv(read(device, 0u, &degrees));
+        const u64 observed = now() / 10 - 11644473600000000ULL;
+        require_power_owner();
+        // Only explicit sensor exclusions are optional. Lost/reset devices,
+        // driver errors and ownership failures invalidate the whole visit.
+        if (q != ok && q != unsupported && q != denied)
+            throw q;
+        value.temperature_state = q;
+        if (q == ok) {
+            value.temperature = degrees;
+            value.temperature_observed = observed;
+        }
     }
     void close() {
         require_power_owner();
@@ -495,6 +522,7 @@ extern "C" int read_nvml_power(u32 bus, u32 slot, u32 function, PowerReading *ou
                 throw q;
             if (value.mw == 0 || value.mw == UINT32_MAX)
                 throw unavailable;
+            session.gpu_temperature(device, value);
             session.close();
         }
         require_power_owner();

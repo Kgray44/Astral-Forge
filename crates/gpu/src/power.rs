@@ -1,15 +1,19 @@
-//! One-shot PCI-bound power leaf. Static discovery never loads a vendor DLL.
+//! One-shot PCI-bound power and optional GPU temperature leaf. Static discovery never loads a vendor DLL.
 //! The owner supplies the committed PnP identity and grants the T0 lease.
 use super::*;
 
 const SOURCE: Source = Source::NvmlPower;
 const PROVIDER: &str = "graphics.nvml-power";
-const FIELDS: [(&str, &str, &str); 5] = [
+/// Size of the fixed snapshot, including both nullable temperature fields.
+pub const FIELD_COUNT: usize = 7;
+const FIELDS: [(&str, &str, &str); FIELD_COUNT] = [
     ("nvmlDeviceGetPowerUsage", "mW", "Device power reported by the driver. Averaging is architecture dependent. Upstream sample age is unknown."),
     ("nvmlDeviceGetPciInfo_v3.busId", "enum", "Canonical PCI address returned by the driver"),
     ("nvmlDeviceGetPciInfo_v3.pciDeviceId", "id", "Packed PCI device and vendor identifiers"),
     ("nvmlSystemGetDriverVersion", "enum", "Driver version for this observation"),
     ("power.observed_utc_us", "us", "UTC microseconds since Unix epoch at power query return, not the underlying sensor timestamp"),
+    ("nvmlDeviceGetTemperature[0]", "C", "NVIDIA driver GPU temperature in degrees Celsius. Upstream sample age is unknown. Display only."),
+    ("temperature.observed_utc_us", "us", "UTC microseconds since Unix epoch at GPU temperature query return, not the underlying sensor timestamp"),
 ];
 
 /// PnP on this host supplies segment zero and decimal components.
@@ -59,7 +63,7 @@ fn catalog(boot: &str, key: &str) -> Result<Catalog, Fault> {
             semantics: note.into(),
             description: note.into(),
             source: SOURCE.name().into(),
-            class: if field == "power.observed_utc_us" {
+            class: if field.ends_with(".observed_utc_us") {
                 Class::OperatingSystem
             } else {
                 Class::DriverReport
@@ -104,8 +108,47 @@ struct Reading {
     mw: u32,
     driver: [u8; 128],
     observed: u64,
+    temperature: u32,
+    temperature_state: i32,
+    temperature_observed: u64,
 }
-const _: () = assert!(std::mem::size_of::<Reading>() == 144);
+const _: () = {
+    assert!(std::mem::size_of::<Reading>() == 160);
+    assert!(std::mem::offset_of!(Reading, observed) == 136);
+    assert!(std::mem::offset_of!(Reading, temperature) == 144);
+    assert!(std::mem::offset_of!(Reading, temperature_state) == 148);
+    assert!(std::mem::offset_of!(Reading, temperature_observed) == 152);
+};
+
+impl Reading {
+    fn temperature_pair(&self) -> Result<[(Quality, Option<Value>); 2], Fault> {
+        let quality = match self.temperature_state {
+            0 => {
+                if !(self.observed..=MAX_SAFE_INTEGER).contains(&self.temperature_observed) {
+                    return Err(Fault::Invalid);
+                }
+                // Display sanity check only. This is not a thermal admission limit.
+                if (1..=150).contains(&self.temperature) {
+                    return Ok([
+                        (
+                            Quality::Good,
+                            Some(Value::Gauge(f64::from(self.temperature))),
+                        ),
+                        (
+                            Quality::Good,
+                            Some(Value::Gauge(self.temperature_observed as f64)),
+                        ),
+                    ]);
+                }
+                Quality::Invalid
+            }
+            1 => Quality::Unsupported,
+            3 => Quality::Denied,
+            _ => return Err(Fault::Invalid),
+        };
+        Ok([(quality, None), (quality, None)])
+    }
+}
 
 fn batch(c: &Catalog, stamp: Stamp, data: Reading) -> Result<Batch, Fault> {
     let [bus, slot, function] = address(&c.devices[0].local_id)?;
@@ -131,7 +174,10 @@ fn batch(c: &Catalog, stamp: Stamp, data: Reading) -> Result<Batch, Fault> {
         Value::Gauge(f64::from(data.packed)),
         Value::Enumeration(driver.into()),
         Value::Gauge(data.observed as f64),
-    ];
+    ]
+    .into_iter()
+    .map(|value| (Quality::Good, Some(value)))
+    .chain(data.temperature_pair()?);
     let b = Batch {
         provider: c.provider.clone(),
         provider_version: c.provider_version.clone(),
@@ -143,10 +189,10 @@ fn batch(c: &Catalog, stamp: Stamp, data: Reading) -> Result<Batch, Fault> {
             .metrics
             .iter()
             .zip(values)
-            .map(|(d, value)| Sample {
+            .map(|(d, (quality, value))| Sample {
                 id: d.id.clone(),
-                quality: Quality::Good,
-                value: Some(value),
+                quality,
+                value,
                 interval_us: 0,
                 age_us: 0,
                 uncertainty: None,
@@ -194,6 +240,9 @@ mod platform {
             mw: 0,
             driver: [0; 128],
             observed: 0,
+            temperature: 0,
+            temperature_state: -1,
+            temperature_observed: 0,
         };
         // SAFETY: synchronous C ABI with a checked, fixed-size output. No pointer survives.
         result(unsafe { read_nvml_power(bus, slot, function, &mut value) })?;
@@ -342,6 +391,9 @@ mod tests {
             mw: 12500,
             driver,
             observed: 8_001_000,
+            temperature: 64,
+            temperature_state: 0,
+            temperature_observed: 8_001_250,
         })
     }
 
@@ -371,7 +423,7 @@ mod tests {
         let Reply::Catalog(c) = leaf.handle(Request::Discover, &cancel).unwrap() else {
             panic!()
         };
-        assert_eq!(c.metrics.len(), 5);
+        assert_eq!(c.metrics.len(), FIELD_COUNT);
         assert_eq!(c.modes, [Mode::OnDemand]);
         assert_eq!(READS.get(), 0);
         (leaf, request)
@@ -390,8 +442,12 @@ mod tests {
         ] {
             assert_eq!(address(bad), Err(Fault::Invalid));
         }
-        assert!(SOURCE.budget(4_999_999, 10_000_000, 5).is_err());
-        let budget = SOURCE.budget(5_000_000, 10_000_000, 5).unwrap();
+        assert!(SOURCE
+            .budget(4_999_999, 10_000_000, FIELD_COUNT as u32)
+            .is_err());
+        let budget = SOURCE
+            .budget(5_000_000, 10_000_000, FIELD_COUNT as u32)
+            .unwrap();
         assert_eq!(
             budget.exclusive,
             ["sensor.low-level", "phase1.nvml", "nvidia.driver"]
@@ -421,6 +477,11 @@ mod tests {
             Some(Value::Enumeration("00000000:0A:01.0".into()))
         );
         assert_eq!(b.samples[4].value, Some(Value::Gauge(8_001_000.)));
+        assert_eq!(b.samples[5].value, Some(Value::Gauge(64.)));
+        assert_eq!(b.samples[6].value, Some(Value::Gauge(8_001_250.)));
+        assert_eq!(leaf.catalog.metrics[5].unit, "C");
+        assert_eq!(leaf.catalog.metrics[5].class, Class::DriverReport);
+        assert_eq!(leaf.catalog.metrics[6].class, Class::OperatingSystem);
         assert_eq!(
             activity::electrical(&leaf.catalog.metrics[0]),
             Some(activity::Electrical::Reported)
@@ -430,6 +491,38 @@ mod tests {
         assert_eq!(READS.get(), 1);
         assert!(!HELD.get());
         assert_eq!(leaf.handle(Request::Shutdown, &token), Ok(Reply::Stopped));
+    }
+
+    #[test]
+    fn temperature_null_pair_preserves_power_and_rejects_unknown_status_or_bad_time() {
+        let (leaf, request) = fixture();
+        let Request::Sample { stamp, .. } = request else {
+            panic!()
+        };
+        for (state, degrees, quality) in [
+            (1, 0, Quality::Unsupported),
+            (3, 0, Quality::Denied),
+            (0, 0, Quality::Invalid),
+            (0, 151, Quality::Invalid),
+            (0, u32::MAX, Quality::Invalid),
+        ] {
+            let mut data = simulated([10, 1, 0]).unwrap();
+            data.temperature_state = state;
+            data.temperature = degrees;
+            let b = batch(&leaf.catalog, stamp.clone(), data).unwrap();
+            assert_eq!(b.samples[0].value, Some(Value::Gauge(12500.)));
+            assert!(b.samples[5..]
+                .iter()
+                .all(|s| s.quality == quality && s.value.is_none()));
+        }
+        for state in [-1, 2, 4, 5, 6, 7, 8, 9] {
+            let mut data = simulated([10, 1, 0]).unwrap();
+            data.temperature_state = state;
+            assert_eq!(data.temperature_pair(), Err(Fault::Invalid));
+        }
+        let mut data = simulated([10, 1, 0]).unwrap();
+        data.temperature_observed = data.observed - 1;
+        assert_eq!(data.temperature_pair(), Err(Fault::Invalid));
     }
 
     #[test]

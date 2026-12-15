@@ -735,8 +735,8 @@ impl Fusion {
     // each. Core has already been delivered. Count it and the derived stream
     // too, reserving one extra 256 KiB scalar payload per worker/summary.
     pub(super) fn dx_room(&self, extra: Option<&Catalog>) -> Result<(), Fault> {
-        // Leave room for the serial five-field power snapshot.
-        let mut series = 5 + extra.map_or(256, |c| c.metrics.len());
+        // Leave room for the serial PCI-bound power and temperature snapshot.
+        let mut series = astral_gpu::power::FIELD_COUNT + extra.map_or(256, |c| c.metrics.len());
         let mut bytes = match extra {
             Some(c) => serde_json::to_vec(c).map_err(|_| Fault::Invalid)?.len(),
             None => DX_CATALOG,
