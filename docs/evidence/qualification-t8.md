@@ -15,13 +15,36 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T1 | #12 draft | Windows registration, replay and hosted display snapshot. Confirm real host limits. |
 | T2 | #7 draft | SM2 exit and restart, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
-| T4 | #11 open, #19 draft conflicts with #16 | Two completed AERO functional captures. No presentation or performance pass. |
-| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle observed. Other profiles require separate evidence. |
+| T4 | #11 open, #19 draft targeting #16 | Two completed AERO functional captures. No presentation or performance pass. |
+| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle and Disk observed. Seven other restricted outcomes remain open. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
 | T9 | #9 draft on Phase 1, earlier conflict resolved | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
 | T10 | #16 draft, #21 and #23 drafts on #16 | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Two interrupted Standard development attempts. Packaged desktop gate open. |
+
+### Hosted suspension and writer review
+
+At 03:49:09 UTC on December 15, main was still `04ecb5c`. The draft [T4 bridge](https://github.com/Kgray44/Astral-Forge/pull/19) at `e9b9297` merged cleanly in a local merge-tree check against T10 `61553b5`. The earlier GitHub mergeability flag did not establish a conflict. [#23](https://github.com/Kgray44/Astral-Forge/pull/23) includes the two later checks below. Its pinned desktop package remains `1f60f74`.
+
+**Minimized windows.** The [original timer](https://github.com/Kgray44/Astral-Forge/blob/1f60f74/probe/hosted_cost.py#L31-L48) checked the window and title after a fixed delay. The [WebView](https://github.com/Kgray44/Astral-Forge/blob/1f60f74/probe/hosted_cost.js#L82-L102) showed that title before verifying suspension. Keep all earlier minimized figures below and through `38569f4` as OS-minimized observations only. They cannot establish suspended-renderer cost. The independent [log check](../../qualification/hosted_windows.py) excluded the [1f60f74 Windows run](https://github.com/Kgray44/Astral-Forge/actions/runs/49453921238/job/152234045748) from the new comparison despite 18 complete windows. The [38569f4 rerun](https://github.com/Kgray44/Astral-Forge/actions/runs/49456326419/job/152242148783) was also excluded for the same reason. The [8aa7938 hosted controller](https://github.com/Kgray44/Astral-Forge/blob/8aa7938/probe/hosted_cost.py) waits for the current arm to report suspension before the settle period. This test-only change supplies no hardware clearance.
+
+**Acknowledged Windows comparison.** T8 verified the [8aa7938 Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49457721672/job/152246824266) against all 30 [cost records](qualification-t8-hosted-windows.txt). The WebView confirmed suspension in 65, 60 and 83 ms for arms 3, 5 and 7 respectively. These delays include title polling. Each minimized row appeared about 7.008 s after its acknowledgment, consistent with the one-second settle plus six-second measurement. The collector saved 27 batches, the desktop saved 85, neither dropped data, and the desktop reported zero faults. All 18 windows completed 18 work units each.
+
+| Mode | Normalized process-tree CPU % | End-of-window RSS MiB |
+|---|---:|---:|
+| baseline | 0.000 ± 0.000 | 0.00 ± 0.00 |
+| collector | 0.043 ± 0.075 | 20.39 ± 0.16 |
+| spatial | 2.081 ± 0.676 | 473.07 ± 15.67 |
+| flat | 1.236 ± 0.113 | 457.73 ± 21.62 |
+| minimized | 1.410 ± 0.271 | 451.55 ± 9.40 |
+| closed | 0.130 ± 0.000 | 46.92 ± 0.10 |
+
+Mean ± sample SD across three windows per mode, with public assets and emulated motion on a disposable runner. The closed CPU SD rounds to zero. All six visible windows reported 64 callbacks/s and 15.7 ms p95. Browser callback timing and DOM state do not verify presented frames, GPU sleep, energy or AERO performance. Do not pool earlier windows with these results.
+
+**Additional attended ETW check.** In a fresh session at 22:51 Eastern on December 14, T8 independently read the closed `1c1d290` receipt. The Disk probe completed in a 2,001,778 µs window. The report recorded four reads and 292 writes, 296 retained events, no reported loss or clock step, successful stop and close, watchdog confirmation, restored state and a cleared session. The next pre-prompt check (102) lost its session inventory. No File activation followed. The controller exited with status 1 and released its gate. The supervisor confirmed cleanup and T8 found no remaining T5 or conflicting trace. The individual Disk result stands. The sequence is interrupted and excluded from completed performance comparisons. The private result and status SHA-256 values are `905abecd3a45a2578b5def496bc59d461d13d8925350a262e2efb283fcc94e8a` and `e1cfe4c3fe33ea01fae67842129dcde5a6736a49068152a8f23ff87a2d5df9d5`.
+
+**Queued restart.** T8 independently repeated the [38569f4 child and parent tests](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/fusion/tests.rs) with test binary SHA-256 `9ac31fb9678b258fb39122f8bd2384ec060f3f72f65272fc9a40367a0ac10962`. For each of the first three [private receipt inputs](qualification-t8-restart.json), a child submitted batches through the [bounded native writer](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/runtime/tests.rs). A zero permit refused a write. A query saw no uncommitted sample, then returned it after flush. Drain revoked the permit. After successful child exit the parent reopened history through the series channel and checked Explorer. All 20 batches and 1,080 readings including 155 nulls matched. Original hashes remained unchanged and scratch closed empty. This covers orderly process exit with those three inputs. It leaves sustained contention, abnormal exit and a full desktop journey open. Original interruptions remain excluded.
 
 ### Dispatch and history at the December 15 snapshot
 

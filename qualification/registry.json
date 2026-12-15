@@ -820,7 +820,7 @@
       ],
       "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
       "state": "recorded-data verification passed",
-      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Attended worker disconnected before dispatch. Retain the nine restricted profiles as unresolved. The later supervised Lifecycle receipt retained 259 events. The other eight remained open.",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Separate attended functional receipts retained 259 Lifecycle and 296 Disk events. Seven other restricted profile outcomes remain open.",
       "date": "2026-12-15",
       "evidence": [
         "docs/evidence/qualification-t8.md"
@@ -828,7 +828,7 @@
       "passed": {
         "recorded": "docs/evidence/qualification-t8.md"
       },
-      "verificationScope": "MemoryInfo recorded events only. All other profiles await captures."
+      "verificationScope": "MemoryInfo tape only for recorded replay. Separate attended reports and loss counters cannot establish raw event replay, unrestricted access or performance."
     },
     {
       "owner": "T6",

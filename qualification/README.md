@@ -118,6 +118,14 @@ For T4, `node qualification/partial_frames.mjs $stage $graphicsFolder` checks fi
 
 For T3, pass the closed private JSONL files in order to `python -B qualification/gpu_windows.py @files`. The checker is specific to the December 14 AERO inventory and T3 controller at `22adce5`. Limit one invocation to one monotonic clock and build, up to 30 receipts of 64 KiB each. Verify the console digests against the originals. Check T0 operations, volume headroom, First Light outcomes, states, quality counts, sequence, no cross-window overlap and explicit endings. It cannot certify unsampled time, independent power or a sleeping GPU. Missing or interrupted ends remain excluded. Do not pool unrelated retries.
 
+## Hosted Windows cost log
+
+For [T10's hosted controller at 8aa7938](https://github.com/Kgray44/Astral-Forge/blob/8aa7938/probe/hosted_cost.py), verify the job URL, revision, successful exit and cleanup first. Run `python -B qualification/hosted_windows.py <log-file>` on one complete UTF-8 comparison step or single-job log up to 8 MiB. Keep the file private. The offline reader checks event order and counters. It cannot authenticate the runner or observe the DOM.
+
+Expect 18 windows, each with 18 work units over a nominal six seconds. Each minimized arm (3, 5, 7) needs its own prior suspension acknowledgment. A visible arm needs a positive callback rate and interval. Check the reported policy before comparing runs. The output includes the input SHA-256, acknowledgment delays in seconds, normalized process-tree CPU percent and endpoint RSS MiB as mean and sample SD over three windows per mode. Keep missing CPU deltas, failed or partial jobs, duplicates and receipts predating the handshake as exclusions. Never use the hosted controller on the physical laptop.
+
+The [hosted receipt](../docs/evidence/qualification-t8-hosted-windows.txt) contains the 30 timestamped cost events from Windows job 152246824266, in order, with LF endings. Recompute it with `python -B qualification/hosted_windows.py docs/evidence/qualification-t8-hosted-windows.txt`.
+
 ## Offline Fusion restart
 
 Run `python -B qualification/restart.py` to check the three public inputs at 232e516 and the [recorded totals](../docs/evidence/qualification-t8-restart.json). Supply the eight original private paths as positional arguments to independently recompute all input counts. Order is immaterial. Use the three native JSONL streams, battery tape, two SM2 tapes and two exported PresentMon tapes. Only the exact bounded inputs in the receipt are accepted. A successful recount alone says nothing about whether the desktop or database passed.

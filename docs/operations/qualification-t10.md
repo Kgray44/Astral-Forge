@@ -39,6 +39,10 @@ Reproduce the [known synthetic loss](../evidence/qualification-t8.md#immediate-l
 
 For a host using `tick_records`, count scheduled observations, pre-dispatch drops, provider failures and committed samples separately. Preserve the catalog and normalized batch returned at commit. Compare the live page against the same cursors. Reconcile writer offers, refusals, disconnections and accepted work against completed writes, rejected writes and the remaining queue after drain. Count at the same granularity on both sides. Reopen the store and check actual retained samples and gap flags against the retention policy. Verify loss reporting on the actual screen. The [independent checked-dispatch result](../evidence/qualification-t8.md#verified-delivery-under-pressure) bypasses the desktop queue, so repeat this accounting with the release package.
 
+### Hosted minimized windows
+
+For the disposable Windows comparison verify the exact build and completed job, then run the [cost log check](../../qualification/README.md#hosted-windows-cost-log). Require the current window, process and arm, hidden UI, suspended render state, absent canvas and both cloud animations stopped before the settle period. The controller must keep checking the title and minimize state during measurement and at the end. Separate acknowledgment latency from the reference interval. Keep earlier OS-only results and missing, late or interrupted acknowledgments out of suspended comparisons. An acknowledgment establishes software state only. Verify GPU activity, energy, actual frame presentation and physical overhead independently.
+
 ### Durable Echo
 
 Use an isolated store with its own reservation and a verified backup before any schema migration. Charge main, journal, WAL, shared memory and checkpoint peaks to the correct volume. Keep one writer and hold the lease through reader shutdown and close. Never remove sidecars to force a clean result. In a disposable copy, verify committed records, summary checksums and nulls after an interrupted write and reopen. Keep power-loss qualification separate. See [Echo recovery](../design/echo-t7.md#t10-storage-handoff).

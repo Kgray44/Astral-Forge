@@ -147,12 +147,12 @@
       "contract_verified": "Eleven profiles, T0 lease and event schema",
       "synthetic_verified": "Trace conflicts and scheduling fixtures",
       "recorded_data_verified": "MemoryInfo tape only",
-      "physically_verified": "Owner memory and MemoryInfo traces and watchdog restart Later attended Lifecycle activated with 462eb6c but was cancelled, with restoration and session cleanup confirmed. At 30cbaf3 Lifecycle active for 2004098 us, 259 events and no reported losses.",
+      "physically_verified": "Owner memory and MemoryInfo traces and watchdog restart. Later attended Lifecycle activated with 462eb6c but was cancelled, with restoration and session cleanup confirmed. At 30cbaf3 Lifecycle active for 2004098 us, 259 events and no reported losses. At 1c1d290 the Disk profile retained 296 events over 2001778 us, no reported loss, stop and cleanup confirmed.",
       "production_integrated": null,
       "integrated_qualification_passed": null,
       "owner_accepted": null,
-      "unsupported": "Kernel access denied in several profiles on current token",
-      "blocked": "Next profile had no dispatch after contention. Eight outcomes open. Exclude the interrupted plan and earlier refusals from benchmark comparisons.",
+      "unsupported": "Several kernel profiles were denied under the ordinary token. Attended one-shot results do not grant ordinary access.",
+      "blocked": "The next inventory failed before File. Seven outcomes remain open. Exclude interrupted plans and earlier refusals from benchmark comparisons.",
       "conflict": null
     },
     {
@@ -186,7 +186,7 @@
       "implemented": "Echo SQLite store and Horizon",
       "contract_verified": "Catalog identity, cursor, checked windows and recovery",
       "synthetic_verified": "Capacity, migration, interruption and restart. #15 repeat had two paced read timeouts. #18 four matched arms at 10000 active saw 50/5462 timeouts on schema 2 and 0/4998 on schema 3. Repeated expiry checked separately.",
-      "recorded_data_verified": "T8 independently verified all eight private inputs through schema 3 reopen at 232e516 with 10502 samples. Three public inputs used memory.",
+      "recorded_data_verified": "T8 independently verified all eight private inputs through schema 3 reopen at 232e516 with 10502 samples. Three public inputs used memory. Bounded native writer, flush, drain and separate process readback on three interrupted Phase 1 inputs at 38569f4.",
       "physically_verified": "Closed 8043907 history on AERO. 42 checksummed batches, three epochs, 2080 samples, 481 nulls. Interrupted journey.",
       "production_integrated": "Hosted Windows at 61ec4d1. AERO debug 8043907 reached Signals. Three displayed memory values matched the persisted batch at screen precision. History API step not reached.",
       "integrated_qualification_passed": null,
@@ -198,7 +198,7 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "516f55c62f896f342eddaead3161b69560d5580e",
+      "revision": "d856dd5754f0f3528915705e279093ac91a65af9",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -245,18 +245,18 @@
       "evidence": "docs/evidence/qualification-t8.md",
       "implemented": "Native Fusion, UI subscriber and Echo linkage in source. See the pinned T10 audit.",
       "contract_verified": "Production reader at 61ec4d1. Whole pages, cursor, epochs and history boundaries.",
-      "synthetic_verified": "Worker failures, rollback, queue saturation and expiry at 232e516. T8 verified the 6695135 writer and reader together across seven simulated publication outcomes. Combined 5e141f6 jobs reproduced the pressure losses. Separate #23 at 1886817. At 100000 descriptors, 64 active and Fusion limits, 49 of 192 were skipped, all 143 commits survived Echo and 58 were visible immediately. Eight native scenarios passed on 1f60f74.",
-      "recorded_data_verified": "T8 independently reran 232e516. Eight private inputs reopened through Echo and Explorer, 141 batches, 10502 samples, 590 nulls. Of 3020 cached series, simulated silence newly hid 905 values. T8 independently repeated the three public and eight private cases on 1f60f74. All private counts and hashes matched.",
+      "synthetic_verified": "Worker failures, rollback, queue saturation and expiry at 232e516. T8 verified the 6695135 writer and reader together across seven simulated publication outcomes. Combined 5e141f6 jobs reproduced the pressure losses. Separate #23 at 1886817. At 100000 descriptors, 64 active and Fusion limits, 49 of 192 were skipped, all 143 commits survived Echo and 58 were visible immediately. Eight native scenarios passed on 1f60f74. T8 checked 18 complete intervals on hosted Windows at 8aa7938. Three minimized windows followed arm-specific suspension acknowledgments. No physical timing claim.",
+      "recorded_data_verified": "T8 independently reran 232e516. Eight private inputs reopened through Echo and Explorer, 141 batches, 10502 samples, 590 nulls. Of 3020 cached series, simulated silence newly hid 905 values. T8 independently repeated the three public and eight private cases on 1f60f74. All private counts and hashes matched. At 38569f4 T8 also verified child writer and parent series readback on 20 Phase 1 batches and 1080 samples.",
       "physically_verified": "AERO Standard debug 8043907 and 7cbce2f. T8 checked both interrupted receipts, 42 Echo batches, stale masking and sample 37 against the captured display.",
       "production_integrated": "Hosted Windows through 5e141f6 including T8 d43e53d. Display snapshot, policy transitions, ETW denial, memory equality, WebView2 and tray. Volatile desktop history logged 85 saved with no drops or faults. Separate offline disk replay. Partial AERO Signals and persisted data match at 8043907.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "Prior storage denial cleared. Exclude controller 4e214ce. The second 7cbce2f journey timed out on the Dashboard selector before Echo comparison. Four full synthetic catalogs can evict live cursors in one tick. Track writer delivery separately in #23. Durable desktop, safety, cross-login and physical performance remain open. Separate 90be3f7 candidate hash-verified only on AERO.",
+      "blocked": "Prior storage denial cleared. Exclude controller 4e214ce. The second 7cbce2f journey timed out on the Dashboard selector before Echo comparison. Four full synthetic catalogs can evict live cursors in one tick. Track writer delivery separately in #23. Durable desktop, safety, cross-login and physical performance remain open. Separate 90be3f7 candidate hash-verified only on AERO. Earlier minimized costs through 38569f4 lack pre-timing suspension confirmation. Keep separate from acknowledged windows.",
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-15T03:18:35Z",
+  "checkedUtc": "2026-12-15T03:49:09Z",
   "followups": [
     {
       "stream": "T5",
@@ -309,7 +309,7 @@
       "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
-      "conflict": true,
+      "conflict": false,
       "scope": "Ordered paired reader and exporter on Fusion. Synthetic replay and historical recordings only. Separate from active desktop integration.",
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/e9b9297b26f9c86ca3f9f5d5e32a41f2de739c98/docs/evidence/graphics-t4.md"
     },
@@ -349,12 +349,12 @@
     {
       "stream": "T10",
       "pr": 23,
-      "revision": "1f60f7418d65168e545148235213e9a1ef2b826f",
+      "revision": "8aa79382dcc1b82138eca45cde694048ee0a55ea",
       "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74.",
+      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74. Added the 38569f4 queued restart test and the 8aa7938 hosted suspension handshake. See docs/evidence/qualification-t8.md. T8 checked all three suspension acknowledgments and 18 windows independently in hosted job 152246824266.",
       "evidence": "docs/evidence/qualification-t8-delivery.json"
     }
   ]
