@@ -155,7 +155,7 @@ def scene_qpc(events, marks, hz):
     stamps.sort()
     require(len(threads) == 1 and len(stamps) >= 2
             and stamps[0] - begin < 500_000 and end - stamps[-1] < 500_000,
-            "no continuous renderer endpoints")
+            "missing renderer endpoints")
 
     def tick(ts):
         return (2 * hz * ts + left + right + 1_000_000) // 2_000_000
@@ -166,11 +166,13 @@ def scene_qpc(events, marks, hz):
     error_us = (right - left + 1_000_000 + 2 * hz - 1) // (2 * hz) + 1
     start = tick(begin) + hz
     stop = start + 20 * hz
+    # Endpoints must remain covered for the entire mapping interval.
     guard = (hz * error_us + 999_999) // 1_000_000
     window = [n for n in ticks if start + guard <= n < stop - guard]
     require(len(window) >= 2 and window[0] < start + hz - guard
             and window[-1] >= stop - hz + guard, "missing scene window endpoints")
-    return window, error_us
+    require(ticks[0] < start - guard and ticks[-1] >= stop + guard, "missing guard rows")
+    return ticks, start, stop, error_us
 
 
 def test_mapping():
@@ -185,8 +187,10 @@ def test_mapping():
         events.append(dict(name="Graphics.Pipeline", pid=1, tid=3, ts=t, ph="X", cat="graphics.pipeline", args={
             "chrome_graphics_pipeline": {"step": "STEP_SUBMIT_COMPOSITOR_FRAME",
                                          "surface_frame_trace_id": -(1 << 60) + i}}))
-    require(scene_qpc(events[::-1], marks, hz) == ([22_001_000, 219_001_000], 13),
+    require(scene_qpc(events[::-1], marks, hz) == (
+            [11_001_000, 22_001_000, 219_001_000, 229_001_000], 20_009_000, 220_009_000, 13),
             "fixture conversion failed")
+
     class Stream:
         closed = False
 
@@ -221,9 +225,10 @@ def test_mapping():
 
 
 def check(events, marks):
-    ticks, error_us = scene_qpc(events, marks, frequency())
-    deltas = sorted(b - a for a, b in zip(ticks, ticks[1:]))
     hz = frequency()
+    all_ticks, start, stop, error_us = scene_qpc(events, marks, hz)
+    ticks = [n for n in all_ticks if start <= n < stop]
+    deltas = sorted(b - a for a, b in zip(ticks, ticks[1:]))
     print("Mapped renderer submissions in 20s", len(ticks), "clock bound us", error_us,
           "bracketed marks", len(marks), "median/p95/max submit spacing ms",
           [round(deltas[(len(deltas) * p - 1) // 100] * 1000 / hz, 3)
@@ -254,11 +259,27 @@ def run(pw, native):
             }""")
         page.wait_for_selector(".space .node")
         page.wait_for_timeout(10000)
-        require(len(ctx.pages) == 1 and page.evaluate("!document.hidden && document.hasFocus()"),
-                "unexpected visibility")
+        scene = ".app:not(.still)"
+        if native:
+            scene += ".native[data-render=spatial][data-visible=true]"
+        page.evaluate("""selector => {
+            const active = () => document.hasFocus() && !document.hidden &&
+                !!document.querySelector(selector + ' .status .on') &&
+                !!document.querySelector(selector + ' .space:not(.flat) .node');
+            let failed = !active();
+            const interrupt = () => { failed = true; };
+            window.addEventListener('blur', interrupt);
+            document.addEventListener('visibilitychange', interrupt);
+            const watch = new MutationObserver(() => { if (!active()) interrupt(); });
+            for (const node of document.querySelectorAll('.app, .space, .status strong'))
+              watch.observe(node, {attributes:true, attributeFilter:['class','data-render','data-visible']});
+            window.sceneActive = () => !failed && active();
+        }""", scene)
+        require(len(ctx.pages) == 1 and page.evaluate("window.sceneActive()"),
+                "unexpected scene")
         print("Phase", int(native), "Edge", browser.version, flush=True)
         events, marks = collect(ctx, page)
-        require(len(ctx.pages) == 1 and page.evaluate("!document.hidden && document.hasFocus()"),
+        require(len(ctx.pages) == 1 and page.evaluate("window.sceneActive()"),
                 "visibility lost")
         check(events, marks)
 
