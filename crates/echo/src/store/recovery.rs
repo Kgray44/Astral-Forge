@@ -188,6 +188,67 @@ fn wal_reader_survives_exclusive_write_and_pinned_log_stops_writer() {
 }
 
 #[test]
+fn dashboard_snapshot_isolates_two_providers_during_exclusive_write() {
+    use astral_sentinel::sdk::{reading, Synthetic};
+
+    let path = std::env::temp_dir().join(format!("echo-series-{}.sqlite", std::process::id()));
+    std::fs::File::create_new(&path).unwrap();
+    let mut db = open_fixture(&path, Policy::default(), |_| Ok(())).unwrap();
+    let stop = Cancellation::default();
+    let mut catalog = Synthetic::new(5000).unwrap().catalog;
+    let mut reader = db.reader().unwrap();
+    for (provider, value) in [("one", 11.), ("two", 22.)] {
+        catalog.provider = provider.into();
+        let b = Batch {
+            provider: provider.into(),
+            provider_version: catalog.provider_version.clone(),
+            generation: catalog.generation,
+            sequence: 1,
+            stamp: Stamp {
+                boot: "boot".into(),
+                run: "run".into(),
+                mono_us: SECOND,
+                utc_us: DAY,
+            },
+            gap: true,
+            samples: catalog
+                .metrics
+                .iter()
+                .map(|m| reading(&m.id, Value::Gauge(value)))
+                .collect(),
+        };
+        db.append(&catalog, &[b], Tier::Raw, &stop).unwrap();
+    }
+    assert_eq!(db.costs().unwrap().committed, 10_000);
+    let key = "test.4999";
+    let expected = db.series_utc("one", key, DAY, DAY + 1, &stop).unwrap();
+    db.conn
+        .execute_batch("BEGIN EXCLUSIVE; DELETE FROM frames; DELETE FROM streams;")
+        .unwrap();
+    let page = reader.series_utc("one", key, DAY, DAY + 1, &stop).unwrap();
+    assert_eq!(encoded(&page).unwrap(), encoded(&expected).unwrap());
+    assert!(!page.truncated);
+    assert_eq!(page.epochs.len(), 1);
+    let epoch = &page.epochs[0];
+    assert_eq!(epoch.catalog.provider, "one");
+    assert_eq!(epoch.catalog.metrics.len(), 1);
+    assert_eq!(epoch.batches.len(), 1);
+    assert_eq!(epoch.batches[0].samples, [reading(key, Value::Gauge(11.))]);
+    db.conn.execute_batch("COMMIT").unwrap();
+    let next = reader.series_utc("one", key, DAY, DAY + 1, &stop).unwrap();
+    assert!(next.epochs.is_empty());
+    assert_eq!(reader.costs().unwrap().queries.calls, 2);
+    stop.cancel();
+    assert!(matches!(
+        reader.series_utc("one", key, DAY, DAY + 1, &stop),
+        Err(Fault::Cancelled)
+    ));
+    drop(reader);
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn v2_overlap_moves_once_and_failed_conversion_preserves_both_inputs() {
     use astral_sentinel::sdk::{reading, Synthetic};
 

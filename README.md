@@ -1,87 +1,78 @@
-# ASTRAL FORGE
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Kgray44/Astral-Forge/50238140961d43bb3d7f6f1bb777a551bb3ee45e/branding/wordmark/horizontal-dark.svg">
+    <img src="https://raw.githubusercontent.com/Kgray44/Astral-Forge/50238140961d43bb3d7f6f1bb777a551bb3ee45e/branding/wordmark/horizontal-light.svg" width="540" alt="Astral Forge">
+  </picture>
+</h1>
 
-**Adaptive Performance Intelligence & System Observatory**
+<p align="center"><em>Observe. Understand. Refine. Transcend.</em></p>
 
-*Observe. Understand. Refine. Transcend.*
+**Astral Forge is a local-first system monitor for Windows.** Watch your PC respond as you work, play or render. Select a component, trace a reading back to its source and rewind to the moment something changed.
 
-Astral Forge is a Windows-first, local-first workstation intelligence platform designed to understand how a computer is actually used, measure its behavior, and improve performance through reproducible engineering experiments.
+**[Windows preview source](https://github.com/Kgray44/Astral-Forge/tree/50238140961d43bb3d7f6f1bb777a551bb3ee45e)** · [Get started](#get-started) · [What’s ready](#whats-ready) · [Roadmap](docs/roadmap/phase-plan.md)
 
-> **Phase 0 · First Light** is locally verified on the reference Windows laptop. It includes a live read-only observatory, bounded synthetic probes and a portable AC baseline. The broader experience below is the product direction. Phase 1 remains planned.
+> **Phase 1 · Ignite the Core** is in development. This tour covers the [native desktop preview](https://github.com/Kgray44/Astral-Forge/pull/28). The default branch includes **First Light**, the original browser-based observatory, and the telemetry and history libraries.
 
-## The experience
+## A tour of your machine
 
-Open a living, spatial command center driven by real hardware telemetry. Explore the CPU, GPU, memory, storage and thermal system; investigate historical workload sessions; build synthetic benchmarks; compare optimizations; and select specialized performance profiles or let Nexus AutoTune adapt continuously within verified safety boundaries.
+**System Core** opens on a map of your hardware against drifting star clouds. Select a component to see its readings in the live inspector. Double-click a component to enter **Hardware Atlas**, or choose **Explore in Atlas** from the inspector. Isolate one disk’s traffic or see the individual logical processors behind the CPU average.
 
-Astral Forge distinguishes an application merely being open from active foreground use and productive background work. It learns the machine's operating environments, including external cooling, and treats uncertain observations honestly.
+**Signals** is where you build your own view. Search the Catalog by name, device, unit or source. Pin up to six signals to a Dashboard, give the layout a name and save it. Open **Timeline** to spot interruptions or **Recordings** to explore a saved capture without starting a new trace.
 
-| System | Purpose |
+**History** lets you step through saved readings while the inspector keeps showing what’s happening now. Zoom in on a time range, move between samples with the arrow keys and choose **Latest** to catch up.
+
+### Follow a drop in available memory
+
+1. Open **Signals → Catalog**, search for `GlobalMemoryStatusEx` and pin **Available**. Add CPU usage and disk reads alongside it.
+2. Open **Dashboard** and switch from **Live** to **History**. Look for the point where available memory fell and see what else changed at the same time.
+3. To revisit an earlier run, open **Prior session**, set the end time in UTC and choose **Find sessions**. Pick a retained run and open **Sample details** for the original timestamp, value and source.
+
+## Make the view yours
+
+Open **Startup settings** in the header. Mix either centerpiece with either layout. Choose Globe in 2D or keep Starforge over the 3D deck.
+
+| Setting | Version 1 · Default | Version 2 |
+|---|---|---|
+| Centerpiece | **Starforge** at the center of the orbital map | **Globe** you can drag and release |
+| Interface depth | **2D** with the instruments on a single plane | **3D Spatial** with raised instruments, an angled inspector and a wraparound console that responds to pointer movement |
+
+In the licensed presentation, the globe coasts after you release it, falling beads fill the usage meters and an optional score accompanies the **First Ignition** opening. The public build uses a wireframe globe, static meters and a silent opening. Skip the opening with **Esc**, choose **Instant** for future launches, or switch the map to **Flat** for a simple list. Pausing motion leaves collection running.
+
+## Choose what to observe
+
+Open **Signals → Observation**, select a profile and choose **Apply profile**. Only one profile runs at a time. Start with one of these three.
+
+| Profile | What you see |
 |---|---|
-| Sentinel | Hardware and process telemetry |
-| Spectrum | Workload recognition |
-| Helios | Thermal and environmental intelligence |
-| Echo | Automatic sessions and replay |
-| Crucible | Synthetic workload laboratory |
-| Overdrive | Controlled optimization experiments |
-| Nexus | Profiles and continuous AutoTune |
-| Oracle | Optional OpenAI-assisted analysis and API observatory |
-| Horizon | Longitudinal performance intelligence |
+| **Standard** | The default view tracks CPU, memory, disk and network activity, plus basic power and graphics state. |
+| **Graphics** | Inspect GPU engine activity, dedicated and shared memory, NVIDIA power in watts and GPU temperature where supported. Astral Forge checks the adapter’s PCI identity before displaying its readings. |
+| **Windows** | Explore processes, threads, displays, audio and events. The collector rotates through small groups to limit overhead. Short-lived tasks can pass between readings. |
 
-## Echo history and analysis
+For NVIDIA power, plug into AC, leave competing sensor tools closed and wait for the adapters to be awake. Select the wattage to inspect the driver’s original milliwatt reading. Temperature can be unavailable even when power is present. These figures come from the driver. CPU die temperature remains unavailable.
 
-The [T7 retention follow-up](docs/evidence/echo-retention.md) compares snapshot reads and compressed rollups with the previous storage format, including interruption and storage pressure tests.
+## How collection works
 
-Use [Echo T7](docs/design/echo-t7.md) to inspect a Sentinel recording locally, query retained evidence and compare matched trials. The [validation record](docs/evidence/echo-t7.md) covers replay and failure recovery. The [durable history study](docs/evidence/echo-durable.md) measures 1,000–10,000 active synthetic series with simultaneous readers and retention. The [T10 handoff](docs/design/echo-t7.md#t10-storage-handoff) describes one Echo writer, read-only queries and owner-configured reserves.
+Your readings stay on your PC. **[Sentinel](docs/design/sentinel-v1.md)** collects readings independently of the window. Each one carries its source, time and quality. **[Echo](docs/design/echo-t7.md)** keeps a bounded local history in SQLite. A gap stays visible when a reading is missing. **Observation** shows delays and dropped samples so you can tell when the record is incomplete.
 
-## Sentinel v1
+- **Close the window** to leave the native collector running in the system tray, including any active Graphics or Windows profile.
+- **Pause Sentinel** in the tray to stop sampling temporarily. Choose **Exit Astral Forge** to shut down fully.
+- **Manage history** locally. The default limits are seven days and 128 MiB for the database. Windows observations can include process and device metadata. See [storage and deletion](https://github.com/Kgray44/Astral-Forge/blob/50238140961d43bb3d7f6f1bb777a551bb3ee45e/docs/operations/ignite-the-core.md#storage-and-recovery) before sharing records or clearing history.
 
-The [T0 integration guide](docs/design/sentinel-v1.md) covers provider contracts, isolated workers, replay and the Phase 1 bridge. The [local evidence](docs/evidence/sentinel-v1.md) separates Windows observations from synthetic tests. From the repository root after checking storage headroom, run `cargo test --locked --all-targets --manifest-path crates/sentinel/Cargo.toml`. The library has no startup task or hardware controls.
+## What's ready
 
-[T5 diagnostics](crates/etw/README.md) adds opt-in Windows event tracing and Sentinel replay. [Local results](docs/evidence/etw-t5.md) distinguish memory captures from access-denied providers and simulated event analysis. The [permission matrix](docs/evidence/etw-access-t5.md) covers all 11 profiles and single-session admission for T10.
+| Stage | Progress |
+|---|---|
+| **Completed on main** | First Light, the Sentinel telemetry contract, Echo replay and retention, opt-in Windows tracing, and on-demand profiling tools. |
+| **Built in the Windows preview** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. |
+| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and sleep recovery, verifying readings across restarts, and reducing sample loss in very large inventories. Packaging and final desktop approval are open. |
+| **Next · Phase 2** | Crucible will add repeatable workload recipes and controlled performance comparisons. Automatic tuning is a later goal. Observation profiles leave hardware settings unchanged. |
 
-[T6 on-demand profiling](crates/profiling/README.md) reads Windows task cycles and imports selected Intel PCM and Nsight Systems exports. The [feasibility matrix](docs/design/profiling-t6.md) and [verification results](docs/evidence/profiling-t6.md) explain coverage and hardware limits.
+## Get started
 
-[T8 qualification lab](qualification/README.md) exercises Sentinel and pinned provider revisions without starting hardware workloads. The [independent results](docs/evidence/qualification-t8.md#immediate-loss-at-the-desktop-limits) separate catalog size, subscriptions and history loss, including an immediate eviction with four full synthetic catalogs. See the [acceptance matrix](qualification/acceptance.json) for physical gates and the [T10 procedure](docs/operations/qualification-t10.md) for exclusive admission and full-system validation.
+**Windows desktop preview** · [Download the source](https://github.com/Kgray44/Astral-Forge/archive/50238140961d43bb3d7f6f1bb777a551bb3ee45e.zip) or browse [the preview revision](https://github.com/Kgray44/Astral-Forge/tree/50238140961d43bb3d7f6f1bb777a551bb3ee45e). This is a source build for Windows x64. Follow the [Windows prerequisites](https://github.com/Kgray44/Astral-Forge/blob/50238140961d43bb3d7f6f1bb777a551bb3ee45e/docs/operations/ignite-the-core.md) and [desktop and worker setup](https://github.com/Kgray44/Astral-Forge/blob/50238140961d43bb3d7f6f1bb777a551bb3ee45e/docs/operations/fusion-t10.md#build-and-reproduce). The public version builds without a React Bits Pro license.
 
-## Design principles
+**First Light** · For the original prototype on `main`, see [Windows setup](https://github.com/Kgray44/Astral-Forge/blob/99ff7261b51874260c725463cab2943710f06f1b/README.md#run-first-light). Close its dedicated browser to end collection.
 
-- Real measurements, never fabricated telemetry.
-- Reproducible experiments before optimization claims.
-- Local deterministic safety and control; optional cloud reasoning.
-- Continuous evaluation, selective and reversible action.
-- Cinematic, ethereal motion designed into the product from the first vertical slice.
-- Minimal monitoring overhead, especially while gaming.
-- Private operational data stays local by default.
+[Documentation](docs/README.md) · [Safety and privacy](docs/governance/safety.md) · [Desktop progress](https://github.com/Kgray44/Astral-Forge/pull/28) · [Independent evaluation](https://github.com/Kgray44/Astral-Forge/pull/13)
 
-## Documentation
-
-Start with the [documentation index](docs/README.md), then the [governing charter](docs/governance/charter.md), [phase plan](docs/roadmap/phase-plan.md), and [experience design](docs/design/experience.md).
-
-## Run First Light
-
-From the repository root on the configured AERO X16, run `python probe/observe.py open`. Select a node, enter Hardware Atlas or search Signals by metric or source. Tab and Enter operate the controls. Flat view and pause limit motion. Close the dedicated browser to end collection. No listener, startup task or tuning service is installed.
-
-For a fresh Windows checkout use Python 3.12, Node 24 and Playwright Chromium. Check storage headroom first. This feasibility build has reference-machine labels and English counter paths.
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m playwright install chromium
-npm ci --ignore-scripts
-# Licensed users only, with REACTBITS_LICENSE_KEY already in the private environment
-npm run licensed
-npm run build
-.\.venv\Scripts\python.exe probe/observe.py open
-```
-
-Skip the licensed command for the public fallback. The build automatically uses local licensed assets when present. Keep dist, restricted-assets and all captures private. The existing laptop checkout uses an ignored project-local Python dependency directory instead of a venv.
-
-## Verify and reproduce
-
-- `python -m unittest discover -s probe` runs the isolated safety tests. `python probe/observe.py journey` captures the live walkthrough under output/playwright. `python probe/display_check.py` checks high DPI and a labeled missing-sensor fixture. `python probe/cost.py` compares observer modes.
-- Run `probe/inventory.ps1` locally for capability checks. Inspect the [evidence and bounds](docs/evidence/first-light.md) before testing. The lab assumes this reference laptop, AC, checkout on C, writable D and the local ReserveGuard. Keep the terminal visible. Stop with Ctrl+C or create `captures/STOP`. Input cancels the current case and subsequent cases wait for idle.
-- Reproduce the baseline only in a quiet window with `python probe/lab.py --start storage-C storage-D development mixed idle single dual burst memory raster compute`. Use `python probe/report.py <completed-jsonl>` and `python probe/storage.py <completed-jsonl>` on the resulting private file in captures.
-- See the [stack decision and Phase 1 recommendations](docs/decisions/0001-first-light.md). Owner review and connected home hardware calibration remain open.
-
-## Repository scope
-
-This repository contains source and engineering documentation. Credentials, personal telemetry, machine-specific captures and restricted third-party assets must not be committed. Public visibility is not an open-source license; licensing and redistribution decisions remain with the owner.
+Private recordings, credentials, licensed components and production media stay outside Git. Public access to this repository does not grant redistribution rights.
