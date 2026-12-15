@@ -163,6 +163,23 @@ fn real_sanitized_recording_uses_t0_replay_and_echo_storage() {
     for (i, p) in t.points().iter().enumerate() {
         assert_eq!(p.sample, hub.evidence(i as u64 + 1).unwrap().1.samples[0]);
     }
+    // The dashboard must exclude the benchmark copy of the same tape.
+    let (c, first) = hub.evidence(1).unwrap();
+    let end = hub.evidence(n as u64).unwrap().1.stamp.utc_us;
+    for cursor in 1..=n as u64 {
+        let b = hub.evidence(cursor).unwrap().1;
+        db.append(c, std::slice::from_ref(b), Tier::Raw, &stop)
+            .unwrap();
+    }
+    let page = db
+        .series_utc(&c.provider, "ProcessCount", first.stamp.utc_us, end, &stop)
+        .unwrap();
+    assert!(!page.truncated);
+    assert_eq!(page.epochs.len(), 1);
+    assert_eq!(page.epochs[0].batches.len(), n);
+    for (i, b) in page.epochs[0].batches.iter().enumerate() {
+        assert_eq!(b, hub.evidence(i as u64 + 1).unwrap().1);
+    }
 }
 
 #[test]

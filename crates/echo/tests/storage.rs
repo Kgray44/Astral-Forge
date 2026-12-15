@@ -62,6 +62,40 @@ fn generation_isolation_sequence_clock_staleness_and_atomic_rejection() {
 }
 
 #[test]
+fn utc_projection_keeps_latest_frames_in_order_across_device_replacement() {
+    let (mut c, mut batches) = fixture("%", &[0.; 513]);
+    for b in &mut batches {
+        // Several receipts per second share a UTC stamp. Cursor breaks ties.
+        b.stamp.utc_us = DAY + (b.sequence / 10) * SECOND;
+        b.stamp.mono_us = b.sequence * (SECOND / 10);
+    }
+    let mut db = store();
+    let stop = Cancellation::default();
+    for chunk in batches[..512].chunks(64) {
+        db.append(&c, chunk, Tier::Raw, &stop).unwrap();
+    }
+    c.generation += 1;
+    c.devices[0].anchor = Anchor::Persistent("replacement".into());
+    batches[512].generation = c.generation;
+    batches[512].samples[0].expire(Quality::Denied);
+    db.append(&c, &batches[512..], Tier::Raw, &stop).unwrap();
+    let mut query = |end| db.series_utc(&c.provider, "test.0", DAY, end, &stop);
+    assert!(matches!(query(DAY + 300 * SECOND + 1), Err(Fault::Invalid)));
+    let page = query(DAY + 300 * SECOND).unwrap();
+    assert!(page.truncated);
+    assert_eq!(page.epochs.len(), 2);
+    let old = &page.epochs[0];
+    assert_eq!(old.batches.len(), 511);
+    assert_eq!(old.batches[0].sequence, 2);
+    assert_eq!(old.batches[510].sequence, 512);
+    assert_ne!(old.catalog.devices, c.devices);
+    let new = &page.epochs[1];
+    assert_eq!(new.catalog, c);
+    assert!(new.batches[0].gap);
+    assert_eq!(new.batches[0].samples, batches[512].samples);
+}
+
+#[test]
 fn compaction_preserves_spikes_distributions_events_and_distinct_lifetimes() {
     let mut s = Store::memory(Policy {
         raw_us: DAY,
