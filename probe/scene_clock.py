@@ -1,6 +1,8 @@
 """Hosted source check only. No desktop attachment, trace export or PresentMon."""
 
+import base64
 import ctypes
+import json
 import os
 from pathlib import Path
 import time
@@ -19,27 +21,41 @@ def qpc():
     return n.value
 
 
+def read_trace(session, complete):
+    # ReturnAsStream preserves Chromium int64 tokens across Playwright's
+    # JavaScript bridge. ReportEvents can round adjacent IDs to one Number.
+    handle = complete["stream"]
+    try:
+        require(complete.get("dataLossOccurred") is False, "incomplete renderer trace")
+        deadline = time.monotonic() + 15
+        buf = bytearray()
+        for _ in range(256):
+            require(time.monotonic() < deadline, "renderer stream timeout")
+            chunk = session.send("IO.read", {"handle": handle, "size": 512 * 1024})
+            raw = chunk["data"]
+            buf.extend(base64.b64decode(raw, validate=True)
+                       if chunk.get("base64Encoded") else raw.encode("utf-8"))
+            require(len(buf) <= 64 * 1024 * 1024, "renderer trace too large")
+            if chunk["eof"]:
+                events = json.loads(buf)["traceEvents"]
+                require(0 < len(events) <= 180_000, "renderer event count")
+                return events
+        raise RuntimeError("renderer stream truncated")
+    finally:
+        session.send("IO.close", {"handle": handle})
+
+
 def collect(ctx, page):
     # Isolated, previously empty browser with one offline synthetic page.
     session = ctx.new_cdp_session(page)
-    events, complete = [], []
-    overflow = False
-
-    def append(params):
-        nonlocal overflow
-        if len(events) + len(params["value"]) > 80000:
-            overflow = True
-        elif not overflow:
-            events.extend(params["value"])
-
-    session.on("Tracing.dataCollected", append)
+    complete = []
     session.on("Tracing.tracingComplete", lambda item: complete.append(item))
     marks = {}
     session.send("Tracing.start", {
-        "transferMode": "ReportEvents",
+        "transferMode": "ReturnAsStream", "streamFormat": "json",
         "traceConfig": {
-            "recordMode": "recordUntilFull", "traceBufferSizeInKb": 16384,
-            "includedCategories": ["graphics.pipeline", "blink.user_timing", "cc"],
+            "recordMode": "recordUntilFull", "traceBufferSizeInKb": 32768,
+            "includedCategories": ["graphics.pipeline", "blink.user_timing"],
             "excludedCategories": ["*"],
         },
     })
@@ -52,16 +68,17 @@ def collect(ctx, page):
                 page.evaluate("key => { performance.mark(key); }", key)
                 marks[key] = lo, qpc()
             if name == "forgeA":
-                page.wait_for_timeout(1800)
+                page.wait_for_timeout(22050)
     finally:
         session.send("Tracing.end")
     deadline = time.monotonic() + 10
     while not complete and time.monotonic() < deadline:
         page.wait_for_timeout(40)
-    session.detach()
-    require(not overflow and len(complete) == 1 and complete[0].get("dataLossOccurred") is False,
-            "missing or partial renderer trace")
-    return events, marks
+    try:
+        require(len(complete) == 1, "missing renderer trace")
+        return read_trace(session, complete[0]), marks
+    finally:
+        session.detach()
 
 
 def frequency():
@@ -111,7 +128,7 @@ def scene_qpc(events, marks, hz):
     left, right = max(lower), min(upper)
     require(0 <= right - left <= hz * 5000, "unstable clock offset")
     begin, end = anchors["forgeA4"]["ts"], anchors["forgeB0"]["ts"]
-    require(end - begin >= 1_500_000, "short scene")
+    require(22_000_000 <= end - begin <= 23_000_000, "short scene")
     stamps, threads, frames = [], set(), set()
     for e in events:
         if e.get("pid") != pid or e.get("name") != "Graphics.Pipeline":
@@ -147,24 +164,49 @@ def scene_qpc(events, marks, hz):
     require(all(0 < a < b for a, b in zip(ticks, ticks[1:])), "duplicate submit time")
     # Half-width plus one trace microsecond and half a QPC tick, rounded up.
     error_us = (right - left + 1_000_000 + 2 * hz - 1) // (2 * hz) + 1
-    return ticks, error_us
+    start = tick(begin) + hz
+    stop = start + 20 * hz
+    guard = (hz * error_us + 999_999) // 1_000_000
+    window = [n for n in ticks if start + guard <= n < stop - guard]
+    require(len(window) >= 2 and window[0] < start + hz - guard
+            and window[-1] >= stop - hz + guard, "missing scene window endpoints")
+    return window, error_us
 
 
 def test_mapping():
     marks, events = {}, []
     hz = 10_000_000
     for i in range(10):
-        t = 1_000_000 + 200 * i + (2_000_000 if i >= 5 else 0)
+        t = 1_000_000 + 200 * i + (22_000_000 if i >= 5 else 0)
         name = "forge" + "AB"[i // 5] + str(i % 5)
         marks[name] = (10 * t + 900, 10 * t + 1100)
         events.append(dict(name=name, pid=1, tid=2, ts=t, cat="blink.user_timing"))
-    for i, t in enumerate((1_100_000, 2_900_000)):
+    for i, t in enumerate((1_100_000, 2_200_000, 21_900_000, 22_900_000)):
         events.append(dict(name="Graphics.Pipeline", pid=1, tid=3, ts=t, ph="X", cat="graphics.pipeline", args={
             "chrome_graphics_pipeline": {"step": "STEP_SUBMIT_COMPOSITOR_FRAME",
-                                         "surface_frame_trace_id": -10 + i}}))
-    require(scene_qpc(events[::-1], marks, hz) == ([11_001_000, 29_001_000], 13),
+                                         "surface_frame_trace_id": -(1 << 60) + i}}))
+    require(scene_qpc(events[::-1], marks, hz) == ([22_001_000, 219_001_000], 13),
             "fixture conversion failed")
-    for mutation in (events[1:], events + events[:1], events + events[-1:],
+    class Stream:
+        closed = False
+
+        def send(self, method, params):
+            if method == "IO.close":
+                self.closed = True
+                return
+            data = json.dumps({"traceEvents": events}).encode()
+            return dict(eof=True, base64Encoded=True, data=base64.b64encode(data).decode())
+
+    for lost in (False, True, None):
+        stream = Stream()
+        try:
+            trace = read_trace(stream, dict(stream="fixture", dataLossOccurred=lost))
+        except RuntimeError:
+            require(lost is not False, "unexpected fixture loss")
+        else:
+            require(lost is False and events == trace, "precision loss or bad status")
+        require(stream.closed, "unclosed trace")
+    for mutation in (events[1:], events[:11] + events[12:], events + events[:1], events + events[-1:],
                      events[:10] + [dict(name="AnimationFrame", pid=1)],
                      [dict(events[0], pid=2)] + events[1:],
                      [dict(events[0], ts=999_950)] + events[1:],
@@ -179,18 +221,13 @@ def test_mapping():
 
 
 def check(events, marks):
-    pid = next(e["pid"] for e in events if e.get("name") in marks)
-    ids = [v.get("surface_frame_trace_id") for e in events
-           if e.get("name") == "Graphics.Pipeline" and e.get("pid") == pid
-           and (v := e["args"].get("chrome_graphics_pipeline", {})).get("step")
-           == "STEP_SUBMIT_COMPOSITOR_FRAME"]
-    print("Submission IDs total, distinct, strings, signed-negative, missing, unsafe numeric",
-          len(ids), len(set(ids)), sum(type(i) is str for i in ids),
-          sum(type(i) is int and i < 0 for i in ids), ids.count(None),
-          sum(type(i) is int and abs(i) >= 2**53 for i in ids), flush=True)
     ticks, error_us = scene_qpc(events, marks, frequency())
-    print("Mapped renderer submissions", len(ticks), "clock bound us", error_us,
-          "bracketed marks", len(marks), flush=True)
+    deltas = sorted(b - a for a, b in zip(ticks, ticks[1:]))
+    hz = frequency()
+    print("Mapped renderer submissions in 20s", len(ticks), "clock bound us", error_us,
+          "bracketed marks", len(marks), "median/p95/max submit spacing ms",
+          [round(deltas[(len(deltas) * p - 1) // 100] * 1000 / hz, 3)
+           for p in (50, 95, 100)], flush=True)
 
 
 def run(pw, native):
@@ -216,7 +253,7 @@ def run(pw, native):
               update();setInterval(update,1000);
             }""")
         page.wait_for_selector(".space .node")
-        page.wait_for_timeout(1200)
+        page.wait_for_timeout(10000)
         require(len(ctx.pages) == 1 and page.evaluate("!document.hidden && document.hasFocus()"),
                 "unexpected visibility")
         print("Phase", int(native), "Edge", browser.version, flush=True)
