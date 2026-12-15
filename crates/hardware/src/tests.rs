@@ -886,3 +886,100 @@ fn capacity_and_catalog_wire_limit() {
     set(&mut bytes, 40, (MAX_SERIES / 4 + 1) as u32);
     assert!(matches!(hwinfo::decode(&bytes, "b"), Err(Fault::Exhausted)));
 }
+
+#[test]
+fn interrupted_sm2_session_requires_a_new_tick_before_reuse() {
+    let c = Cancellation::default();
+    for (fault, expected) in [
+        (Fault::Denied, Quality::Denied),
+        (Fault::Conflict, Quality::Unavailable),
+        (Fault::Invalid, Quality::Failed),
+    ] {
+        let mut h = setup();
+        let initial = batch(&mut h, 101);
+        h.read = match fault {
+            Fault::Denied => |_, _, _| Err(Fault::Denied),
+            Fault::Conflict => |_, _, _| Err(Fault::Conflict),
+            _ => |_, _, _| Err(Fault::Invalid),
+        };
+        h.attempted = None;
+        let interruption = batch(&mut h, 102);
+        assert_eq!(interruption.samples[0].quality, expected);
+        assert!(interruption.gap && interruption.samples[0].value.is_none());
+        assert_eq!(h.health.last_fault, Some(fault));
+        assert!(!h
+            .health
+            .diagnostics
+            .contains_key("mapping_closed_or_session_expired"));
+        h.read = source;
+        h.attempted = None;
+        assert!(matches!(
+            h.handle(Request::Discover, &c),
+            Ok(Reply::Catalog(_))
+        ));
+        let old = batch(&mut h, 103);
+        assert!(old.generation > initial.generation);
+        assert_eq!(old.samples[0].quality, Quality::Stale);
+        assert!(old.gap && old.samples[0].value.is_none());
+        h.read = poll_at::<104>;
+        h.attempted = None;
+        let next = batch(&mut h, 105);
+        assert!(next.gap && next.samples[0].quality == Quality::Good);
+    }
+}
+
+#[test]
+fn interrupted_sm2_recover_during_silence_cannot_reset_age() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    let first = batch(&mut h, 101);
+    // No sample observed the outage. The host recovers after a long
+    // suspension, with UTC also corrected back toward the original poll.
+    h.attempted = None;
+    assert_eq!(h.handle(Request::Recover, &c), Ok(Reply::Ready));
+    assert!(matches!(
+        h.handle(Request::Discover, &c),
+        Ok(Reply::Catalog(_))
+    ));
+    let resumed = |h: &mut Hardware, utc| {
+        let mut req = request(utc);
+        if let Request::Sample { stamp, .. } = &mut req {
+            stamp.mono_us += 43_200_000_000;
+        }
+        let Ok(Reply::Batch(b)) = h.handle(req, &c) else {
+            panic!()
+        };
+        b
+    };
+    let old = resumed(&mut h, 102);
+    assert!(old.generation > first.generation);
+    assert_eq!(old.samples[0].quality, Quality::Stale);
+    assert!(old.gap && old.samples[0].value.is_none());
+    h.read = poll_at::<103>;
+    h.attempted = None;
+    let next = resumed(&mut h, 104);
+    assert!(next.gap && next.samples[0].quality == Quality::Good);
+}
+
+#[test]
+fn interrupted_sm2_publisher_regression_cannot_lower_the_watermark() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    let first = batch(&mut h, 101);
+    h.read = poll_at::<99>;
+    h.attempted = None;
+    let Ok(Reply::Catalog(cat)) = h.handle(Request::Discover, &c) else {
+        panic!()
+    };
+    assert!(cat.generation > first.generation);
+    let regressed = batch(&mut h, 102);
+    assert_eq!(regressed.samples[0].quality, Quality::Stale);
+    assert!(regressed.gap && regressed.samples[0].value.is_none());
+    h.read = source;
+    h.attempted = None;
+    assert_eq!(batch(&mut h, 103).samples[0].quality, Quality::Stale);
+    h.read = poll_at::<104>;
+    h.attempted = None;
+    let fresh = batch(&mut h, 105);
+    assert!(fresh.gap && fresh.samples[0].quality == Quality::Good);
+}

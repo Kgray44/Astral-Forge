@@ -293,9 +293,11 @@ impl Hardware {
                     _ => Capability::Failed,
                 };
                 self.health.last_fault = Some(e);
+                // Losing access breaks continuity even when the reason is
+                // denial or a malformed frame. Keep the actual fault distinct.
+                self.retire_poll();
                 let key = if self.source == Source::Hwinfo && self.health.state == Capability::Gone
                 {
-                    self.retire_poll();
                     "mapping_closed_or_session_expired"
                 } else {
                     "read_errors"
@@ -312,12 +314,16 @@ impl Hardware {
                 .as_ref()
                 .is_none_or(|s| s.catalog != next.catalog);
         if let Some(time) = next.poll_us {
+            changed |= self.poll.is_some_and(|(t, _)| time < t);
+            if changed {
+                // Preserve the highest known tick before replacing the map.
+                self.retire_poll();
+            }
             match self.poll {
                 Some((old, _)) if old == time => {
                     next.diagnostics.insert("unchanged_poll".into(), 1);
                 }
-                old => {
-                    changed |= old.is_some_and(|(t, _)| time < t);
+                _ => {
                     self.poll = Some((time, next.observed));
                     self.poll_mono_us = None;
                 }
@@ -464,6 +470,8 @@ impl Provider for Hardware {
                 {
                     return Err(Fault::Exhausted);
                 }
+                // Recovery can precede the first failed or stale sample.
+                self.retire_poll();
                 self.attempted = None;
                 self.poll = None;
                 self.poll_mono_us = None;

@@ -116,7 +116,7 @@ For the successful window the standard token had Performance Log Users enabled. 
 
 ### Timing and offline replay
 
-First Light's `Sentinel.sample()` measures elapsed synchronous collection time in `d["age"]` using the monotonic clock. Its 600 ms check applies to that operation. Comparing SM2 publisher ages with that limit was incorrect. The 27 and 34 companion First Light rows recorded 0–125 ms and 0–47 ms respectively, including zeros at the timer's resolution. All 61 were inside that duration budget. This observation alone cannot establish admission. Preserve the collection check independently. Neither a quick call nor the time since the last batch establishes that the hardware refreshed.
+First Light's `Sentinel.sample()` measures elapsed synchronous collection time using the monotonic clock. The companion recordings used `d["age"]`. Phase 1 now names this `collection_seconds` and retains the old output alias. Its 600 ms check applies to that operation. Comparing SM2 publisher ages with that limit was incorrect. The 27 and 34 companion First Light rows recorded 0–125 ms and 0–47 ms respectively, including zeros at the timer's resolution. All 61 were inside that duration budget. This observation alone cannot establish admission. Preserve the collection check independently. Neither a quick call nor the time since the last batch establishes that the hardware refreshed.
 
 SM2 `Sample.age_us` estimates the age of the global poll at the batch stamp. The [reader](../../crates/hardware/src/lib.rs) uses a cadence of 1 s minimum, 2 s default and 60 s maximum. It rejects polls more than 1 s in the future, marks age ≥10 s stale and retains a stable monotonic anchor for repeated ticks. The 10 s threshold governs adapter availability for observation only. It grants no thermal admission. The source has only whole-second timestamps and no per-register times.
 
@@ -160,6 +160,28 @@ Within each contiguous generation, compare the previous poll anchor with the nex
 All 120 Good observations were younger than 3 s at their batch stamps. Actual delivery times were absent. At nominal stamp time the two full catalog replays produced 2/6 and 0/6 Tracking, matching Phase 1. The four-second advance in the second tape broke continuity. The two smaller logs support timing analysis only.
 
 The local Windows build passed formatting, Clippy, 31 tests and binary builds. In a separate injected pipe test, age 2.800 s plus 15 ms delivery warmed, then input silence ended the receiver 2.203 s after send. A 3.000 s input plus 16 ms delivery held immediately. These are synthetic receiver observations, with no workload or hardware stop-time claim.
+
+### Recovery when the outage was not sampled
+
+An access failure, a publisher time regression or an explicit Recover can interrupt observations without a Gone sample. In each case the same worker retains the highest invalidated SM2 poll and suppresses any report at or before it. A newer poll can resume with a gap. This protects current and summary readings returned by the adapter. A replacement process still needs the host to retain the previous poll. Denied, malformed and contended reads retain their distinct faults. They do not count as evidence of license expiration.
+
+Three isolated regression tests reproduced Good values from old timestamps before this change. They exercise interruption followed by the same bytes, recovery after a simulated twelve-hour monotonic gap with a wall-clock correction, and a backward publisher tick followed by republication of the original tick. All require Stale with a null value until a forward poll. All 34 local Windows tests, formatting and Clippy with warnings denied passed after the fix. These tests change no system clock, vendor setting or application. They verify reader behavior only. The physical non-Pro cutoff and a real producer freeze remain unobserved.
+
+### Timing sensitivity from the closed recordings
+
+The owner selected offline review after the 23:41 ET preflight. Both session inventories agreed on 35 names. All 48 checks were below the 6,144 MiB available RAM minimum. First Light also observed a power hold and recent interaction. No HWiNFO start signal, reader or delivery measurement followed. Both leases were released.
+
+Across the five generations above, subtract each Good age from 3 s and the previous tick's age at the next monotonic stamp from 5 s. Compare integer microseconds. Both smallest margins occurred at sequence 96 of the 20:55 watch. The new tick had 595,689 µs left. The previous tick had 595,605 µs left. At exactly that earlier deadline, the new arrival alone would pass the age check while prior continuity had expired. Check the old deadline first.
+
+| Hypothetical delay from each batch stamp | New ticks at or beyond 3 s / 120 | Previous ticks at or beyond 5 s / 115 |
+|---|---:|---:|
+| 0 or 500 ms | 0 | 0 |
+| 595.605 ms | 0 | 1 |
+| 600 ms | 1 | 1 |
+| 750 ms | 6 | 6 |
+| 1,000 ms | 22 | 24 |
+
+Count the two columns independently. Two four-second publisher steps in the 20:54 and 20:55 captures broke the warmup streak even with zero extra delay. Three pairs of adjacent readings showed unchanged CPU values across different polls. These observations cannot prove individual register freshness. The hypothetical delays do not reconstruct consumer arrival times or supply a thermal reaction budget.
 
 ### Safety limits still missing
 
