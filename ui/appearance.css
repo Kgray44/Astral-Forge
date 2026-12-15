@@ -1,0 +1,311 @@
+/* Tauri owns resize hit testing. Leave buttons and the settings dialog
+   outside the draggable part of the integrated caption. */
+.native header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding-right: 8px;
+  user-select: none;
+}
+.caption {
+  display: flex;
+  padding-left: 6px;
+  border-left: 1px solid #9aeaff29;
+}
+.caption.opening {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  justify-content: flex-end;
+  border: 0;
+  background: linear-gradient(#010710ab, transparent);
+}
+.ignition:has(+ .caption) .acquisition { top: max(42px, 4%); }
+.caption button {
+  color: #bbd5e5;
+  width: 39px;
+  height: 36px;
+  justify-content: center;
+  border-radius: 5px;
+}
+.caption button:focus-visible { outline-offset: -3px; }
+.caption button svg { width: 15px; height: 15px; }
+.caption button:nth-child(2) svg { width: 13px; }
+.caption button:hover { background: #1f425d; color: white; }
+.caption button:last-child:hover { background: #b23048; }
+@media (max-width: 1360px) {
+  .native .status span { display: none; }
+  .native .brand .wordmark { width: 178px; }
+}
+@media (max-width: 1120px) {
+  .native nav button { padding-inline: 6px; font-size: 12px; }
+  .native .caption button { width: 34px; }
+}
+@media (max-width: 930px) {
+  .native nav { order: 3; width: 100%; justify-content: space-evenly; }
+  .native nav button { flex: 1; justify-content: center; }
+}
+
+.native .startup {
+  width: min(440px, 94vw);
+  max-height: 94vh;
+  padding: 20px 26px;
+}
+.startup h3 { margin: 20px 0 0; font-weight: 500; }
+.startup h3 + label { margin-top: 12px; }
+.startup .sound { margin-block: 12px; }
+.startup p:last-child { margin-top: 15px; }
+.versions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  border: none;
+}
+.versions legend {
+  font: 12px var(--mono);
+  color: var(--soft);
+  margin-bottom: 7px;
+}
+.startup .versions button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  text-align: left;
+  padding: 10px 14px;
+}
+.versions button svg { grid-row: span 2; width: 24px; height: 24px; }
+.versions span { font: 10px var(--mono); text-transform: uppercase; letter-spacing: 1px; }
+.versions button[aria-pressed=true] {
+  color: #baf8ff;
+  border-color: #56dfeb;
+  background: linear-gradient(125deg, #1a546c9e, #16305175);
+  box-shadow: inset 0 1px #cbfaff4a;
+}
+.native .space .sun.shell { width: min(38%, 39vh); }
+.native .space .shell .corona {
+  opacity: 1;
+  border: 1px solid #a9ebff88;
+  background: radial-gradient(circle at 36% 32%, #55c8ff55, #122659ae 40%, #040f27ef 68%, #5943ac9c 86%);
+  box-shadow: inset 0 0 26px #6da3ffad, 0 0 32px #357dff75, 0 0 90px #5b4be856;
+}
+.meridian {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  color: #92ceff94;
+}
+.shell:has(canvas) .meridian { opacity: .14; }
+.native .space .shell .lens { inset: 17%; }
+@media (max-width: 1150px) {
+  .native .space .shell .lens { inset: 11%; }
+}
+
+/* A single bounded particle well beside the exact reading and its history. */
+.usage {
+  position: relative;
+  width: 32px;
+  height: 50px;
+  flex: 0 0 32px;
+  pointer-events: none;
+}
+.usage > div:not(.stillBar) {
+  position: absolute;
+  width: 64px !important;
+  bottom: 0;
+  left: -16px;
+  transform: scale(.55);
+  transform-origin: center bottom;
+}
+.stillBar {
+  position: absolute;
+  inset: 6px 7px 0;
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  display: flex;
+  align-items: end;
+}
+.stillBar > div { width: 100%; background: var(--c); }
+.native .strip > button { padding-inline: clamp(10px, 2vw, 36px); }
+.native .strip > button .trace { min-width: 0; }
+.native .number .usage { float: right; }
+
+/* Spatial layout. A shared sky continues under the instruments. */
+.spatial-ui {
+  background:
+    radial-gradient(ellipse at 76% 52%, #0f406863, transparent 50%),
+    linear-gradient(90deg, #020818a6, #02081580),
+    url("./sky/stars.png") center/cover, #030a16;
+  --edge: linear-gradient(90deg, transparent, #73d4ff55 28%, #ceffff 50%, #7adfff66 67%, transparent);
+}
+.spatial-ui article, .spatial-ui .camera:has(.space:not(.flat)) { background: transparent; }
+.spatial-ui .camera { perspective: 1350px; }
+.spatial-ui .space:not(.flat) {
+  perspective: 1130px;
+  transform: rotateX(calc(7deg - var(--lift,0) * 6deg)) rotateY(calc(var(--pan,0) * 7deg)) scale(.95);
+  transition: transform .45s ease-out;
+}
+.spatial-ui .space.focus:not(.flat) {
+  transform: rotateX(calc(4deg - var(--lift,0) * 4deg)) rotateY(calc(var(--pan,0) * 5deg)) scale(.978);
+}
+.spatial-ui .platform {
+  stroke: none;
+  mask-image: linear-gradient(transparent, black 16%, black 97%, transparent);
+}
+.spatial-ui .space:not(.flat) .node > * { pointer-events: none; }
+.spatial-ui .projector { filter: drop-shadow(0 0 6px #35c3ff); }
+.spatial-ui .spark { top: 58.3333%; }
+.spatial-ui .space:not(.flat) .sun {
+  top: 33%;
+  width: min(32%, 30vh);
+}
+.spatial-ui .space.focus:not(.flat) .sun { width: min(33%, 33vh); }
+.spatial-ui .space:not(.flat) .node::before { display: none; }
+.spatial-ui .space:not(.flat) .node[aria-pressed=true] i {
+  outline: 1px solid var(--c);
+  outline-offset: 4px;
+}
+.spatial-ui .space:not(.flat) .node[aria-pressed=true] b { color: var(--c); }
+.spatial-ui .camera::before { opacity: .99; }
+.native.spatial-ui:not(.compact) .camera::after { opacity: .98; }
+.spatial-ui .space:not(.flat) .node {
+  transform: translate(-50%, -50%) scale(var(--size)) perspective(400px) rotateY(var(--yaw)) rotateX(var(--pitch));
+  border: 0;
+  border-radius: 0;
+  padding: 8px 9px 12px;
+  background: radial-gradient(ellipse at 40% 68%, #031329f5 5%, #041327ce 45%, transparent 75%);
+  box-shadow: none;
+  gap: 13px;
+  text-shadow: 0 2px 3px black, 0 0 8px #010514;
+  transform-style: preserve-3d;
+  transition: transform .36s var(--ease);
+}
+.spatial-ui .space:not(.flat) .node:is(:hover,:focus-visible,[aria-pressed=true]) {
+  transform: translate(-50%, -50%) scale(var(--size)) perspective(400px) rotateY(calc(var(--yaw) * .4)) translateZ(26px);
+}
+.spatial-ui .space:not(.flat) .node i, .spatial-ui .name i {
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 21%, #fff8, transparent 14%),
+    radial-gradient(circle at 38% 34%, color-mix(in srgb, var(--c) 50%, #0a1941), #07152b 61%, var(--c) 101%);
+  box-shadow: inset 0 1px 2px #fff8, 0 6px 12px #020614b0, 0 0 16px color-mix(in srgb, var(--c) 36%, transparent);
+  transform: translateZ(12px);
+}
+.spatial-ui .space:not(.flat) .node span { transform: translateZ(8px); }
+.spatial-ui .space:not(.flat) .node b { font-size: 21px; }
+.spatial-ui .sun {
+  translate: calc(var(--pan,0) * -12px) calc(var(--lift,0) * -9px);
+  transition: translate .48s ease-out;
+}
+.equator {
+  width: 160%;
+  height: 160%;
+  position: absolute;
+  inset: -30%;
+  filter: drop-shadow(0 0 3px #47cfff);
+}
+.native.spatial-ui .space .arrival {
+  inset: 9% 26% 39%;
+  opacity: 1;
+  mask-image: radial-gradient(ellipse, black 33%, #0009 52%, transparent 69%);
+}
+.native.spatial-ui .focus .arrival { opacity: .32; }
+.spatial-ui .space .sun:not(.shell) .corona {
+  box-shadow: 0 0 45px #1698ff75, inset 0 -12px 36px #387aff4a;
+}
+.spatial-ui header, .spatial-ui .strip, .spatial-ui footer {
+  background: linear-gradient(180deg, #17456b44, #030d2070);
+  border: none;
+  box-shadow: inset 0 1px #9de7ff2e, 0 12px 32px #0006;
+}
+.spatial-ui header { background-color: #030b18e8; }
+.spatial-ui nav {
+  height: 46px;
+  transform: perspective(600px) rotateX(calc(-18deg + var(--lift,0) * 3deg));
+  transition: transform .45s ease-out;
+  gap: 4px;
+  position: relative;
+  padding-inline: 12px;
+  background: linear-gradient(180deg, transparent 5%, #17426e38 82%, #22638a55);
+  box-shadow: 0 1px #55caff82, 0 4px #142f48, 0 5px #569edd4f, 0 13px 26px #0009;
+}
+.spatial-ui nav button:hover { color: #aef5ff; background: #55ddff13; }
+.spatial-ui nav button[aria-pressed=true] {
+  background: radial-gradient(ellipse at 50% 100%, #40ceff48, transparent 70%);
+  box-shadow: 0 8px 12px -10px #53dcff;
+  border-image: var(--edge) 1;
+}
+.spatial-ui aside {
+  margin: 6px 14px 6px 0;
+  padding-block: clamp(12px, 2.35vh, 24px);
+  transform: perspective(1180px) rotateY(calc(-14deg + var(--pan,0) * 3deg)) scale(.96);
+  transition: transform .45s ease-out;
+  border: none;
+  border-left: 1px solid #6edfff94;
+  background: linear-gradient(112deg, #4089af49, #091a3280 28%, #081930c7 75%, #30567055);
+  box-shadow: inset 1px 1px #abe2ff55, inset 0 0 44px #3bb6ff0d, -5px 3px #12314b, -6px 3px #6fc4ff66, -14px 14px 38px #0008;
+}
+.spatial-ui .strip {
+  margin: 4px 2.4vw 8px;
+  box-shadow: inset 0 1px #baf4ff69, inset 0 -1px #9ecfff99, 0 4px #0d2b46, 0 5px #437aa074;
+  transform: perspective(900px) rotateX(calc(15deg - var(--lift,0) * 4deg));
+  transition: transform .45s ease-out;
+  border-top: 1px solid transparent;
+  border-image: var(--edge) 1;
+}
+.spatial-ui .strip > button {
+  border: none;
+  background: radial-gradient(ellipse at bottom, color-mix(in srgb, var(--c) 11%, transparent), transparent 72%);
+}
+.spatial-ui .strip > button:hover { background-color: #3f93b522; }
+@media (max-width: 1150px) {
+  .spatial-ui .strip > button { gap: 5px; }
+}
+@media (max-width: 970px) {
+  .spatial-ui aside { transform: none; margin: 8px; }
+  .spatial-ui nav { height: 42px; }
+}
+/* A wraparound console with a recessed middle and swept outer wings. */
+.spatial-ui .strip:has(> button) {
+  background: none;
+  box-shadow: none;
+  border: none;
+  transform: none;
+  gap: 1.25vw;
+  perspective: 98vw;
+}
+.spatial-ui .strip > button {
+  --bank: 3deg;
+  transform: scale(.967) rotateX(calc(11deg - var(--lift,0) * 4deg)) rotateY(var(--bank));
+  transition: transform .42s ease-out;
+  box-shadow: 0 4px #0b2339, 0 5px #5991ba66, inset 0 1px #cef4ff70;
+  border-bottom: 2px solid color-mix(in srgb, var(--c) 62%, transparent);
+  background-color: #0b203780;
+  padding: clamp(10px, 1.75vh, 17px) 1.2vw;
+}
+.spatial-ui .strip > button:first-child { --bank: 11deg; }
+.spatial-ui .strip > button:nth-child(3) { --bank: -3deg; }
+.spatial-ui .strip > button:last-child { --bank: -11deg; }
+.spatial-ui .strip > button:hover { transform: translateY(-5px); }
+.spatial-ui .graph {
+  box-shadow: 0 4px #102945, 0 5px #68beff7a, 0 12px 24px #020917aa;
+  background-color: #04101c8c;
+  transform: perspective(540px) rotateX(12deg) translateY(-3px);
+  margin-bottom: 8px;
+}
+.spatial-ui .name { text-shadow: 0 3px 8px #000; }
+.spatial-ui .number { text-shadow: 0 2px #5c7d96, 0 0 26px color-mix(in srgb,var(--c) 38%,transparent); }
+@media (min-width: 1151px) {
+  .spatial-ui .space:not(.flat) .node span { font-size: 13px; }
+  .spatial-ui .space:not(.flat) .node b { font-size: 24px; }
+}
+@media (max-width: 1150px) {
+  .spatial-ui .space:not(.flat) .node { padding-inline: 4px; min-width: 88px; }
+  .spatial-ui .space:not(.flat) .node span { font-size: 11px; }
+  .spatial-ui .space:not(.flat) .node b { font-size: 17px; }
+}
+@media (max-width: 970px) {
+  .spatial-ui .strip > button { transform: none; }
+}

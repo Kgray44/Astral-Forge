@@ -40,6 +40,33 @@ window.addEventListener("DOMContentLoaded", async () => {
     };
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) checkStill();
     if (document.documentElement.scrollWidth > innerWidth) throw Error("width");
+    if (!el("header[data-tauri-drag-region]") ||
+        document.querySelectorAll(".caption button").length !== 3)
+      throw Error("window controls");
+    const desktop = window.__TAURI_INTERNALS__;
+    const maximized = () => desktop.invoke("plugin:window|is_maximized", { label: "main" });
+    const original = await maximized();
+    click(".caption button:nth-child(2)");
+    await wait("resize", () => el(original ? '[aria-label="Maximize"]' : '[aria-label="Restore"]'));
+    if (await maximized() === original) throw Error("maximize");
+    click(".caption button:nth-child(2)");
+    await wait("restored", () => el(original ? '[aria-label="Restore"]' : '[aria-label="Maximize"]'));
+    click('[aria-label="Startup settings"]');
+    const choices = document.querySelectorAll(".versions button");
+    if (choices.length !== 4) throw Error("appearance");
+    choices[1].click();
+    choices[3].click();
+    await wait("depth", () => el(".spatial-ui .sun.shell .equator"));
+    choices[0].click();
+    choices[2].click();
+    click('[aria-label="Close settings"]');
+    await wait("starforge", () => !el(".spatial-ui,.shell") && el(".arrival"));
+    const memory = el(".node[data-channel=memory]");
+    memory.click();
+    await wait("inspect", () => memory.ariaPressed === "true" && !el(".subsystems"));
+    memory.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }));
+    await wait("open-device", () => el(".subsystems.memory"));
+    click("nav button:first-child");
     click('[aria-label="Replay First Ignition"]');
     await wait("replaying", () => el(skip) || el(".native"));
     await new Promise((r) => setTimeout(r, 1150));

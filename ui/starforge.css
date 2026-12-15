@@ -83,7 +83,7 @@
   color: white;
 }
 .ignition button:last-child,
-.startup button:not(:first-child) {
+.startup > button:not(:first-child) {
   font-size: 14px;
   border: 1px solid #b4e7ff41;
   padding-inline: 18px;
@@ -178,7 +178,7 @@
 .startup::backdrop {
   background: #01070aba;
 }
-.startup button:first-child {
+.startup > button:first-child {
   float: right;
 }
 .startup label {

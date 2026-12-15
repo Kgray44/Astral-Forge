@@ -10,6 +10,7 @@ import {
   CircuitBoard,
 } from "lucide-react";
 import { Globe } from "motion-kit";
+import { Platform, berth } from "./platform";
 const pdh = "Windows PDH",
   nv = "NVIDIA NVML",
   os = "Windows · psutil";
@@ -271,15 +272,15 @@ const Sky = memo(function Sky() {
 });
 // Composite small particles independently of the full SVG. Adjust speed in
 // place to avoid restarting each path when a fresh sample arrives.
-function Pulse({ m, value, inbound = false }) {
+function Pulse({ m, value, inbound = false, depth = false }) {
   const ref = useRef(),
     animation = useRef();
   useEffect(() => {
     const el = ref.current;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      const x = m.x * 8 - 400,
-        y = m.y * 6 - 300;
+      const point = depth ? berth(m.key) : { x: m.x * 8, y: m.y * 6 };
+      const x = point.x - 400, y = point.y - (depth ? 350 : 300);
       const frames = Array.from({ length: 41 }, (_, i) => {
         const t = i / 40,
           k = t * (1 - t);
@@ -308,7 +309,7 @@ function Pulse({ m, value, inbound = false }) {
       observer.disconnect();
       animation.current?.cancel();
     };
-  }, [m, inbound]);
+  }, [m, inbound, depth]);
   useEffect(() => {
     const rate = 1 + 4 * Math.min(1, value / m.scale);
     const id = requestAnimationFrame(() =>
@@ -318,6 +319,40 @@ function Pulse({ m, value, inbound = false }) {
   }, [value, m]);
   return <div ref={ref} className="spark" style={{ color: m.color }} />;
 }
+// Keep a silhouette in reduced motion, public builds and GPU fallback.
+const Meridian = memo(function Meridian() {
+  return (
+    <svg className="meridian" aria-hidden="true" viewBox="-50 -50 100 100"
+      fill="none" stroke="currentColor" strokeWidth=".34">
+      <g transform="rotate(-23)">
+        <circle r="42.6" />
+        {[14, 27, 37].map(r => <ellipse key={r} rx={r} ry="42.6" />)}
+        {[-32, -18, 0, 18, 32].map(y => (
+          <ellipse key={y} cy={y} rx={Math.sqrt(42.6 ** 2 - y ** 2)} ry="5" />
+        ))}
+        <path d="M0 -42.6V42.6" />
+        <g fill="white">
+          <circle cx="27" cy="0" r=".9" />
+          <circle cx="-37" cy="0" r=".75" />
+          <circle cx="0" cy="-23" r=".8" />
+          <circle cx="-14" cy="17" r=".65" />
+        </g>
+      </g>
+    </svg>
+  );
+});
+
+function stationStyle(key) {
+  const { x, y } = berth(key);
+  return {
+    left: x / 8 + "%",
+    top: (y - 62) / 6 + "%",
+    "--size": .99 + (y - 350) / 1080,
+    "--yaw": (400 - x) * .078 + "deg",
+    "--pitch": (y - 350) * .038 + "deg",
+  };
+}
+
 function Topology({
   samples,
   n,
@@ -328,6 +363,9 @@ function Topology({
   compact,
   atlas,
   native = false,
+  globe = false,
+  depth = false,
+  explore,
   environment,
   capabilities,
   children = null,
@@ -342,7 +380,7 @@ function Topology({
       {!flat && (
         <>
           {native ? <SafeGlobe>{environment}</SafeGlobe> : <Sky />}
-          <svg
+          {depth ? <Platform layout={layout} selected={n} data={d} /> : <svg
             className="orbits"
             viewBox="0 0 800 600"
             preserveAspectRatio="none"
@@ -393,17 +431,17 @@ function Topology({
                 </g>
               );
             })}
-          </svg>
+          </svg>}
           {animate &&
             layout.map((m) =>
               !native
                 ? d[m.key] > 0 && <Pulse key={m.key} m={m} value={d[m.key]} />
                 : ["read", "rx"].includes(m.key) && (
-                    <Flows key={m.key} m={m} d={d} />
+                    <Flows key={m.key} m={m} depth={depth} d={d} />
                   ),
             )}
           <div
-            className="sun"
+            className={globe ? "sun shell" : "sun"}
             style={
               native
                 ? { "--energy": Math.max(d.busy ?? 0, d.gpu ?? 0) / 100 }
@@ -412,13 +450,25 @@ function Topology({
           >
             <div className="corona" />
             <div className="star" />
-            {animate && !native && (
+            {globe && <Meridian />}
+            {animate && (!native || globe) && (
               <SafeGlobe>
                 <Globe compact={compact} />
               </SafeGlobe>
             )}
             <div className="ring" />
             <div className="ring far" />
+            {depth && (
+              <svg viewBox="-80 -80 160 160" className="equator" aria-hidden="true">
+                <g transform="rotate(-19)" fill="none" stroke="#8bddff">
+                  <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth="1.15" />
+                  <path d="M-69 0a69 19 0 0 0 138 0" strokeWidth=".6" opacity=".72" />
+                  <path d="M-72 0a72 22 0 0 0 144 0" strokeDasharray=".45 3" />
+                  <circle cx="-43" cy="13" r="1.1" fill="white" />
+                  <circle cx="58" cy="8.6" r=".65" fill="white" />
+                </g>
+              </svg>
+            )}
             {children}
             {atlas && !native && (
               <div className="lens" key={n.key}>
@@ -438,6 +488,8 @@ function Topology({
           aria-label={m.label}
           aria-pressed={m === n}
           onClick={() => choose(m)}
+          onDoubleClick={explore && !atlas ? () => explore(m) : undefined}
+          title={explore && !atlas ? "Double-click to open in Hardware Atlas" : undefined}
           className="node"
           data-channel={m.key}
           data-state={
@@ -455,8 +507,7 @@ function Topology({
           }
           style={{
             "--c": m.color,
-            left: m.x + "%",
-            top: m.y + "%",
+            ...(depth && !flat ? stationStyle(m.key) : { left: m.x + "%", top: m.y + "%" }),
             "--activity": Math.min(1, (d[m.key] ?? 0) / m.scale),
           }}
         >
@@ -485,12 +536,12 @@ function Topology({
   );
 }
 
-function Flows({ m, d }) {
+function Flows({ m, d, depth }) {
   const out = m.key === "rx" ? d.tx : d.write;
   return (
     <>
-      {d[m.key] > 0 && <Pulse m={m} value={d[m.key]} inbound />}
-      {out > 0 && <Pulse m={m} value={out} />}
+      {d[m.key] > 0 && <Pulse m={m} value={d[m.key]} depth={depth} inbound />}
+      {out > 0 && <Pulse m={m} value={out} depth={depth} />}
     </>
   );
 }

@@ -21,7 +21,8 @@ import {
   PlugZap,
   type LucideIcon,
 } from "lucide-react";
-import { Title } from "motion-kit";
+import { Title, ParticleBar } from "motion-kit";
+import { WindowControls } from "./window";
 import { Explorer } from "./explorer/Explorer";
 import { Session } from "./explorer/session";
 import { Archive } from "./history";
@@ -49,6 +50,8 @@ import {
   Sky,
 } from "./ignition";
 import "./starforge.css";
+import "./appearance.css";
+import { useParallax } from "./parallax";
 
 type Node = {
   key: string;
@@ -71,6 +74,9 @@ const Topology = Scene as ComponentType<{
   compact: boolean;
   atlas: boolean;
   native: boolean;
+  globe: boolean;
+  depth: boolean;
+  explore: (n: Node) => void;
   environment: React.ReactNode;
   capabilities: Record<string, { status: string; activity?: number }>;
   children: React.ReactNode;
@@ -262,6 +268,22 @@ function Lens({ n, m, metrics }: { n: Node; m?: Metric; metrics: Metrics }) {
     </div>
   );
 }
+function Usage({ metric, node, animate }: { metric?: Metric; node: Node; animate: boolean }) {
+  const value = metric?.value;
+  if (metric?.unit !== "%" || value == null || !Number.isFinite(value) ||
+      value < 0 || value > 100 || !["Measured", "Derived"].includes(metric.quality))
+    return null;
+  return (
+    <div className="usage" aria-hidden="true" data-meter={node.key}>
+      {animate ? (
+        <ParticleBar value={value} color={node.color} />
+      ) : (
+        <div className="stillBar"><div style={{ height: value + "%" }} /></div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [session] = useState(() => new Session());
   const { s, state, visible, reduce, frames, error, elapsed } =
@@ -351,7 +373,13 @@ function App() {
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
   }, [!!film.opening]);
-  if (film.opening) return film.opening;
+  useParallax(film.depth && animate && page < 2);
+  function explore(node: Node) {
+    choose(node);
+    focusDrive("");
+    go(1);
+  }
+  if (film.opening) return <>{film.opening}<WindowControls opening /></>;
   const style = { "--c": n.color } as CSSProperties;
   const observed = frames.flatMap((f) =>
     typeof f[focus] === "number" ? [f[focus] as number] : [],
@@ -360,6 +388,7 @@ function App() {
     <div
       className={
         "app native " +
+        (film.depth ? "spatial-ui " : "") +
         (page === 2 ? "explorer-page " : "") +
         (compact ? "compact " : "") +
         (animate ? "" : "still")
@@ -370,10 +399,10 @@ function App() {
       data-release={film.report?.renderer?.residual?.geometries}
       data-textures={film.report?.renderer?.residual?.textures}
     >
-      <header>
+      <header data-tauri-drag-region="deep">
         <div className="brand">
-          <img className="symbol" alt="Astral Forge" src={emblem} />
-          <img className="wordmark" alt="Astral Forge" src={logo} />
+          <img draggable={false} className="symbol" alt="Astral Forge" src={emblem} />
+          <img draggable={false} className="wordmark" alt="Astral Forge" src={logo} />
         </div>
         <nav aria-label="Observatory">
           {pages.map((name, i) => {
@@ -398,6 +427,7 @@ function App() {
           </strong>
           <span>{b ? new Date(b.utc).toLocaleTimeString() : "—"}</span>
         </div>
+        <WindowControls />
       </header>
       <main className={page === 2 ? "exploring" : undefined}>
         <article style={style}>
@@ -441,7 +471,10 @@ function App() {
             <div className="camera">
               <Topology
                 native
-                environment={
+                globe={film.globe}
+                depth={film.depth}
+                explore={explore}
+                environment={!film.globe &&
                   <Arrival
                     frame={film.plate}
                     active={animate}
@@ -487,6 +520,7 @@ function App() {
             )}
             <label>{m?.name ?? "Awaiting signal"}</label>
             <div className="number">
+              {atlas && <Usage metric={rows[focus]} node={n} animate={animate} />}
               {fmt(value, n.unit)}
               <small>
                 {value != null ? n.unit : live ? m?.quality : state}
@@ -555,10 +589,7 @@ function App() {
             <button
               style={{ "--c": node.color } as CSSProperties}
               key={node.key}
-              onClick={() => {
-                choose(node);
-                go(1);
-              }}
+              onClick={() => explore(node)}
             >
               <div>
                 <label>
@@ -570,6 +601,7 @@ function App() {
                   <small>{node.unit}</small>
                 </b>
               </div>
+              <Usage metric={rows[node.key]} node={node} animate={animate} />
               <Trace n={node} samples={frames} />
             </button>
           ))

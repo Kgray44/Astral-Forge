@@ -9,6 +9,10 @@ import {
 } from "react";
 import {
   Settings2,
+  Orbit,
+  Sparkles,
+  PanelsTopLeft,
+  Box,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -187,7 +191,25 @@ function Opening({ mode, visible, finish, data, controls, sound, reduced }) {
   );
 }
 
+function VersionChoice({ label, options, selected, select }) {
+  return (
+    <fieldset className="versions">
+      <legend>{label}</legend>
+      {options.map(([Icon, name], i) => (
+        <button key={name} aria-pressed={selected === !!i}
+          onClick={() => select(!!i)}>
+          <Icon />
+          <span>Version {i + 1}</span>
+          {name}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 export function useIgnition(data, visible, reduced, home) {
+  const [globe, setGlobe] = useState(() => read("centerpiece") === "globe");
+  const [depth, setDepth] = useState(() => read("depth") === "spatial");
   const [pref, setPref] = useState(() => read("preference") || "Auto");
   const [mode, setMode] = useState(() => startup(pref, read("seen"), reduced));
   const [plate, retain] = useState(
@@ -240,6 +262,7 @@ export function useIgnition(data, visible, reduced, home) {
   );
   function finish(frame, stats) {
     save("seen", "yes");
+    if (frame && globe) frame.dataset.arrived = "true";
     retain(frame);
     record(stats);
     setMode("Instant");
@@ -263,19 +286,32 @@ export function useIgnition(data, visible, reduced, home) {
       </button>
       <button
         aria-label="Startup settings"
-        title="Startup settings"
+        title="Appearance and startup settings"
         onClick={() => dialog.current.showModal()}
       >
         <Settings2 />
       </button>
-      <dialog ref={dialog} className="startup" aria-label="Startup settings">
+      <dialog data-tauri-drag-region="false" ref={dialog} className="startup" aria-label="Startup settings">
         <button
           aria-label="Close settings"
           onClick={() => dialog.current.close()}
         >
           <X />
         </button>
-        <h2>First Ignition</h2>
+        <h2>Appearance</h2>
+        <VersionChoice label="Centerpiece" selected={globe}
+          options={[[Sparkles, "Starforge"], [Orbit, "Globe"]]}
+          select={(on) => {
+            save("centerpiece", on ? "globe" : "starforge");
+            setGlobe(on);
+          }} />
+        <VersionChoice label="Interface depth" selected={depth}
+          options={[[PanelsTopLeft, "2D"], [Box, "3D Spatial"]]}
+          select={(on) => {
+            save("depth", on ? "spatial" : "2d");
+            setDepth(on);
+          }} />
+        <h3>First Ignition</h3>
         <label>
           On launch
           <select
@@ -308,6 +344,8 @@ export function useIgnition(data, visible, reduced, home) {
   return {
     opening,
     settings,
+    globe,
+    depth,
     plate,
     report,
     quiet: ["Reduced motion", "Performance"].includes(report?.mode),
