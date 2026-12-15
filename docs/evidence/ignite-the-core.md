@@ -10,7 +10,24 @@ The `3da4de3` desktop keeps Atlas's transform origin fixed, limits the licensed 
 
 Private offline replay `design-1797302441957178000` used the licensed frontend, the 16 recorded d9b3b54 batches and **simulated IPC**. The CPU-limited headless worker passed 11 geometry checks including 640 px and 1100 px at double density. The opening released its geometry and texture counts to zero. The separate Windows desktop linked with SHA-256 `a62d2895a54a99820590cda6eb0a54c583a7b2f55ca29ec3cd7abb74dd2282d3`. No physical launch of this build. Local tests passed 29 Python and eight focused Node cases.
 
-**Temperature scope.** Native Core, Atlas and the thermal capability now use the actual NVML GPU temperature. A denied or missing reading never falls back to the ACPI zone. The zone remains labeled Unmapped in Signals. First Light is retained for reference. The offline design controller and ordinary development use no numeric ACPI gate. For an attended physical check the additional named-GPU policy validates fresh temperature, threshold, throttling, power, memory, load and AC. It does not by itself admit the machine. First Light physical qualification remains in effect pending a reviewed CPU source. T2 identified an AMD Enhanced combined Tctl/Tdie report, distinct from a separate die temperature. Its global, whole-second publisher timestamps cannot certify per-field age within the watchdog's 600 ms limit. No substitution of CPU Core, CCD1 or the unmapped zone. No HWiNFO plus NVML polling.
+**Temperature scope.** Native Core and Atlas use NVML GPU temperature. Missing readings stay unavailable. Signals labels the Windows zone Unmapped. Ordinary development and offline UI checks need no numeric zone gate. The physical controller retains First Light checks and verifies the named GPU, its own threshold, throttling, power, memory, load and AC. It never starts HWiNFO alongside NVML. The AMD Enhanced combined Tctl/Tdie report remains distinct from CPU die, CPU Core, CCD1 and the unidentified zone.
+
+### Sensor timing correction
+
+The earlier comparison of HWiNFO publisher ages against 600 ms was invalid. First Light measures elapsed time around a synchronous PDH, NVML and Windows read. The controller now uses the explicit `collection_seconds` field and reports a slow direct read separately. Only the Phase 0 browser needs the old `age` alias.
+
+For SM2 observation, Phase 1 uses two publisher periods plus one second for timestamp precision, bounded by the adapter expiry. At two seconds per period this expires at five seconds. The adapter's ten-second maximum still applies upstream. This is a display rule. A publisher timestamp cannot establish when an individual register was refreshed or how long hardware can safely tolerate a fault.
+
+Replayed four private [T2](https://github.com/Kgray44/Astral-Forge/pull/7) recordings under the outer lease. Numbers refer to projected publisher age. Between packets, age includes elapsed monotonic time through the microsecond before the next packet.
+
+| Recording | Current CPU reports | Current GPU reports | Maximum age at receipt | Maximum between packets |
+|---|---:|---:|---:|---:|
+| SM2 20:49 | 6 | Unclassified | 1.911 s | 3.914 s |
+| SM2 20:54 | 6 | 6 | 2.050 s | 4.097 s |
+| Watch 20:55 | 96 | No GPU sample | 2.404 s | 4.404 s |
+| Exit and restart 21:59 | 12 | No GPU sample | 1.865 s | 3.865 s |
+
+The first two tapes have full catalogs. The early GPU field retained its generic vendor classification. The two abbreviated logs establish timing only. All 12 Good CPU packets across restart were current, including the eight before exit and four after rediscovery. The Gone packet immediately cleared the value. Preserved three gap markers, 65 unavailable replies and two generations. No interpolation across loss. All 37 local Python checks passed. No new physical trial, live SM2 desktop connection or change to workload limits.
 
 ## Native coverage
 

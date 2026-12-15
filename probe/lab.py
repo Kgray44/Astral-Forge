@@ -33,6 +33,9 @@ cases = [
     "mixed",
 ]
 guard = Path(os.environ["LOCALAPPDATA"]) / "AeroStorageWatch/ReserveGuard.ps1"
+# Direct PDH/NVML collection latency only. External publisher clocks are
+# evaluated separately, with the cadence supplied by their provider.
+MAX_DIRECT_READ_SECONDS = 0.6
 
 
 def admission(d, running=False):
@@ -66,13 +69,15 @@ def device_conditions(d, running):
         "gpu",
         "busy",
         "free",
-        "age",
+        "collection_seconds",
     )
     if (
         any(type(d.get(k)) not in (int, float) or not math.isfinite(d[k]) for k in required)
-        or not 0 <= d["age"] <= 0.6
+        or d["collection_seconds"] < 0
     ):
         return "sensor loss"
+    if d["collection_seconds"] > MAX_DIRECT_READ_SECONDS:
+        return "slow direct read"
     if d.get("ac") is not True:
         return "power transition"
     if d["limit"] < 100 or d["throttle"] or int(d["reasons"]) & 0xEC:

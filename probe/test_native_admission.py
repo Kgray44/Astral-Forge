@@ -198,6 +198,7 @@ class Admission(unittest.TestCase):
                     busy=4,
                     gpu=2,
                     free=8192,
+                    collection_seconds=0.015,
                     private="not recorded",
                 )
                 for i in range(8)
@@ -214,6 +215,7 @@ class Admission(unittest.TestCase):
             self.assertEqual(proof["longest_ready"], 4)
             self.assertEqual(proof["reasons"], {"ready": 7, "thermal hold": 1})
             self.assertEqual(proof["min_median_max"]["zone"], [80, 83.5, 87])
+            self.assertEqual(proof["min_median_max"]["collection_seconds"], [0.015] * 3)
             self.assertFalse((Path(tmp) / "complete.txt").exists())
 
     def test_desktop_requires_launch_headroom_before_starting(self):

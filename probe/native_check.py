@@ -126,7 +126,10 @@ class Monitor:
         reasons = Counter()
         ranges = {
             key: []
-            for key in ("zone", "temp", "ceiling", "apuW", "power", "busy", "gpu", "free")
+            for key in (
+                "zone", "temp", "ceiling", "apuW", "power", "busy", "gpu",
+                "free", "collection_seconds",
+            )
         }
         longest = 0
         reason = None
@@ -200,6 +203,7 @@ class Monitor:
                             for k in (
                                 "zone",
                                 "temp",
+                                "collection_seconds",
                                 "busy",
                                 "gpu",
                                 "free",

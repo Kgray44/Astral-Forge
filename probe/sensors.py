@@ -144,7 +144,10 @@ class Sentinel:
                 if 0.1 < now - last < 3
                 else None
             )
-        d.update(t=time.time(), age=time.monotonic() - start)
+        # Phase 0's browser still consumes "age". Both fields measure the
+        # synchronous read, never the age of an external publisher's data.
+        elapsed = time.monotonic() - start
+        d.update(t=time.time(), age=elapsed, collection_seconds=elapsed)
         return d
 
 

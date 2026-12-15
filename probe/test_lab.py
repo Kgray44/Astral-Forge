@@ -15,12 +15,22 @@ base = dict(
     gpu=10,
     busy=21,
     free=11000,
-    age=0.01,
+    collection_seconds=0.01,
     ac=True,
 )
 
 
 class Safety(unittest.TestCase):
+    def test_direct_collection_budget_is_independent_of_publisher_age(self):
+        row = dict(base, collection_seconds=0.6, age_us=2_404_000)
+        self.assertIsNone(lab.admission(row))
+        self.assertEqual(
+            lab.admission(dict(row, collection_seconds=0.601, age_us=0)),
+            "slow direct read",
+        )
+        del row["collection_seconds"]
+        self.assertEqual(lab.admission(dict(row, age=0.001)), "sensor loss")
+
     def test_walkthrough_uses_device_temperature_and_preserves_interlocks(self):
         row = dict(base, nvml_device="NVIDIA GeForce RTX 5070 Laptop GPU")
         for zone in (None, 45, 89.05):
@@ -28,7 +38,7 @@ class Safety(unittest.TestCase):
         self.assertEqual(lab.admission(dict(row, zone=89.05)), "thermal hold")
         self.assertTrue(lab.walkthrough_admission(dict(row, temp=69)))
         for key, value in dict(
-            nvml_device="unknown", temp=74, ceiling=76, age=0.61, limit=99,
+            nvml_device="unknown", temp=74, ceiling=76, collection_seconds=0.61, limit=99,
             throttle=1, reasons=32, power=41, apuW=44, ac=False, free=6000,
             busy=56, gpu=51,
         ).items():
@@ -46,7 +56,7 @@ class Safety(unittest.TestCase):
             zone=88,
             limit=95,
             throttle=1,
-            age=0.9,
+            collection_seconds=0.9,
             reasons=32,
             ac=False,
             busy=80,
