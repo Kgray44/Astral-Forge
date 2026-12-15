@@ -32,3 +32,26 @@ Use version 1, an explicit plan `synthetic` boolean, one fixed plan, and at leas
 For each arm retain the exact closed Sentinel v1 Tape with catalog and contiguous measured batches. Begin after initial discovery and any gap. Record start, end and each independent witness on the same boot monotonic clock in microseconds. The per-point `publisher_us` is an independently confirmed update, not the worker return time. The independent meter reports cumulative discharged microjoules at `meter_us` at the same pack boundary. Keep both source receipts and their SHA-256 digests. Before analysis, reviewers must check those receipts, the predeclared plan and continuous admission evidence against the input. Each `alignment` digest binds the JSON list `[receipt, meter_receipt, publisher_receipt, points]` in that order. The alignment, tape and plan fields use the digest of compact, sorted-key, ASCII Python JSON. Treat all files and identifiers as private. The reducer cannot certify the external meter's calibration, the honesty of flags or the physical conditions between points.
 
 Use conservative per-endpoint absolute errors for capacity in mWh and the meter in microjoules, including quantization and alignment effects. Include timestamp error and cross-clock alignment in the clock bound. An arm requires positive energy above the combined endpoint errors and agreement between both intervals. The report divides each energy difference by its own measured elapsed time. It propagates the worst-case timing and energy errors through subtraction separately from the sample standard deviation between pairs. The comparisons use exact rational numbers until report serialization. A difference that could include zero or disagree in sign across arms or instruments remains unresolved. Direction is descriptive and cannot prove a performance budget or physical acceptance.
+
+## Offline SM2 display and continuity checks
+
+[Phase 1 draft #3](https://github.com/Kgray44/Astral-Forge/pull/3) included an offline review of recorded HWiNFO publisher timing. The standalone reader checks the two selected AERO temperature fields against their recorded catalog, including boot anchor, original ID, semantics, units and cadence. Validate complete version 1 tapes with the Sentinel SDK first. Abbreviated watch logs lack a catalog and support timing analysis only. They cannot establish device identity.
+
+From the repository root, run `python -B -m unittest discover -s probe -p test_thermal_freshness.py`. To inspect an existing private recording, run `python -B probe/thermal_replay.py <path>`. Use a closed JSON tape or an original JSONL watch log under the 8 MiB input limit. Keep recordings private. The reader reports counts and projected ages.
+
+At the recorded two-second period, a current display reading expires after five seconds. A new CPU poll must arrive before it reaches three seconds of age for continuity tracking. Tracking requires a seed and four distinct consecutive advances. A repeated reading cannot extend the deadline. A lost source or missed advance breaks continuity.
+
+The replay uses batch time as the earliest possible arrival. Publisher timestamps cannot show when the underlying register was measured. These counts cannot authorize workloads, qualify thermal response or replace an independent temperature source. This tool never opens the live sensor mapping or changes the desktop's admission policy.
+
+### Recorded timing review · 2026-12-15
+
+The offline reader reproduced the original four private recordings. The table counts current CPU packets separately from GPU packets. The last column shows the largest projected age one microsecond before a subsequent packet, rounded to milliseconds.
+
+| Recording | Current CPU | Current GPU | CPU warming | CPU tracking | Peak between packets |
+|---|---:|---:|---:|---:|---:|
+| Earlier catalog | 6 | Unclassified | 4 | 2 | 3.914 s |
+| Later catalog | 6 | 6 | 6 | 0 | 4.097 s |
+| Watch log | 96 | No GPU field | 8 | 88 | 4.404 s |
+| Publisher exit and restart | 12 | No GPU field | 8 | 4 | 3.865 s |
+
+Of 120 current CPU reports, 94 reached nominal tracking and 26 were warming up. The exit and restart log also contained 65 unavailable responses and one Gone packet. The reader cleared the displayed value on loss and retained three gap markers across two generations. The earlier catalog classified its GPU series only as a vendor temperature, so it supplied no identified GPU reading. The watch and restart logs carry timing evidence only. See the [hardware report](hardware-t2.md) for the original collection scope.
