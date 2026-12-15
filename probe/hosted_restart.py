@@ -13,7 +13,14 @@ ECHO = (30 * 1024 + 392) * MIB
 ALLOWANCE = 512 * MIB
 
 
-def capacity():
+def margin(available, prebuild=False):
+    # Budget package caches, public inputs, Cargo compilation and linking on
+    # each volume before staging. Never reduce the original runtime floor.
+    build = 8 * 1024 * MIB if prebuild else 0
+    return available - ECHO - ALLOWANCE - build
+
+
+def capacity(*, prebuild=False):
     if not (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true"
             and os.getenv("ASTRAL_RUNNER_KIND") == "github-hosted"):
         raise RuntimeError("requires disposable hosted Windows")
@@ -28,8 +35,8 @@ def capacity():
             ok = False
         else:
             print(label, "available", n.value, "Echo margin", n.value - ECHO,
-                  "remaining after allowance", n.value - ECHO - ALLOWANCE, flush=True)
-            ok &= n.value > ECHO + ALLOWANCE
+                  "remaining after allowance", margin(n.value, prebuild), flush=True)
+            ok &= margin(n.value, prebuild) > 0
     return ok
 
 

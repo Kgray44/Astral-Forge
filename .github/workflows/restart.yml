@@ -39,7 +39,7 @@ jobs:
           @'
           import os
           from probe.hosted_restart import capacity
-          eligible = capacity()
+          eligible = capacity(prebuild=True)
           if not eligible:
               print("::notice::HELD before staging, no disk restart result")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -50,8 +50,12 @@ jobs:
         with:
           node-version: 24
       - name: Prepare public desktop inputs
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
         if: steps.admit.outputs.eligible == 'true'
         run: |
+          python -B -c "from probe.hosted_restart import capacity; raise SystemExit(0 if capacity(prebuild=True) else 1)"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm ci --ignore-scripts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node build.mjs --native --plain
@@ -72,6 +76,11 @@ jobs:
             $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
             if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
           }
+      - name: Renew build allowance before Cargo
+        if: steps.admit.outputs.eligible == 'true'
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+        run: python -B -c "from probe.hosted_restart import capacity; raise SystemExit(0 if capacity(prebuild=True) else 1)"
       - name: Build fixed optional workers beside the native desktop
         if: steps.admit.outputs.eligible == 'true'
         shell: pwsh

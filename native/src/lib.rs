@@ -9,3 +9,5 @@ mod pdh;
 pub mod runtime;
 pub mod sentinel;
 pub mod store;
+
+pub use ownership::require_controller;
