@@ -3,6 +3,7 @@
 mod access;
 pub(crate) mod elevated;
 pub(crate) use access::inspect;
+mod faults;
 mod lease;
 use super::*;
 use std::{
@@ -398,6 +399,7 @@ impl Drop for Owned<'_> {
 }
 
 struct Consumer {
+    traffic: Option<faults::Traffic>,
     aggregate: Option<(Arc<aggregate::Interval>, aggregate::Counts)>,
     ring: Ring,
     clock: Clock,
@@ -409,6 +411,9 @@ impl Consumer {
         let h = &r.EventHeader;
         let d = h.EventDescriptor;
         let ring = &mut self.ring;
+        if let (Some(t), Some((span, _))) = (&mut self.traffic, &self.aggregate) {
+            t.arrival(span);
+        }
         let Some(&source) = ring
             .config
             .profile
@@ -416,6 +421,9 @@ impl Consumer {
             .iter()
             .find(|s| s.guid() == number(h.ProviderId))
         else {
+            if let Some(t) = &mut self.traffic {
+                t.other_source = t.other_source.saturating_add(1);
+            }
             return;
         };
         let id = if source.classic() {
@@ -427,6 +435,9 @@ impl Consumer {
             .1
             .contains(&id)
         {
+            if let Some(t) = &mut self.traffic {
+                t.other_id = t.other_id.saturating_add(1);
+            }
             return;
         }
         if ring.full() {
@@ -524,6 +535,13 @@ pub(crate) fn monitor(ms: u32) -> Result<(), Fault> {
     lease::monitor(ms)
 }
 
+// Reserve four polling steps in the short window for scheduling latency.
+// A late wake still counts as measured time. Never spin or change OS timers.
+fn next_wait(left: Duration, short: bool) -> Option<Duration> {
+    let reserve = Duration::from_millis(if short { 20 } else { 2 });
+    (left > reserve).then(|| Duration::from_millis(5).min(left - reserve))
+}
+
 fn record_with_lease(
     c: Config,
     cancel: &Cancellation,
@@ -561,7 +579,8 @@ fn record_with_lease(
     let saturation = full.clone();
     let (send, recv) = mpsc::sync_channel(1);
     let started = Instant::now();
-    let deadline = started + Duration::from_millis(c.duration_ms.into());
+    let outer = started + Duration::from_millis(c.duration_ms.into());
+    let mut deadline = outer;
     cancel.check()?;
     if let Some(worker) = lease.as_deref_mut() {
         worker.check_start()?;
@@ -569,6 +588,8 @@ fn record_with_lease(
     // Only the internal elevated worker supplies a ready signal. Ordinary
     // Sentinel subscriptions, rolling capture and CLI replay stay unchanged.
     let aggregate = signal.is_some() && aggregate::enabled(c.profile);
+    let short = aggregate && c.profile == Profile::Faults;
+    let setup_tick = if short { Some(qpc()?) } else { None };
     let interval = aggregate.then(|| Arc::new(aggregate::Interval::default()));
     let reader_interval = interval.clone();
     let mut owned = Owned::start(c, lease.as_deref(), codes, aggregate)?;
@@ -578,6 +599,7 @@ fn record_with_lease(
         .name("T5 ETW reader".into())
         .spawn(move || {
             let mut ctx = Consumer {
+                traffic: short.then(faults::Traffic::default),
                 aggregate: reader_interval.map(|span| (span, aggregate::Counts::default())),
                 clock,
                 ring: Ring::new(c),
@@ -604,7 +626,7 @@ fn record_with_lease(
                 return Err(Fault::Cancelled);
             }
             let processed = unsafe { ProcessTrace(&handle, 1, null(), null()) };
-            Ok((ctx.ring, processed, ctx.aggregate))
+            Ok((ctx.ring, processed, ctx.aggregate, ctx.traffic))
         })
         .map_err(|_| Fault::Exhausted)?;
     let opened = recv
@@ -616,6 +638,7 @@ fn record_with_lease(
         opened.err().unwrap_or(ERROR_SUCCESS),
     )?;
     let handle = opened.map_err(|_| Fault::Failed)?;
+    let mut activation = None;
     let mut setup = (|| {
         for &s in c.profile.sources().iter().filter(|s| !s.classic()) {
             cancel.check()?;
@@ -626,15 +649,41 @@ fn record_with_lease(
         }
         cancel.check()?;
         if let Some(notify) = signal {
+            if short {
+                let span = interval.as_ref().ok_or(Fault::Invalid)?;
+                lease.as_deref_mut().ok_or(Fault::Dependency)?.alive()?;
+                let begin = qpc()?;
+                let now = Instant::now();
+                deadline = faults::admit(
+                    cancel,
+                    reader.is_finished(),
+                    full.load(Ordering::Acquire),
+                    now,
+                    outer,
+                )?;
+                // The interval includes the notification itself. The controller
+                // must never see "active" before the event timestamp gate opens.
+                activation = Some((begin, now));
+                span.begin.store(begin, Ordering::Release);
+            }
             notify()?;
         }
         Ok(())
     })();
-    let active = qpc();
-    let since = Instant::now();
-    if let (Some(span), Ok(t)) = (&interval, active) {
-        span.begin.store(t, Ordering::Release);
-    }
+    // Errors after StartTrace must still reach the common owned stop and drain.
+    let (active, since) = if short {
+        match activation {
+            Some((begin, now)) => (Ok(begin), now),
+            None => (Err(Fault::Invalid), started),
+        }
+    } else {
+        let active = qpc();
+        let since = Instant::now();
+        if let (Some(span), Ok(t)) = (&interval, active) {
+            span.begin.store(t, Ordering::Release);
+        }
+        (active, since)
+    };
     let mut flushed = false;
     while setup.is_ok()
         && active.is_ok()
@@ -650,6 +699,7 @@ fn record_with_lease(
             }
         }
         if aggregate
+            && !short
             && !flushed
             && since.elapsed() >= Duration::from_millis(250)
             && !full.load(Ordering::Acquire)
@@ -661,32 +711,50 @@ fn record_with_lease(
             }
         }
         let left = deadline.saturating_duration_since(Instant::now());
-        if left <= Duration::from_millis(2) {
+        let Some(wait) = next_wait(left, short) else {
             break;
-        }
-        thread::sleep(Duration::from_millis(5).min(left - Duration::from_millis(2)));
+        };
+        thread::sleep(wait);
     }
     let ended = qpc();
-    let early_target = full.load(Ordering::Acquire) && Instant::now() < deadline;
+    let end_at = Instant::now();
+    let early_target = full.load(Ordering::Acquire) && end_at < deadline;
     if let (Some(span), Ok(t)) = (&interval, ended) {
         span.end.store(t, Ordering::Release);
     }
     let early = reader.is_finished();
     let stopped = owned.stop();
+    let stop_at = Instant::now();
     // Normal stop flushes partial buffers. CloseTrace before that drain
     // would silently discard precisely the events at the end of the window.
-    let drain = Instant::now() + Duration::from_secs(2);
+    let drain = stop_at + Duration::from_secs(2);
     while stopped.is_ok() && !reader.is_finished() && Instant::now() < drain {
         thread::sleep(Duration::from_millis(2));
     }
     let timed_out = !reader.is_finished();
+    if short {
+        let drained = Instant::now();
+        owned.codes.extend([
+            ("faults.window_us".into(), faults::micros(faults::WINDOW)),
+            ("faults.stop_us".into(), faults::micros(stop_at - end_at)),
+            ("faults.drain_us".into(), faults::micros(drained - stop_at)),
+        ]);
+        if activation.is_some() {
+            owned
+                .codes
+                .insert("faults.outer_expired".into(), u32::from(end_at > outer));
+        }
+    }
     let closed = unsafe { CloseTrace(handle) };
     let closed = status(owned.codes, "CloseTrace", closed);
     let stats = stopped?;
     if timed_out {
         return Err(Fault::Timeout);
     }
-    let (mut ring, processed, counts) = reader.join().map_err(|_| Fault::Failed)??;
+    let (mut ring, processed, counts, traffic) = reader.join().map_err(|_| Fault::Failed)??;
+    if let Some(t) = traffic {
+        t.report(owned.codes);
+    }
     let processed = status(owned.codes, "ProcessTrace", processed);
     closed?;
     setup?;
@@ -704,6 +772,9 @@ fn record_with_lease(
         > 5_000;
     let active = active?;
     let end = ended?;
+    if let Some(origin) = setup_tick {
+        faults::timing(clock, origin, active, end, owned.codes)?;
+    }
     if let Some((span, counts)) = counts {
         owned.codes.insert(
             "aggregate.target_stop".into(),
@@ -775,6 +846,78 @@ mod tests {
             .stop()
             .unwrap();
     }
+    #[test]
+    fn only_the_short_window_stops_scheduling_waits_at_twenty_ms() {
+        let ms = Duration::from_millis;
+        for short in [true, false] {
+            let reserve = if short { 20 } else { 2 };
+            assert_eq!(next_wait(ms(0), short), None);
+            assert_eq!(next_wait(ms(reserve), short), None);
+            assert_eq!(next_wait(ms(reserve + 1), short), Some(ms(1)));
+            assert_eq!(next_wait(ms(reserve + 5), short), Some(ms(5)));
+            assert_eq!(next_wait(ms(100), short), Some(ms(5)));
+        }
+    }
+
+    #[test]
+    fn buffered_faults_and_filtered_callbacks_still_charge_the_raw_limit() {
+        let config = diagnostic::config(Profile::Faults).unwrap();
+        let span = Arc::new(aggregate::Interval::default());
+        let mut reader = Consumer {
+            traffic: Some(faults::Traffic::default()),
+            aggregate: Some((span.clone(), aggregate::Counts::default())),
+            ring: Ring::new(config),
+            clock: Clock {
+                qpc: 1,
+                hz: 1_000_000,
+                uncertainty_us: 1,
+            },
+            full: Arc::new(AtomicBool::new(false)),
+        };
+        reader.ring.seen = 131069;
+        let mut event = EVENT_RECORD {
+            UserContext: std::ptr::addr_of_mut!(reader).cast(),
+            ..Default::default()
+        };
+        // Unknown producer during setup, then an excluded opcode.
+        unsafe { callback(&mut event) };
+        span.begin.store(100, Ordering::Release);
+        event.EventHeader.ProviderId = GUID::from_u128(Source::Fault.guid());
+        event.EventHeader.EventDescriptor.Opcode = 255;
+        unsafe { callback(&mut event) };
+        assert!(!reader.full.load(Ordering::Acquire));
+
+        // A buffered event with an in-window timestamp can arrive after end.
+        span.end.store(160, Ordering::Release);
+        let mut data = [0u8; 16];
+        event.EventHeader.EventDescriptor.Opcode = 10;
+        event.EventHeader.EventDescriptor.Version = 2;
+        event.EventHeader.TimeStamp = 120;
+        event.UserData = data.as_mut_ptr().cast();
+        event.UserDataLength = data.len() as u16;
+        unsafe { callback(&mut event) };
+        assert!(reader.full.load(Ordering::Acquire));
+        assert_eq!(reader.ring.seen, 131072);
+        unsafe { callback(&mut event) };
+
+        let mut codes = Codes::new();
+        reader.traffic.unwrap().report(&mut codes);
+        let (_, counts) = reader.aggregate.unwrap();
+        let summary = counts
+            .finish(reader.ring, &span, reader.clock, &mut codes)
+            .unwrap();
+        assert_eq!(codes["faults.before_begin"], 1);
+        assert_eq!(codes["faults.after_end"], 2);
+        assert_eq!(codes["faults.other_source"], 1);
+        assert_eq!(codes["faults.other_id"], 1);
+        assert_eq!(codes["aggregate.callbacks"], 131073);
+        assert_eq!(codes["aggregate.headers"], 1);
+        assert_eq!(summary.counts["fault.transition"], 1);
+        assert_eq!(summary.active_us, 60);
+        assert!(summary.limit_reached);
+        assert_eq!(summary.loss.dropped, 1);
+    }
+
     #[test]
     fn receipt_keeps_creation_and_cleanup_errors_separate() {
         let mut codes = Codes::new();
