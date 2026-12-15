@@ -2,10 +2,11 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
 
 import native_check as native
@@ -129,7 +130,9 @@ class Admission(unittest.TestCase):
                 self.assertEqual((attempt / "complete.txt").exists(), not fail)
                 self.assertEqual((attempt / "interrupted.txt").exists(), fail)
                 if not fail:
-                    self.assertEqual((attempt / "complete.txt").read_bytes(), b"compare")
+                    self.assertEqual(
+                        (attempt / "complete.txt").read_bytes(), b"compare"
+                    )
 
     def test_partial_initialization_and_repeat_close_release_only_owned_resources(self):
         import sensors
@@ -174,6 +177,92 @@ class Admission(unittest.TestCase):
                     with self.assertRaisesRegex(InterruptedError, "Sensor session"):
                         native.Monitor()
             sensor.assert_not_called()
+
+    def test_preflight_records_only_aggregate_checks_and_requires_a_streak(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "competing", return_value=False),
+            patch.object(native.time, "sleep"),
+            patch.object(
+                native, "watch", side_effect=[None] * 3 + ["thermal hold"] + [None] * 4
+            ),
+        ):
+            sensor.return_value.sample.side_effect = [
+                dict(
+                    zone=80 + i,
+                    temp=50,
+                    ceiling=88,
+                    apuW=15,
+                    power=10,
+                    busy=4,
+                    gpu=2,
+                    free=8192,
+                    private="not recorded",
+                )
+                for i in range(8)
+            ]
+            monitor = native.Monitor()
+            with patch.object(monitor.thread, "start") as start:
+                monitor.begin(Path(tmp))
+            start.assert_called_once()
+            log = (Path(tmp) / "admission.jsonl").read_text()
+            self.assertNotIn("private", log)
+            self.assertNotIn("not recorded", log)
+            proof = json.loads(log)
+            self.assertEqual(proof["checks"], 8)
+            self.assertEqual(proof["longest_ready"], 4)
+            self.assertEqual(proof["reasons"], {"ready": 7, "thermal hold": 1})
+            self.assertEqual(proof["min_median_max"]["zone"], [80, 83.5, 87])
+            self.assertFalse((Path(tmp) / "complete.txt").exists())
+
+    def test_desktop_requires_launch_headroom_before_starting(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(native, "Sentinel") as sensor,
+            patch.object(native, "competing", return_value=False),
+            patch.object(native.time, "sleep"),
+            patch.object(native, "watch", return_value=None),
+        ):
+            sensor.return_value.sample.side_effect = [
+                dict(
+                    zone=71,
+                    temp=53,
+                    ceiling=89,
+                    apuW=16,
+                    power=10,
+                    busy=8,
+                    gpu=0,
+                    free=free,
+                )
+                for free in [6400] * 4 + [6912] * 4
+            ]
+            monitor = native.Monitor()
+            with patch.object(monitor.thread, "start") as start:
+                monitor.begin(Path(tmp), desktop=True)
+            start.assert_called_once()
+            proof = json.loads((Path(tmp) / "admission.jsonl").read_text())
+            self.assertEqual(proof["reasons"], {"desktop memory": 4, "ready": 4})
+
+    def test_webview_waits_for_page_and_committed_navigation(self):
+        context, page = Mock(), Mock(url="about:blank")
+        browser = Mock(contexts=[context])
+        context.pages = []
+        context.wait_for_event.return_value = page
+
+        def navigate(pattern, *, wait_until, timeout):
+            self.assertEqual(wait_until, "commit")
+            self.assertGreater(timeout, 0)
+            self.assertFalse(pattern.match("http://tauri.localhost.example/"))
+            page.url = "http://tauri.localhost/"
+
+        page.wait_for_url.side_effect = navigate
+        self.assertIs(native.await_observatory(browser), page)
+        context.wait_for_event.assert_called_once()
+        page.wait_for_selector.assert_called_once()
+        context.pages = [page, Mock()]
+        with self.assertRaisesRegex(RuntimeError, "Ambiguous"):
+            native.await_observatory(browser)
 
     def test_observer_appears_before_first_read(self):
         with (
@@ -263,7 +352,6 @@ class Admission(unittest.TestCase):
 
     def test_collector_output_enrolled_and_reaped_on_failure(self):
         import sys
-        from unittest.mock import Mock
 
         monitor = Mock()
         with (
