@@ -797,3 +797,89 @@ test("visible Explorer catches up on retained pages without extra polls or unbou
     else globalThis.window = original;
   }
 });
+
+import {
+  comparableTapes,
+  frameRecording,
+  readSequence,
+} from "./explorer/frames.ts";
+
+function frameTape(run) {
+  const item = tape([batch()]);
+  item.body.id = run;
+  item.body.catalog.provider = "graphics.presentmon";
+  item.body.batches[0].provider = "graphics.presentmon";
+  item.body.batches[0].stamp.run = run;
+  return item;
+}
+
+async function wireSequence(...items) {
+  const parts = [Uint8Array.of(items.length)];
+  for (const item of items) {
+    const bytes = new TextEncoder().encode(JSON.stringify(item));
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    const digest = Buffer.from(hash).toString("hex");
+    const header = new Uint8Array(100);
+    header.set(new TextEncoder().encode(item.body.id + digest));
+    new DataView(header.buffer).setUint32(96, bytes.length, true);
+    parts.push(header, bytes);
+  }
+  return new Blob(parts).arrayBuffer();
+}
+
+test("ordered frame replies stay grouped and detached SDK tapes remain inspection only", async () => {
+  const a = frameTape("a".repeat(32)),
+    b = frameTape("b".repeat(32));
+  const input = await wireSequence(b, a);
+  const signal = new AbortController().signal;
+  const pair = await readSequence(input, signal);
+  assert.deepEqual(
+    pair.map((x) => x.id),
+    [b.body.id, a.body.id],
+  );
+  assert.equal(comparableTapes(pair), true);
+  assert.equal(comparableTapes([...pair].reverse()), false);
+  const other = await readSequence(input, signal);
+  assert.equal(comparableTapes([pair[0], other[1]]), false);
+  const single = await readSequence(await wireSequence(a), signal);
+  assert.equal(single.length, 1);
+  assert.equal(comparableTapes(single), false);
+  const detached = await parse([{ ...b, sequence: { verified: true } }]);
+  assert.equal(frameRecording(detached.book), true);
+  assert.equal(comparableTapes([detached, pair[1]]), false);
+  const ordinary = await parse([tape([batch()])]);
+  assert.equal(comparableTapes([ordinary, ordinary]), true);
+});
+
+test("invalid second run, truncation, trailers, tampering and abort reject the whole frame reply", async () => {
+  const a = frameTape("a".repeat(32)),
+    b = frameTape("b".repeat(32));
+  const good = await wireSequence(a, b);
+  const damaged = good.slice(0);
+  new Uint8Array(damaged)[damaged.byteLength - 1] ^= 1;
+  const wrong = frameTape(b.body.id);
+  wrong.body.batches[0].stamp.run = a.body.id;
+  const provider = frameTape(b.body.id);
+  provider.body.catalog.provider = provider.body.batches[0].provider =
+    "fixture";
+  const tooBig = good.slice(0);
+  new DataView(tooBig).setUint32(97, fileLimit + 1, true);
+  for (const bad of [
+    damaged,
+    tooBig,
+    good.slice(0, -1),
+    good.slice(0, 12),
+    new ArrayBuffer(0),
+    await new Blob([good, "!"]).arrayBuffer(),
+    await wireSequence(a, a),
+    await wireSequence(a, wrong),
+    await wireSequence(a, provider),
+    await wireSequence(a, b, b),
+  ]) {
+    await assert.rejects(readSequence(bad, new AbortController().signal));
+  }
+  const abort = new AbortController();
+  const pending = readSequence(good, abort.signal);
+  abort.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+});

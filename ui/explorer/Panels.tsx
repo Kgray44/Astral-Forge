@@ -1,4 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  comparableTapes,
+  frameRecording,
+  readSequence,
+  type FrameSequence,
+} from "./frames.ts";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
 import {
   Book,
@@ -353,6 +360,7 @@ function TapeComparison({ files }: { files: Recording[] }) {
 }
 export type Recording = {
   id?: string;
+  sequence?: FrameSequence;
   book: Book;
   format: string;
   name: string;
@@ -374,17 +382,36 @@ export function Recordings({
   const [a, first] = useState(0),
     [b, second] = useState(-1);
   useEffect(() => () => job.current?.abort(), []);
-  async function add(file: File) {
+  const grouped = files.some((f) => f.sequence);
+  const inspecting = files.some((f) => frameRecording(f.book) && !f.sequence);
+  async function add(file?: File) {
+    if (busy || grouped || files.length >= 2 || (!file && files.length > 0))
+      return;
     const task = new AbortController();
     job.current = task;
     setBusy(true);
     say("");
     try {
-      const data = await readRecording(file, task.signal);
-      if (!task.signal.aborted)
-        update([...files, { ...data, name: file.name }]);
+      if (!file) {
+        const payload = await invoke<ArrayBuffer>("open_graphics_sequence");
+        const next = await readSequence(payload, task.signal);
+        if (!task.signal.aborted) update(next);
+      } else {
+        const data = await readRecording(file, task.signal);
+        if (!task.signal.aborted)
+          update([...files, { ...data, name: file.name }]);
+      }
     } catch (e) {
-      if (!task.signal.aborted)
+      if (task.signal.aborted || e === "Cancelled") return;
+      if (!file) {
+        say(
+          e === "Conflict"
+            ? "A recording is excluded, inconsistent or already being opened."
+            : e === "Exhausted"
+              ? "The sequence exceeds the recording limits."
+              : "Could not verify the full sequence. Choose the first run’s sequence.json with all original files present.",
+        );
+      } else
         say(
           e instanceof Error && !(e instanceof TypeError)
             ? e.message
@@ -435,12 +462,26 @@ export function Recordings({
           Open a Sentinel v1 tape or First Light lab, Phase 1 batch or Sentinel
           v1 response JSONL. Up to 8 MiB per file. Recordings stay in memory.
         </p>
+        {isTauri() && (
+          <>
+            <button
+              disabled={busy || !!files.length}
+              onClick={() => void add()}
+            >
+              Open frame sequence
+            </button>
+            <p>
+              Select sequence.json from the first capture. Both runs must pass
+              together. Close open recordings first.
+            </p>
+          </>
+        )}
         <div className="row">
           <input
             aria-label="Open recording"
             type="file"
             accept=".jsonl,.ndjson,.json"
-            disabled={busy || files.length >= 2}
+            disabled={busy || grouped || files.length >= 2}
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
@@ -469,6 +510,16 @@ export function Recordings({
               {f.book.samples} observations{" "}
               {f.book.complete === false ? "· Incomplete" : ""}
             </p>
+            {f.sequence ? (
+              <p>
+                Sequence verified · {i + 1} / {f.sequence.count} ·{" "}
+                <span title={f.sequence.sha256}>
+                  SHA-256 {f.sequence.sha256.slice(0, 12)}…
+                </span>
+              </p>
+            ) : frameRecording(f.book) ? (
+              <p>Unverified sequence · inspection only</p>
+            ) : null}
             {f.book.last > 0 && (
               <p>
                 {new Date(f.book.first / 1000).toLocaleString()} –{" "}
@@ -478,14 +529,19 @@ export function Recordings({
             <div className="row">
               <button onClick={() => load(f.book)}>Explore recording</button>
               <button
-                disabled={book === f.book}
+                disabled={
+                  busy ||
+                  (grouped
+                    ? files.some((x) => x.book === book)
+                    : book === f.book)
+                }
                 onClick={() => {
                   first(0);
                   second(-1);
-                  update(files.filter((x) => x !== f));
+                  update(grouped ? [] : files.filter((x) => x !== f));
                 }}
               >
-                Close file
+                {grouped ? "Close sequence" : "Close file"}
               </button>
             </div>
           </div>
@@ -493,8 +549,26 @@ export function Recordings({
       </div>
       <div>
         <label>Benchmark comparison</label>
-        {files.length === 2 && files.every((f) => f.id) ? (
-          <TapeComparison files={files} />
+        {inspecting ? (
+          <p>
+            Detached frame recordings cannot be compared. Open the sequence in
+            the desktop to verify every capture.
+          </p>
+        ) : comparableTapes(files) ? (
+          <>
+            {grouped && (
+              <p>
+                Sequence checks verify file integrity. Separate processes remain
+                distinct, even for repeated workloads.
+              </p>
+            )}
+            <TapeComparison files={files} />
+          </>
+        ) : grouped ? (
+          <p>
+            This sequence contains one capture. Select Explore recording to
+            inspect it.
+          </p>
         ) : !runs.length ? (
           <p>
             Load two Sentinel tapes or a First Light lab recording to compare

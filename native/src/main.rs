@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod graphics_import;
 use astral_forge::{
     directory::{Directory, Source},
     fusion::{Subscription, Update},
@@ -244,6 +245,7 @@ fn main() {
         etw_stop,
         echo_series,
         observation,
+        graphics_import::open_graphics_sequence,
         explorer_manifest,
         explorer_catalog,
         explorer_live,
@@ -260,6 +262,7 @@ fn main() {
         etw_stop,
         echo_series,
         observation,
+        graphics_import::open_graphics_sequence,
         explorer_manifest,
         explorer_catalog,
         explorer_live

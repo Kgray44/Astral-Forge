@@ -158,7 +158,7 @@ export async function readRecording(file: Blob, signal: AbortSignal) {
       sentinel.batch(b);
     }
     book.complete = true;
-    return { format: "Sentinel v1 tape", book, id };
+    return { format: "Sentinel v1 tape", book, id, run };
   }
   let format = "",
     seq = 0,
@@ -288,7 +288,7 @@ export async function readRecording(file: Blob, signal: AbortSignal) {
   check(book.channels.size, "No supported catalog or samples");
   if (format === "First Light" && book.complete === undefined)
     book.complete = false;
-  return { format, book, id: undefined };
+  return { format, book, id: undefined, run: undefined };
 }
 export function compareTrials(a: Trial, b: Trial) {
   if (!a.result || !b.result || a.name !== b.name) return [];

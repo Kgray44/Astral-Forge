@@ -24,6 +24,14 @@ jobs:
       - run: node build.mjs --native --plain
       - run: cargo fmt --manifest-path native/Cargo.toml --check
       - run: cargo test --locked --manifest-path native/Cargo.toml
+      - name: Verify paired frame recordings through the native importer and Explorer
+        shell: pwsh
+        run: |
+          $env:AF_T4_SYNTHETIC_DIR = Join-Path ([IO.Path]::GetTempPath()) ("af-pair-" + [guid]::NewGuid().ToString("N"))
+          cargo test --locked --manifest-path crates/graphics/Cargo.toml --target-dir native/target --test sequence write_synthetic_pair -- --ignored --exact
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path native/Cargo.toml --bin astral-forge graphics_import::tests::replay_sequence_in_explorer -- --ignored --exact --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Replay closed public Sentinel tapes through Echo and Explorer
         run: cargo test --locked --manifest-path native/Cargo.toml --lib public_recordings -- --ignored --nocapture
       - run: cargo build --locked --manifest-path native/Cargo.toml
