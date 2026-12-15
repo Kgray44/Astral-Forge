@@ -40,6 +40,15 @@ guard = Path(os.environ["LOCALAPPDATA"]) / "AeroStorageWatch/ReserveGuard.ps1"
 
 
 def admission(d, running=False):
+    return _admission(d, running, faults_only=False)
+
+
+def faults_admission(d, running=False):
+    """Owner-selected CPU contention policy for a single attended Faults request."""
+    return _admission(d, running, faults_only=True)
+
+
+def _admission(d, running, *, faults_only):
     required = (
         "temp",
         "zone",
@@ -73,8 +82,9 @@ def admission(d, running=False):
         return "thermal hold"
     if not 0 < d["apuW"] < 43 or not 0 < d["power"] < 40:
         return "power hold"
+    start_cpu = 45 if faults_only else 35
     if (
-        d["busy"] > (55 if running else 35)
+        d["busy"] > (55 if running else start_cpu)
         or d["gpu"] > (50 if running else 30)
         or d["free"] < 6144
     ):

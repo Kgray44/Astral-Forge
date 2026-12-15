@@ -79,3 +79,57 @@ class AdmissionTest(unittest.TestCase):
         self.assertFalse(guard.waitable("contention"))
         guard.advance("end", 1, 2)
         self.assertTrue(guard.waitable("contention"))
+
+    def test_faults_only_contention(self):
+        from unittest.mock import patch
+        import lab
+
+        data = dict(temp=58, zone=73.05, power=15, apuW=18, ceiling=90,
+                    limit=100, throttle=0, reasons=0, gpu=10, busy=38.633,
+                    free=14842, age=0.01, collection_seconds=0.01, ac=True)
+        guard = CaptureWindow()
+        scope = ("Faults",)
+
+        def read(now=0, **change):
+            row = dict(data, **change)
+            original = row.copy()
+            verdict = guard.observe(lab, row, now, profiles=scope)
+            watch.assert_called_with(original, False)
+            self.assertEqual(row, original)
+            return verdict
+
+        with patch.object(lab, "watch", return_value="contention") as watch:
+            for selection in ((), ("Scheduling",), ("Faults", "Scheduling"),
+                              ("Faults", "Faults"), "Faults", None):
+                self.assertEqual(guard.observe(lab, data, 0, profiles=selection), "contention")
+            self.assertIsNone(lab.admission(dict(data, busy=35)))
+            self.assertEqual(lab.admission(dict(data, busy=35.001)), "contention")
+            for busy in (35, 35.001, 38.633, 44.999, 45):
+                self.assertIsNone(read(busy=busy))
+            guard.advance("check", 1, 1)
+            self.assertIsNone(read(1, busy=45))
+            self.assertEqual(read(1, busy=45.001), "contention")
+            self.assertFalse(guard.waitable("contention"))
+            for change, reason in [
+                (dict(gpu=30.001), "contention"),
+                (dict(free=6143), "contention"),
+                (dict(zone=83), "thermal hold"),
+                (dict(temp=69), "thermal hold"),
+                (dict(apuW=43), "power hold"),
+                (dict(power=40), "power hold"),
+                (dict(ac=False), "power transition"),
+                (dict(throttle=1), "hardware limit"),
+                (dict(age=0.8), "sensor loss"),
+                (dict(busy=None), "sensor loss"),
+            ]:
+                self.assertEqual(read(1, **change), reason)
+            guard.advance("active", 1, 2)
+            self.assertIsNone(read(2.1, busy=55))
+            self.assertEqual(read(2.2, busy=55.001), "contention")
+            self.assertEqual(read(4, busy=45.001), "contention")
+            guard.advance("end", 1, 4.1)
+            self.assertIsNone(read(4.2, busy=45))
+            self.assertEqual(read(4.3, busy=45.001), "contention")
+            watch.side_effect = InterruptedError("manual stop")
+            with self.assertRaises(InterruptedError):
+                read(4.4)
