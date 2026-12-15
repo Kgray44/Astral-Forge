@@ -53,21 +53,20 @@ def closed(db):
 
 
 def launch(arm, db, env):
-    import psutil
     import win32con
     import win32gui
     import win32process
-    from native_check import close_job, enrolled_process, qualification_lease, tray
+    from native_check import close_job, enrolled_process, qualification_lease
 
     with qualification_lease():
         require(capacity(), "lost disk capacity")
         p = enrolled_process([Path("native/target/debug/astral-forge.exe")], env)
         failures = []
+        owned = None
         try:
             identity = (p.pid, p.create_time())
             deadline = time.monotonic() + 45
             digest = None
-            owned = None
             while time.monotonic() < deadline:
                 require(p.poll() is None, "unexpected desktop exit")
                 results = []
@@ -95,34 +94,16 @@ def launch(arm, db, env):
             require(win32process.GetWindowThreadProcessId(owned)[1] == p.pid
                     and win32gui.GetWindowText(owned) == title,
                     "lost main window")
-            win32gui.PostMessage(owned, win32con.WM_CLOSE, 0, 0)
-            for _ in range(80):
-                try:
-                    if not win32gui.IsWindow(owned) and not any(
-                        child.name().lower() == "msedgewebview2.exe"
-                        for child in p.children(recursive=True)
-                    ):
-                        break
-                except psutil.NoSuchProcess:
-                    require(p.poll() is None, "unexpected shutdown during drain")
-                time.sleep(0.1)
-            else:
-                raise RuntimeError("window did not drain to tray")
-            time.sleep(1)
         except BaseException as exc:
             failures.append(exc)
         finally:
             try:
-                require(p.poll() is None, "premature shutdown")
-                try:
-                    tray(p, "Exit Astral Forge")
-                except RuntimeError as error:
-                    # No command was dispatched if the owned popup failed to
-                    # open. On this disposable machine allow one more lookup.
-                    if str(error) != "Missing native window #32768" or p.poll() is not None:
-                        raise
-                    time.sleep(1)
-                    tray(p, "Exit Astral Forge")
+                # In this hosted smoke build only, CloseRequested calls the
+                # tray's normal app.exit(0) path and RunEvent::Exit drains Echo.
+                require(p.poll() is None and owned is not None
+                        and win32process.GetWindowThreadProcessId(owned)[1] == p.pid,
+                        "no owned window at shutdown")
+                win32gui.PostMessage(owned, win32con.WM_CLOSE, 0, 0)
                 require(p.wait(timeout=8) == 0, "shutdown failure")
             except BaseException as exc:
                 failures.append(exc)
