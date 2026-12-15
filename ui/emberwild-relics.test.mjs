@@ -210,13 +210,31 @@ test("Emberwild relics", async (t) => {
         logical(3, "Core 31"),
       ];
       update();
-      const tablet = scene
+      const petals = scene
         .getObjectsByProperty("type", "Mesh")
-        .find((m) => m.material.emissiveMap && !m.userData.relicId);
-      const words = tablet.material.emissiveMap.image.words;
+        .filter((m) => m.material.emissiveMap && !m.userData.relicId);
+      assert.equal(petals.length, 4);
+      const words = petals.flatMap((m) => m.material.emissiveMap.image.words);
       assert.ok(words.includes("Core 10") && words.includes("Core 31"));
-      assert.ok(words.some((w) => w.includes("0,1")));
-      assert.ok(words.every((w) => !w.includes("0,2")));
+      assert.ok(words.includes("LP 0,1"));
+      assert.ok(!words.includes("LP 0,2"));
+      assert.ok(words.includes("Processor · LP 0,2"));
+      const selected = scene.getObjectByName("cpu inlay");
+      assert.ok(
+        selected.material.emissiveMap.image.words.includes("Synthetic"),
+      );
+      assert.ok(
+        selected.parent.position.distanceTo(new T.Vector3(-1.2, 2.37, 1.94)) <
+          1e-6,
+      );
+      input.data.relics[0].details.push(logical(8, "Core 42"));
+      input.detailPage = 1;
+      update();
+      assert.ok(petals[0].material.emissiveMap.image.words.includes("Core 42"));
+      assert.equal(petals.filter((m) => m.visible).length, 1);
+      input.journal = true;
+      update();
+      assert.ok(petals.every((m) => !m.visible));
       relics.dispose();
     },
   );
@@ -243,6 +261,90 @@ test("Emberwild relics", async (t) => {
       input.page = 2;
       update();
       assert.equal(relics.particles, 0);
+      relics.dispose();
+    },
+  );
+  await t.test(
+    "a 340 ms toolpath cuts changed digits and immediately shows final readings",
+    () => {
+      const { scene, relics, input, update } = create(1);
+      const face = scene.getObjectByName("cpu inlay");
+      const mask = face.material.emissiveMap;
+      const shader = {
+        fragmentShader: T.ShaderLib.standard.fragmentShader,
+        uniforms: {},
+      };
+      face.material.onBeforeCompile(shader);
+      assert.match(shader.fragmentShader, /float pathTime/);
+      const { chiselTime, digits, toolpaths } = shader.uniforms;
+      assert.ok(toolpaths.value.isDataTexture);
+      assert.equal(chiselTime.value, 1);
+      const row = input.data.relics[0];
+      input.motion = true;
+      input.time = 4;
+      row.reading = "1.9 %";
+      row.metric.value = 1.9;
+      update();
+      assert.ok(mask.image.words.includes("1.9 %"));
+      assert.equal(chiselTime.value, 0);
+      assert.equal(digits.value[2], 9);
+      assert.equal(digits.value.filter((v) => v >= 0).length, 1);
+      const version = mask.version;
+      input.time += 0.17;
+      update();
+      assert.ok(Math.abs(chiselTime.value - 0.5) < 0.001);
+      assert.equal(mask.version, version);
+      input.time += 0.19;
+      update();
+      assert.equal(chiselTime.value, 1);
+      row.reading = "2.0 %";
+      row.metric.value = 2;
+      update();
+      assert.equal(chiselTime.value, 0);
+      Object.assign(row, { reading: "—", quality: "Stale", level: null });
+      row.metric.value = null;
+      update();
+      assert.equal(chiselTime.value, 1);
+      assert.ok(mask.image.words.includes("Stale"));
+      Object.assign(row, {
+        reading: "9.0 %",
+        quality: "Measured",
+        level: 0.09,
+      });
+      row.metric.value = 9;
+      update();
+      assert.equal(chiselTime.value, 1);
+      input.motion = false;
+      row.reading = "4.0 %";
+      row.metric.value = 4;
+      update();
+      assert.equal(chiselTime.value, 1);
+      assert.ok(mask.image.words.includes("4.0 %"));
+      relics.dispose();
+    },
+  );
+  await t.test(
+    "distinct craftwork occupies multiple depths and returning restores its mount",
+    () => {
+      const { scene, relics, input, update } = create(2);
+      const homes = input.data.relics.map((r) => relics.focus(r.id).clone());
+      assert.equal(new Set(homes.map((p) => p.z)).size, 4);
+      const signatures = input.data.relics.map(
+        (r) =>
+          scene.getObjectByName(r.family + " casting").geometry.attributes
+            .position.count,
+      );
+      assert.ok(new Set(signatures).size >= 6);
+      input.motion = true;
+      input.selected = "3";
+      for (let i = 0; i < 30; i++) update();
+      const active = scene.getObjectByName("storage inlay").parent;
+      assert.ok(
+        active.position.distanceTo(new T.Vector3(-1.2, 2.37, 1.94)) < 1e-6,
+      );
+      input.selected = "";
+      for (let i = 0; i < 30; i++) update();
+      assert.ok(active.position.distanceTo(homes[3]) < 0.03);
       relics.dispose();
     },
   );

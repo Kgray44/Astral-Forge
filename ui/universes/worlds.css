@@ -1,137 +1,3 @@
-/* The two instruments share the caption, collector and engineering controls. */
-.ew-soft {
-  position: absolute;
-  bottom: 5px;
-  right: 12px;
-  color: #ffedc9;
-  font: 11px var(--mono);
-  background: #0e1412bd;
-  padding: 2px 5px;
-  pointer-events: none;
-}
-@media (max-width: 1100px) {
-  .ew-soft {
-    bottom: 0;
-    font-size: 10px;
-  }
-}
-.ew-chapters {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-block: 14px;
-  color: var(--soft);
-  font: 13px var(--mono);
-}
-.ew-chapters label {
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-}
-.ew-reference {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-  overflow-wrap: anywhere;
-  line-height: 1.6;
-}
-.ew-reference span {
-  flex-basis: 100%;
-}
-.ew-chapters :is(select, button) {
-  max-width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-}
-.ew-chapters [role="status"] {
-  color: var(--ice);
-}
-.emberwild.native
-  .explorer
-  :is(.instrument, .split > div, .comparison, .find, .scope small, pre) {
-  border-color: var(--line);
-  border-radius: 3px;
-  background: linear-gradient(115deg, #2e3021, #15201c 67%, #16231f);
-  scrollbar-color: #897853 #111912;
-}
-.emberwild.native
-  .explorer
-  :is(dt, .blank, .metric-row small, .directory-intro) {
-  color: var(--soft);
-}
-.emberwild .explorer .metric-row[data-selected="true"],
-.emberwild .explorer .workspace button[aria-pressed="true"] {
-  background: linear-gradient(90deg, #55492d, #39402a44);
-  color: var(--ice);
-}
-.emberwild.native .explorer .metric-row button:hover {
-  background: #4c432b;
-}
-.emberwild .explorer .scope {
-  background:
-    linear-gradient(#c5aa6629 1px, transparent 1px) 0 0/100% 25%,
-    linear-gradient(90deg, #9fbeb325 1px, transparent 1px) 0 0/10% 100%,
-    linear-gradient(#1c332d, #121b16);
-}
-.emberwild.native .directory-intro {
-  background: radial-gradient(ellipse at top left, #423922, transparent 78%);
-}
-.emberwild.native .diagnosticSheet,
-.emberwild.native .explorer :is(button, select, input) {
-  font-size: calc(13px * var(--ew-scale));
-}
-.emberwild.native .explorer .workspace button {
-  font-family: Georgia, serif;
-}
-.emberwild.native .ew-alert {
-  max-width: 90%;
-  overflow-wrap: anywhere;
-}
-.app.native.emberwild .ew-name,
-.app.native.emberwild nav button[aria-pressed="true"],
-.app.native.emberwild .universe > button {
-  color: #ffdd98;
-}
-.app.native.emberwild header .universe > button {
-  border-color: #b99455;
-}
-.app.native.emberwild .ew-rim h1 {
-  color: #fff3d3;
-}
-.app.native.emberwild .ew-banner .ew-rim h1 {
-  font-size: clamp(24px, 2.1vw, 36px);
-}
-.app.native.emberwild .ew-rim {
-  background: radial-gradient(
-    ellipse 58% 100% at top left,
-    #060e08cb,
-    transparent
-  );
-}
-.app.native.emberwild.ew-contrast .ew-rim {
-  background: #080c08;
-}
-@media (max-width: 760px) {
-  .app.native.emberwild .ew-choices > label {
-    display: none;
-  }
-  .app.native.emberwild .ew-banner > .ew-land {
-    overflow: hidden;
-  }
-  .app.native.emberwild .ew-banner .ew-rim {
-    padding: 8px 14px;
-  }
-  .app.native.emberwild .ew-banner .ew-rim h1 {
-    font-size: 20px;
-  }
-  .app.native.emberwild .ew-banner .ew-name {
-    display: none;
-  }
-}
 .native .universe > button {
   border: 1px solid #88b1cb54;
   padding: 8px 11px;
@@ -230,688 +96,19 @@
 .ew-report strong {
   color: var(--ice);
 }
-.app.native.emberwild {
-  --ice: #ffda93;
-  --soft: #d8d8bd;
-  --line: #eac88f40;
-  --cyan: #efddac;
-  --timber:
-    repeating-linear-gradient(
-      178deg,
-      transparent 0px,
-      #fac77f05 2px,
-      transparent 4px,
-      #100b0526 7px
-    ),
-    linear-gradient(110deg, #28271c, #111915 55%, #242318);
-  --brass: linear-gradient(97deg, #6e5332, #edce80, #705434);
-  --ink: #151c17;
-  color: #f5edd9;
-  background: #101b17;
-  grid-template-rows: auto 1fr auto;
-  font-size: calc(15px * var(--ew-scale));
-}
-.emberwild.native :focus-visible {
-  outline: 3px solid #ffe199;
-  outline-offset: -2px;
-}
-.emberwild.native :is(header, footer, .startup, .diagnosticSheet) {
-  background: var(--timber);
-  border-color: #ab92665e;
-}
-.emberwild.native header {
-  gap: 8px;
-  min-height: 64px;
-  padding-left: 1.6vw;
-  box-shadow: 0 3px 16px #080c08a1;
-}
-.emberwild.native .brand .wordmark {
-  display: none;
-}
-.emberwild.native .brand .symbol {
-  display: block;
-  width: 38px;
-  filter: sepia(1);
-}
-.emberwild.native .brand {
-  margin: 0 5px;
-}
-.emberwild.native .universe > button {
-  font: 1.06em Georgia;
-  border-color: #bba26b77;
-  border-radius: 2px;
-}
-.emberwild.native nav {
-  margin-inline: auto;
-}
-.emberwild.native nav button,
-.native .ew-workshop {
-  font:
-    1em Georgia,
-    serif;
-  letter-spacing: 0.025em;
-  padding: 0 clamp(8px, 1vw, 20px);
-  text-shadow: 0 2px 2px #000;
-}
-.emberwild.native nav button[aria-pressed="true"],
-.native .ew-workshop[aria-pressed="true"] {
-  background: linear-gradient(transparent, #dcaa411a);
-  color: var(--ice);
-  text-shadow: 0 1px 4px #da9e6277;
-  border-color: #dbbf80;
-}
-.emberwild.native .filmControls {
-  margin-left: 0;
-}
-.emberwild.native .explorer .metric-row .signal {
-  gap: 4px;
-  padding-inline: 3px;
-}
-.emberwild.native .status .on {
-  color: #cce8ae;
-  border-color: #bada8b63;
-  background: transparent;
-}
-.emberwild.native footer {
-  min-height: 38px;
-  padding-inline: 2vw;
-}
-.emberwild.native main {
-  min-height: 0;
-  display: block;
-  min-width: 0;
-}
-.app.native.emberwild:not(.explorer-page) {
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-.app.native.emberwild:not(.explorer-page) main {
-  overflow: auto;
-}
-.app.native.emberwild:not(.explorer-page) article {
-  display: block;
-  height: 100%;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-color: #897853 #111912;
-}
-.app.native.emberwild:not(.explorer-page) .ew-view:not(.ew-banner) {
-  min-height: 100%;
-}
-.app.native.emberwild .signals.archive {
-  position: relative;
-  inset: auto;
-  overflow: visible;
-}
-.app.native.emberwild aside .action {
-  background: linear-gradient(105deg, #49391f, #28281f);
-  color: var(--ice);
-  border-color: #c2a569;
-}
-.app.native.emberwild aside .action:hover {
-  border-color: currentColor;
-}
-.ew-banner .ew-canvas:after {
-  background: linear-gradient(
-    90deg,
-    #111b16 0%,
-    #111b16a6 19%,
-    transparent 39% 63%,
-    #111b16a6 81%,
-    #111b16
-  );
-}
-.emberwild.native article {
-  min-height: 100%;
-  background: radial-gradient(ellipse at 40% 40%, #354435, #131b15 72%);
-}
-.emberwild.native main:has(.archive) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(290px, 24vw, 430px);
-}
-.emberwild.native aside {
-  background: var(--timber);
-  min-width: 0;
-}
-.ew-view {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-height: max(540px, calc(100dvh - 102px));
-  isolation: isolate;
-}
-.ew-with-book {
-  grid-template-columns: minmax(0, 1fr) clamp(330px, 30vw, 520px);
-}
-.ew-view.ew-banner {
-  min-height: 0;
-  height: clamp(174px, 23vh, 280px);
-}
-.ew-view.ew-banner.ew-folio {
-  height: auto;
-}
-.ew-view.ew-folio .ew-canvas {
-  visibility: hidden;
-}
-.ew-view.ew-folio .ew-failure {
-  background: #25261a;
-  color: #eddaac;
-  border-bottom: 1px solid #c1995159;
-  flex-wrap: wrap;
-}
-.ew-folio .ew-rim {
-  flex-wrap: wrap;
-}
-.ew-land {
-  position: relative;
-  min-width: 0;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-}
-.ew-canvas,
-.ew-canvas canvas,
-.ew-canvas:after {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.ew-canvas {
-  z-index: -1;
-  overflow: hidden;
-}
-.ew-canvas:after {
-  content: "";
-  pointer-events: none;
-  background:
-    linear-gradient(
-      180deg,
-      #090f0d93,
-      transparent 17%,
-      transparent 80%,
-      #090f0da6
-    ),
-    radial-gradient(ellipse 78% 90% at 50% 45%, transparent 59%, #0a0c07b8);
-}
-.ew-canvas canvas {
-  touch-action: manipulation;
-}
-.ew-rim {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  pointer-events: none;
-  padding: clamp(14px, 2.2vw, 38px);
-  background: linear-gradient(155deg, #10170fc4, transparent 43%);
-  z-index: 1;
-}
-.ew-rim > * + * {
-  pointer-events: auto;
-}
-.ew-sprig {
-  position: absolute;
-  width: clamp(115px, 14vw, 252px);
-  margin-top: 4px;
-  filter: drop-shadow(0 1px 2px #101909);
-  pointer-events: none;
-}
-.ew-banner .ew-sprig,
-.ew-folio .ew-sprig {
-  display: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .native:not(.still) .ew-view:not(.ew-banner) .ew-sprig {
-    animation: growSprig 0.85s ease-out;
-  }
-  @keyframes growSprig {
-    from {
-      clip-path: inset(0 100% 0 0);
-    }
-    to {
-      clip-path: inset(0);
-    }
-  }
-}
-.ew-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: 700 0.74em Georgia;
-  color: #f6d397;
-  text-shadow: 0 1px 2px #000;
-  letter-spacing: 0.23em;
-  text-transform: uppercase;
-}
-.ew-name i {
-  height: 1px;
-  width: 42px;
-  background: var(--brass);
-}
-.ew-rim h1 {
-  position: relative;
-  margin-top: 7px;
-  font:
-    normal clamp(25px, 2.65vw, 51px)/1.13 Georgia,
-    serif;
-  letter-spacing: -0.025em;
-  color: #fff2d1;
-  text-shadow:
-    0 2px 3px #151c0b,
-    0 0 24px #161801;
-}
-.ew-rim h1::before,
-.ew-rim h1::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 7px;
-  left: -11px;
-  top: 7%;
-  transform: rotate(40deg);
-  background: linear-gradient(145deg, #bccc74, #4e662b);
-  border-radius: 0 100%;
-  box-shadow: 7px 6px 0 -1px #788d45;
-}
-.ew-rim h1::after {
-  top: -2%;
-  left: -8px;
-  transform: rotate(-89deg) scale(0.72);
-}
-.ew-choices,
-.ew-compass,
-.ew-pair,
-.ew-open {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ew-choices {
-  justify-content: flex-end;
-}
-.ew-view :is(button, select),
-.ew-compass,
-.ew-choices > label {
-  color: #f6e7c7;
-  background: #15211eef;
-  font: inherit;
-  border: 1px solid #d2b57775;
-  border-radius: 3px;
-  padding: 8px 12px;
-  min-height: 38px;
-  max-width: 100%;
-}
-.ew-view button:is(:hover, [aria-pressed="true"]),
-.emberwild.native header button:hover {
-  background: #473d24;
-  color: #ffe2a5;
-  border-color: #e2c68c;
-}
-.ew-view button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.ew-view label {
-  font: inherit;
-  text-transform: none;
-  letter-spacing: 0;
-}
-.ew-choices > label {
-  font-size: 0.9em;
-  padding: 0 0 0 12px;
-  gap: 3px;
-}
-.ew-choices label select {
-  border: none;
-  min-height: 36px;
-  color: var(--ice);
-}
-.ew-compass {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 96%;
-  background: var(--timber);
-  border: 1px solid #cab78091;
-  box-shadow: 0 5px 23px #0006;
-  border-radius: 4px;
-  padding: 6px;
-  justify-content: center;
-}
-.ew-compass button,
-.ew-compass select {
-  font-size: 0.92em;
-  background: transparent;
-  border-color: transparent;
-}
-.ew-view option {
-  background: #19221e;
-}
-.ew-compass select {
-  max-width: min(270px, 70vw);
-  text-overflow: ellipsis;
-  color: var(--ice);
-}
-.ew-load,
-.ew-wait,
-.ew-failure,
-.ew-alert {
-  position: absolute;
-  top: 45%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 12px;
-  background: #151d14ec;
-  color: var(--ice);
-  text-align: center;
-  pointer-events: none;
-}
-.ew-failure,
-.ew-alert {
-  position: relative;
-  top: auto;
-  left: auto;
-  transform: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1em;
-  pointer-events: auto;
-}
-.ew-alert {
-  position: absolute;
-  top: 112px;
-  left: 1.8vw;
-  z-index: 2;
-  background: #611c1a;
-  color: #fff;
-}
-.ew-index {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 clamp(16px, 4vw, 64px);
-  margin-inline: auto;
-  width: min(94%, 1380px);
-  padding: 0 0 126px;
-  align-content: start;
-}
-.ew-folio .ew-index button {
-  display: grid;
-  grid-template-columns: auto 1fr minmax(0, auto);
-  border: none;
-  border-radius: 0;
-  border-block-start: 1px solid #d4ac606e;
-  background: linear-gradient(100deg, #13251d77, transparent 95%);
-  padding: clamp(12px, 2.6vh, 28px) 1vw;
-}
-.ew-folio .ew-index button:is(:hover, [aria-pressed="true"]) {
-  background: #403b23;
-  box-shadow: inset 3px 0 #e0b775;
-}
-.ew-index i {
-  width: 42px;
-  height: 42px;
-  border: 3px double #b2986377;
-  border-radius: 50% 50% 50% 0;
-  display: grid;
-  place-items: center;
-  color: #ebce8b;
-  background: radial-gradient(ellipse at top right, #79623580, #16241d);
-}
-.ew-index i svg {
-  width: 21px;
-  height: 21px;
-}
-.ew-index b {
-  font:
-    1.35em Georgia,
-    serif;
-  line-height: 1.48;
-}
-.ew-index span:last-child b {
-  font: 1.14em var(--mono);
-  line-height: 1.78;
-}
-.ew-contrast .ew-index button {
-  background: #080b08;
-}
-@media (max-width: 1120px) {
-  .ew-with-book .ew-index {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 850px) {
-  .ew-index {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.ew-index button,
-.ew-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  padding: 15px;
-  overflow-wrap: anywhere;
-  gap: 10px;
-}
-.ew-index span:last-child {
-  text-align: right;
-  color: var(--ice);
-}
-.ew-index small,
-.ew-line small {
-  display: block;
-  line-height: 1.6;
-  color: var(--soft);
-  font-size: 0.86em;
-}
-.ew-ledger,
-.ew-shop {
-  min-width: 0;
-  max-height: max(540px, calc(100dvh - 102px));
-  overflow: auto;
-  background: var(--timber);
-  box-shadow: inset 6px 0 14px #100b0666;
-  border-left: 3px double #be995778;
-  padding: 16px clamp(16px, 1.6vw, 32px);
-  overflow-wrap: anywhere;
-}
-.ew-view h2 {
-  font:
-    1.55em Georgia,
-    serif;
-  color: var(--ice);
-  display: flex;
-  align-items: center;
-  gap: 0.45em;
-  margin: 8px 0 14px;
-}
-.ew-shop h2:not(:first-child) {
-  margin-top: 24px;
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-}
-.ew-view p {
-  font-size: 0.91em;
-  color: var(--soft);
-  line-height: 1.55;
-  margin-bottom: 9px;
-}
-.ew-ledger > strong {
-  display: block;
-  color: #fff4d8;
-  font: 1.37em var(--mono);
-  margin-block: 12px;
-}
-.ew-view .ew-line {
-  border-top: 1px solid var(--line);
-  font-size: 0.9em;
-  padding: 9px 0;
-}
-.ew-line button {
-  min-width: 0;
-  flex-shrink: 0;
-  max-width: 55%;
-  font: 1em var(--mono);
-  padding: 6px;
-  color: var(--ice);
-}
-.ew-open {
-  margin: 16px 0;
-  color: var(--ice);
-}
-.ew-shop label {
-  min-height: 35px;
-  cursor: pointer;
-  flex-wrap: wrap;
-}
-.ew-shop input {
-  accent-color: #e1bb72;
-}
-.ew-shop input[type="range"] {
-  min-width: 75px;
-  flex: 1;
-  width: 110px;
-}
-.ew-shop input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-}
-.ew-shop output {
-  font: 0.9em var(--mono);
-  color: var(--ice);
-}
-.ew-shop .ew-pair {
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-.ew-shop summary {
-  color: var(--ice);
-  cursor: pointer;
-  padding-block: 10px;
-}
-.ew-sr {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-}
-.emberwild .explorer {
-  --glass: #18231e;
-  --accent: #ecbf82;
-  padding-top: 18px;
-  background: linear-gradient(#192921, #0d1613);
-}
-.emberwild .explorer :is(select, input, button),
-.emberwild .signals.archive :is(select, button, input) {
-  color: #f5edd8;
-  background: #19271f;
-  border-color: #b298635c;
-  border-radius: 3px;
-}
-.emberwild .explorer button[aria-pressed="true"],
-.emberwild .explorer button:hover {
-  background: #474029;
-  border-color: var(--ice);
-  color: var(--ice);
-}
-.emberwild
-  .explorer
-  :is(
-    .entry,
-    .series,
-    .chart,
-    .workspace,
-    .hierarchy,
-    .providers,
-    .comparison,
-    .find,
-    .observation,
-    .row
-  ) {
-  border-color: var(--line);
-}
-.emberwild .signals.archive {
-  margin: 0 2vw 20px;
-  padding: 24px;
-  background:
-    linear-gradient(90deg, #7c633237, transparent 14%, #98743a16), #2a291e;
-  border-inline: 3px double #c8a26d8c;
-  box-shadow: inset 0 0 38px #160f08aa;
-}
-.emberwild .archive h2 {
-  font: 1.7em Georgia;
-}
-.emberwild .archive input[type="range"] {
-  accent-color: var(--ice);
-}
-.emberwild .archive .graph {
-  background: #171d13;
-  border-color: #968258;
-}
-.emberwild.ew-contrast {
-  --soft: #fff;
-  --ice: #ffea98;
-}
-.ew-contrast
-  :is(
-    .ew-rim,
-    .ew-shop,
-    .ew-ledger,
-    .ew-index button,
-    .ew-compass,
-    .ew-view select
-  ) {
-  background: #080b08;
-  color: white;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .native:not(.still) .ew-canvas,
-  .native:not(.still) .ew-ledger,
-  .native:not(.still) .ew-view .ew-shop {
-    animation: veilEntry 0.6s ease-out;
-  }
-  @keyframes veilEntry {
-    from {
-      opacity: 0.25;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-}
+
 @media (max-width: 1450px) {
-  .native .universe > button span {
+  .native .universe > button span,
+  .native:not(.emberwild) .status span {
     display: none;
-  }
-  .native.emberwild .universe > button span {
-    display: inline;
   }
   .native .universe > button {
     padding: 7px;
-  }
-  .native:not(.emberwild) .status span {
-    display: none;
   }
 }
 @media (max-width: 1280px) {
   .native:not(.emberwild) .brand .wordmark {
     width: 155px;
-  }
-  .native.emberwild .universe > button span {
-    display: none;
-  }
-  .native.emberwild nav button,
-  .native .ew-workshop {
-    padding-inline: 7px;
-    font-size: 14px;
-    gap: 5px;
   }
 }
 @media (max-width: 1120px) {
@@ -923,21 +120,11 @@
     display: block;
     width: 33px;
   }
-  .native .brand .wordmark,
-  .native.emberwild nav button svg {
+  .native .brand .wordmark {
     display: none;
   }
   .native nav button {
     padding-inline: 6px;
-  }
-  .ew-view.ew-with-book {
-    grid-template-columns: minmax(0, 1fr) 315px;
-  }
-  .ew-choices label {
-    font-size: 12px;
-  }
-  .ew-rim {
-    flex-wrap: wrap;
   }
 }
 @media (max-width: 940px) {
@@ -959,43 +146,6 @@
     flex: 1;
     justify-content: center;
   }
-  .ew-view.ew-with-book,
-  .emberwild.native main:has(.archive) {
-    display: block;
-  }
-  .ew-land {
-    min-height: min(510px, calc(100dvh - 172px));
-  }
-  .ew-banner .ew-land {
-    min-height: 0;
-  }
-  .ew-shop,
-  .ew-ledger {
-    max-height: none;
-  }
-  .app.native.emberwild:not(.explorer-page) article:has(.archive) {
-    height: auto;
-  }
-  .app.native.emberwild .ew-with-book:not(.ew-folio) .ew-land {
-    min-height: clamp(280px, 52dvh, 510px);
-  }
-  .ew-banner .ew-canvas:after {
-    background: linear-gradient(
-      90deg,
-      #111b1699,
-      transparent 32% 68%,
-      #111b1699
-    );
-  }
-  .ew-view.ew-banner {
-    height: 210px;
-  }
-  .ew-compass {
-    font-size: 13px;
-  }
-  .emberwild.native .status span {
-    display: none;
-  }
   .native footer {
     flex-wrap: wrap;
     gap: 8px;
@@ -1006,19 +156,1087 @@
   .worlds > div {
     grid-template-columns: 1fr;
   }
-  .app.native .brand {
-    display: none;
-  }
+  .app.native .brand,
   .native nav button svg {
     display: none;
   }
-  .ew-rim {
-    gap: 6px;
+}
+/* One edge-to-edge viewport. Every navigation target is a discrete object.
+   Settings and collector details remain outside the canvas for keyboard use. */
+.app.native.emberwild {
+  --soft: #f5e9c8;
+  --ice: #ffe29f;
+  --line: #e4be7666;
+  --cyan: #ffedc0;
+  --gilt: linear-gradient(
+    134deg,
+    #784b21,
+    #f6dc93 26%,
+    #895620 43%,
+    #452917 67%,
+    #ffde99 90%,
+    #63401c
+  );
+  --jade: radial-gradient(
+    ellipse farthest-side at 45% 27%,
+    #294038,
+    #11241d 72%,
+    #0c1510
+  );
+  --vellum:
+    repeating-linear-gradient(176deg, #b4671412 0, transparent 1px 4px),
+    radial-gradient(ellipse at 40% 43%, #fff0c8, #e9cb90 72%, #b4783a 115%);
+  --leaf: Georgia, "Palatino Linotype", serif;
+  --smoke: 0 1px 4px #061107, 0 2px 8px #061107, 0 1px 2px #000;
+  --rose: clamp(130px, min(14vw, 21vh), 202px);
+  --ink: #301b0f;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  color: #fff3d7;
+  background: #11221d;
+  font: calc(16px * var(--ew-scale))/1.32 var(--leaf);
+}
+.app.native.emberwild
+  :is(main, article, .ew-view, .ew-land, .ew-canvas, .ew-canvas canvas) {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.app.native.emberwild :is(header, footer, .ew-rim) {
+  display: contents;
+}
+.app.native.emberwild
+  :is(
+    header .brand,
+    .universe > button span,
+    .universe > button svg:last-child,
+    .tools[hidden],
+    footer > span
+  ) {
+  display: none;
+}
+.app.native.emberwild .ew-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app.native.emberwild :focus-visible {
+  outline: 2px solid #ffdb75;
+  outline-offset: 2px;
+}
+.app.native.emberwild .ew-canvas:after,
+.app.native.emberwild .ew-folio .ew-land:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 450px 154px at top left,
+      #071409ee 5%,
+      #09130b88 53%,
+      transparent 100%
+    ),
+    radial-gradient(ellipse 350px 164px at top right, #030d0ccc, transparent),
+    radial-gradient(ellipse 75% 20% at bottom center, #030905b0, transparent),
+    radial-gradient(ellipse 310px 220px at bottom right, #040d0cf0, transparent);
+}
+.app.native.emberwild .ew-heading {
+  position: absolute;
+  z-index: 2;
+  left: clamp(74px, 6vw, 102px);
+  top: clamp(10px, 2.8vh, 36px);
+  cursor: move;
+  color: #fff1cf;
+  text-shadow: var(--smoke);
+}
+.app.native.emberwild .ew-name {
+  display: flex;
+  gap: 0.9em;
+  align-items: center;
+  color: #ffda82;
+  letter-spacing: 0.32em;
+  font: 600 clamp(10px, 0.8vw, 14px) var(--leaf);
+  text-transform: uppercase;
+}
+.ew-name i {
+  width: 5px;
+  height: 5px;
+  background: #f8cc76;
+  transform: rotate(45deg);
+}
+.app.native.emberwild .ew-rim h1 {
+  margin: 2px 0 0;
+  color: inherit;
+  letter-spacing: 0.025em;
+  font: normal clamp(25px, min(3.35vw, 5.2vh), 54px)/1.08 var(--leaf);
+}
+.ew-sprig {
+  width: clamp(132px, 15vw, 256px);
+  display: block;
+  filter: drop-shadow(0 1px 3px #030d05);
+}
+.app.native.emberwild .universe {
+  position: absolute;
+  top: clamp(12px, 3vh, 42px);
+  left: clamp(14px, 1.8vw, 40px);
+  z-index: 6;
+}
+.app.native.emberwild .universe:before {
+  content: "";
+  position: absolute;
+  bottom: 96%;
+  height: 50px;
+  left: 50%;
+  width: 5px;
+  background: var(--gilt);
+  box-shadow: 2px 1px 3px #0007;
+}
+.app.native.emberwild
+  :is(.universe > button, .filmControls > button, .ew-pause, footer summary) {
+  color: var(--ice);
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background:
+    var(--jade) padding-box,
+    var(--gilt) border-box;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-shadow:
+    0 3px 4px #0009,
+    inset 0 0 0 2px #33210f,
+    inset 0 0 0 3px #ba93546e;
+  width: 35px;
+  height: 35px;
+  cursor: pointer;
+}
+.app.native.emberwild .universe > button {
+  width: clamp(44px, 3.7vw, 65px);
+  height: auto;
+  aspect-ratio: 1;
+  border-width: 3px;
+}
+.app.native.emberwild .universe > button svg {
+  width: 55%;
+  height: auto;
+  stroke-width: 1.4;
+}
+.app.native.emberwild .caption {
+  position: absolute;
+  right: 9px;
+  top: 4px;
+  z-index: 8;
+  filter: drop-shadow(0 2px 3px #000);
+}
+.app.native.emberwild .caption button {
+  color: var(--ice);
+}
+.app.native.emberwild .status {
+  position: absolute;
+  right: 24px;
+  top: 53px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 2px;
+  font-size: 11px;
+  text-shadow: var(--smoke);
+  pointer-events: none;
+}
+.app.native.emberwild .status strong {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #ffc58e;
+}
+.app.native.emberwild .status .on {
+  color: #b5ffbb;
+}
+.app.native.emberwild .filmControls {
+  position: absolute;
+  right: 68px;
+  bottom: 24px;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+}
+.app.native.emberwild .ew-pause {
+  position: absolute;
+  right: 149px;
+  bottom: 17px;
+  z-index: 6;
+}
+.app.native.emberwild footer > details {
+  position: absolute;
+  bottom: 16px;
+  right: 23px;
+  z-index: 7;
+}
+.app.native.emberwild footer summary {
+  font-size: 0;
+  list-style: none;
+}
+.app.native.emberwild footer summary:before {
+  content: "✧";
+  font: 25px/1 var(--leaf);
+  position: absolute;
+}
+.app.native.emberwild footer details[open] summary:before {
+  content: "×";
+}
+.app.native.emberwild footer summary:hover:after {
+  content: "Diagnostics";
+  position: absolute;
+  bottom: 45px;
+  right: 0;
+  font: 15px var(--leaf);
+  text-shadow: var(--smoke);
+}
+.app.native.emberwild
+  :is(
+    .ew-pause,
+    .filmControls > button,
+    .universe > button,
+    footer summary
+  ):hover {
+  filter: brightness(1.45);
+}
+.app.native.emberwild .ew-rose {
+  position: absolute;
+  display: block;
+  z-index: 5;
+  width: var(--rose);
+  height: var(--rose);
+  left: clamp(12px, 1.9vw, 40px);
+  bottom: clamp(22px, 4vh, 54px);
+  filter: drop-shadow(0 7px 8px #000a);
+}
+.ew-rose > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.app.native.emberwild .ew-rose button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  width: 25%;
+  height: 25%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: #f7d183;
+}
+.app.native.emberwild .ew-rose button svg {
+  width: 64%;
+  height: 64%;
+  stroke-width: 1.75;
+  display: block;
+}
+.app.native.emberwild .ew-rose button:is([aria-pressed="true"], :hover) {
+  color: #e4ffba;
+  filter: drop-shadow(0 0 5px #9dff97);
+}
+.app.native.emberwild .ew-rose > span {
+  position: absolute;
+  top: 96%;
+  left: 50%;
+  transform: translateX(-50%);
+  letter-spacing: 0.13em;
+  font: small-caps 17px var(--leaf);
+  color: #fff3ca;
+  text-shadow: var(--smoke);
+}
+.app.native.emberwild :is(.ew-choices, .ew-compass) {
+  display: flex;
+  position: absolute;
+  z-index: 4;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 0.7em;
+  color: #ffe7ac;
+  text-shadow: var(--smoke);
+  font: calc(clamp(13px, 1.13vw, 19px) * var(--ew-scale)) var(--leaf);
+}
+.app.native.emberwild .ew-choices {
+  bottom: 84px;
+  right: 24px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+}
+.app.native.emberwild .ew-compass {
+  left: 50%;
+  bottom: 5.8vh;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 420px);
+}
+.app.native.emberwild :is(.ew-choices, .ew-compass) :is(button, label, select) {
+  gap: 6px;
+  font: inherit;
+  color: inherit;
+  text-shadow: inherit;
+}
+.app.native.emberwild :is(.ew-choices, .ew-compass) button {
+  background: none;
+  padding: 5px 2px;
+  position: relative;
+}
+.app.native.emberwild :is(.ew-choices, .ew-compass) button:hover {
+  color: #fffbdf;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.app.native.emberwild :is(.ew-choices, .ew-compass) button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.app.native.emberwild :is(.ew-choices, .ew-compass) select {
+  max-width: clamp(110px, 16vw, 290px);
+  border: none;
+  border-radius: 0;
+  border-block: 1px solid #eacf878c;
+  cursor: pointer;
+  background: radial-gradient(ellipse, #0d160fec 23%, transparent 95%);
+  padding: 6px 0 6px 6px;
+}
+.app.native.emberwild option {
+  color: #fff4c6;
+  background: #1b281e;
+  text-shadow: none;
+}
+.app.native.emberwild .ew-choices label {
+  font-size: 0.85em;
+}
+.app.native.emberwild .ew-choices label select {
+  max-width: 99px;
+}
+.app.native.emberwild
+  :is(
+    .ew-flow button,
+    .ew-choices button:first-child:not(:only-child),
+    .ew-compass button:first-child[aria-pressed]
+  ) {
+  padding: 10px 22px;
+  justify-content: center;
+  background:
+    var(--jade) padding-box,
+    var(--gilt) border-box;
+  border: 2px solid transparent;
+  box-shadow:
+    0 3px 8px #0008,
+    inset 0 0 0 2px #34271a,
+    inset 0 0 0 3px #e1bd6c66;
+  border-radius: 48% 12px 48% 12px / 35% 12px 35% 12px;
+}
+.ew-soft,
+.ew-load,
+.ew-wait,
+.ew-alert,
+.ew-failure,
+.ew-land > small[role="status"] {
+  position: absolute;
+  z-index: 5;
+  text-align: center;
+  color: #fff4ce;
+  left: 50%;
+  transform: translateX(-50%);
+  text-shadow: var(--smoke);
+}
+.ew-soft {
+  bottom: 5px;
+  font: 11px var(--mono);
+  pointer-events: none;
+}
+.ew-load,
+.ew-wait {
+  top: 45%;
+}
+.ew-alert,
+.ew-failure,
+.ew-land > small[role="status"] {
+  top: 3vh;
+  max-width: 44%;
+  overflow-wrap: anywhere;
+  background: radial-gradient(
+    ellipse,
+    #371a0bf7,
+    #341c109c 54%,
+    transparent 80%
+  );
+  padding: 6px 22px;
+  font: 13px var(--mono);
+}
+.ew-failure {
+  font: 15px var(--leaf);
+  top: 2vh;
+}
+.ew-failure button {
+  color: var(--ice);
+  margin: 3px auto 0;
+  text-decoration: underline;
+}
+.ew-land > small[role="status"] {
+  top: 11%;
+}
+/* Until the model submits a frame, a paper leaf backs the same accessible
+   controls. This also covers Folio, initialization and lost WebGL contexts. */
+.app.native.emberwild .ew-folio {
+  background:
+    radial-gradient(ellipse at 65% 20%, #74894f38, transparent 70%),
+    repeating-radial-gradient(
+      ellipse at 26% -120%,
+      #2c443325 0 3px,
+      #12201b38 4px 8px
+    ),
+    radial-gradient(ellipse at center, #294535, #0a1713 90%);
+}
+.app.native.emberwild .ew-folio:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 9px;
+  border: 1px solid #e2ac5c68;
+  outline: 1px solid #e2ac5c45;
+  outline-offset: 4px;
+  border-radius: 30px 2px;
+}
+.app.native.emberwild
+  :is(.ew-shop, .ew-ledger, .ew-index, .explorer, .signals.archive.ew-codex) {
+  --soft: #5c3921;
+  --ice: #124a3b;
+  --cyan: #1e5949;
+  --gold: #804318;
+  --line: #77401d66;
+  --accent: #6d280f;
+  --glass: transparent;
+  display: block;
+  position: absolute;
+  z-index: 3;
+  inset: 50% auto auto 50%;
+  width: min(69vw, 116vh);
+  height: 58vh;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 3.6vh min(2.7vw, 4.5vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #845020 transparent;
+  font: calc(clamp(14px, 1.12vw, 19px) * var(--ew-scale))/1.35 var(--leaf);
+  text-shadow: none;
+  color: #301b0f;
+  color-scheme: light;
+  transform: translate(-50%, -50%);
+  border: none;
+  border-radius: 0;
+  background: var(--vellum);
+  box-shadow:
+    0 2px #aa7037,
+    0 4px #f4d685,
+    0 7px #995a1e,
+    0 0 0 9px #6e351c,
+    0 0 0 11px #c79140,
+    0 12px 65px 7px #000c,
+    inset 0 0 0 8px #eec58170,
+    inset 0 0 0 10px #9f592f99;
+}
+.app.native.emberwild :is(.ew-shop, .ew-ledger) {
+  width: min(68vw, 66vh, 620px);
+  padding: 4.6vh min(2.6vw, 4vh);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.app.native.emberwild .ew-view[data-sheet="none"] ~ :is(.explorer, .ew-codex) {
+  display: none;
+}
+.app.native.emberwild[data-manuscript="scroll"]
+  .ew-view[data-sheet="scroll"]:not(.ew-folio)
+  ~ .explorer,
+.app.native.emberwild[data-manuscript="book"]
+  .ew-view[data-sheet="book"]:not(.ew-folio)
+  ~ .ew-codex,
+.app.native.emberwild[data-manuscript="bench"] .ew-view:not(.ew-folio) .ew-shop,
+.app.native.emberwild[data-manuscript="ledger"]
+  .ew-view:not(.ew-folio)
+  .ew-ledger {
+  width: var(--ew-w);
+  height: var(--ew-h);
+  transform-origin: 0 0;
+  transform: var(--ew-pose);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  scrollbar-width: thin;
+  clip-path: inset(4.65% 2.1%);
+}
+.app.native.emberwild .ew-folio[data-sheet="book"] ~ .ew-codex {
+  background:
+    linear-gradient(
+      90deg,
+      transparent 42%,
+      #7e441c12 46%,
+      #44220abc 50%,
+      #79431b22 54%,
+      transparent 58%
+    ),
+    var(--vellum);
+}
+.app.native.emberwild
+  :is(.ew-ledger, .ew-shop, .ew-index, .explorer, .ew-codex)
+  :focus-visible {
+  outline: 2px solid #12473e;
+  outline-offset: -2px;
+}
+.app.native.emberwild
+  :is(.ew-shop, .ew-ledger, .ew-index, .ew-codex, .explorer)
+  option {
+  color: var(--ink);
+  background: #fff2d2;
+}
+.app.native.emberwild :is(.ew-shop, .ew-ledger) h2 {
+  font: italic 1.66em var(--leaf);
+  color: #763513;
+  justify-content: center;
+  margin: 0 auto 0.2em;
+  letter-spacing: 0.015em;
+}
+.app.native.emberwild :is(.ew-shop, .ew-ledger) p {
+  position: static;
+  font: 0.94em/1.35 var(--leaf);
+  color: #53351f;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.ew-ledger strong {
+  display: block;
+  font: 2em/1.3 var(--leaf);
+  color: #124734;
+}
+.app.native.emberwild :is(.ew-shop, .ew-ledger, .ew-index) button {
+  color: #16463b;
+  background: none;
+  padding: 0.38em 0.5em;
+  justify-content: center;
+  border: none;
+  gap: 0.42em;
+  font: inherit;
+}
+.app.native.emberwild :is(.ew-shop, .ew-ledger) .ew-open {
+  margin: 0.55em auto;
+  font-size: 0.97em;
+  border-block: 1px solid #86431269;
+}
+.app.native.emberwild
+  :is(.ew-shop, .ew-ledger, .ew-index)
+  button:is(:hover, [aria-pressed="true"]) {
+  color: #802808;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.app.native.emberwild .ew-index button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 1em;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  padding: 1.3vh 0.4em;
+}
+.ew-index button span:last-child {
+  text-align: right;
+}
+.ew-index button i {
+  display: grid;
+  place-items: center;
+  width: 2.5em;
+  height: 2.5em;
+  color: #823910;
+  border: 3px double currentColor;
+  border-radius: 50%;
+}
+.ew-index :is(span, b, small),
+.ew-line small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ew-index small,
+.ew-line small {
+  color: #63361b;
+  font: 0.81em/1.28 var(--leaf);
+  margin-top: 0.24em;
+}
+.ew-line,
+.ew-pages,
+.ew-rubrics,
+.ew-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+}
+.ew-line {
+  text-align: left;
+  justify-content: space-between;
+  padding: 0.46em 0;
+  border-top: 1px solid var(--line);
+}
+.ew-line :is(b, button) {
+  flex-shrink: 0;
+  max-width: 46%;
+}
+.ew-rubrics {
+  border-block: 1px solid var(--line);
+  margin-bottom: 0.65em;
+}
+.ew-rubrics button + button:before {
+  content: "✦";
+  color: #9c5a2b;
+  font-size: 0.65em;
+  margin-right: 0.5em;
+}
+.ew-day {
+  display: block;
+  margin: 0.55em auto;
+  width: min(100%, 37vh);
+  color: #854611;
+}
+.ew-pair {
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+  color: #743219;
+}
+.app.native.emberwild .ew-shop label {
+  display: flex;
+  gap: 0.6em;
+  justify-content: center;
+  align-items: center;
+  margin: 0.68em auto;
+  color: var(--ink);
+  font: inherit;
+}
+.app.native.emberwild .ew-shop select {
+  padding: 0.16em 0.2em;
+  border: 0;
+  border-bottom: 1px solid #804a1b;
+  color: var(--ice);
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.ew-shop input {
+  cursor: pointer;
+  accent-color: #225244;
+}
+.ew-shop input[type="range"] {
+  width: 40%;
+  flex: 1;
+  min-width: 3em;
+  appearance: none;
+  height: 4px;
+  background: linear-gradient(#4e2d10, #d4a157);
+  box-shadow: 0 1px #fff1b7;
+}
+.ew-shop input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.13em;
+  height: 1.13em;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 33% 19%,
+    #fffcd4,
+    #ffc256 15%,
+    #7a4013 56%,
+    #452005
+  );
+  border: 1px solid #6a3b1c;
+  box-shadow: 0 2px 3px #45251299;
+}
+.ew-shop output {
+  min-width: 4.2em;
+  text-align: end;
+  color: #143c36;
+}
+.ew-shop input[type="checkbox"] {
+  width: 1.22em;
+  height: 1.22em;
+}
+.ew-shop details {
+  margin: 1em auto;
+}
+.ew-shop summary {
+  font-style: italic;
+}
+.ew-shop details p {
+  margin: 1em auto;
+}
+.app.native.emberwild .explorer {
+  font-size: calc(14px * var(--ew-scale));
+  padding-block: 4.3vh;
+}
+.app.native.emberwild
+  .explorer
+  :is(
+    .workspace,
+    .surface,
+    .catalog-body,
+    .catalog-pane,
+    .instrument,
+    .split > div,
+    .comparison,
+    .find,
+    .scope,
+    .scope small,
+    pre,
+    .directory-intro,
+    .metric-row,
+    .replaying
+  ) {
+  box-shadow: none;
+  border-radius: 0;
+  border-color: var(--line);
+  background: transparent;
+  scrollbar-color: #825022 transparent;
+  scrollbar-width: thin;
+  animation: none;
+}
+.app.native.emberwild
+  .explorer
+  :is(.instrument, .split > div, .comparison, .find) {
+  border: 0;
+  padding: 0.44em 0;
+}
+.app.native.emberwild .explorer :is(input, button, select) {
+  background: none;
+  color: #113f34;
+  border-radius: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  font: inherit;
+}
+.app.native.emberwild
+  .explorer
+  :is(.find, .catalog-scroll, .metric-row, .hierarchy) {
+  border-color: var(--line);
+  scrollbar-color: #80491b transparent;
+  scrollbar-width: thin;
+}
+.app.native.emberwild
+  .explorer
+  :is(
+    h2,
+    h3,
+    b,
+    label,
+    dt,
+    dd,
+    small,
+    p,
+    li,
+    span,
+    time,
+    .hierarchy,
+    .replaying,
+    .blank,
+    .find,
+    .directory-intro,
+    .scope small,
+    output,
+    pre,
+    strong
+  ) {
+  color: #482714;
+}
+.app.native.emberwild .explorer input::placeholder {
+  color: #5d3925;
+}
+.app.native.emberwild .explorer :is(button, select):hover,
+.app.native.emberwild .explorer .metric-row[data-selected="true"] {
+  background: linear-gradient(90deg, #ae562321, transparent);
+  color: #872f13;
+}
+.app.native.emberwild .explorer .workspace {
+  justify-content: center;
+  margin: 0 auto 0.4em;
+  border: 0;
+  gap: 0.24em;
+}
+.app.native.emberwild .explorer .workspace button {
+  font: italic 1.18em var(--leaf);
+  padding: 0.3em 0.62em;
+  border: none;
+}
+.app.native.emberwild .explorer button[aria-pressed="true"] {
+  color: #842809;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  background: none;
+}
+.app.native.emberwild .explorer .workspace button[aria-pressed="true"]:before {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  transform: rotate(45deg);
+  background: #903716;
+}
+.app.native.emberwild .explorer :is(.catalog-body, .split) {
+  display: block;
+  height: auto;
+}
+.app.native.emberwild .explorer .catalog-scroll {
+  flex: none;
+  height: 27vh;
+  min-height: 180px;
+}
+.app.native.emberwild .explorer .metric-row button {
+  border: 0;
+}
+.app.native.emberwild .explorer .scope {
+  background: repeating-linear-gradient(
+    0deg,
+    #6230163b 0 1px,
+    transparent 1px 20%
+  );
+  color: #184638;
+}
+.app.native.emberwild .explorer .scope svg {
+  filter: brightness(0.51) saturate(1.25);
+}
+.app.native.emberwild .explorer .instrument {
+  overflow: visible;
+}
+.app.native.emberwild :is(.diagnosticSheet, dialog.startup, dialog.worlds) {
+  --ice: #164637;
+  --soft: #583620;
+  --line: #80491b59;
+  --gold: #843a17;
+  --white: #382012;
+  color-scheme: light;
+  border: 7px double #8b5029;
+  border-radius: 6px 16px 8px 12px;
+  background: var(--vellum);
+  color: #382012;
+  box-shadow:
+    0 0 0 5px #532917,
+    0 18px 70px #030600bd;
+}
+.app.native.emberwild footer details .diagnosticSheet {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%) rotate(-0.7deg);
+  width: min(570px, 81vw);
+  max-height: 66vh;
+  padding: 24px;
+  scrollbar-width: thin;
+}
+.app.native.emberwild .diagnosticSheet :is(p, span, b, small, strong, div) {
+  color: inherit;
+}
+.app.native.emberwild
+  :is(dialog.startup, dialog.worlds)
+  :is(p, h2, h3, button, label, small, span, select) {
+  color: #4e2e19;
+  background: transparent;
+  border-color: var(--line);
+}
+.app.native.emberwild :is(dialog.startup, dialog.worlds) button:hover {
+  background: #69350814;
+  color: #173e32;
+}
+.app.native.emberwild .worlds > div button {
+  border: 0;
+  border-radius: 0;
+}
+.app.native.emberwild .worlds > div button[data-universe-option="emberwild"] {
+  color: #144335;
+}
+.app.native.emberwild .worlds > div button[data-universe-option="astral"] {
+  color: #302d61;
+}
+.app.native.emberwild .worlds > div button:is(:hover, [aria-pressed="true"]) {
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.app.native.emberwild.ew-contrast
+  :is(.ew-ledger, .ew-shop, .ew-index, .explorer, .ew-codex) {
+  background: #fff1cb;
+  color: #140b03;
+  --line: #281004;
+  --ice: #031d13;
+}
+.app.native.emberwild.ew-contrast
+  :is(.ew-choices, .ew-compass, .ew-heading, .status) {
+  color: #fff;
+  background: #071008f0;
+  border-radius: 8px;
+  padding: 5px;
+}
+@media (max-width: 1120px), (max-height: 660px) {
+  .app.native.emberwild .ew-choices {
+    bottom: 64px;
+    right: 14px;
+    font-size: 14px;
+    gap: 3px;
   }
-  .ew-rim h1 {
-    font-size: 22px;
+  .app.native.emberwild .ew-choices > label {
+    font-size: 0;
   }
-  .ew-rim .ew-choices {
+  .app.native.emberwild .ew-choices label select {
+    font-size: 13px;
+  }
+  .app.native.emberwild .ew-compass {
+    bottom: 4.5vh;
+    max-width: calc(100vw - 356px);
+    gap: 4px;
+    font-size: 14px;
+  }
+  .app.native.emberwild .ew-choices button:first-child:not(:only-child) {
+    padding: 7px 12px;
+  }
+  .app.native.emberwild .ew-heading {
+    top: 15px;
+  }
+}
+@media (max-width: 879px), (max-height: 569px) {
+  .app.native.emberwild {
+    --rose: 112px;
+  }
+  .app.native.emberwild .ew-rose {
+    left: 8px;
+    bottom: 19px;
+  }
+  .app.native.emberwild .ew-heading {
+    top: 16px;
+    left: 64px;
+  }
+  .app.native.emberwild .ew-heading h1 {
+    font-size: 23px;
+  }
+  .app.native.emberwild .ew-sprig,
+  .app.native.emberwild .status span {
+    display: none;
+  }
+  .app.native.emberwild .status {
+    top: 43px;
+    right: 18px;
+  }
+  .app.native.emberwild
+    :is(.ew-shop, .ew-ledger, .ew-index, .ew-codex, .explorer) {
+    padding: 4.5vh 4.6vw;
+  }
+  .app.native.emberwild .ew-folio[data-sheet="book"] ~ .ew-codex {
+    background: var(--vellum);
+  }
+  .app.native.emberwild .ew-choices {
+    right: 10px;
+    bottom: 56px;
+  }
+  .app.native.emberwild .ew-choices > button:first-child:not(:only-child) {
+    position: fixed;
+    bottom: 9vh;
+    right: 50%;
+    transform: translateX(50%);
+  }
+  .app.native.emberwild .ew-compass {
+    max-width: calc(100vw - 305px);
+    left: 47%;
+    bottom: 4vh;
+    line-height: 1.1;
+  }
+  .app.native.emberwild .ew-compass button {
+    padding-block: 4px;
+  }
+  .app.native.emberwild .ew-pause {
+    right: 136px;
+    bottom: 10px;
+  }
+  .app.native.emberwild .filmControls {
+    right: 55px;
+    bottom: 12px;
+  }
+  .app.native.emberwild footer > details {
+    right: 12px;
+    bottom: 10px;
+  }
+  .app.native.emberwild .ew-soft {
+    font-size: 10px;
+  }
+  .app.native.emberwild .ew-failure,
+  .app.native.emberwild .ew-alert {
     font-size: 12px;
+    max-width: 36%;
+    top: 8px;
+    padding: 3px 8px;
   }
+}
+
+.app.native.emberwild .explorer .comparison .lane strong {
+  filter: brightness(0.45) saturate(1.7);
+}
+.app.native.emberwild .explorer .lane .scope {
+  height: clamp(85px, 12vh, 175px);
+}
+.app.native.emberwild .explorer .scope small {
+  background: #fff1c7cc;
+}
+.app.native.emberwild .explorer :is(.comparison, .split > div) {
+  overflow: visible;
+}
+.app.native.emberwild .explorer .directory-intro {
+  padding: 1em;
+  border: 0;
+}
+.app.native.emberwild .ew-ledger > .ew-line:last-child,
+.app.native.emberwild .ew-shop > .ew-open:last-child {
+  margin-bottom: 1em;
+}
+.app.native.emberwild .ew-codex {
+  padding-block: 4.45vh;
+}
+.app.native.emberwild .ew-ledger,
+.app.native.emberwild .ew-shop,
+.app.native.emberwild .explorer {
+  scroll-padding-block: 6vh;
+}
+.app.native.emberwild .ew-heading,
+.app.native.emberwild .ew-choices,
+.app.native.emberwild .ew-rose {
+  user-select: none;
 }

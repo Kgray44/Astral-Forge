@@ -101,10 +101,240 @@ function castings(parent) {
   }
 }
 
-function panel(parent, x, y, z, width, height, ink, paper, leaf = 0) {
+// One enamel face on the oak clock. Its horizontal scale follows the Core
+// timestamp in seconds. Neither wheel phase nor render cadence advances it.
+function waterClock(parent) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 400;
+  const ctx = canvas.getContext("2d");
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const face = new T.MeshStandardMaterial({
+    map,
+    color: 0x737668,
+    roughness: 0.83,
+    emissiveMap: map,
+    emissive: 0xe8ecd9,
+  });
+  put(parent, new T.PlaneGeometry(3.55, 1.395), face, 0, 1.65, 0.151);
+  const gold = "#ffcf73",
+    light = "#fff0c5",
+    mint = "#85ffe5";
+  const glaze = ctx.createLinearGradient(0, 0, 100, 400);
+  glaze.addColorStop(0, "#183c34");
+  glaze.addColorStop(0.6, "#061b20");
+  glaze.addColorStop(1, "#0d2926");
+  function etch(color, width, path) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    path();
+    ctx.stroke();
+  }
+  function line(x1, y1, x2, y2) {
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  }
+  function text(word, x, y, color, size, width, align = "center") {
+    ctx.textAlign = align;
+    ctx.font = "bold " + size + "px Georgia, serif";
+    ctx.fillStyle = color;
+    ctx.fillText(word, x, y, width);
+  }
+  function ground() {
+    ctx.fillStyle = glaze;
+    ctx.fillRect(0, 0, 1024, 400);
+    ctx.textBaseline = "middle";
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.strokeStyle = "#c79145";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(11, 11, 1002, 378);
+    etch(gold, 3, () => {
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1]) {
+          const x = sx === 1 ? 22 : 1002,
+            y = sy === 1 ? 22 : 378;
+          line(x + sx * 61, y, x + sx * 16, y + sy * 16);
+          ctx.lineTo(x, y + sy * 61);
+        }
+    });
+  }
+
+  const left = 146,
+    right = 955,
+    top = 114,
+    floor = 298;
+  function plot(samples, end, unit) {
+    let lo = 0,
+      hi = unit === "%" || unit === "°C" ? 100 : 0;
+    for (const p of samples) {
+      if (p.value == null) continue;
+      lo = Math.min(lo, p.value);
+      hi = Math.max(hi, p.value);
+    }
+    // A labelled, linear scale for rate and power. Keep quiet links legible
+    // without rounding nonzero values down to zero.
+    if (hi === 0) hi = 1;
+    const step = 10 ** Math.floor(Math.log10(hi));
+    const ceiling = Math.ceil(hi / step) * step;
+    if (Number.isFinite(ceiling) && ceiling >= hi) hi = ceiling;
+    lo = Math.floor(lo);
+    const X = (age) => right - ((right - left) * age) / 30;
+    const Y = (value) => floor - (floor - top) * ((value - lo) / (hi - lo));
+    etch("#577257", 2, () => {
+      for (let i = 1; i <= 4; i++)
+        line(left, floor - 46 * i, right, floor - 46 * i);
+      for (let i = 0; i <= 30; i += 5) line(X(i), top, X(i), floor);
+    });
+    etch(gold, 4, () => {
+      line(left - 8, top, left, top);
+      ctx.lineTo(left, floor);
+      ctx.lineTo(right + 7, floor);
+      for (let i = 0; i <= 30; i++)
+        line(X(i), floor, X(i), floor + (i % 5 ? 6 : 14));
+    });
+    text(String(+hi.toPrecision(5)), left - 16, top, gold, 44, 95, "right");
+    text(unit, left - 16, 205, light, 40, 102, "right");
+    text(String(lo), left - 16, floor, gold, 44, 95, "right");
+    text("−30 s", left, 348, light, 44, 180);
+    text("−15 s", X(15), 348, light, 44, 155);
+    text(
+      new Date(end * 1000).toISOString().slice(11, 19) + " UTC",
+      right,
+      348,
+      light,
+      42,
+      301,
+      "right",
+    );
+
+    // A solitary reading leaves a point. A break precedes the flagged
+    // sample, matching the Astral trace and preserving true zero.
+    etch(mint, 8, () => {
+      let previous;
+      for (const { t, value, gap } of samples) {
+        if (value == null) {
+          previous = undefined;
+          continue;
+        }
+        const x = X(end - t),
+          y = Y(value);
+        if (previous == null || gap || t <= previous || t - previous > 2.4) {
+          // Canvas implementations may discard a zero-length subpath.
+          ctx.fillStyle = mint;
+          ctx.fillRect(x - 4, y - 4, 8, 8);
+          ctx.moveTo(x, y);
+        }
+        ctx.lineTo(x, y);
+        previous = t;
+      }
+    });
+    etch(gold, 4, () => {
+      for (const p of samples) {
+        if (!p.gap) continue;
+        const x = X(end - p.t);
+        line(x - 6, top - 13, x, top - 5);
+        ctx.lineTo(x + 6, top - 13);
+      }
+    });
+    const last = samples.at(-1);
+    if (last.value != null) {
+      const y = Y(last.value);
+      etch(light, 7, () => {
+        line(right, y - 10, right + 10, y);
+        ctx.lineTo(right, y + 10);
+        ctx.lineTo(right - 10, y);
+        ctx.lineTo(right, y - 10);
+      });
+    }
+  }
+
+  let previousKey,
+    priorTrace,
+    priorChannel,
+    priorMetric,
+    priorQuality,
+    priorTime;
+  return (trace, channel, relic) => {
+    const { metric, quality, observed } = relic ?? {};
+    // Smoothing can replace the relic wrapper on every draw. The immutable
+    // metric and its trace change only at publication or channel selection.
+    if (
+      previousKey &&
+      trace === priorTrace &&
+      channel === priorChannel &&
+      metric === priorMetric &&
+      quality === priorQuality &&
+      observed === priorTime
+    )
+      return;
+    priorTrace = trace;
+    priorChannel = channel;
+    priorMetric = metric;
+    priorQuality = quality;
+    priorTime = observed;
+    const unit = metric?.unit;
+    const label = relic?.label ?? channel ?? "Water clock";
+    const end = trace?.at(-1)?.t;
+    const valid = (n) =>
+      Number.isFinite(n) &&
+      (unit === "°C" || n >= 0) &&
+      (unit !== "%" || n <= 100);
+    const trusted = ["Measured", "Derived", "Estimated"].includes(quality);
+    const live =
+      trusted && unit && Number.isFinite(observed) && valid(metric.value);
+    const samples = [];
+    if (live && Number.isFinite(end) && Math.abs(end) <= 8.64e12) {
+      let breakNext = false;
+      for (const row of trace) {
+        if (!Number.isFinite(row.t) || row.t < end - 30 || row.t > end) {
+          breakNext = true;
+          continue;
+        }
+        samples.push({
+          t: row.t,
+          gap: row.gap || breakNext,
+          value: valid(row[channel]) ? row[channel] : null,
+        });
+        breakNext = false;
+      }
+    }
+    const key = JSON.stringify([
+      channel,
+      label,
+      quality,
+      live && relic.reading,
+      unit,
+      samples,
+    ]);
+    if (previousKey === key) return;
+    previousKey = key;
+    ground();
+    if (samples.some((s) => s.value != null)) {
+      text(label, 62, 62, gold, 58, 299, "left");
+      text(relic.reading, 518, 62, mint, 60, 309);
+      text(quality, 962, 62, light, 48, 275, "right");
+      plot(samples, end, unit);
+    } else {
+      text(label + (unit ? " · " + unit : ""), 512, 140, gold, 70, 880);
+      text(
+        (!trusted && quality) || "Awaiting readings",
+        512,
+        251,
+        light,
+        57,
+        880,
+      );
+    }
+    map.needsUpdate = true;
+  };
+}
+
+function panel(parent, x, y, z, width, height, ink, paper, leaf) {
   const canvas = document.createElement("canvas");
   canvas.width = 768;
-  canvas.height = leaf ? 704 : 384;
+  canvas.height = 704;
   const ctx = canvas.getContext("2d"),
     h = canvas.height;
   const map = new T.CanvasTexture(canvas);
@@ -113,15 +343,10 @@ function panel(parent, x, y, z, width, height, ink, paper, leaf = 0) {
     map,
     roughness: 0.86,
     emissiveMap: map,
-    emissive: leaf ? 0x998975 : 0xcacfbd,
+    emissive: 0x998975,
   });
-  const surface = new T.PlaneGeometry(
-    width,
-    height,
-    leaf ? 24 : 1,
-    leaf ? 5 : 1,
-  );
-  if (leaf) {
+  const surface = new T.PlaneGeometry(width, height, 24, 5);
+  {
     const p = surface.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const u = 0.5 + (leaf * p.getX(i)) / width;
@@ -161,10 +386,10 @@ function panel(parent, x, y, z, width, height, ink, paper, leaf = 0) {
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, 768, h);
     const next = random(leaf === 1 ? 31 : 57);
-    ctx.fillStyle = leaf ? "#70411e19" : "#aaa4761c";
+    ctx.fillStyle = "#70411e19";
     for (let i = 0; i < 530; i++)
       ctx.fillRect(next() * 768, next() * h, next() * 7, 1 + next() * 3);
-    ctx.strokeStyle = leaf ? "#986928" : "#d9b767";
+    ctx.strokeStyle = "#986928";
     ctx.lineWidth = 3;
     ctx.strokeRect(24, 24, 720, h - 48);
     ctx.lineWidth = 1.5;
@@ -186,28 +411,15 @@ function panel(parent, x, y, z, width, height, ink, paper, leaf = 0) {
     lines.forEach((line, i) => {
       ctx.font =
         i === 0
-          ? leaf
-            ? "bold 65px Georgia"
-            : "bold 54px Georgia"
+          ? "bold 65px Georgia"
           : i === 1
-            ? leaf
-              ? "italic 60px Georgia"
-              : "49px Georgia"
-            : leaf
-              ? "43px Georgia"
-              : "49px Georgia";
-      ctx.fillText(
-        line,
-        384,
-        h * (leaf ? 0.27 + i * 0.22 : 0.258 + i * 0.24),
-        635,
-      );
+            ? "italic 60px Georgia"
+            : "43px Georgia";
+      ctx.fillText(line, 384, h * (0.27 + i * 0.22), 635);
     });
-    if (leaf) {
-      ctx.font = "52px Georgia";
-      ctx.fillStyle = "#96532b";
-      ctx.fillText("❧", 384, h * 0.853, 125);
-    }
+    ctx.font = "52px Georgia";
+    ctx.fillStyle = "#96532b";
+    ctx.fillText("❧", 384, h * 0.853, 125);
     map.needsUpdate = true;
     return true;
   };
@@ -376,7 +588,7 @@ export function createLandmarks(scene) {
     for (const y of [0.881, 2.42])
       plate(river, brass, side * 1.73, y, 0.17, 0.065, 0.053);
   }
-  const clock = panel(river, 0, 1.65, 0.151, 3.55, 1.395, "#f6e6bb", "#16302a");
+  const clock = waterClock(river);
   castings(river);
 
   // Gilt signatures follow the curve of the binding. The left page carries
@@ -663,13 +875,32 @@ export function createLandmarks(scene) {
   flatten(work);
   castings(bench);
 
-  let turn = 1;
+  let turn = 1,
+    target;
   return {
-    update({ page, time, weather, data, chapter, motion, dt }) {
+    update({
+      page,
+      time,
+      weather,
+      data,
+      chapter,
+      motion,
+      dt,
+      sheet,
+      trace,
+      channel = "busy",
+    }) {
       group.visible = page >= 2;
       river.visible = page === 2;
-      book.visible = page === 3;
+      book.visible = page === 3 && sheet !== "book";
       bench.visible = page === 4;
+      target = river.visible
+        ? river
+        : book.visible
+          ? lectern
+          : bench.visible
+            ? axis
+            : null;
       if (!group.visible) return;
       const sun = weather.sun;
       crystal.uniforms.time.value = time;
@@ -677,18 +908,10 @@ export function createLandmarks(scene) {
       crystal.uniforms.energy.value = 0.48 + 0.17 * sun;
       if (river.visible) {
         race.rotation.z = time * 0.23;
-        const entries = data.relics
-          .filter((r) => r.observed != null && r.metric.value != null)
-          .slice(0, 2);
         clock(
-          entries.length
-            ? [
-                "Present signals",
-                ...entries.map(
-                  (r) => r.label + "   " + r.reading + " · " + r.quality,
-                ),
-              ]
-            : ["Present signals", "Awaiting readings"],
+          trace,
+          channel,
+          data.relics.find((r) => r.id === channel),
         );
       }
       if (book.visible) {
@@ -706,6 +929,11 @@ export function createLandmarks(scene) {
         lens.rotation.y = time * 0.35;
       }
     },
-    dispose() {},
+    pick(ray) {
+      return !!(target && ray && ray.intersectObject(target, true).length);
+    },
+    dispose() {
+      target = null;
+    },
   };
 }

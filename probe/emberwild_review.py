@@ -107,12 +107,14 @@ def review(args):
                 errors.append(name + " overflow")
             if not page.evaluate("""() => {
                 const rect = sel => document.querySelector(sel)?.getBoundingClientRect();
-                const compass = rect('.ew-compass'), footer = rect('footer');
-                const chart = rect('.emberwild .signals.archive'), scene = rect('.ew-view');
+                const compass = rect('.ew-compass'), rose = rect('.ew-rose');
+                const sheet = rect('.emberwild :is(.signals.archive,.explorer,.ew-shop,.ew-ledger)');
                 const article = document.querySelector('.emberwild article');
-                return !(chart && scene && chart.top < scene.bottom - 1)
-                  && !(compass && footer && !document.querySelector('.ew-folio')
-                    && compass.bottom > footer.top + 1)
+                const clears = (a,b) => !a || !b || !a.width || !b.width
+                  || a.top >= b.bottom || a.bottom <= b.top || a.left >= b.right || a.right <= b.left;
+                const inside = box => !box || (box.left >= -1 && box.top >= -1
+                  && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1);
+                return inside(sheet) && inside(compass) && clears(compass,rose)
                   && !(article && article.scrollWidth > article.clientWidth + 1);
             }"""):
                 errors.append(name + " obstructed instruments")
@@ -191,11 +193,11 @@ def review(args):
             assert page.locator('.native[data-visible="true"] .status .on').count()
             page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
             page.wait_for_selector('[data-lifecycle="running"]')
-            # Center of the first carved plaque, in the fixed fixture's opening view.
+            # Center of the processor instrument, in the fixed fixture's opening view.
             canvas = page.locator(".ew-canvas canvas").bounding_box()
             page.mouse.click(
                 canvas["x"] + canvas["width"] / 3,
-                canvas["y"] + canvas["height"] * 0.21,
+                canvas["y"] + canvas["height"] * 0.276,
             )
             button("Details").click()
             assert page.get_by_label("Inspect artifact").input_value() == "busy"
@@ -211,10 +213,9 @@ def review(args):
         button("Archive").click()
         capture("archive", 1400)
         button("River").click()
-        capture("river", 1100)
-        button("Expand scene").click()
         capture("waterwheel", 1100)
-        button("Show instruments").click()
+        button("Unroll register").click()
+        capture("river", 1100)
         page.get_by_role("group", name="Telemetry explorer").get_by_role(
             "button", name=re.compile(r"^Dashboard\s*[0-6]$")
         ).click()
@@ -228,9 +229,9 @@ def review(args):
         capture("dashboard", 1200)
         button("Chronicle").click()
         capture("chronicle", 1000)
-        button("Expand scene").click()
+        button("Close Chronicle").click()
         capture("book", 900)
-        button("Show instruments").click()
+        button("Read Chronicle").click()
         if args.hosted:
             button("Pin reference").click()
             page.get_by_label("Inspect recorded sample").press("Home")
@@ -249,6 +250,7 @@ def review(args):
         button("Workshop").click()
         capture("workshop", 1100)
         if args.hosted:
+            button("Sound").click()
             sound = page.get_by_label("Enable woodland audio")
             sound.check()
             page.get_by_role("slider", name=re.compile("^Ambience")).wait_for()
@@ -331,6 +333,7 @@ def review(args):
         capture("folio")
         assert not page.locator(".ew-canvas").count()
         button("Workshop").click()
+        button("Optics").click()
         page.get_by_role("slider", name=re.compile("^Text scale")).press("End")
         page.get_by_label("High contrast").check()
         button("Sanctuary").click()

@@ -56,6 +56,7 @@ import "./finish.css";
 import { useParallax } from "./parallax";
 import { Gallery, usePresentation } from "./universes/Gallery";
 import { Diagnostics } from "./universes/Diagnostics";
+import { Windrose } from "./universes/emberwild/Windrose";
 import { Experience } from "./universes/emberwild/Experience";
 import { initial } from "./universes/emberwild/Stage";
 import { bind, identity } from "./universes/emberwild/bindings";
@@ -396,6 +397,15 @@ function App() {
   }
   const selected = selection.id;
   const [transition, recordTransition] = useState<number | null>(null);
+  const [study, unfold] = useState(false);
+  const [singleLeaf, narrow] = useState(
+    () => innerWidth < 880 || innerHeight < 570,
+  );
+  useEffect(() => {
+    const size = () => narrow(innerWidth < 880 || innerHeight < 570);
+    window.addEventListener("resize", size);
+    return () => window.removeEventListener("resize", size);
+  }, []);
   const [chapter, annotate] = useState<SceneInput["chapter"]>();
   const [id, select] = useState("busy");
   const [drive, setDrive] = useState({ key: "", device: "" });
@@ -405,6 +415,7 @@ function App() {
   const [request, openSettings] = useState(0);
   const [powerLane, setPowerLane] = useState<string>();
   function observation() {
+    unfold(true);
     setPowerLane(undefined);
     openSettings((v) => v + 1);
     go(2);
@@ -560,13 +571,18 @@ function App() {
         !film.opening &&
         !document.querySelector("dialog[open]")
       ) {
-        if (wild && selected && page < 2) focusRelic("");
+        const notes = document.querySelector<HTMLDetailsElement>(
+          "footer details[open]",
+        );
+        if (wild && notes) notes.open = false;
+        else if (wild && page === 2 && study) unfold(false);
+        else if (wild && selected && page < 2) focusRelic("");
         else go(0);
       }
     };
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
-  }, [!!film.opening, wild, selected, page]);
+  }, [!!film.opening, wild, selected, page, study]);
   useParallax(!wild && film.depth && animate && !flat && page < 2);
   function explore(node: Node) {
     pickAstral(true);
@@ -585,6 +601,7 @@ function App() {
   const manifest = universes[p.universe];
   function switchTo(universe: Universe) {
     if (universe === p.universe) return;
+    if (page === 2 && universe === "emberwild") unfold(true);
     const at = performance.now();
     if (page === 4) go(0);
     if (universe === "emberwild" && (astralPick || (!selected && page === 1))) {
@@ -629,7 +646,9 @@ function App() {
       className={
         "app native " +
         (wild
-          ? "emberwild " + (p.contrast ? "ew-contrast " : "")
+          ? "emberwild " +
+            (singleLeaf ? "ew-leaf-only " : "") +
+            (p.contrast ? "ew-contrast " : "")
           : film.depth
             ? "spatial-ui "
             : "") +
@@ -647,6 +666,7 @@ function App() {
             : "suspended"
       }
       data-universe={p.universe}
+      data-wild-page={wild ? page : undefined}
       data-profile={p.profile}
       data-visible={visible}
       style={{ ...atmosphere, "--ew-scale": p.scale / 100 } as CSSProperties}
@@ -669,28 +689,41 @@ function App() {
           />
         </div>
         <Gallery p={p} choose={switchTo} saveError={failure} />
-        <nav aria-label="Observatory">
-          {pages.map((name, i) => {
-            const Icon = icons[i];
-            return (
-              <button
-                key={name}
-                aria-pressed={page === i}
-                onClick={() => {
-                  openSettings(0);
-                  setPowerLane(undefined);
-                  if (i === 3 && graphicsMode && gpuFocus) select(n.key);
-                  go(i);
-                }}
-              >
-                <Icon />
-                {wild
-                  ? ["Sanctuary", "Archive", "River", "Chronicle"][i]
-                  : name}
-              </button>
-            );
-          })}
-        </nav>
+        {wild ? (
+          <Windrose
+            page={page}
+            travel={(i) => {
+              setPowerLane(undefined);
+              openSettings(0);
+              unfold(false);
+              if (i === 3 && graphicsMode && gpuFocus) select(n.key);
+              go(i);
+            }}
+          />
+        ) : (
+          <nav aria-label="Observatory">
+            {pages.map((name, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={name}
+                  aria-pressed={page === i}
+                  onClick={() => {
+                    openSettings(0);
+                    setPowerLane(undefined);
+                    if (i === 3 && graphicsMode && gpuFocus) select(n.key);
+                    go(i);
+                  }}
+                >
+                  <Icon />
+                  {wild
+                    ? ["Sanctuary", "Archive", "River", "Chronicle"][i]
+                    : name}
+                </button>
+              );
+            })}
+          </nav>
+        )}
         {wild && !reduce && !film.quiet && (
           <button
             className="ew-pause"
@@ -700,15 +733,7 @@ function App() {
             {still ? <Play /> : <Pause />}
           </button>
         )}
-        {wild && (
-          <button
-            className="ew-workshop"
-            aria-pressed={page === 4}
-            onClick={() => go(4)}
-          >
-            Workshop
-          </button>
-        )}
+
         {film.settings}
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>
@@ -731,6 +756,7 @@ function App() {
             <Experience
               input={{
                 page,
+                trace: frames,
                 data,
                 visible,
                 blurred,
@@ -742,9 +768,12 @@ function App() {
                 chapter,
               }}
               {...{ stage, notify, change, title, go, inspect, observation }}
+              study={study}
+              unfold={unfold}
               graphics={gpu}
               model={selected === focus ? model : undefined}
               powerLane={(key) => {
+                unfold(true);
                 openSettings(0);
                 setPowerLane(key);
                 go(2);
@@ -832,7 +861,7 @@ function App() {
             </div>
           )}
         </article>
-        {(!wild || page === 3) && page !== 2 && (
+        {!wild && page !== 2 && (
           <aside style={style}>
             <div className="kicker">
               <ScanLine />
@@ -996,13 +1025,10 @@ function App() {
             <button
               className="action"
               onClick={() => {
-                if (wild) selectArtifact(focus);
                 go(atlas ? 0 : 1);
               }}
             >
-              {wild ? (
-                "Explore in Archive"
-              ) : animate ? (
+              {animate ? (
                 <Light text={atlas ? "Return to core" : "Explore in Atlas"} />
               ) : atlas ? (
                 "Return to core"
@@ -1067,8 +1093,23 @@ function App() {
           there
         </span>
         <details>
-          <summary>Diagnostics</summary>
+          <summary title="Diagnostics">Diagnostics</summary>
           <div className="diagnosticSheet">
+            {wild && (
+              <p>
+                {rows.ac?.value == null
+                  ? "Power unknown"
+                  : rows.ac.value
+                    ? "AC"
+                    : "Battery"}{" "}
+                · {rows.charge?.value ?? "—"}%<br />
+                Sentinel · {error || s?.storage || "Starting"} · {s?.saved ?? 0}{" "}
+                saved · {s?.dropped ?? 0} dropped
+                <br />
+                {reduce ? "Reduced motion · " : ""}Close keeps Sentinel in tray
+                · Exit there
+              </p>
+            )}
             <Diagnostics {...{ stage, p, transition }} />
             <Inventory data={capabilities} />
             <p>

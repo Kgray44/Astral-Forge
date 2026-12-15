@@ -1,22 +1,59 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { createWoodland } from "./universes/emberwild/woodland.js";
+import { createWoodland, level } from "./universes/emberwild/woodland.js";
 import { grove, shelf } from "./universes/emberwild/relics.js";
 
-// CPU-side resources only. No WebGL or rasterization claims. Treat every leaf spray as
-// opaque in this test so alpha cutouts cannot conceal a broken sightline.
-function canopyStub() {
-  const context = new Proxy({}, { get: () => () => {} });
-  return { getContext: () => context };
-}
+import { sockets } from "./universes/emberwild/relics-instruments.js";
+import { brook, bank } from "./universes/emberwild/woodlandAir.js";
 
+// CPU-side resources only. No WebGL or rasterization claims.
 // Samples the text areas of the Sanctuary and Archive tablets in the
 // overview camera. The lens aspect has no effect on these world-space rays.
-const anchors = [
-  ...grove.map(([x, y], pair) => [x, y, 0.5 + 0.15 * Math.cos(pair * 2)]),
-  ...shelf.map(([x, y]) => [x, y, 0.56]),
-];
+const anchors = [...grove, ...shelf];
+
+test("Footings stay on the dry apron and the stream clears the workbench", () => {
+  for (let k = -54; k <= 54; k++) {
+    const x = k * 0.1;
+    assert.ok(brook(x) - bank(x) * 1.06 > 1.65);
+  }
+  for (const [x, z] of sockets)
+    for (const sign of [-1, 1]) {
+      for (const [u, v] of [
+        [0, 0],
+        [0.37, 0],
+        [-0.37, 0],
+        [0, 0.37],
+        [0, -0.37],
+      ]) {
+        const y = level(x * sign + u, z + v);
+        assert.ok(y >= 0 && y < 0.03);
+      }
+    }
+});
+
+function gravelContacts(scene, ground) {
+  const stones = scene.children.find(
+    (m) => m.isInstancedMesh && m.material.map?.isDataTexture,
+  );
+  assert.ok(stones?.count >= 8);
+  const matrix = new T.Matrix4();
+  const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, -1, 0));
+  const center = new T.Vector3();
+  const scale = new T.Vector3();
+  for (let i = 0; i < 8; i++) {
+    stones.getMatrixAt(i, matrix);
+    center.setFromMatrixPosition(matrix);
+    scale.setFromMatrixScale(matrix);
+    ray.ray.origin.set(center.x, 20, center.z);
+    const [hit] = ray.intersectObject(ground, false);
+    assert.ok(
+      hit &&
+        Math.abs(hit.point.y - center.y - (0.019 + 0.135 * scale.x)) < 0.0001,
+    );
+  }
+}
+
 function sightlines(scene) {
   const origin = new T.Vector3(0, 3.25, 10);
   const opaque = scene.children.filter(
@@ -59,7 +96,6 @@ for (const tier of [0, 1, 2, 3]) {
       " keeps sightlines and bounded seasonal resources",
     () => {
       const scene = new T.Scene();
-      const canvas = canopyStub();
       const budget = {
         tier,
         detail: tier,
@@ -71,7 +107,7 @@ for (const tier of [0, 1, 2, 3]) {
         reflections: tier > 0,
         occlusion: true,
       };
-      const forest = createWoodland(scene, budget, canvas);
+      const forest = createWoodland(scene, budget);
       try {
         assert.ok(scene.children.length <= 12);
         const original = scene.children.map((obj) => obj.geometry.uuid);
@@ -92,8 +128,24 @@ for (const tier of [0, 1, 2, 3]) {
                 (obj.count ?? 1)) /
               3;
         }
-        assert.ok(triangles <= [60000, 110000, 210000, 300000][tier]);
+        const ceiling = [60000, 110000, 210000, 300000][tier];
+        assert.ok(
+          triangles <= ceiling,
+          "Grove triangles " + triangles + " exceed " + ceiling,
+        );
+        const ground = scene.children.find((m) => m.material.aoMap);
+        assert.ok(ground?.material.aoMap.isDataTexture);
+        const atlas = ground.material.aoMap.image;
+        assert.equal(atlas.width, [128, 256, 384, 512][tier]);
+        for (const [x, z] of sockets)
+          for (const side of [-1, 1]) {
+            const u = Math.floor(((x * side + 10) * atlas.width) / 20);
+            const v = Math.floor(((z + 8) * atlas.height) / 14);
+            assert.ok(atlas.data[4 * (u + v * atlas.width) + 1] < 65);
+          }
+        assert.ok(scene.children.every((obj) => !obj.material.alphaTest));
         sightlines(scene);
+        gravelContacts(scene, ground);
         // The rock and tree shaders should receive distinct height fields
         // from the same texture. Verify binding before any GPU submission.
         const surfaces = new Set(
@@ -114,6 +166,7 @@ for (const tier of [0, 1, 2, 3]) {
         for (const n of [0, 1, 0.5, 0]) {
           forest.update({
             time: n,
+            page: n === 0 ? 0 : 2,
             weather: { sun: n, rain: n, snow: n, autumn: n, warmth: n, fog: n },
             data: { wind: n, activity: n },
             intensity: 1,
@@ -124,6 +177,7 @@ for (const tier of [0, 1, 2, 3]) {
           );
           assert.ok(forest.particles <= [0, 360, 780, 1500][tier]);
           for (const u of inputs) {
+            assert.equal(u.socketShade.value, n === 0 ? 1 : 0);
             assert.equal(u.day.value, n);
             assert.equal(u.rain.value, n);
             assert.equal(u.breeze.value, n);
@@ -133,7 +187,6 @@ for (const tier of [0, 1, 2, 3]) {
       } finally {
         forest.dispose();
         assert.equal(forest.particles, 0);
-        assert.equal(canvas.width, 1);
       }
     },
   );

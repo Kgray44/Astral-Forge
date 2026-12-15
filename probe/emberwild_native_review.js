@@ -121,6 +121,8 @@
       const ms = Number(canvas().dataset.selectionMs);
       check(Number.isFinite(ms) && ms >= 0 && ms < 18000);
       button("Workshop").click();
+      await wait(() => button("View bench"));
+      button("View bench").click();
       await capture(3, 4);
       step = "folio";
       button("Folio").click();

@@ -62,6 +62,8 @@ export type Weather = {
   light: number; // 0.5..1.5
 };
 export type Frame = {
+  journal?: boolean;
+  detailPage?: number;
   time: number;
   dt: number; // accumulated animation seconds and delta
   motion: boolean;

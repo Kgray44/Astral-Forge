@@ -8,6 +8,7 @@ import {
 import { createWoodland } from "./woodland.js";
 import { createRelics } from "./relics.js";
 import { createLandmarks } from "./landmarks.js";
+import { manuscript } from "./manuscript.js";
 import { smooth } from "./bindings.ts";
 
 // Low-resolution, analytic sky probe. The open canopy gives copper a broken rim.
@@ -148,6 +149,9 @@ export function mount(canvas, input, budget, report, fail) {
     tint = new T.Color();
   const intervals = [],
     costs = [];
+  const host = canvas.closest(".emberwild");
+  const artifact = new T.Sphere(new T.Vector3(0, 2.52, 0), 0.95);
+  let desk;
   let renderer, environment, forest, relics, landmarks, timer, observer;
   let gl,
     fence,
@@ -175,6 +179,7 @@ export function mount(canvas, input, budget, report, fail) {
   function dispose() {
     if (stopped) return;
     stopped = true;
+    host.removeAttribute("data-manuscript");
     clearTimeout(wakeup);
     cancelAnimationFrame(request);
     observer?.disconnect();
@@ -231,6 +236,7 @@ export function mount(canvas, input, budget, report, fail) {
     }
     changed ||=
       input.page !== value.page ||
+      input.sheet !== value.sheet ||
       input.selected !== value.selected ||
       input.heart !== value.heart;
     const returning = !input.visible && value.visible;
@@ -257,7 +263,13 @@ export function mount(canvas, input, budget, report, fail) {
       1 - ((e.clientY - r.top) * 2) / r.height,
     );
     ray.setFromCamera(pointer, camera);
-    return input.page < 2 ? relics.pick(ray) : null;
+    if (input.page >= 2) return landmarks.pick(ray) ? "@operate" : null;
+    return (
+      relics.pick(ray) ??
+      (input.page === 0 && !input.selected && ray.ray.intersectsSphere(artifact)
+        ? "@operate"
+        : null)
+    );
   }
 
   function setup() {
@@ -323,7 +335,10 @@ export function mount(canvas, input, budget, report, fail) {
     on("pointerup", (e) => {
       if (drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 7) {
         const id = hit(e);
-        if (id && id === drag[2]) input.select(id);
+        if (id && id === drag[2]) {
+          if (id === "@operate") input.operate?.();
+          else input.select(id);
+        }
       }
       drag = null;
     });
@@ -340,7 +355,8 @@ export function mount(canvas, input, budget, report, fail) {
     fill.position.set(2, 5, 6);
     scene.background = new T.Color();
     scene.fog = new T.FogExp2();
-    scene.add(sun, hemisphere, fill);
+    scene.add(sun, hemisphere, fill, camera);
+    desk = manuscript(camera, host);
     if (budget.reflections) {
       environment = probe(renderer);
       scene.environment = environment.texture;
@@ -480,6 +496,11 @@ export function mount(canvas, input, budget, report, fail) {
         data,
         intensity: p.strength / 100,
         chapter: input.chapter,
+        journal: input.journal,
+        detailPage: input.detailPage,
+        sheet: input.sheet,
+        trace: input.trace,
+        channel: input.channel,
       };
       forest.update(frame);
       relics.update(frame);
@@ -495,8 +516,14 @@ export function mount(canvas, input, budget, report, fail) {
         target.set(0, 2.28, 0);
         eye.set(1.55, 2.69, 6.48);
       } else if (input.page >= 2) {
-        target.set(input.page === 2 ? -1 : 0, 1.7, 0);
-        eye.set(input.page === 2 ? 1.6 : 0, 3.1, 6.4);
+        const river = input.page === 2;
+        const bench = input.sheet === "bench" && width >= 880 && height >= 570;
+        target.set(river ? -0.92 : bench ? 1.43 : 0, river ? 1.4 : 1.7, 0);
+        eye.set(
+          river ? 1.6 : bench ? 2.82 : 0,
+          river ? 3.65 : 3.1,
+          river ? 7.65 : 6.4,
+        );
       } else {
         target.set(0, 2.45, 0);
         eye.set(0, 3.25, 10);
@@ -505,6 +532,7 @@ export function mount(canvas, input, budget, report, fail) {
       camera.position.lerp(eye, ease);
       aim.lerp(target, ease);
       camera.lookAt(aim);
+      desk(frame, width, height);
       const gpuMs = timer.sample(
         () => renderer.render(scene, camera),
         frames % 12 === 0,

@@ -19,7 +19,7 @@ Parallel ownership within ui/universes/emberwild is woodland.js for environment,
 
 ## Delivery record
 
-[PR #36](https://github.com/Kgray44/Astral-Forge/pull/36) integrates the Spatial renderer in #35, the tray comparison in #34, the Spatial tour in #37, the independent discharge comparison in #38 and the pacing tools in #39 and #40. See [architecture and art](../design/presentation-universes.md) and [observations](../evidence/emberwild.md). Keep the current check results and later measurements on the PR with the tested commit. A pass on a hosted runner is limited to that runner.
+[PR #36](https://github.com/Kgray44/Astral-Forge/pull/36) integrates the Spatial renderer in #35, the tray comparison in #34, the Spatial tour in #37, the independent discharge comparison in #38 the pacing tools in #39 and #40, disk-backed restart in #41 and the supervised Faults changes in #42–44. The second visual pass replaces the shell with a brass compass, gives every instrument a mounting, cuts the changed digits along individual strokes and moves the chart and controls onto the water clock, bound leaves, scrolls and an almanac. See [architecture and art](../design/presentation-universes.md) and [observations](../evidence/emberwild.md). Keep the current check results and later measurements on the PR with the tested commit. A pass on a hosted runner is limited to that runner.
 
 | Work | Status and evidence | Open verification |
 |---|---|---|

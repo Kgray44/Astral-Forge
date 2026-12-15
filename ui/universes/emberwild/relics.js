@@ -1,13 +1,16 @@
 import * as T from "three";
 import { add, carving, cos, finish, granite, sin, vec } from "./relics-mesh.js";
 import { createHeart } from "./relics-heart.js";
-import { createTablet, inspector } from "./relics-stone.js";
+import { stands } from "./relics-instruments.js";
+export { sockets } from "./relics-instruments.js";
+import { toolpaths } from "./relics-etch.js";
+import { createTablet, inspector, closeView } from "./relics-stone.js";
 
 export const shelf = [
-  [1.91, 3.75],
-  [4.4, 3.75],
-  [1.91, 1.57],
-  [4.4, 1.57],
+  [1.91, 3.75, 0.56],
+  [4.4, 3.75, 0.56],
+  [1.91, 1.57, 0.56],
+  [4.4, 1.57, 0.56],
 ];
 // The archive shares the grove's back wall. Move the seal behind two
 // bookcases so alcoves stay directly accessible through the same camera.
@@ -163,10 +166,10 @@ function threads(parent, budget) {
 }
 
 export const grove = [
-  [2.12, 4.47],
-  [4.36, 3.44],
-  [4.35, 1.67],
-  [2.05, 0.88],
+  [2.38, 4.25, -0.92],
+  [4.37, 3.21, -0.32],
+  [4.14, 1.44, 0.42],
+  [2.08, 1.22, 1.19],
 ];
 export function createRelics(scene, budget) {
   const root = new T.Group(),
@@ -181,12 +184,17 @@ export function createRelics(scene, budget) {
   });
   const materials = {
     grain,
+    paths: toolpaths(),
     rock: finish(grain),
     bronze: finish(grain, true),
     fire,
   };
   const seal = createHeart(shrine, budget, materials);
   const alcoves = apse(root, materials);
+  const feet = stands(root, grove, materials, budget.detail);
+  const inspectionLight = new T.PointLight(0xffcd88, 0, 3.8, 2);
+  inspectionLight.position.set(-0.08, 3.45, 3.21);
+  root.add(inspectionLight);
   const slots = Array.from({ length: 8 }, (_, i) =>
     createTablet(root, budget, materials, i),
   );
@@ -196,7 +204,6 @@ export function createRelics(scene, budget) {
   const targets = [];
   let particles = 0,
     hover = null,
-    raised = 0,
     selected = "",
     archive = null,
     aisle = 0;
@@ -225,35 +232,33 @@ export function createRelics(scene, budget) {
       shrine.position.z = -2.15 * reveal;
       shrine.scale.setScalar(1 - 0.22 * reveal);
       seal(frame);
-      if (frame.selected !== selected) {
-        raised = 0;
-        selected = frame.selected;
-      }
-      raised = frame.motion ? Math.min(1, raised + frame.dt * 2.65) : 1;
-      const progress = raised * raised * (3 - 2 * raised);
+      feet.visible = reveal < 1;
+      feet.position.y = -4.95 * reveal;
+      feet.position.z = -1.62 * reveal;
+      selected = frame.selected;
+      inspectionLight.intensity = selected ? 1.09 : 0;
       const rows = frame.data.relics;
       targets.length = 0;
-      let record, anchor;
+      let record;
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i],
           d = rows[i],
           pair = i >> 1;
-        const [x, y] = grove[pair];
+        const [x, y, z] = grove[pair];
         const side = i % 2 === 0 ? -1 : 1;
         home.set(
           T.MathUtils.lerp(x, shelf[pair][0], reveal) * side,
           T.MathUtils.lerp(y, shelf[pair][1], reveal),
-          T.MathUtils.lerp(0.5 + 0.15 * cos(pair * 2), 0.56, reveal),
+          T.MathUtils.lerp(z, shelf[pair][2], reveal),
         );
-        slot.update(frame, d, hover, home, selected ? progress * 1.27 : 0);
+        slot.update(frame, d, hover, home);
         if (!d) continue;
-        targets.push(slot.plate);
+        targets.push(...slot.parts);
         if (d.id === selected) {
           record = d;
-          anchor = slot.group.position;
         }
       }
-      inspect(record, anchor, progress, targets);
+      inspect(frame, record, targets);
       particles = wisps(frame, slots);
       materials.rock.roughness = 0.97 - 0.34 * frame.weather.rain;
       materials.rock.color.set(0xffffff).lerp(ice, frame.weather.snow);
@@ -267,7 +272,9 @@ export function createRelics(scene, budget) {
       return hover;
     },
     focus(id) {
-      return slots.find((s) => s.id === id)?.group.position ?? null;
+      const slot = slots.find((s) => s.id === id);
+      if (!slot || !id) return null;
+      return id === selected ? closeView : slot.group.position;
     },
     dispose() {
       targets.length = 0;

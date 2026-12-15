@@ -10,7 +10,7 @@ concurrency:
 jobs:
   synthetic-review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +27,7 @@ jobs:
       - run: python -m pip install playwright==1.59.0
       - run: python -m playwright install --only-shell chromium
       - run: python probe/emberwild_review.py --hosted --film --folder captures/synthetic
-        timeout-minutes: 5
+        timeout-minutes: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:

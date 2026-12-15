@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,7 +7,6 @@ import {
   X,
   BookOpen,
   ArrowRight,
-  Settings2,
   BatteryCharging,
   Cpu,
   HardDrive,
@@ -69,6 +68,8 @@ type Props = {
   stage: StageState;
   notify: Dispatch<SetStateAction<StageState>>;
   title: string;
+  study: boolean;
+  unfold: (open: boolean) => void;
   change: Change;
   inspect: (key: string) => void;
   observation: () => void;
@@ -85,15 +86,22 @@ function Ledger({
   model,
   observation,
   powerLane,
-}: Pick<
+  detailPage,
+  turn,
+}: { detailPage: number; turn: (i: number) => void } & Pick<
   Props,
   "inspect" | "go" | "graphics" | "model" | "observation" | "powerLane"
 > & { r: Relic }) {
   const graphicsDevice =
     ["gpu", "igpu", "thermal"].includes(r.family) || r.id === "gpuWatts";
   return (
-    <div className="ew-ledger">
-      <h2>{r.label}</h2>
+    <div
+      className="ew-ledger"
+      role="region"
+      aria-label="Field journal"
+      tabIndex={0}
+    >
+      <h2>❧ {r.label}</h2>
       <p>
         {r.metric.name} · {r.metric.device}
       </p>
@@ -115,7 +123,26 @@ function Ledger({
           Open in Chronicle
         </button>
       )}
-      {r.details.map((d) => (
+      {r.details.length > 4 && (
+        <div className="ew-pages">
+          <button
+            aria-label="Previous set"
+            disabled={!detailPage}
+            onClick={() => turn(detailPage - 1)}
+          >
+            <ChevronLeft />
+          </button>{" "}
+          Leaf {detailPage + 1} of {Math.ceil(r.details.length / 4)}{" "}
+          <button
+            aria-label="Next set"
+            disabled={detailPage * 4 + 4 >= r.details.length}
+            onClick={() => turn(detailPage + 1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      {r.details.slice(detailPage * 4, detailPage * 4 + 4).map((d) => (
         <div key={d.key} className="ew-line">
           <span>
             {d.metric.name}
@@ -172,7 +199,30 @@ export function Experience(props: Props) {
   const { data, preferences: p, select, page, selected } = input;
   const [start, turn] = useState(0);
   const [details, expand] = useState(false);
-  const [full, setFull] = useState(false);
+  const [closed, closeBook] = useState(false);
+  const [channel, tune] = useState("busy");
+  const [leaf, turnLeaf] = useState(0);
+  const folio = p.folio || !!stage.failure;
+  const full = !folio && (page === 2 ? !props.study : closed);
+  const setFull = (value: boolean) =>
+    page === 2 ? props.unfold(!value) : closeBook(value);
+  useEffect(() => {
+    closeBook(false);
+    turnLeaf(0);
+    setPortrait(false);
+    expand(false);
+  }, [selected, page]);
+  useEffect(() => {
+    const leave = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeBook(false);
+        setPortrait(false);
+        expand(false);
+      }
+    };
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  }, []);
   const [portrait, setPortrait] = useState(false);
   const device = data.relics.find((r) => r.id === selected);
   const shelf = 8;
@@ -182,19 +232,58 @@ export function Experience(props: Props) {
   const first = index - (index % shelf);
   const stones = data.relics.slice(first, first + shelf);
   const overview = page < 2,
-    folio = p.folio || !!stage.failure,
     banner = page === 2 || page === 3;
   const heart = portrait && !device && page === 0 && !folio;
-  const sceneInput = {
+  const opened = overview && device && (folio || details || page === 1);
+  const detailPage = Math.min(
+    leaf,
+    Math.max(0, Math.ceil((device?.details.length ?? 0) / 4) - 1),
+  );
+  const sheet: SceneInput["sheet"] = opened
+    ? "ledger"
+    : page === 4 && !full
+      ? "bench"
+      : page === 3 && !full
+        ? "book"
+        : page === 2 && !full
+          ? "scroll"
+          : undefined;
+  const operate = () => {
+    if (page === 0 && !device) setPortrait(!portrait);
+    else if (page === 4)
+      change({
+        hour:
+          (
+            {
+              Dawn: "Midday",
+              Midday: "Sunset",
+              Sunset: "Night",
+              Night: "Dawn",
+            } as Record<string, "Dawn" | "Midday" | "Sunset" | "Night">
+          )[p.hour] ?? "Dawn",
+      });
+    else if (page === 2 || page === 3) setFull(!full);
+  };
+  const sceneInput: SceneInput = {
+    journal: !!opened,
+    detailPage,
+    sheet,
+    channel,
+    operate,
     ...input,
     heart,
     data: {
       ...data,
-      relics: heart ? [] : overview ? stones : data.relics.slice(0, 8),
+      relics: heart
+        ? []
+        : overview
+          ? stones
+          : page === 2
+            ? data.relics.filter((r) => r.id === channel)
+            : data.relics.slice(0, 8),
     },
     selected: overview && device ? selected : "",
   };
-  const opened = overview && device && (folio || details || page === 1);
   function shift(offset: number) {
     select("");
     turn(first + offset * shelf);
@@ -208,13 +297,16 @@ export function Experience(props: Props) {
         (opened || page === 4 ? " ew-with-book" : "")
       }
       data-route={page}
+      data-sheet={sheet ?? "none"}
+      data-folio={folio}
+      data-study={banner && !full}
     >
       <div className="ew-land">
         {!p.folio && (
           <Stage input={sceneInput} status={stage} notify={notify} />
         )}
         <div className="ew-rim">
-          <div>
+          <div className="ew-heading" data-tauri-drag-region="deep">
             <span className="ew-name">
               Emberwild <i /> {String(page + 1).padStart(2, "0")}
             </span>
@@ -250,28 +342,59 @@ export function Experience(props: Props) {
             </svg>
           </div>
           <div className="ew-choices">
-            {banner && !folio && (
-              <button aria-pressed={full} onClick={() => setFull((v) => !v)}>
-                {full ? "Show instruments" : "Expand scene"}
+            {(banner || page === 4) && !folio && (
+              <button aria-pressed={!full} onClick={() => setFull(!full)}>
+                {page === 4
+                  ? full
+                    ? "Open almanac"
+                    : "View bench"
+                  : page === 2
+                    ? full
+                      ? "Unroll register"
+                      : "Roll up register"
+                    : full
+                      ? "Read Chronicle"
+                      : "Close Chronicle"}
               </button>
             )}
-            {!p.folio && overview && <Quality {...{ p, change }} />}
+            {!folio && overview && <Quality {...{ p, change }} />}
             <button
               aria-pressed={p.folio}
               onClick={() => change({ folio: !p.folio })}
-              title="Switch the woodland or flat view"
+              title="Switch between woodland and field guide"
             >
               {p.folio ? <Trees /> : <List />}
               {p.folio ? "Woodland" : "Folio"}
             </button>
-            {page !== 4 && (
-              <button onClick={() => go(4)} aria-label="Open Workshop">
-                <Settings2 />
-              </button>
-            )}
           </div>
         </div>
         <Sound input={sceneInput} />
+        {page === 2 && full && (
+          <div className="ew-compass ew-flow">
+            <label>
+              Water clock{" "}
+              <select
+                aria-label="River channel"
+                value={channel}
+                onChange={(e) => tune(e.target.value)}
+              >
+                {data.relics
+                  .filter(
+                    (r) =>
+                      input.trace?.some((f) => r.id in f) || r.id === "busy",
+                  )
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label} · {r.reading}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button onClick={() => props.unfold(true)}>
+              Explore signals <ArrowRight />
+            </button>
+          </div>
+        )}
         {!folio && stage.stats?.software && overview && (
           <span className="ew-soft">
             Software rendering · Use Folio to save CPU
@@ -279,7 +402,7 @@ export function Experience(props: Props) {
         )}
         {overview && (
           <>
-            {folio && (
+            {folio && !device && (
               <div className="ew-index">
                 {stones.map((r) => (
                   <button
@@ -383,7 +506,7 @@ export function Experience(props: Props) {
           </>
         )}
       </div>
-      {page === 4 ? (
+      {page === 4 && !full ? (
         <Workshop
           {...{
             p,
@@ -395,7 +518,14 @@ export function Experience(props: Props) {
           }}
         />
       ) : (
-        opened && <Ledger {...props} r={device} />
+        opened && (
+          <Ledger
+            {...props}
+            r={device}
+            detailPage={detailPage}
+            turn={turnLeaf}
+          />
+        )
       )}
     </div>
   );

@@ -155,10 +155,10 @@ export function block(
 }
 
 const TAU = PI * 2;
-const moss = new T.Color(0x768c36);
-const lithic = new T.Color(0x747569);
+const moss = new T.Color(0x718056);
+const lithic = new T.Color(0x6f736c);
 export function boulder(detail, random) {
-  const geo = new T.DodecahedronGeometry(1, detail);
+  const geo = new T.IcosahedronGeometry(1, detail);
   const pos = geo.getAttribute("position");
   const colors = [],
     uv = [];
@@ -167,18 +167,90 @@ export function boulder(detail, random) {
     point.fromBufferAttribute(pos, i);
     const { x, y, z } = point;
     const variation =
-      0.12 * sin(5 * x + 3 * y) * cos(4 * z) + 0.13 * cos(8 * y + 4 * z);
+      0.08 * sin(5 * x + 3 * y) * cos(4 * z) + 0.09 * cos(8 * y + 4 * z);
     const c = y + variation > 0.37 ? moss : lithic;
-    const light = (0.85 + 0.31 * y) * (0.82 + random() * 0.32);
+    const light = (0.64 + 0.51 * y) * (0.87 + random() * 0.23);
     colors.push(c.r * light, c.g * light, c.b * light);
     point.multiplyScalar(0.92 + variation);
-    pos.setXYZ(i, point.x, point.y, point.z);
+    pos.setXYZ(i, point.x, point.y * 0.83, point.z);
     uv.push(x + y * 0.13, z + y * 0.71);
   }
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  // Blend the faceted normal with the original ellipsoid. Lower edges
+  // stay in the soil and the upper surface catches the broken sky.
+  const normals = geo.getAttribute("normal");
+  const radial = normals.array.slice();
   geo.computeVertexNormals();
+  for (let i = 0; i < normals.count; i++) {
+    point.fromArray(radial, 3 * i);
+    point.y *= 1.24;
+    point
+      .addScaledVector(new T.Vector3().fromBufferAttribute(normals, i), 0.55)
+      .normalize();
+    normals.setXYZ(i, point.x, point.y, point.z);
+  }
   return geo;
+}
+
+// Two branching stems with folded, individually angled blades. The two
+// faces meet at the midrib, so leaves still have depth at a grazing angle.
+export function shoot(tier, rand) {
+  const batch = new Batch();
+  const twig = new T.Color(0x786441);
+  const blade = new T.Color(0xffffff);
+  const nodes = 3 + tier;
+  for (const fork of [-1, 1]) {
+    let previous;
+    for (let j = 0; j <= nodes; j++) {
+      const s = j / nodes;
+      const x = fork * 0.19 * s * s;
+      const y = s * (fork < 0 ? 0.81 : 0.7);
+      const z = fork * 0.073 * sin(s * 4.2);
+      const radius = 0.008 - 0.005 * s;
+      const stem = batch.vertex(x - radius, y, z, twig, 0.56, 0, 0);
+      batch.vertex(x + radius, y, z, twig, 0.79, 1, 0);
+      if (!j) {
+        previous = stem;
+        continue;
+      }
+      batch.quad(previous, previous + 1, stem + 1, stem);
+      previous = stem;
+      for (const side of [-1, 1]) {
+        const a = fork * 1.17 + j * 1.46 + rand() * 0.43;
+        const dx = side * cos(a),
+          dz = side * sin(a);
+        const len = 0.12 + rand() * 0.105;
+        const height = 0.055 + 0.094 * rand();
+        const c = (0.4 + 0.52 * s) * (0.78 + 0.66 * rand());
+        const base = batch.vertex(x, y, z, blade, c * 0.74, 0.5, 0);
+        batch.vertex(
+          x + dx * len,
+          y + height,
+          z + dz * len,
+          blade,
+          c * 1.52,
+          0.5,
+          1,
+        );
+        for (const k of [-1, 1]) {
+          const half = len * (0.48 + 0.08 * k);
+          const width = len * k * 0.225;
+          batch.vertex(
+            x + dx * half - dz * width,
+            y + height * 0.45 - 0.023 + k * len * 0.062,
+            z + dz * half + dx * width,
+            blade,
+            c * (1.04 + k * 0.18),
+            0.5 + 0.5 * k,
+            0.45,
+          );
+        }
+        batch.indices.push(base, base + 3, base + 1, base, base + 1, base + 2);
+      }
+    }
+  }
+  return batch.geometry();
 }
 
 export function fern(detail, rand) {
@@ -194,8 +266,8 @@ export function fern(detail, rand) {
     const reach = 0.54 + rand() * 0.53;
     const rise = 0.52 + rand() * 0.34;
     color.setHSL(
-      0.207 + rand() * 0.074,
-      0.41 + rand() * 0.16,
+      0.219 + rand() * 0.079,
+      0.32 + rand() * 0.16,
       0.16 + rand() * 0.1,
       T.SRGBColorSpace,
     );
@@ -205,7 +277,7 @@ export function fern(detail, rand) {
         z = reach * dz * t,
         y = rise * sin(t * 2.27);
       const r = 0.014 - 0.011 * t;
-      const light = 0.36 + 1.38 * t;
+      const light = 0.24 + 1.21 * t;
       const i = batch.vertex(x - dz * r, y, z + dx * r, stem, light, 0, t);
       batch.vertex(x + dz * r, y, z - dx * r, stem, light, 1, t);
       if (!k) continue;
@@ -215,13 +287,13 @@ export function fern(detail, rand) {
           sign * (0.035 + 0.175 * sin(PI * t)) * (0.84 + rand() * 0.27);
         const mid = k === teeth ? 0.135 : 0.085;
         const fall = (rand() - 0.61) * 0.077;
-        const width = 0.037;
+        const width = (0.012 + 0.018 * sin(t * PI)) * (1 - detail * 0.045);
         const tip = batch.vertex(
           x + dz * len + dx * mid,
           y + fall,
           z - dx * len + dz * mid,
           color,
-          light * 1.6,
+          light * 1.37,
           0.5,
           1,
         );
@@ -248,14 +320,14 @@ export function fern(detail, rand) {
 export function tussock(rand) {
   const batch = new Batch();
   const c = new T.Color();
-  for (let j = 0; j < 15; j++) {
+  for (let j = 0; j < 10; j++) {
     const a = rand() * TAU,
       dx = cos(a),
       dz = sin(a);
     const x = dx * rand() * 0.21,
       z = dz * rand() * 0.21;
     const h = 0.2 + rand() * 0.61,
-      r = 0.012 + rand() * 0.026;
+      r = 0.008 + rand() * 0.019;
     c.setHSL(
       0.17 + rand() * 0.11,
       0.38,

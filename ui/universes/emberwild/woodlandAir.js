@@ -1,10 +1,14 @@
 import * as T from "three";
 
-// The bed turns back through the grove beneath the fallen branch.
-export const brook = (x) =>
-  2.3 + 0.26 * Math.sin(1.07 * x) - Math.max(-x - 2, 0) * 1.02;
+// The bend begins beyond the old oaks. The minimum inner bank leaves
+// the instrument footings and book stand on dry ground across all routes.
 export const bank = (x) =>
-  0.83 + 0.12 * Math.cos(x * 1.74) + 0.21 * Math.cos(x * 0.43);
+  0.72 + 0.096 * Math.cos(x * 1.68) + 0.047 * Math.sin(x * 3.49);
+export const brook = (x) =>
+  1.821 +
+  bank(x) * 1.1 +
+  0.095 * Math.sin(x * 1.02) -
+  Math.max(-x - 5.78, 0) * 1.54;
 
 export function river(scene, uniforms, grain, budget) {
   const segments = 84;
@@ -33,34 +37,38 @@ export function river(scene, uniforms, grain, budget) {
       varying vec3 pool;
       varying float depth;
       uniform sampler2D grain;
-      uniform float groveTime, day, rain, snow, life, warmth;
+      uniform float groveTime, day, rain, snow, life, warmth, heartGlow;
       void main(){
         vec2 p = pool.xz;
         float t = FLOW == 1 ? groveTime : 0.0;
-        vec2 q = vec2(p.x * 0.44, p.y * 2.3);
-        float f = texture2D(grain,q*0.68-vec2(t*0.14,0.0)).r;
-        float g = texture2D(grain,q*0.25+vec2(-0.08,0.05)*t).r;
-        vec2 ripple = vec2(f,g)-0.55;
+        vec2 q = vec2(p.x*0.37, p.y*1.76+0.063*sin(1.2*t-p.x*3.6));
+        vec3 fine = texture2D(grain,q*0.71-vec2(t*0.108,0.0)).rgb;
+        vec3 low = texture2D(grain,q*0.28+vec2(-0.065,0.024)*t).rgb;
+        vec2 ripple = (0.29*fine.rg+0.6*low.gr-0.483)*vec2(0.59,0.84);
         #if FLOW == 1
           vec2 cell = fract(5.0*p)-0.5;
           float a = fract(t*1.76 + texture2D(grain,floor(5.0*p)*0.192).r*8.0);
           ripple += 0.32*rain*cell*(1.0-a)*sin(53.0*length(cell)-a*18.0);
         #endif
-        float glint = smoothstep(0.69,0.86,0.5*(f+g));
+        float glint = smoothstep(0.73,0.86,0.43*fine.b+0.57*low.r);
         float edge = smoothstep(0.12,0.37,min(depth,1.0-depth));
-        vec3 base = mix(vec3(0.007,0.021,0.018),vec3(0.018,0.106,0.095),edge);
+        float bed = texture2D(grain,2.73*p+ripple*0.24).g;
+        vec3 base = mix(vec3(0.055,0.069,0.048)*bed,vec3(0.009,0.064,0.056),edge);
         base *= 0.19 + day * 0.9;
         #if GLINT == 1
           vec3 V = normalize(cameraPosition-pool);
           vec3 R = reflect(-V,normalize(vec3(ripple.x,1.0,ripple.y)));
           vec3 sky = mix(vec3(0.037,0.092,0.18),vec3(0.72,1.15,1.32),day);
           sky *= mix(vec3(1.0),vec3(1.42,0.84,0.48),warmth);
-          float forest = smoothstep(0.44,0.77,texture2D(grain,R.xy*vec2(1.96,0.73)).r);
-          base = mix(base,sky,(0.076+0.31*pow(1.0-V.y,3.0))*forest*(0.45+0.55*edge));
-          float heart = exp(-2.7*abs(p.x+ripple.x*3.4));
-          base += (0.57+life*0.66)*heart*vec3(1.0,0.39,0.064);
+          vec3 canopy = texture2D(grain,R.xy*vec2(1.52,0.7)).rgb;
+          float forest = smoothstep(0.4,0.74,0.73*canopy.r+0.27*canopy.g);
+          float fresnel = pow(1.0-clamp(V.y+ripple.y,0.0,1.0),4.0);
+          base = mix(base,sky,(0.075+0.51*fresnel)*forest*(0.34+0.66*edge));
+          float reflectedX=p.x+R.x*2.36/max(0.16,R.y);
+          float heart = exp(-2.53*abs(reflectedX))*(0.37+0.71*fine.b);
+          base += (0.37+life*0.42)*heartGlow*heart*vec3(1.0,0.45,0.11);
         #endif
-        base += vec3(0.35,0.57,0.68)*glint*(0.34+day);
+        base += vec3(0.51,0.54,0.48)*glint*(0.17+day);
         base = mix(base,vec3(0.42,0.64,0.81)*(0.19+day),snow*(1.0-edge)*0.68);
         gl_FragColor = vec4(base,1.0);
         #include <tonemapping_fragment>
@@ -71,10 +79,10 @@ export function river(scene, uniforms, grain, budget) {
   scene.add(new T.Mesh(grid, water));
 }
 
-export function shafts(scene, uniforms, budget, rand) {
+export function shafts(scene, uniforms, budget, rand, grain) {
   const mesh = new T.PlaneGeometry(1, 1);
   const light = new T.ShaderMaterial({
-    uniforms,
+    uniforms: { ...uniforms, cloud: { value: grain } },
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -92,11 +100,13 @@ export function shafts(scene, uniforms, budget, rand) {
     fragmentShader: /* glsl */ `
       varying vec2 ray;
       uniform float day, rain, warmth, groveTime, haze;
+      uniform sampler2D cloud;
       void main(){
         float beam = 1.0-smoothstep(0.012,0.49,abs(ray.x-0.5));
         float strength = beam*smoothstep(0.0,0.56,ray.y)*(1.0-smoothstep(0.78,1.0,ray.y));
-        strength *= (0.83 + 0.14*sin(groveTime*0.21+36.0*ray.x)) * (1.0-0.94*rain);
-        vec3 hue = mix(vec3(0.79,0.92,0.98),vec3(1.0,0.73,0.37),warmth);
+        vec2 veil = texture2D(cloud,vec2(ray.x*1.92+0.006*groveTime,ray.y*0.13-0.003*groveTime)).rg;
+        strength *= smoothstep(0.03,0.81,0.76*veil.r+0.24*veil.g)*(1.0-0.94*rain);
+        vec3 hue = mix(vec3(0.79,0.92,0.98),vec3(1.0,0.79,0.52),warmth);
         gl_FragColor=vec4(hue,strength*(0.014+0.163*day+0.034*warmth)*(0.71+0.66*haze));
         #include <colorspace_fragment>
       }
@@ -177,7 +187,7 @@ export function falling(scene, uniforms, budget, rand) {
           float line = (1.0-smoothstep(0.008,0.065,abs(q.x-q.y*0.16))) * max(0.0,1.0-2.0*d);
           c = vec4(0.72,0.87,1.0,mix(line*0.66,1.0-smoothstep(0.055,0.21,d),kind-1.0));
         } else{
-          c=vec4(1.0,0.86,0.34,(1.0-smoothstep(0.02,0.18,d))+0.27*max(0.0,1.0-2.0*d));
+          c=vec4(1.0,0.89,0.57,(1.0-smoothstep(0.02,0.18,d))+0.27*max(0.0,1.0-2.0*d));
         }
         gl_FragColor = vec4(c.rgb*(kind>2.5 ? 1.0 : 0.45+day*0.55),c.a*fade);
         #include <colorspace_fragment>

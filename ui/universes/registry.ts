@@ -252,6 +252,12 @@ export function atmosphere(
   };
 }
 export type SceneInput = {
+  journal?: boolean;
+  detailPage?: number;
+  sheet?: "book" | "scroll" | "ledger" | "bench";
+  trace?: { t: number; gap: boolean; [id: string]: number | boolean | null }[];
+  channel?: string;
+  operate?: () => void;
   blurred?: boolean;
   heart?: boolean;
   page: number;

@@ -1,36 +1,51 @@
 # Emberwild · the broken seal
 
-The Heart is an amber seed caught between two halves of a copper leaf. The ribs bend around a bright fissure. Two stone rings carry interrupted cuts of the same inscription. A broken socket of basalt and bronze sits under the seed. Roots and small ferns grow into the old mechanism. Each nearby tablet has the same split rim, even when moved to its niche in the Ancient Archive.
+The Heart is an amber seed caught between two halves of a copper leaf. The ribs bend around a bright fissure. Two stone rings carry interrupted cuts of the same inscription. Roots and ferns grow into the old mechanism. Instruments surround it at four depths. Tall, leaning standards rise behind low carved cups in the clearing. In the Ancient Archive, the instruments fit into brass-bound masonry niches.
 
 ## Physical language
 
-| Family | Surface and movement |
+| Family | Instrument and response |
 |---|---|
-| CPU | Granite and oxidized copper. The processor channel changes the cadence of the Heart. |
-| GPU and integrated graphics | Faceted green veins in obsidian and a smaller pale moonstone crown. A matching temperature stone on the current shelf warms only its own adapter's inclusions. |
-| Memory | A gathered amethyst crown. The animated lit region spreads from the center with occupancy. |
-| Storage and network | Striated slate and blue-green lichen. Cyan particles travel from the Heart to the receiving stone. Gold particles return from a writing or transmitting stone. |
-| Battery and power | Amber tips and molten inclusions. Only measured signed pack rates can add directional flow. |
-| Thermal, cooling and NPU | Basalt with red fractures, a green wind-worn edge and a violet cut seal. Watt readings remain labeled as meters. |
-| Unassigned | Neutral mineral and bronze. An unknown zone cannot drive an identified processor's temperature. |
+| CPU | A meridian cage carries an azimuth wheel with graduated copper teeth. Processor time changes its pace and the cadence of the Heart. |
+| GPU | Emerald splinters rise from broken obsidian. A matching temperature stone on the current shelf warms only its own adapter's inclusions. |
+| Integrated graphics | A hammered crescent cradles three moonstones. Its outer rim turns with activity. |
+| Memory | An amethyst fan opens above a tapered seat. The lit region spreads outward with occupancy. |
+| Storage | A capstan carries bronze teeth on split layers of slate. |
+| Network | A blue-green tuning fork flanks the central inscription. Cyan points travel from the Heart toward a receiving or reading instrument. Gold points return from a writing or transmitting instrument. |
+| Battery and power | Amber lanterns have fluted eaves and a pointed drop. Only measured signed pack rates can add directional flow. |
+| Thermal | Broken basalt vents and a brass collar surround a mineral fire. |
+| Cooling and NPU | A wind rose, a pierced neural seal. Watt readings remain labeled as meters. |
+| Unassigned | Neutral mineral and bronze. An unidentified zone cannot drive a processor temperature indication. |
 
-[Binding semantics](emberwild-bindings.md) govern every number. The normal amber pilot light, idle movement and mineral glints carry no measurement. A generic alert can change the Heart's color. The shell supplies the actual warning text, independent of the 3D scene. The secondary tablet shows the selected source and time, then up to four related rows. If Windows reports physical core indices, up to eight hewn blocks each show up to two logical processors from that core. A processor group number alone cannot identify a core. The device ledger exposes the complete set of channels and original precision, including remaining cores and unassigned processors.
+[Binding semantics](emberwild-bindings.md) govern every number. The amber pilot light, idle glints and decorative engraving have no engineering scale. A warning can change the Heart's color. The shared shell also provides the actual warning text, independent of the 3D scene.
 
-## Geometry, material and lifetime
+## Selection and inspection
 
-The [mesh tools](../../ui/universes/emberwild/relics-mesh.js) build radial profiles as packed triangle arrays. [The seal](../../ui/universes/emberwild/relics-heart.js) and the [instruments](../../ui/universes/emberwild/relics-stone.js) share a seeded texture for diffuse grain, bump perturbation and roughness. Colored vertex bands mark recesses and metal fittings. The crystal shader approximates internal light with a refracted lookup direction, mineral striations, an edge term and a narrow glint. It avoids a second scene render. A warm point light hits nearby surfaces and a depth-tested additive sprite softens the center. These effects approximate transmission and scattering.
+Each instrument has a curved insert, a casting, mineral inclusions and a movable mechanism. The [sculptures](../../ui/universes/emberwild/relics-instruments.js) use a family-specific profile, fixed world position and relief. Their upper and lower inscriptions follow the arch of the casing. Picking any part selects the device. Hover steadies the instrument. Over about 417 ms selection brings it out of its socket into a pool of warm light. The focused face bears the source, quality, compact reading and observation time in UTC. A spindle on its right unfolds up to four channel lenses over about 476 ms. Opening the field journal folds the lenses away. Switching to the Archive seats the same devices in niches over about 455 ms. Motion-off resolves each change immediately.
 
-The inlay texture combines serif device names and tabular figures. Its alpha channel describes the chiseled recess and its dark wall. The surface shader uses that mask to shade the cut, vary roughness and vary gold highlights with the grain. It updates on changes to the displayed string, warning or focus, independent of the movement of the stone. No geometry rebuild accompanies a value change. Hover suppresses drift. Selection grows the focused stone from 82% to full scale, advances the pair by 1.27 scene units and lifts the adjacent slab over 377 ms, or snaps into place with motion off. A 455 ms slide moves the tablets into the Archive alcoves. Camera and input remain under the common renderer. The inspector intercepts hits through its surface.
+An explicit Windows core index and matching LP key identify the core and logical processor on a channel lens. A processor group number alone cannot establish shared topology. The journal retains access to additional channels and the underlying numeric precision.
+
+## Cutting a changed digit
+
+[Inscriptions](../../ui/universes/emberwild/relics-stone.js) use a canvas mask on the instrument surface. Alpha marks the dark wall of the recess. The surface shader combines the mask with mineral grain, a beveled lip and local roughness. The canvas is redrawn when the inscription changes. Hover and focus can change its layout or finish. A changed reading never regenerates the instrument geometry.
+
+[The cutting shader](../../ui/universes/emberwild/relics-etch.js) shares one 320 × 48 single-channel texture across the primary instruments and channel lenses. It encodes elapsed stroke distance along ten hand-drawn numeral paths at 32 × 48 texels each, using the nearest segment to assign times. At publication the presenter compares the displayed characters from the right and provides the changed digit indices, measured text advance and cap bounds. During the next 340 ms a warm cutting point follows each affected numeral, deepening its groove and lifting a few grains at its edge. The gold settles into the shadow of the cut. The paths approximate the typeface, while the actual glyph mask determines the final shape. This is a lighting approximation, without destructive mesh edits.
+
+The new number is readable from the first frame. Unchanged digits, separators and units remain steady. First samples, changed devices, changed sources or quality, unavailable data and reduced motion resolve immediately. A newer reading supersedes an unfinished stroke. A zero effect strength suppresses cutting. The presentation clock controls the effect, independent of acquisition and recording.
+
+## Materials and lifetime
+
+The [mesh tools](../../ui/universes/emberwild/relics-mesh.js) build radial profiles as packed triangle arrays. [The seal](../../ui/universes/emberwild/relics-heart.js) and the instruments share a seeded texture for diffuse grain, bump perturbation and roughness. The crystal shader approximates internal light with refracted coordinates, mineral striations, an edge term and a narrow glint. A point light hits nearby surfaces and an additive sprite softens the center.
 
 | Resource | Eco | Balanced | Immersive | Showcase |
 |---|---:|---:|---:|---:|
 | Shared grain, square pixels | 128 | 256 | 384 | 512 |
-| Per-stone inscription, pixels | 384 × 256 | 512 × 341 | 640 × 427 | 768 × 512 |
-| Paired tablet, square pixels | 512 | 768 | 896 | 1024 |
+| Per-instrument inscription, pixels | 384 × 256 | 512 × 341 | 640 × 427 | 768 × 512 |
+| Per-channel inscription, pixels | 256 × 184 | 384 × 276 | 448 × 323 | 512 × 369 |
 | Maximum flow points | 0 | 96 | 160 | 224 |
 
-These are ceilings at each profile's default texture and particle settings. The halo is 96 × 96. Eight inscription canvases, one secondary inscription and the shared textures remain available to [the current scene](../../ui/universes/emberwild/relics.js). Changes of family or block count dispose superseded geometry immediately. The renderer disposes all remaining resources when the universe closes. No separate animation loop, sampler or timed subscription exists here.
+These are ceilings at each profile's default texture and particle settings. The halo is 96 × 96. [The scene](../../ui/universes/emberwild/relics.js) owns eight primary and four channel canvases plus the shared textures. A family change disposes superseded geometry immediately. The renderer disposes all remaining scene resources when the universe closes. No separate animation loop, sampler or timed subscription exists here.
 
-All listed meshes, cut patterns, materials, shaders and generated textures are original Astral Forge work. They ship as source in this repository, with no separate downloaded asset, third-party artwork, private library copy or new attribution requirement. The inscriptions use the existing IBM Plex Mono installation and system serif fallback. No system font file is distributed. Memory diagnostics count generated array and texture bytes separately from any actual driver allocation.
+The listed meshes, cut paths, materials, shaders and generated textures are original Astral Forge work. They ship as source in this repository, with no separate downloaded asset, third-party artwork, private library copy or new attribution requirement. The inscriptions use the existing IBM Plex Mono installation and system serif fallback. No system font file is distributed. Memory diagnostics estimate generated array and texture bytes separately from actual driver allocation.
 
-The [synthetic geometry test](../../ui/emberwild-relics.test.mjs) exercises all eight center raycasts across both arrangements and four tiers, finite coordinates, stale labels, geometry recycling, scope of the core topology and flow direction. It uses a canvas command recorder and real Three.js CPU geometry. Runtime visual and hardware evidence must be assessed separately.
+The [synthetic geometry tests](../../ui/emberwild-relics.test.mjs) cover raycasts across both arrangements and four tiers, finite coordinates, stale labels, geometry recycling, device-specific temperature, explicit topology, channel pages, flow direction, return to the physical mount and digit-cut timing. They use a canvas command recorder, Three.js CPU geometry and shader source inspection. Runtime rendering, actual device behavior and visual acceptance require separate evidence.

@@ -23,22 +23,45 @@ export function grainMap(tier, random) {
       }
     }
   }
+  // Elongated cellular bark. Domain warping gives short forks, plates
+  // and knots without repeating a series of parallel bands.
+  const sites = Float32Array.from(
+    { length: 12 * 4 * 2 },
+    () => 0.1 + random() * 0.8,
+  );
+  function bark(x, y) {
+    let a = 100,
+      b = 100;
+    const u = Math.floor(x),
+      v = Math.floor(y);
+    for (let j = v - 1; j <= v + 1; j++)
+      for (let k = u - 1; k <= u + 1; k++) {
+        const q = (((j + 8) % 4) * 12 + ((k + 24) % 12)) * 2;
+        const dx = k + sites[q] - x,
+          dy = j + sites[q + 1] - y;
+        const d = dx * dx + dy * dy;
+        if (d < a) {
+          b = a;
+          a = d;
+        } else if (d < b) b = d;
+      }
+    return Math.min(1, (Math.sqrt(b) - Math.sqrt(a)) * 4.3);
+  }
   const data = new Uint8ClampedArray(field.length * 4);
   for (let i = 0; i < field.length; i++) {
     const val = 146 + field[i] * 255 + 38 * (random() - 0.5);
     data[4 * i] = val;
-    data[4 * i + 1] = val;
-    data[4 * i + 2] = val;
-    // Reserve the fourth channel for ridged bark. Two offset families of
-    // longitudinal cracks meet and diverge as they wrap around the limb.
-    const x = ((i % size) / size) * Math.PI * 2;
-    const y = (Math.floor(i / size) / size) * Math.PI * 2;
-    const warp =
-      0.78 * Math.sin(x * 2 + 1.4 * Math.sin(y)) +
-      0.27 * Math.sin(5 * x + 2 * y);
-    const crevices = Math.abs(Math.sin(5 * x + warp + field[i] * 0.72));
-    const grain = Math.abs(Math.sin(12 * x - 1.42 * warp + 1.25 * field[i]));
-    data[4 * i + 3] = 8 + 172 * crevices + 62 * grain + 93 * field[i];
+    const x = i % size,
+      y = Math.floor(i / size);
+    const coarse = field[((y * 3) % size) * size + ((x * 2) % size)];
+    const cross = field[((y * 2) % size) * size + ((x * 7) % size)];
+    const edge = bark(
+      (x / size) * 12 + 0.72 * field[i] + 0.25 * coarse,
+      (y / size) * 4 + 0.39 * coarse,
+    );
+    data[4 * i + 1] = 130 + 249 * coarse;
+    data[4 * i + 2] = 133 + 260 * cross;
+    data[4 * i + 3] = 31 + 96 * edge + 131 * field[i] + 68 * cross + 0.18 * val;
   }
   const map = new T.DataTexture(new Uint8Array(data.buffer), size, size);
   map.generateMipmaps = true;
@@ -50,94 +73,56 @@ export function grainMap(tier, random) {
   return map;
 }
 
-// The cutout depicts one spray from an oak. It is repeated at different
-// inclinations along the branches, with depth testing and no alpha sorting.
-export function oakSpray(
-  tier,
-  rand,
-  canvas = document.createElement("canvas"),
-) {
-  canvas.width = canvas.height = [256, 512, 512, 1024][tier];
-  const ctx = canvas.getContext("2d");
-  ctx.scale(canvas.width / 512, canvas.height / 512);
-  ctx.lineCap = "round";
-  function leaves(x, y, length, angle) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-length * 0.33, -length * 0.4, 0, -length);
-    ctx.quadraticCurveTo(length * 0.44, -length * 0.57, 0, 0);
-    const tone = Math.round(95 + 160 * rand());
-    ctx.fillStyle = "rgb(" + tone + "," + tone + "," + tone + ")";
-    ctx.fill();
-    if (tier > 0) {
-      ctx.strokeStyle = "#dce7af";
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, -length * 0.8);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-  function limb(x, y, length, angle, depth) {
-    const sx = Math.sin(angle) * length,
-      sy = -Math.cos(angle) * length;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + sx * 0.57 + 7, y + sy * 0.45, x + sx, y + sy);
-    ctx.strokeStyle = "#5e523d";
-    ctx.lineWidth = 0.9 + depth * depth * 0.23;
-    ctx.stroke();
-    if (depth) {
-      limb(
-        x + sx,
-        y + sy,
-        length * 0.75,
-        angle + rand() * 0.4 - 0.2,
-        depth - 1,
-      );
-      for (const s of [-1, 1]) {
-        const reach = 0.32 + rand() * 0.49;
-        limb(
-          x + sx * reach,
-          y + sy * reach,
-          length * 0.74,
-          angle + s * (0.53 + rand() * 0.51),
-          depth - 1,
-        );
-      }
-    } else {
-      for (let i = 0; i < 21; i++) {
-        const t = rand();
-        leaves(
-          x + t * sx,
-          y + t * sy,
-          11 + rand() * 19,
-          angle + (i % 2 ? -1 : 1) * (0.36 + 1.26 * rand()),
+// Static ambient occlusion in red, Sanctuary instrument contacts in green.
+// Rasterize the actual footprints once and retain them across route changes.
+// Only this small patch of the clearing needs a contact atlas.
+export function contactMap(tier) {
+  const size = [128, 256, 384, 512][tier];
+  const pixels = new Uint8Array(size * size * 4).fill(255);
+  const map = new T.DataTexture(pixels, size, size);
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.needsUpdate = true;
+  function stamp(x, z, rx, rz, weight, channel = 0) {
+    const cx = ((x + 10) * size) / 20;
+    const cy = ((z + 8) * size) / 14;
+    const w = (rx * size) / 20,
+      h = (rz * size) / 14;
+    for (
+      let j = Math.max(1, Math.floor(cy - h));
+      j <= Math.min(size - 2, cy + h);
+      j++
+    ) {
+      const dy = (j + 0.5 - cy) / h;
+      for (
+        let i = Math.max(1, Math.floor(cx - w));
+        i <= Math.min(size - 2, cx + w);
+        i++
+      ) {
+        const dx = (i + 0.5 - cx) / w;
+        const falloff = Math.max(0, 1 - dx * dx - dy * dy);
+        const p = 4 * (j * size + i) + channel;
+        pixels[p] = Math.min(
+          pixels[p],
+          Math.round(255 * (1 - weight * falloff * falloff)),
         );
       }
     }
   }
-  limb(256, 512, 142, 0.05, 4);
-  const map = new T.CanvasTexture(canvas);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 2;
-  return map;
+  return { map, stamp };
 }
 
-export function surface(uniforms, grain, type, budget, leaves) {
+export function surface(uniforms, grain, type, budget, contacts) {
   const plant = type === "fern" || type === "oak";
   const material = new T.MeshStandardMaterial({
     side: T.DoubleSide,
     vertexColors: true,
     roughness: plant ? 0.77 : 0.96,
-    map: plant ? (leaves ?? null) : grain,
+    map: plant ? null : grain,
+    aoMap: contacts?.map ?? null,
     bumpMap: plant || budget.textures === 0 ? null : grain,
     bumpScale: type === "bark" ? 1.43 : 0.98,
-    alphaTest: leaves ? 0.33 : 0,
   });
   material.customProgramCacheKey = () =>
     plant ? "grove-foliage" : "grove-weathering";
@@ -146,7 +131,7 @@ export function surface(uniforms, grain, type, budget, leaves) {
     shader.uniforms.fluted = { value: type === "bark" ? 1 : 0 };
     const varyings =
       /* glsl */ [
-        "uniform float groveTime, breeze, rain, snow, autumn, day, fluted;",
+        "uniform float groveTime, breeze, rain, snow, autumn, day, fluted, socketShade;",
         "varying vec3 grovePos;",
         "varying float groveUp;",
       ].join("\n") + "\n";
@@ -163,10 +148,19 @@ export function surface(uniforms, grain, type, budget, leaves) {
           "grovePos = (modelMatrix * p).xyz;",
           "groveUp = dot(transformedNormal, viewMatrix[1].xyz) / max(length(transformedNormal),0.00001);",
           plant
-            ? "transformed.x += sin(1.8*groveTime + 1.27*grovePos.x + 0.72*grovePos.z) * (0.026 + 0.058 * breeze) * max(0.0,position.y);"
+            ? "transformed.x += sin(1.8*groveTime + 1.27*grovePos.x + 0.72*grovePos.z) * (0.018 + 0.052 * breeze) * max(0.0,position.y);"
             : "",
         ].join("\n"),
       );
+    if (contacts) {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        `
+          #include <uv_vertex>
+          vAoMapUv = (position.xz + vec2(10.0,8.0)) / vec2(20.0,14.0);
+        `,
+      );
+    }
     if (!plant) {
       // Derive the normal from the same filtered height used for color.
       // Screen differentials avoid offset texture lookups at oblique angles.
@@ -176,7 +170,7 @@ export function surface(uniforms, grain, type, budget, leaves) {
           /* glsl */ `
           vec4 grainSample = texture2D(map,vMapUv);
           float relief = mix(grainSample.r,grainSample.a,fluted);
-          diffuseColor.rgb *= mix(grainSample.r,relief*relief*1.4 + 0.09,fluted);
+          diffuseColor.rgb *= mix(grainSample.r,relief*relief*1.54 + 0.075,fluted);
         `,
         )
         .replace(
@@ -198,22 +192,29 @@ export function surface(uniforms, grain, type, budget, leaves) {
             "float spot = 0.5 + 0.25*sin(grovePos.x*2.9 + grovePos.y + grovePos.z*3.3) + 0.25*sin(grovePos.y*1.23-grovePos.x*2.1+grovePos.z);",
             "float up = smoothstep(0.16,0.88,groveUp + 0.45*(spot-0.5));",
             plant
-              ? "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.g * vec3(2.75,0.48+0.61*spot,0.13),autumn);"
+              ? "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.g * vec3(2.19,0.55+0.47*spot,0.21),autumn);"
               : // Secondary scale and lichen break up the tiled base grain.
-                "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.135,0.20,0.042) * grit, smoothstep(0.41,0.96,grit*spot + up*0.32) * (1.0-autumn*0.57));",
+                "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.107,0.17,0.067) * grit, smoothstep(0.37,0.8,grit*spot + up*0.27 + 0.14*grainSample.g) * (1.0-autumn*0.57));",
             "diffuseColor.rgb *= 1.0 - 0.31*rain;",
             plant
               ? "diffuseColor.rgb *= mix(0.56, 1.45, smoothstep(0.26,0.74,spot));"
               : `
               vec2 projected = grovePos.xz + vec2(0.72,0.37)*grovePos.y;
-              float gap = texture2D(map,projected*0.19+0.26).r;
-              float canopy = smoothstep(0.46,0.71,gap+0.19*(spot-0.5));
-              vec3 shade = vec3(0.38,0.56,0.68);
-              vec3 patchLight = vec3(2.06,1.78,1.19);
+              vec2 veil = texture2D(map,projected*0.12+0.26).rg;
+              float gap = dot(veil,vec2(0.62,0.38));
+              float canopy = smoothstep(0.47,0.68,gap+0.13*(spot-0.5));
+              vec3 shade = vec3(0.37,0.53,0.65);
+              vec3 patchLight = vec3(2.14,1.86,1.41);
               diffuseColor.rgb *= mix(shade,patchLight,canopy*(0.28+day*0.72)*(1.0-0.67*rain));
             `,
             "roughnessFactor = mix(roughnessFactor, 0.18+spot*0.18, rain);",
             "diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.72,0.79,0.89)*(0.65+0.34*spot),snow*up);",
+            contacts
+              ? `
+              vec2 footprint = texture2D(aoMap,vAoMapUv).rg;
+              diffuseColor.rgb *= mix(1.0,footprint.g,socketShade)*mix(0.26,1.0,footprint.r);
+            `
+              : "",
           ].join("\n"),
         )
         .replace(
@@ -221,7 +222,7 @@ export function surface(uniforms, grain, type, budget, leaves) {
           /* glsl */ [
             "#include <emissivemap_fragment>",
             plant
-              ? "totalEmissiveRadiance += diffuseColor.rgb*(0.045 + day*0.33) * (1.0-0.45*rain);"
+              ? "totalEmissiveRadiance += diffuseColor.rgb*(0.053 + day*0.24) * (1.0-0.45*rain);"
               : "",
           ].join("\n"),
         );

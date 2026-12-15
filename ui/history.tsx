@@ -1,10 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  chapterIndex,
-  comparePoint,
-  recordedWarning,
-  type Reference,
-} from "./universes/emberwild/chapters";
+import { useEffect, useState } from "react";
+import type { Reference } from "./universes/emberwild/chapters";
+import { Chronicle } from "./universes/emberwild/Chronicle";
 import { graphicsQuery } from "./graphicsHistory";
 import type { GraphicsLane } from "./graphics";
 import type { EpochPage } from "./explorer/stream";
@@ -121,55 +117,108 @@ export function Archive({
   const local = new Date(end - new Date(end).getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16);
+  // Both presentations operate on this single query and selection. Keep
+  // controls, bookmarks and the cursor here when changing the book's form.
+  const controls = (
+    <>
+      <select
+        aria-label="Historical signal"
+        value={id}
+        onChange={(e) => select(e.target.value)}
+      >
+        {!options[id] && <option value={id}>{id} · waiting</option>}
+        {Object.entries(options).map(([key, m]) => (
+          <option key={key} value={key}>
+            {m.name} · {m.device}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Time range"
+        value={span}
+        onChange={(e) => setSpan(+e.target.value)}
+      >
+        {[30, 60, 120, 300].map((s) => (
+          <option key={s} value={s * 1000}>
+            {s < 60 ? s + " seconds" : s / 60 + " min"}
+          </option>
+        ))}
+      </select>
+      <button aria-label="Previous range" onClick={() => seek(end - span)}>
+        <ChevronLeft />
+      </button>
+      <input
+        type="datetime-local"
+        aria-label="Range ending at local time"
+        value={local}
+        onChange={(e) => {
+          const t = Date.parse(e.target.value);
+          if (Number.isFinite(t) && t > span) seek(Math.min(Date.now(), t));
+        }}
+      />
+      <button
+        aria-label="Next range"
+        onClick={() => seek(Math.min(Date.now(), end + span))}
+      >
+        <ChevronRight />
+      </button>
+      <button onClick={() => seek(Date.now())}>
+        <RefreshCw />
+        Latest
+      </button>
+    </>
+  );
+  const empty =
+    graphics && !query ? (
+      <p>Waiting for a current Graphics reading to identify the device.</p>
+    ) : error ? (
+      <p role="alert">{error}</p>
+    ) : !data ? (
+      <p>Reading local history…</p>
+    ) : !points.length ? (
+      <p>
+        No committed samples in this window. Choose an earlier range or refresh
+        after five seconds.
+      </p>
+    ) : null;
+  const partial = data && (data.damaged > 0 || data.truncated) && (
+    <p role="alert">
+      Partial history · {data.damaged} damaged batches ·{" "}
+      {data.truncated ? "query limit reached" : ""}
+    </p>
+  );
+  if (chronicle) {
+    return (
+      <div className="signals archive ew-codex">
+        <Chronicle
+          {...{
+            controls,
+            empty,
+            partial,
+            id,
+            graphics,
+            start,
+            end,
+            points,
+            index,
+            scrub,
+            reference,
+            pin,
+            metric,
+            lane,
+            excluded,
+            values,
+            low,
+            high,
+          }}
+          message={data?.message}
+        />
+      </div>
+    );
+  }
   return (
     <div className="signals archive">
-      <div className="options">
-        <select
-          aria-label="Historical signal"
-          value={id}
-          onChange={(e) => select(e.target.value)}
-        >
-          {!options[id] && <option value={id}>{id} · waiting</option>}
-          {Object.entries(options).map(([key, m]) => (
-            <option key={key} value={key}>
-              {m.name} · {m.device}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Time range"
-          value={span}
-          onChange={(e) => setSpan(+e.target.value)}
-        >
-          {[30, 60, 120, 300].map((s) => (
-            <option key={s} value={s * 1000}>
-              {s < 60 ? s + " seconds" : s / 60 + " min"}
-            </option>
-          ))}
-        </select>
-        <button aria-label="Previous range" onClick={() => seek(end - span)}>
-          <ChevronLeft />
-        </button>
-        <input
-          type="datetime-local"
-          aria-label="Range ending at local time"
-          value={local}
-          onChange={(e) => {
-            const t = Date.parse(e.target.value);
-            if (Number.isFinite(t) && t > span) seek(Math.min(Date.now(), t));
-          }}
-        />
-        <button
-          aria-label="Next range"
-          onClick={() => seek(Math.min(Date.now(), end + span))}
-        >
-          <ChevronRight />
-        </button>
-        <button onClick={() => seek(Date.now())}>
-          <RefreshCw />
-          Latest
-        </button>
-      </div>
+      <div className="options">{controls}</div>
       <label>
         {graphics ? "Current Graphics session" : "Historical"} ·{" "}
         {new Date(end).toLocaleDateString()} · Local time
@@ -178,18 +227,7 @@ export function Archive({
         {metric?.name} <small>{metric?.unit}</small>
       </h2>
       {data?.message && <p role="status">{data.message}</p>}
-      {graphics && !query ? (
-        <p>Waiting for a current Graphics reading to identify the device.</p>
-      ) : error ? (
-        <p role="alert">{error}</p>
-      ) : !data ? (
-        <p>Reading local history…</p>
-      ) : !points.length ? (
-        <p>
-          No committed samples in this window. Choose an earlier range or
-          refresh after five seconds.
-        </p>
-      ) : (
+      {empty ?? (
         <>
           <div className="graph">
             <svg
@@ -221,7 +259,7 @@ export function Archive({
                   x1={x(current)}
                   x2={x(current)}
                   y2={220}
-                  stroke={chronicle ? "#ffbb57" : "#bca5ff"}
+                  stroke="#bca5ff"
                   strokeWidth={2}
                 />
               )}
@@ -248,9 +286,6 @@ export function Archive({
             value={index}
             onChange={(e) => scrub(+e.target.value)}
           />
-          {chronicle && current && (
-            <Chapters {...{ id, points, index, scrub, reference, pin }} />
-          )}
           {current && (
             <div className="stat">
               <span>
@@ -273,117 +308,8 @@ export function Archive({
               slider to inspect them.
             </p>
           )}
-          {(data.damaged > 0 || data.truncated) && (
-            <p role="alert">
-              Partial history · {data.damaged} damaged batches ·{" "}
-              {data.truncated ? "query limit reached" : ""}
-            </p>
-          )}
+          {partial}
         </>
-      )}
-    </div>
-  );
-}
-
-// Each jump uses an actual committed point in the active Echo window.
-// Keep the complete time axis and the gap boundaries in the shared chart.
-function Chapters({
-  id,
-  reference,
-  pin,
-  points,
-  index,
-  scrub,
-}: {
-  id: string;
-  reference?: Reference;
-  pin: (ref?: Reference) => void;
-  points: Point[];
-  index: number;
-  scrub: (i: number) => void;
-}) {
-  const current = points[index];
-  const { starts, events } = useMemo(
-    () => chapterIndex(points, id),
-    [points, id],
-  );
-  const warning = recordedWarning(id, current.metric);
-  const delta = reference && comparePoint(reference, id, current);
-  const ordered = [...starts.entries()];
-  const start = starts.get(current.run)!;
-  const gaps = points.flatMap((p, i) => (p.gap ? [i] : []));
-  const nextGap = gaps.find((i) => i > index) ?? gaps[0];
-  return (
-    <div className="ew-chapters">
-      <label>
-        Chapter
-        <select
-          aria-label="Recorded run in this window"
-          value={start}
-          onChange={(e) => scrub(+e.target.value)}
-        >
-          {ordered.map(([run, i], n) => (
-            <option key={i} value={i}>
-              {n + 1} · {time(points[i].utc)} · Run {run}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span>
-        Sample {current.seq} · {new Date(current.utc).toISOString()}
-      </span>
-      {nextGap != null && (
-        <button onClick={() => scrub(nextGap)}>
-          Jump to gap ({gaps.length})
-        </button>
-      )}
-      {current.gap && <span role="status">Gap before this sample</span>}
-      {events.length > 0 && (
-        <label>
-          Events
-          <select
-            aria-label="Recorded changes in this window"
-            value=""
-            onChange={(e) => {
-              if (e.target.value) scrub(+e.target.value);
-            }}
-          >
-            <option disabled value="">
-              Jump to a change ({events.length})
-            </option>
-            {events.map(({ index: i, description }) => (
-              <option key={i} value={i}>
-                {time(points[i].utc)} · {description}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {warning && <span role="status">Recorded warning · {warning}</span>}
-      <button
-        disabled={
-          comparePoint({ key: id, point: current }, id, current) == null
-        }
-        onClick={() => pin({ key: id, point: current })}
-      >
-        {reference ? "Replace reference" : "Pin reference"}
-      </button>
-      {reference && (
-        <div className="ew-reference">
-          <span>
-            Reference · {reference.point.metric?.name} ·{" "}
-            {reference.point.metric?.device} · {reference.point.metric?.source}{" "}
-            · {reference.point.metric?.quality} · Run {reference.point.run} ·{" "}
-            {new Date(reference.point.utc).toISOString()} ·{" "}
-            {reference.point.metric?.value} {reference.point.metric?.unit}
-          </span>
-          <strong role="status">
-            {delta == null
-              ? "Choose a matching signal, device and quality to compare"
-              : "Change from reference · " + delta}
-          </strong>
-          <button onClick={() => pin()}>Clear reference</button>
-        </div>
       )}
     </div>
   );
