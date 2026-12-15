@@ -1,6 +1,6 @@
 # T3 power-aware graphics handoff to T10
 
-**IMPLEMENTED Â· physical qualification pending.** The [baseline matrix](gpu-t3.md) records the earlier AERO X16 observations. The addendum at `a34f31b`, hardened in `bd04b4b`, was checked against main `f8d3b26` on 2026-12-14. The desktop host remains separately owned. No hardware, power policy, clocks or display routes changed.
+**IMPLEMENTED · physical qualification pending.** The [baseline matrix](gpu-t3.md) records the earlier AERO X16 observations. The addendum at `a34f31b`, hardened in `bd04b4b`, was checked against main `f8d3b26` on 2026-12-14. The desktop host remains separately owned. No hardware, power policy, clocks or display routes changed.
 
 ## Recommended starting policy
 
@@ -8,9 +8,9 @@ Intervals below are seconds per **source**, including all devices it enumerates.
 
 | T10 profile | PnP | DXCore graphics engines | DXGI, KMT and paths | Full DXCore | Client scan | Direct vendor |
 |---|---:|---:|---:|---:|---:|---|
-| Passive, default | 5 | â€” | â€” | â€” | â€” | â€” |
-| Standard | 2 | 2 | 60 | â€” | â€” | â€” |
-| Gaming | 1 | 1 | 60 | â€” | â€” | One of NVML, ADL2 or IGCL every 5 s if separately cleared |
+| Passive, default | 5 | — | — | — | — | — |
+| Standard | 2 | 2 | 60 | — | — | — |
+| Gaming | 1 | 1 | 60 | — | — | One of NVML, ADL2 or IGCL every 5 s if separately cleared |
 | Engineering | 1 | 1 | 30 | 1 instead of graphics engines | 10 on request | One of the same every 5 s or public NVAPI every 30 s |
 
 Dormant stops all T3 workers. Keep passive on battery, when ownership is uncertain or until the new paths qualify. Default engineering to T2 when a sensor producer exists. Vendor activation remains optional even in gaming. Full DXCore and clients require ready compute devices too. The graphics-only source restricts the requested list to D3D12 graphics, with no guarantee that creating the factory itself is inert. Leave XRT on demand and separate from polling. Do not start T3 diagnostics during performance, trace, benchmark or other qualification windows.
