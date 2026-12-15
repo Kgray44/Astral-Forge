@@ -35,8 +35,20 @@
       find('[aria-label="Skip First Ignition"]')?.click();
       await wait("live", () => find(".native .status .on"));
       await sleep(4000);
+      const clouds = () => getComputedStyle(find(".camera"), "::before");
+      const frozen = () =>
+        clouds().animationName === "none" &&
+        getComputedStyle(find(".camera"), "::after").animationName === "none";
+      if (!find('.node[data-channel="temp"]') || find('.node[data-channel="zone"]'))
+        throw Error("temperature identity");
       // Do not count a fallback view as an animated one.
       const spatial = find(".native .motion") ? "spatial" : "static";
+      if (spatial === "spatial") {
+        const first = clouds().transform;
+        await sleep(350);
+        if (clouds().animationName !== "cloudDrift" || clouds().transform === first)
+          throw Error("cloud motion stalled");
+      }
       show("policy " + (emulate ? "emulated " : "native ") + spatial);
       await sleep(1000);
       const modes = [spatial, "flat", "minimized"];
@@ -59,6 +71,7 @@
           find('button[aria-label="' + label + '"]').click();
           await wait(name, ready);
           if (mode === "flat") {
+            if (!frozen()) throw Error("flat cloud animation");
             const style = getComputedStyle(find(".node i"), "::after");
             if (
               style.transitionDuration !== "0s" ||
@@ -73,7 +86,7 @@
                 find(
                   '.native[data-visible="false"][data-render="suspended"]',
                 ) &&
-                !find("canvas")
+                !find("canvas") && frozen()
               )
                 suspended = true;
             });
