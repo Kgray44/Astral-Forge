@@ -100,6 +100,23 @@
   color: #92ceff94;
 }
 .shell:has(canvas) .meridian { opacity: .14; }
+.native .globeGrip {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(43%);
+  user-select: none;
+  touch-action: none;
+}
+.native[data-render="spatial"] .globeGrip { pointer-events: auto; cursor: grab; }
+.native .sun.shell {
+  --pull: 0px 0px;
+  translate: var(--pull);
+  transition: translate .55s cubic-bezier(.2,1.5,.36,1), scale .7s var(--ease);
+}
+.native .sun.shell[data-grabbed] { transition: translate 58ms ease-out; }
+.native .sun.shell[data-grabbed] .globeGrip { cursor: grabbing; }
+.shell .astral-shell { animation: kindleShell .68s ease-out; }
+@keyframes kindleShell { from { opacity: 0; } to { opacity: 1; } }
 .native .space .shell .lens { inset: 17%; }
 @media (max-width: 1150px) {
   .native .space .shell .lens { inset: 11%; }
@@ -135,6 +152,8 @@
 
 /* Spatial layout. A shared sky continues under the instruments. */
 .spatial-ui {
+  position: relative;
+  isolation: isolate;
   background:
     radial-gradient(ellipse at 76% 52%, #0f406863, transparent 50%),
     linear-gradient(90deg, #020818a6, #02081580),
@@ -169,8 +188,17 @@
   outline-offset: 4px;
 }
 .spatial-ui .space:not(.flat) .node[aria-pressed=true] b { color: var(--c); }
-.spatial-ui .camera::before { opacity: .99; }
-.native.spatial-ui:not(.compact) .camera::after { opacity: .98; }
+.spatial-ui .canopy {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+  isolation: isolate;
+}
+.native .canopy .skyPlate { opacity: .66; }
+.native .canopy::before { top: 22%; left: -13%; width: 58%; height: 72%; opacity: .95; }
+.native:not(.compact) .canopy::after { left: 39%; width: 65%; top: 4%; opacity: .96; }
 .spatial-ui .space:not(.flat) .node {
   transform: translate(-50%, -50%) scale(var(--size)) perspective(400px) rotateY(var(--yaw)) rotateX(var(--pitch));
   border: 0;
@@ -245,7 +273,7 @@
   border: none;
   border-left: 1px solid #6edfff94;
   background: linear-gradient(112deg, #4089af49, #091a3280 28%, #081930c7 75%, #30567055);
-  box-shadow: inset 1px 1px #abe2ff55, inset 0 0 44px #3bb6ff0d, -5px 3px #12314b, -6px 3px #6fc4ff66, -14px 14px 38px #0008;
+  box-shadow: inset 1px 1px #abe2ff55, inset 0 0 44px #3bb6ff0d, -5px 3px #12314b, -6px 3px #6fc4ff66, -5px 6px 27px #0623394a;
 }
 .spatial-ui .strip {
   margin: 4px 2.4vw 8px;

@@ -216,6 +216,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     await wait("etw-denial", () =>
       el(".etw-review [role=status]").textContent.includes("Access denied"),
     );
+    if (!el(profile).querySelector('option[value="Graphics"]')) throw Error("Missing Graphics");
+    if (!el(profile).querySelector('option[value="Windows"]')) throw Error("Missing Windows");
+    trace.value = "Lifecycle";
+    trace.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait("etw-cleared", () => !el(".etw-review [role=status]").textContent);
+    click('.etw-review button[aria-describedby="etw-windows-once"]');
+    await wait("etw-windows-denied", () =>
+      el(".etw-review [role=status]").textContent.includes("Access denied"),
+    );
     await setProfile("Standard");
     await wait("etw-closed", () => !el(".etw-review") && el(".status .on"));
     tab("Catalog");

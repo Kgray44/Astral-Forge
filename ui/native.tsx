@@ -24,6 +24,7 @@ import {
 import { Title, ParticleBar } from "motion-kit";
 import { WindowControls } from "./window";
 import { Explorer } from "./explorer/Explorer";
+import { graphicsView, type GraphicsView } from "./graphics";
 import { Session } from "./explorer/session";
 import { Archive } from "./history";
 import {
@@ -86,13 +87,14 @@ const icons = [Orbit, Layers, Activity, History];
 const notes: Record<string, string> = {
   busy: "Reported frequency is a Windows counter. Effective clocks and die temperature are unavailable.",
   read: "Windows physical disk numbers can change after reconnecting a drive. Rates include cached activity.",
-  temp: "The GPU temperature reader is inactive. CPU die temperature is unavailable. Signals lists the unidentified Windows zone separately.",
+  temp: "Graphics checks for a driver temperature after at least 60 s of awake operation. Some drivers omit it.",
   rx: "Network rates exclude loopback and filter copies. Virtual adapters remain included. Arrows show receive and transmit activity.",
   npuW: "Meter only. Zero can reflect reporting limits. Neural engine utilization is unavailable.",
-  igpu: "No verified engine mapping. The generic GPU power channel remains unassigned.",
+
 };
 function useFeed(session: Session) {
   const [s, set] = useState<Snapshot>();
+  const [graphics, project] = useState<GraphicsView>();
   const [elapsed, tick] = useState(0);
   const [frames, record] = useState<Frame[]>([]);
   const [error, fail] = useState("");
@@ -123,9 +125,21 @@ function useFeed(session: Session) {
         const transit = performance.now() - requested;
         tick(transit);
         session.ingest({...next,age:next.age+Math.ceil(transit)});
+        // The projection is view-only. Keep the original snapshot and its
+        // History keys intact, including the inactive NVML metrics.
+        let view: GraphicsView | undefined;
+        if (session.overview && next.observation && !next.paused) {
+          await session.pull();
+          if (!active || minimized || document.hidden) return;
+          if (session.overview && !session.pending)
+            view = graphicsView(session.live, session.stream, performance.now());
+        }
+        project(view);
         set(next);
         fail("");
-        const b = next.latest;
+        const b = next.latest && view
+          ? { ...next.latest, metrics: { ...next.latest.metrics, ...view.gauges } }
+          : next.latest;
         if (!b) {
           record([]);
           prev = undefined;
@@ -136,7 +150,9 @@ function useFeed(session: Session) {
           b.gap ||
           prev?.run !== b.run ||
           b.seq !== prev.seq + 1 ||
-          prev.metrics.gpu?.device !== b.metrics.gpu?.device;
+          prev.metrics.gpu?.device !== b.metrics.gpu?.device ||
+          prev.metrics.igpu?.device !== b.metrics.igpu?.device ||
+          prev.metrics.temp?.device !== b.metrics.temp?.device;
         // The scene never reads the full catalog. Keep its 30-second buffer small.
         const frame: Frame = { t: b.utc / 1000, gap };
         for (const k in b.metrics) {
@@ -201,6 +217,7 @@ function useFeed(session: Session) {
   }, [session]);
   return {
     s,
+    graphics,
     frames,
     visible,
     reduce,
@@ -286,7 +303,7 @@ function Usage({ metric, node, animate }: { metric?: Metric; node: Node; animate
 
 function App() {
   const [session] = useState(() => new Session());
-  const { s, state, visible, reduce, frames, error, elapsed } =
+  const { s, state, visible, reduce, frames: history, error, elapsed, graphics } =
     useFeed(session);
   const [page, go] = useState(0),
     [n, choose] = useState(nodes[1]),
@@ -295,21 +312,44 @@ function App() {
     [compact, lower] = useState(false);
   const [id, select] = useState("busy");
   const [drive, focusDrive] = useState("");
+  const [request, openSettings] = useState(0);
+  function observation() {
+    openSettings(v => v + 1);
+    go(2);
+  }
   const capabilities = useSource(s, state, error);
   const film = useIgnition(capabilities, visible, reduce, () => {
     go(0);
     toggle(false);
     pause(false);
-  });
+  }, observation);
   const live = state === "Live",
     atlas = page === 1,
     animate =
       !film.opening &&
       live &&
       moving(visible, reduce, still || film.quiet, flat);
+  const gpuFocus = ["gpu", "igpu", "temp"].includes(n.key);
+  const graphicsMode = s?.observation?.profile === "Graphics";
+  const overview = visible && !film.opening && page < 2 && (graphicsMode || gpuFocus);
+  useEffect(() => overview ? session.watchOverview() : undefined, [overview, session]);
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    if (!overview || !graphics || !Number.isFinite(graphics.expires)) return;
+    const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, Math.ceil(graphics.expires - performance.now())));
+    return () => clearTimeout(timer);
+  }, [graphics, overview]);
+  const gpu = overview && live && graphics && performance.now() < graphics.expires ? graphics : undefined;
   const b = s?.latest,
-    metrics = b?.metrics ?? {},
+    metrics: Metrics = { ...b?.metrics, ...gpu?.gauges },
     rows = live ? metrics : {};
+  // Expiry can fall between two Core ticks. Clear the visible node then,
+  // without rewriting the historical values already drawn in the graph.
+  const frames = graphicsMode && history.length ? [
+    ...history.slice(0,-1), { ...history[history.length - 1],
+      gpu: rows.gpu?.value ?? null, igpu: rows.igpu?.value ?? null,
+      temp: rows.temp?.value ?? null }
+  ] : history;
   const drives = !atlas
     ? []
     : Object.keys(metrics).filter(
@@ -322,20 +362,20 @@ function App() {
   const model = (
     {
       busy: b?.cpu,
-      gpu: b?.gpu,
+      gpu: gpu?.labels.gpu ?? (graphicsMode ? "Waiting for adapter counters" : b?.gpu),
       read:
         focus === "read"
           ? "Physical disks"
           : m?.device.split(".").slice(0, 2).join(" ") + " · " + m?.name,
       rx: "Adapters excluding loopback and filters",
-      temp: "NVML inactive",
+      temp: gpu?.labels.temp ?? "NVML inactive",
       memory: "Physical memory",
-      igpu: "Integrated graphics",
+      igpu: gpu?.labels.igpu ?? "Integrated graphics",
       npuW: "Neural processor",
     } as Record<string, string | undefined>
   )[n.key];
   const extras =
-    page === 2
+    page === 2 || (gpuFocus && !gpu?.gauges[focus] && value == null)
       ? []
       : Object.entries(metrics).filter(
           ([id, v]) =>
@@ -411,7 +451,7 @@ function App() {
               <button
                 key={name}
                 aria-pressed={page === i}
-                onClick={() => go(i)}
+                onClick={() => { openSettings(0); go(i); }}
               >
                 <Icon />
                 {name}
@@ -429,9 +469,10 @@ function App() {
         </div>
         <WindowControls />
       </header>
+      {film.depth && <div aria-hidden="true" className="canopy"><Sky /></div>}
       <main className={page === 2 ? "exploring" : undefined}>
         <article style={style}>
-          <Sky />
+          {!film.depth && <Sky />}
           <div className="tools">
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
@@ -464,9 +505,9 @@ function App() {
             )}
           </div>
           {page === 3 ? (
-            <Archive metrics={metrics} id={id} select={select} />
+            <Archive metrics={b?.metrics ?? {}} id={id} select={select} />
           ) : page === 2 ? (
-            <Explorer {...{ session, visible, animate, inspect }} />
+            <Explorer observationRequest={request} {...{ session, visible, animate, inspect }} />
           ) : (
             <div className="camera">
               <Topology
@@ -474,9 +515,11 @@ function App() {
                 globe={film.globe}
                 depth={film.depth}
                 explore={explore}
-                environment={!film.globe &&
+                environment={
                   <Arrival
                     frame={film.plate}
+                    globe={film.globe}
+                    depth={film.depth}
                     active={animate}
                   />
                 }
@@ -539,13 +582,15 @@ function App() {
                   : "−30 s"}
               </span>
               <span>
-                {b
+                {gpu?.ages[focus] != null
+                  ? (gpu.ages[focus] / 1e6).toFixed(1) + " s at last check"
+                  : b
                   ? ((s!.age + elapsed) / 1000).toFixed(1) + " s at last check"
                   : "Waiting"}
               </span>
             </div>
             {extras.map(([id, v]) => (
-              <button key={id} className="stat" onClick={() => inspect(id)}>
+              <button key={id} className="stat" onClick={() => gpu?.gauges[id] ? go(2) : inspect(id)}>
                 <span>{v.name}</span>
                 <b>
                   {fmt(rows[id]?.value, v.unit)} {v.unit}
@@ -563,7 +608,21 @@ function App() {
                 />
               </div>
             ) : null}
-            {notes[n.key] && <p className="note">{notes[n.key]}</p>}
+            {gpuFocus && s?.observation && (
+              <div className="gpu-access">
+                {gpu?.boards.map((board, i) => (
+                  <div key={i} className="stat">
+                    <span>{board.label}</span>
+                    <b title="Most recent Windows device power state">{board.state} · {(board.age/1e6).toFixed(1)} s</b>
+                  </div>
+                ))}
+                <p className="note">{graphicsMode
+                  ? "Windows power state · D0 means awake. Engine usage needs consecutive awake samples."
+                  : "Windows power state · D0 means awake. Choose Graphics and apply for GPU usage."}</p>
+                <button onClick={observation}>Graphics &amp; sensors <ArrowUpRight size={15}/></button>
+              </div>
+            )}
+            {notes[n.key] && !(n.key === "temp" && gpu?.gauges.temp) && <p className="note">{notes[n.key]}</p>}
           </section>
           <div className="source">
             <Activity />
@@ -583,7 +642,7 @@ function App() {
       </main>
       {page!==2&&(<div className="strip">
         {atlas ? (
-          <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
+          <Atlas n={n} metrics={metrics} live={live} inspect={(key) => gpu?.gauges[key] ? go(2) : inspect(key)} />
         ) : (
           [nodes[0], nodes[1], nodes[2], nodes[5]].map((node) => (
             <button

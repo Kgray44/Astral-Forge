@@ -103,8 +103,8 @@ export class Stream {
   }
   reset() {
     const b = this.wire.book;
-    for (const [k, s] of b.channels)
-      if (s.provider !== "Astral Forge UI") b.channels.delete(k);
+    for (const s of b.channels.values())
+      if (s.provider !== "Astral Forge UI") b.evict(s);
     for (const p of b.providers.keys())
       if (p !== "Astral Forge UI") b.providers.delete(p);
     this.providers = [];
@@ -198,7 +198,9 @@ export class Stream {
     for (const p of u.providers) {
       const info = b.providers.get(p.provider);
       const old = this.providers.find((x) => x.provider === p.provider);
-      if (old && old.status !== p.status)
+      // A rotation's page and age change on every tick. Only publish a
+      // lifecycle transition when the phase itself changes.
+      if (old && old.status.split(" · page ")[0] !== p.status.split(" · page ")[0])
         b.note({ us: Date.now() * 1000, title: p.status, detail: p.provider });
       if (info)
         info.health = p.health ?? {

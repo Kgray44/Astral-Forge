@@ -207,7 +207,7 @@ function VersionChoice({ label, options, selected, select }) {
   );
 }
 
-export function useIgnition(data, visible, reduced, home) {
+export function useIgnition(data, visible, reduced, home, observation) {
   const [globe, setGlobe] = useState(() => read("centerpiece") === "globe");
   const [depth, setDepth] = useState(() => read("depth") === "spatial");
   const [pref, setPref] = useState(() => read("preference") || "Auto");
@@ -262,7 +262,6 @@ export function useIgnition(data, visible, reduced, home) {
   );
   function finish(frame, stats) {
     save("seen", "yes");
-    if (frame && globe) frame.dataset.arrived = "true";
     retain(frame);
     record(stats);
     setMode("Instant");
@@ -337,6 +336,9 @@ export function useIgnition(data, visible, reduced, home) {
         <button onClick={() => launch(pref === "Auto" ? "Awakening" : pref)}>
           Preview startup <Play />
         </button>
+        {observation && <button onClick={() => { dialog.current.close(); observation(); }}>
+          Sensors &amp; Windows diagnostics <Settings2 />
+        </button>}
         <p>Observe. Understand. Refine. Transcend.</p>
       </dialog>
     </div>
@@ -352,82 +354,86 @@ export function useIgnition(data, visible, reduced, home) {
   };
 }
 
-/** @type {import("react").ComponentType<{frame:HTMLCanvasElement|null,active:boolean}>} */
-export const Arrival = memo(function Arrival({
-  frame,
-  active,
-}) {
+/** @type {import("react").ComponentType<{frame:HTMLCanvasElement|null,active:boolean,globe:boolean,depth:boolean}>} */
+export const Arrival = memo(function Arrival({ frame, active, globe, depth }) {
   const holder = useRef();
   useLayoutEffect(() => {
-    if (!frame || !active) return;
+    if (!frame) return;
     const el = holder.current;
-    el.append(frame);
-    let camera, veil;
-    const remove = () => {
-      veil?.remove();
-      for (const name of ["keydown", "pointerdown", "resize"])
-        window.removeEventListener(name, remove);
-    };
-    if (!frame.dataset.arrived) {
-      frame.dataset.arrived = "true";
-      // Cross the article clipping boundary once, without another WebGL context.
-      const r = el.getBoundingClientRect();
-      const x = r.left + r.width / 2 - innerWidth / 2,
-        y = r.top + r.height / 2 - innerHeight / 2;
-      const scale = Math.max(r.width / innerWidth, r.height / innerHeight);
-      veil = document.createElement("div");
-      veil.className = "approachVeil";
-      veil.setAttribute("aria-hidden", "true");
-      const plane = document.createElement("canvas");
-      plane.width = frame.width;
-      plane.height = frame.height;
-      plane.getContext("2d").drawImage(frame, 0, 0);
-      veil.append(plane);
-      document.body.append(veil);
-      const duration = 1420;
-      // Reuse the existing star plate. Do not compile a second WebGL scene
-      // on the first interactive frame after the approach.
-      el.classList.add("arriving");
-      el.addEventListener("animationend", settle);
-      const land = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
-      plane.animate(
-        [
-          { transform: "none" },
-          { transform: land, offset: 0.84 },
-          { transform: land },
-        ],
-        { duration, easing: "cubic-bezier(.32,.03,.15,1)", fill: "forwards" },
-      );
-      camera = veil.animate(
-        [
-          { opacity: 1 },
-          { opacity: 1, offset: 0.18 },
-          { opacity: 0.91, offset: 0.48 },
-          { opacity: 0 },
-        ],
-        { duration, fill: "forwards" },
-      );
-      camera.onfinish = remove;
-      for (const name of ["keydown", "pointerdown", "resize"])
-        window.addEventListener(name, remove, { once: true });
+    const space = el.closest(".space");
+    const sun = space.querySelector(".sun");
+    const first = !frame.dataset.arrived;
+    frame.dataset.arrived = "true";
+    if (!active) return;
+    if (!first || !sun) {
+      if (!globe) el.append(frame);
+      return () => frame.remove();
     }
-    function settle(event) {
-      if (event.animationName === "fieldLight") {
-        el.classList.remove("arriving");
-        el.removeEventListener("animationend", settle);
+
+    // Keep the real endpoint in place for the first paint. Peel away the
+    // outer sky while its bright center travels to the selected instrument.
+    const veil = document.createElement("div");
+    veil.className = "approachVeil";
+    veil.setAttribute("aria-hidden", "true");
+    // Fly a single emblem. A stationary copy behind it produces a double
+    // image as soon as the camera starts tracking the dashboard.
+    veil.append(frame);
+    document.body.append(veil);
+    const r = (globe ? sun : el).getBoundingClientRect();
+    const x = r.left + r.width / 2 - innerWidth / 2;
+    const y = r.top + r.height / 2 - innerHeight / 2;
+    // Match object-fit:cover at the destination, including the 3D inset.
+    const ratio = frame.width / frame.height;
+    const cover = globe ? r.width * 1.24 : Math.max(r.width / ratio, r.height);
+    const scale = (cover * ratio / innerWidth) + "," + (cover / innerHeight);
+    const duration = depth ? 1740 : 1480;
+    const timing = { duration, fill: "both", easing: "cubic-bezier(.26,.04,.16,1)" };
+    const travel = frame.animate([
+      { transform: "none" },
+      { transform: "translate(" + x + "px," + y + "px) scale(" + scale + ")" },
+    ], timing);
+    const light = frame.animate([
+      { opacity: 1, offset: .46 },
+      { opacity: globe ? 0 : 1, offset: .89 },
+      { opacity: globe ? 0 : 1, offset: 1 },
+    ], { duration, fill: "both" });
+    const fade = veil.animate([{ backgroundColor: "#030a16" }, { backgroundColor: "transparent" }],
+      { duration: duration * .66, fill: "both", easing: "ease-in-out" });
+    const animations = [travel, light, fade];
+    function reveal(selector, offset, from) {
+      for (const node of space.querySelectorAll(selector)) {
+        animations.push(node.animate([from, { opacity: 1, translate: "0 0" }], {
+          duration: duration * (1 - offset),
+          delay: duration * offset,
+          easing: "cubic-bezier(.21,.68,.17,1)",
+          fill: "backwards",
+        }));
       }
     }
+    reveal(".orbits", .22, { opacity: 0, translate: depth ? "0 7%" : "0 0" });
+    reveal(".sun", .30, { opacity: 0, translate: depth ? "0 14%" : "0 0" });
+    reveal(".node", .49, { opacity: 0, translate: depth ? "0 24px" : "0 6px" });
+
+    // Never restart the approach on a settings change, resume or route change.
+    const events = ["pointerdown", "keydown", "resize", "forge-suspend"];
+    function settle() {
+      if (!veil.isConnected) return;
+      for (const event of events) window.removeEventListener(event, settle);
+      for (const animation of animations) animation.cancel();
+      veil.remove();
+      if (!globe) el.append(frame);
+      else frame.remove();
+    }
+    travel.onfinish = settle;
+    for (const event of events) window.addEventListener(event, settle);
     return () => {
-      camera?.cancel();
-      el.removeEventListener("animationend", settle);
-      remove();
-      el.classList.remove("arriving");
+      settle();
       frame.remove();
     };
-  }, [frame, active]);
+  }, [frame, active, globe, depth]);
   return (
-    <div className="arrival" ref={holder}>
-      {(!frame || !active) && (
+    <div className="arrival" ref={holder} hidden={globe}>
+      {!globe && (!frame || !active) && (
         <img
           className={__PLATE__ ? "approach" : "vector"}
           src={__PLATE__ ? "Approach.png" : emblem}

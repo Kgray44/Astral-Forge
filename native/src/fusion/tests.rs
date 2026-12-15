@@ -357,6 +357,7 @@ fn low_level_sources_stay_held_across_profiles() {
         Profile::Dormant,
         Profile::Passive,
         Profile::Standard,
+        Profile::Graphics,
         Profile::Engineering,
         Profile::Gaming,
         Profile::Benchmark,
@@ -1052,4 +1053,634 @@ fn standard_respects_the_setup_cost_floor_without_reading_a_worker() {
         assert_eq!(policy.period(&cat.provider, id, 5 * SECOND, 0), expected);
     }
     assert_eq!(policy.period(&cat.provider, id, 5 * SECOND, 1), 20 * SECOND);
+}
+
+mod graphics {
+    use super::*;
+
+    const POWER: &str = "SPDRP_DEVICE_POWER_DATA.PD_MostRecentPowerState";
+
+    fn later(stamp: &Stamp, us: u64) -> Stamp {
+        let mut next = stamp.clone();
+        next.mono_us += us;
+        next.utc_us += us;
+        next
+    }
+
+    fn frame(source: Source, stamp: &Stamp, sequence: u64) -> (Catalog, Batch) {
+        let mut cat = Catalog {
+            provider: source.id().into(),
+            provider_version: "fixture".into(),
+            generation: 1,
+            modes: vec![Mode::Poll],
+            dependencies: BTreeMap::new(),
+            privileges: BTreeMap::new(),
+            conflicts: if source == Source::Engines {
+                vec!["dxcore.engines".into()]
+            } else {
+                vec![]
+            },
+            devices: vec![],
+            metrics: vec![],
+        };
+        let mut batch = Batch {
+            provider: cat.provider.clone(),
+            provider_version: cat.provider_version.clone(),
+            generation: 1,
+            sequence,
+            stamp: stamp.clone(),
+            gap: sequence == 1,
+            samples: vec![],
+        };
+        for (vendor, luid, delta) in [(4098, 71, 500_000), (4318, 42, 1_500_000)] {
+            let key = if source == Source::Pnp {
+                format!("pci.{vendor}.0.1.0.0")
+            } else {
+                format!("luid.{luid}")
+            };
+            cat.devices.push(Device {
+                local_id: key.clone(),
+                label: "Identical fixture labels".into(),
+                kind: DeviceKind::Gpu,
+                state: Capability::Available,
+                anchor: Anchor::Boot {
+                    boot: stamp.boot.clone(),
+                    key: key.clone(),
+                },
+            });
+            let mut add = |original: &str, unit: &str, kind: Kind, value: Value| {
+                let id = format!("{key}/{original}");
+                cat.metrics.push(Descriptor {
+                    id: id.clone(),
+                    device: key.clone(),
+                    name: original.into(),
+                    original_id: original.into(),
+                    original_unit: unit.into(),
+                    unit: unit.into(),
+                    kind,
+                    class: Class::OperatingSystem,
+                    source: source.id().into(),
+                    semantics: original.into(),
+                    description: "Synthetic".into(),
+                    taxonomy: "gpu".into(),
+                    verification: Verification::Unverified,
+                    state: Capability::Available,
+                    cadence: Cadence {
+                        min_us: SECOND,
+                        default_us: SECOND,
+                        max_us: 10 * SECOND,
+                        stale_us: 3 * SECOND,
+                    },
+                });
+                batch.samples.push(Sample {
+                    id,
+                    value: Some(value),
+                    quality: Quality::Good,
+                    age_us: 0,
+                    interval_us: 0,
+                    uncertainty: None,
+                });
+            };
+            if source == Source::Pnp {
+                add(
+                    POWER,
+                    "enum",
+                    Kind::Enumeration,
+                    Value::Enumeration("D0".into()),
+                );
+            } else {
+                add(
+                    "DXCore.HardwareIDParts.vendorID",
+                    "id",
+                    Kind::Gauge,
+                    Value::Gauge(vendor as f64),
+                );
+                add(
+                    "DXCore.HardwareIDParts.deviceID",
+                    "id",
+                    Kind::Gauge,
+                    Value::Gauge(123.),
+                );
+                add(
+                    "DXCore.IsIntegrated",
+                    "bool",
+                    Kind::Boolean,
+                    Value::Boolean(vendor == 4098),
+                );
+                add(
+                    "DXCore.PhysicalAdapterCount",
+                    "nodes",
+                    Kind::Gauge,
+                    Value::Gauge(1.),
+                );
+                add(
+                    "DXCore.node[0].AdapterEngineCount",
+                    "engines",
+                    Kind::Gauge,
+                    Value::Gauge(2.),
+                );
+                for (i, amount) in [200_000, delta].into_iter().enumerate() {
+                    add(
+                        &format!("DXCore.node[0].engine[{i}].AdapterEngineRunningTimeMicroseconds"),
+                        "us",
+                        Kind::Cumulative {
+                            bits: 64,
+                            wraps: false,
+                        },
+                        Value::Count((amount * sequence).to_string()),
+                    );
+                }
+            }
+        }
+        (cat, batch)
+    }
+
+    fn arm(gate: &mut gpu::Gate, stamp: &Stamp) {
+        for i in 0..2 {
+            let (cat, b) = frame(Source::Pnp, &later(stamp, i * gpu::PERIOD), i + 1);
+            gate.observe(&cat, &b);
+            assert_eq!(gate.fresh(&b.stamp), i == 1);
+        }
+    }
+
+    #[test]
+    fn reduced_catalog_cannot_authorize_aero_or_replace_an_established_set() {
+        let (mut f, c) = fixture();
+        f.selection.profile = Profile::Graphics;
+        f.policy = f.selection.policy().unwrap();
+        f.active.insert(
+            Source::Pnp,
+            Active {
+                expires: f.stamp.mono_us + TTL,
+                cost: Duration::ZERO,
+            },
+        );
+        let t = f.stamp.clone();
+        let pair = |f: &mut Fusion, generation: u64, omit: Option<usize>, change: bool| {
+            for i in 0..2 {
+                f.stamp = later(&t, ((generation - 1) * 2 + i) * gpu::PERIOD);
+                let (mut cat, mut b) = frame(Source::Pnp, &f.stamp, i + 1);
+                cat.generation = generation;
+                b.generation = generation;
+                cat.devices[0].label = "AMD Radeon(TM) Graphics".into();
+                cat.devices[1].label = "NVIDIA GeForce RTX 5070 Laptop GPU".into();
+                if change {
+                    let new = "pci.4318.0.3.0.0";
+                    cat.devices[1].local_id = new.into();
+                    cat.devices[1].anchor = Anchor::Boot {
+                        boot: t.boot.clone(),
+                        key: new.into(),
+                    };
+                    cat.metrics[1].device = new.into();
+                    cat.metrics[1].id = format!("{new}/{POWER}");
+                    b.samples[1].id.clone_from(&cat.metrics[1].id);
+                }
+                if let Some(index) = omit {
+                    cat.devices.remove(index);
+                    cat.metrics.remove(index);
+                    b.samples.remove(index);
+                }
+                // The reduced catalog is internally valid and reports D0 for every listed device.
+                cat.validate().unwrap().check(&cat, &b).unwrap();
+                f.gpu.observe(&cat, &b);
+                if i == 0 {
+                    assert!(!f.may_open_engines());
+                }
+            }
+            f.may_open_engines()
+        };
+        f.gpu = gpu::Gate::aero_fixture();
+        assert!(!pair(&mut f, 1, Some(0), false));
+        assert!(!pair(&mut f, 2, Some(1), false));
+        assert_eq!(f.start(Source::Engines, &c), Err(Fault::Denied));
+        assert!(pair(&mut f, 3, None, false));
+        f.gpu.reset();
+        assert!(!pair(&mut f, 4, Some(1), false));
+        assert!(!pair(&mut f, 5, None, true));
+        assert!(pair(&mut f, 6, None, false));
+        f.gpu = gpu::Gate::default();
+        assert!(pair(&mut f, 7, Some(1), false));
+        assert!(!pair(&mut f, 8, Some(0), false));
+    }
+
+    #[test]
+    fn dual_d0_spacing_epoch_and_loss() {
+        let (mut f, c) = fixture();
+        assert_eq!(f.gpu_period(Source::Pnp), 5 * SECOND);
+        assert_eq!(f.start(Source::Engines, &c), Err(Fault::Denied));
+        assert!(matches!(f.read_once(Source::Engines), Err(Fault::Denied)));
+        let t = f.stamp.clone();
+        for dt in [gpu::PERIOD - 1, gpu::PERIOD, 4 * SECOND - 1, 4 * SECOND] {
+            let mut gate = gpu::Gate::default();
+            let (cat, first) = frame(Source::Pnp, &t, 1);
+            let (_, second) = frame(Source::Pnp, &later(&t, dt), 2);
+            gate.observe(&cat, &first);
+            gate.observe(&cat, &second);
+            assert_eq!(
+                gate.fresh(&second.stamp),
+                (gpu::PERIOD..4 * SECOND).contains(&dt)
+            );
+        }
+        for case in 0..9 {
+            let mut gate = gpu::Gate::default();
+            arm(&mut gate, &t);
+            assert!(!gate.fresh(&later(&t, 6 * SECOND)));
+            let (mut cat, mut b) = frame(Source::Pnp, &later(&t, 4 * SECOND), 3);
+            match case {
+                0 => b.samples[1].age_us = 1,
+                1 => b.samples[1].value = Some(Value::Enumeration("D3".into())),
+                2 => b.samples[0].expire(Quality::Denied),
+                3 => b.gap = true,
+                4 => b.sequence += 1,
+                5 => {
+                    cat.generation += 1;
+                    b.generation += 1;
+                }
+                6 => {
+                    b.samples.pop();
+                }
+                7 => b.stamp.utc_us += SECOND,
+                _ => b.stamp.run.push('x'),
+            }
+            gate.observe(&cat, &b);
+            assert!(!gate.fresh(&b.stamp));
+        }
+    }
+
+    #[test]
+    fn committed_per_luid_maximum_partial_coverage_and_retirement() {
+        let (mut f, c) = fixture();
+        let t = f.stamp.clone();
+        arm(&mut f.gpu, &t);
+        f.gpu.lease = Some(
+            f.host
+                .reserve_host(background(gpu::PERIOD, 10, &[]), &c)
+                .unwrap(),
+        );
+        for i in 0..2 {
+            f.stamp = later(&t, (3 + i * 2) * SECOND);
+            f.leases(&c).unwrap();
+            let (catalog, mut batch) = frame(Source::Engines, &f.stamp, i + 1);
+            if i == 1 {
+                batch.samples[5].expire(Quality::Reset);
+                batch.samples.reverse();
+            }
+            let record = Record {
+                catalog: Arc::new(catalog),
+                batch,
+            };
+            let r = f.commit_engines(&c, &record).unwrap();
+            let sample = |id: &str| r.batch.samples.iter().find(|v| v.id == id).unwrap();
+            assert_eq!(r.catalog.provider, gpu::SUMMARY);
+            assert_eq!(r.catalog.metrics.len(), 10);
+            if i == 0 {
+                assert_eq!(
+                    sample("luid.71/busiest_engine_pct").quality,
+                    Quality::Missing
+                );
+            } else {
+                let usage = sample("luid.71/busiest_engine_pct");
+                assert_eq!(usage.value, Some(Value::Gauge(25.)));
+                assert_eq!(usage.interval_us, gpu::PERIOD);
+                assert_eq!(
+                    sample("luid.71/complete").value,
+                    Some(Value::Boolean(false))
+                );
+                assert_eq!(sample("luid.42/complete").value, Some(Value::Boolean(true)));
+                assert_eq!(sample("luid.42/vendor_id").value, Some(Value::Gauge(4318.)));
+                assert_eq!(
+                    sample("luid.42/busiest_engine_pct").value,
+                    Some(Value::Gauge(75.))
+                );
+                assert_eq!(
+                    f.host.hub().live(gpu::SUMMARY, &f.stamp).unwrap().sequence,
+                    2
+                );
+            }
+        }
+        f.retire(Source::Engines, Fault::Disconnected);
+        assert!(!f.projection.current.contains_key(gpu::SUMMARY));
+        assert!(f.gpu.lease.is_none() && f.gpu.previous.is_none());
+    }
+
+    #[test]
+    fn counter_identity_change_and_gap_cannot_bridge() {
+        let (f, _) = fixture();
+        let t = &f.stamp;
+        let mut gate = gpu::Gate::default();
+        arm(&mut gate, t);
+        let (cat, old) = frame(Source::Engines, &later(t, 3 * SECOND), 1);
+        gate.summarize(&cat, &old).unwrap();
+        let (_, mut next) = frame(Source::Engines, &later(t, 5 * SECOND), 2);
+        next.gap = true;
+        assert_eq!(gate.summarize(&cat, &next), Err(Fault::Unavailable));
+        next.gap = false;
+        next.samples[1].value = Some(Value::Gauge(456.));
+        assert_eq!(gate.summarize(&cat, &next), Err(Fault::Incompatible));
+    }
+
+    fn dx_fixture(stamp: &Stamp) -> (Catalog, Batch) {
+        let (mut cat, mut b) = frame(Source::Engines, stamp, 1);
+        cat.provider = "graphics.dxgi".into();
+        b.provider.clone_from(&cat.provider);
+        cat.modes = vec![Mode::OnDemand];
+        cat.conflicts.clear();
+        let base = cat.metrics[0].clone();
+        cat.metrics.clear();
+        b.samples.clear();
+        for (luid, vendor) in [(71, 4098.), (42, 4318.)] {
+            for i in 0..32 {
+                let (field, kind, unit, value) = match i {
+                    0 => (
+                        "DXGI_ADAPTER_DESC1.VendorId".into(),
+                        Kind::Gauge,
+                        "id",
+                        Value::Gauge(vendor),
+                    ),
+                    1 => (
+                        "DXGI_ADAPTER_DESC1.DeviceId".into(),
+                        Kind::Gauge,
+                        "id",
+                        Value::Gauge(123.),
+                    ),
+                    2 => (
+                        "KMTQAITYPE_ADAPTERADDRESS".into(),
+                        Kind::Enumeration,
+                        "enum",
+                        Value::Enumeration("1.0.0".into()),
+                    ),
+                    3 => (
+                        "KMTQAITYPE_ADAPTERPERFDATA.Temperature".into(),
+                        Kind::Gauge,
+                        "deciC",
+                        Value::Gauge(511.),
+                    ),
+                    _ => (
+                        format!("fixture.{i}"),
+                        Kind::Gauge,
+                        "B",
+                        Value::Gauge(i as f64),
+                    ),
+                };
+                let mut m = base.clone();
+                m.device = format!("luid.{luid}");
+                m.id = format!("{}/{field}", m.device);
+                m.original_id = field;
+                m.source = "dxgi".into();
+                m.kind = kind;
+                m.unit = unit.into();
+                m.original_unit = unit.into();
+                m.cadence.max_us = 300 * SECOND;
+                m.cadence.stale_us = 90 * SECOND;
+                b.samples.push(Sample {
+                    id: m.id.clone(),
+                    value: Some(value),
+                    quality: Quality::Good,
+                    interval_us: 0,
+                    age_us: 0,
+                    uncertainty: None,
+                });
+                cat.metrics.push(m);
+            }
+        }
+        (cat, b)
+    }
+
+    #[test]
+    fn dxgi_join_requires_full_boot_luid_hardware_and_pci_match() {
+        let (mut f, _) = fixture();
+        let t = f.stamp.clone();
+        arm(&mut f.gpu, &t);
+        let stamp = later(&t, 3 * SECOND);
+        let (cat, b) = frame(Source::Engines, &stamp, 1);
+        f.gpu.summarize(&cat, &b).unwrap();
+        let expected = f.gpu.identity().unwrap();
+        let (mut dx, mut batch) = dx_fixture(&stamp);
+        expected.catalog(&dx).unwrap();
+        expected.verify(&batch).unwrap();
+        for i in [0, 1, 2, 32, 33, 34] {
+            let mut mismatch = batch.clone();
+            mismatch.samples[i].value = Some(if i % 32 == 2 {
+                Value::Enumeration("8.0.0".into())
+            } else {
+                Value::Gauge(777.)
+            });
+            assert_eq!(expected.verify(&mismatch), Err(Fault::Incompatible));
+        }
+        batch.samples[0].age_us = 1;
+        assert!(expected.verify(&batch).is_err());
+        dx.devices[0].anchor = Anchor::Boot {
+            boot: "other".into(),
+            key: dx.devices[0].local_id.clone(),
+        };
+        assert_eq!(expected.catalog(&dx), Err(Fault::Incompatible));
+    }
+
+    #[test]
+    fn dxgi_attempts_and_reopens_share_a_floor_and_clock_lanes_are_bounded() {
+        let start = Instant::now();
+        let mut slot = None;
+        assert!(gpu::claim(&mut slot, start));
+        assert!(!gpu::claim(
+            &mut slot,
+            start + Duration::from_micros(60 * SECOND - 1)
+        ));
+        assert!(gpu::claim(&mut slot, start + Duration::from_secs(60)));
+        assert!(!gpu::claim(&mut slot, start + Duration::from_secs(61)));
+        let (f, _) = fixture();
+        let (mut cat, _) = frame(Source::Engines, &f.stamp, 1);
+        for i in 0..75 {
+            let mut d = cat.metrics[0].clone();
+            d.original_id = match i {
+                0 => "DXCore.node[0].shared.AdapterMemoryUsageBytes.resident".into(),
+                1 => "DXCore.node[0].AdapterMemoryFrequencyHertz".into(),
+                _ => format!("DXCore.node[0].engine[{i}].AdapterEngineFrequencyHertz"),
+            };
+            d.id = format!("{}/{}", d.device, d.original_id);
+            cat.metrics.push(d);
+        }
+        let selected: Vec<_> = cat
+            .metrics
+            .iter()
+            .filter(|m| gpu::selected_in(&cat, m))
+            .collect();
+        assert_eq!(selected.len(), 64);
+        assert!(cat.metrics[..16].iter().all(|d| selected.contains(&d)));
+    }
+
+    #[test]
+    fn dxgi_is_unscheduled_budgeted_and_delivered_before_worker_loss() {
+        use astral_echo::store::{Store, Tier};
+        let (mut f, c) = fixture();
+        let mut raw = f.clock.next(f.stamp.utc_us / 1000, f.stamp.mono_us / 1000);
+        raw.put("busy", "Load", "cpu", "%", "PDH", Ok(20.));
+        f.snapshot(&raw, &c).unwrap();
+        let t = f.stamp.clone();
+        arm(&mut f.gpu, &t);
+        f.stamp = later(&t, 3 * SECOND);
+        f.leases(&c).unwrap();
+        let (mut engines, mut current) = frame(Source::Engines, &f.stamp, 1);
+        let summary = f.gpu.summarize(&engines, &current).unwrap();
+        let (mut power, mut b) = frame(Source::Pnp, &f.stamp, 1);
+        // Max registrations, with only 64 lanes per worker sampled.
+        for (cat, batch, size) in [(&mut power, &mut b, 64), (&mut engines, &mut current, 256)] {
+            while cat.metrics.len() < size {
+                let mut d = cat.metrics[0].clone();
+                d.id = format!("fixture.{}", cat.metrics.len());
+                d.description = "x".repeat(512);
+                if batch.samples.len() < 64 {
+                    let mut v = batch.samples[0].clone();
+                    v.id.clone_from(&d.id);
+                    batch.samples.push(v);
+                } else {
+                    d.state = Capability::Unsupported;
+                }
+                cat.metrics.push(d);
+            }
+        }
+        let mut records = vec![];
+        for (cat, b) in [(power, b), (engines, current), summary] {
+            let mut budget = background(gpu::PERIOD, cat.metrics.len(), &[]);
+            budget.exclusive = cat.conflicts.clone();
+            let id = f.host.reserve_host(budget, &c).unwrap();
+            let cursor = f.host.publish(id, &c, cat, b).unwrap();
+            records.push(f.record(cursor).unwrap());
+        }
+        f.dx_room(None).unwrap();
+        let (cat, batch) = dx_fixture(&f.stamp);
+        let p = "graphics.dxgi";
+        f.dx_room(Some(&cat)).unwrap();
+        f.policy.series = 64 + 256 + 10 + 64;
+        assert_eq!(f.dx_room(Some(&cat)), Err(Fault::Exhausted));
+        f.policy.series = 2048;
+        let ids = cat.metrics.iter().map(|m| m.id.clone()).collect();
+        let budget = astral_gpu::Source::Graphics
+            .budget(60 * SECOND, TTL, 64)
+            .unwrap();
+        f.host
+            .connect(
+                p,
+                Leaf {
+                    cat,
+                    batch,
+                    fail: None,
+                    rediscover: false,
+                },
+                budget,
+                &c,
+                &f.cancel,
+            )
+            .unwrap();
+        f.dx_connected();
+        assert!(f.host.scheduler().periods_us(p).is_none());
+        let cursor = f.host.sample_once(p, ids, &f.cancel).unwrap();
+        let record = f.record(cursor).unwrap();
+        assert!(record.batch.gap);
+        assert_eq!(record.batch.samples.len(), 64);
+        records.push(record);
+        assert_eq!(f.host.hub().subscribe(0, 16).unwrap().lost, 0);
+        f.clear_engines();
+        assert!(!f.projection.current.contains_key(p));
+        assert_eq!(
+            f.host.manage(p, Request::Health, &f.cancel),
+            Err(Fault::Unavailable)
+        );
+        let mut echo = Store::memory(policy(Limits { days: 7, mib: 16 })).unwrap();
+        for record in records {
+            echo.append(&record.catalog, &[record.batch], Tier::Raw, &f.cancel)
+                .unwrap();
+        }
+        assert_eq!(echo.streams(0, 8).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn delayed_dispatch_and_refused_power_commit_clear_the_worker() {
+        let (mut f, c) = fixture();
+        f.selection.profile = Profile::Graphics;
+        f.policy = f.selection.policy().unwrap();
+        let t = f.stamp.clone();
+        arm(&mut f.gpu, &t);
+        let id = Source::Pnp.id();
+        f.stamp = later(&t, 5 * SECOND);
+        let (cat, mut b) = frame(Source::Pnp, &f.stamp, 3);
+        let ids = cat.metrics.iter().map(|d| d.id.clone()).collect::<Vec<_>>();
+        b.samples.pop(); // A valid-looking D0 reply rejected by T0 for a missing requested ID.
+        f.host
+            .connect(
+                id,
+                Leaf {
+                    cat,
+                    batch: b,
+                    fail: None,
+                    rediscover: false,
+                },
+                astral_gpu::Source::Power
+                    .budget(gpu::PERIOD, TTL, 64)
+                    .unwrap(),
+                &c,
+                &f.cancel,
+            )
+            .unwrap();
+        for key in ids {
+            f.host.configure(id, &key, gpu::PERIOD).unwrap();
+        }
+        let (cat, batch) = frame(Source::Engines, &f.stamp, 1);
+        let engine = Source::Engines.id();
+        let lane = cat.metrics[0].id.clone();
+        let budget = astral_gpu::Source::Engines
+            .budget(gpu::PERIOD, TTL, 64)
+            .unwrap();
+        f.host
+            .connect(
+                engine,
+                Leaf {
+                    cat,
+                    batch,
+                    fail: None,
+                    rediscover: false,
+                },
+                budget.clone(),
+                &c,
+                &f.cancel,
+            )
+            .unwrap();
+        f.host.configure(engine, &lane, gpu::PERIOD).unwrap();
+        assert_eq!(
+            f.host.reserve_host(budget.clone(), &c),
+            Err(Fault::Conflict)
+        );
+        for s in [Source::Pnp, Source::Engines] {
+            f.active.insert(
+                s,
+                Active {
+                    expires: t.mono_us + TTL,
+                    cost: Duration::ZERO,
+                },
+            );
+        }
+        f.gpu.due = f.stamp.mono_us;
+        assert!(f.gpu.fresh(&f.stamp));
+        f.screen_engines(&c, false);
+        assert!(!f.active.contains_key(&Source::Engines));
+        assert!(f.host.scheduler().periods_us(engine).is_none());
+        let released = f.host.reserve_host(budget, &c).unwrap();
+        assert!(f.host.release_host(released));
+        assert!(!f.may_open_engines());
+        f.dispatch(&c, |_, _| panic!("refused frame escaped"))
+            .unwrap();
+        assert!(!f.active.contains_key(&Source::Pnp));
+        assert!(!f.gpu.fresh(&f.stamp));
+        arm(&mut f.gpu, &f.stamp);
+        f.active.insert(
+            Source::Pnp,
+            Active {
+                expires: f.stamp.mono_us + TTL,
+                cost: Duration::ZERO,
+            },
+        );
+        f.stamp = later(&f.stamp, 3 * SECOND);
+        assert!(f.may_open_engines());
+        f.cancel.cancel();
+        assert!(!f.may_open_engines());
+    }
 }

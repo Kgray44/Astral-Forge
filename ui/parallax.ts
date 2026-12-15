@@ -17,7 +17,8 @@ export function useParallax(active: boolean) {
       }
     }
     function move(event: PointerEvent) {
-      if (event.pointerType !== "mouse") return;
+      if (event.pointerType !== "mouse" || event.buttons ||
+          (event.target instanceof Element && event.target.closest(".globeGrip"))) return;
       x = 2 * event.clientX / innerWidth - 1;
       y = 2 * event.clientY / innerHeight - 1;
       if (!raf) raf = requestAnimationFrame(update);

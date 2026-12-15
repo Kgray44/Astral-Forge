@@ -449,13 +449,44 @@ fn wait_for_worker(process: &OwnedHandle) -> Option<u32> {
     }
 }
 
+/// The caller can choose how to request approval for one interactive diagnostic.
+/// An already approved service batch is never a caller-selectable route.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+pub enum ApprovalRoute {
+    #[default]
+    Auto,
+    WindowsOnce,
+}
+
+enum WorkerRoute {
+    Interactive(ApprovalRoute),
+    ServiceBatch,
+}
+
 pub fn request_with_signal<A>(
     profile: Profile,
     cancel: &Cancellation,
     admit: impl FnOnce(Config) -> Result<A, Fault>,
     ready: impl FnOnce() -> Result<(), Fault>,
 ) -> Result<Report, AttemptFailure> {
-    request_inner(profile, cancel, admit, ready, false)
+    request_with_route(profile, ApprovalRoute::Auto, cancel, admit, ready)
+}
+
+/// Both routes require native confirmation and the same post-consent admission.
+pub fn request_with_route<A>(
+    profile: Profile,
+    route: ApprovalRoute,
+    cancel: &Cancellation,
+    admit: impl FnOnce(Config) -> Result<A, Fault>,
+    ready: impl FnOnce() -> Result<(), Fault>,
+) -> Result<Report, AttemptFailure> {
+    request_inner(
+        profile,
+        cancel,
+        admit,
+        ready,
+        WorkerRoute::Interactive(route),
+    )
 }
 
 fn request_inner<A>(
@@ -463,7 +494,7 @@ fn request_inner<A>(
     cancel: &Cancellation,
     admit: impl FnOnce(Config) -> Result<A, Fault>,
     ready: impl FnOnce() -> Result<(), Fault>,
-    direct: bool,
+    route: WorkerRoute,
 ) -> Result<Report, AttemptFailure> {
     let c = diagnostic::config(profile).map_err(at("profile"))?;
     cancel.check().map_err(at("preflight"))?;
@@ -473,7 +504,7 @@ fn request_inner<A>(
     let id = nonce().map_err(at("nonce"))?;
     let pipe = Pipe::server(&id).map_err(at("pipe"))?;
     let start = Instant::now();
-    let process = service::Worker::start(&id, profile, cancel, direct)?;
+    let process = service::Worker::start(&id, profile, cancel, route)?;
     let mut lease = None;
     let started = (|| {
         pipe.accept(&process, cancel)
@@ -862,6 +893,49 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_interactive_routes_deserialize() {
+        assert_eq!(ApprovalRoute::default(), ApprovalRoute::Auto);
+        for (name, route) in [
+            ("Auto", ApprovalRoute::Auto),
+            ("WindowsOnce", ApprovalRoute::WindowsOnce),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<ApprovalRoute>(serde_json::json!(name)).unwrap(),
+                route
+            );
+        }
+        for input in [
+            r#""ServiceBatch""#,
+            r#""direct""#,
+            "true",
+            r#"{"path":"x"}"#,
+        ] {
+            assert!(serde_json::from_str::<ApprovalRoute>(input).is_err());
+        }
+    }
+
+    #[test]
+    fn windows_once_rejects_cancellation_and_ineligible_profiles_before_launch() {
+        let cancel = Cancellation::default();
+        cancel.cancel();
+        for (p, token, expected) in [
+            (Profile::File, cancel, Fault::Cancelled),
+            (Profile::Memory, Cancellation::default(), Fault::Denied),
+        ] {
+            let failure = request_with_route(
+                p,
+                ApprovalRoute::WindowsOnce,
+                &token,
+                |_| -> Result<(), Fault> { panic!("unexpected admission") },
+                || panic!("unexpected activation"),
+            )
+            .unwrap_err();
+            assert_eq!(failure.fault, expected);
+            assert!(failure.worker_exit.is_none());
+        }
+    }
+
     #[test]
     fn rejection_identifies_the_stage_without_launch() {
         let cancel = Cancellation::default();

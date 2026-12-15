@@ -11,6 +11,8 @@ export const Globe = memo(({ compact }) => (
     nodes={compact ? 540 : 1250}
     connections={4}
     spin={0.54}
+    interactive
+    draggable
     radius={0.426}
     lineOpacity={0.96}
     nodeSize={1.18}

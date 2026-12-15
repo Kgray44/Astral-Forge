@@ -228,6 +228,7 @@ fn failed_exclusion_prevents_sampler_and_writer_start() {
 
 #[test]
 fn no_prompt_for_ineligible_or_stopped_host() {
+    use astral_etw::diagnostic::ApprovalRoute::WindowsOnce;
     let engine = Engine::spawn(
         PathBuf::new(),
         Directory::default(),
@@ -238,13 +239,46 @@ fn no_prompt_for_ineligible_or_stopped_host() {
         engine.trace(astral_etw::Profile::Scheduling),
         Err(Fault::Denied)
     ));
+    assert!(matches!(
+        engine.trace_with_route(astral_etw::Profile::Scheduling, WindowsOnce),
+        Err(Fault::Denied)
+    ));
+    assert!(engine.state.lock().unwrap().trace.is_none());
     let cancel = Cancellation::default();
-    engine.state.lock().unwrap().trace = Some(cancel.clone());
+    {
+        let mut state = engine.state.lock().unwrap();
+        state.latest = Some(Batch::default());
+        state.observation.profile = Profile::DeepTrace;
+        state.trace = Some(cancel.clone());
+    }
+    assert!(matches!(
+        engine.trace_with_route(astral_etw::Profile::Disk, WindowsOnce),
+        Err(Fault::Conflict)
+    ));
+    assert!(cancel.check().is_ok());
     engine.pause(true);
     assert!(cancel.check().is_err());
+    assert!(matches!(
+        engine.trace_with_route(astral_etw::Profile::Disk, WindowsOnce),
+        Err(Fault::Denied)
+    ));
+    {
+        let mut state = engine.state.lock().unwrap();
+        state.trace = None;
+        state.trace_blocked = true;
+        state.paused = false;
+    }
+    assert!(matches!(
+        engine.trace_with_route(astral_etw::Profile::Disk, WindowsOnce),
+        Err(Fault::Denied)
+    ));
     engine.shutdown();
     assert!(matches!(
         engine.trace(astral_etw::Profile::File),
+        Err(Fault::Cancelled)
+    ));
+    assert!(matches!(
+        engine.trace_with_route(astral_etw::Profile::File, WindowsOnce),
         Err(Fault::Cancelled)
     ));
 }

@@ -170,6 +170,25 @@ fn check_peer(pid: u32, service: bool) -> Result<OwnedHandle, Startup> {
     Ok(peer)
 }
 
+// Select exactly once. Discovery errors and refusals never try another route.
+fn start_interactive<T>(
+    route: ApprovalRoute,
+    discover: impl FnOnce() -> Result<bool, Fault>,
+    windows: impl FnOnce() -> Result<T, AttemptFailure>,
+    review: impl FnOnce() -> Result<T, AttemptFailure>,
+) -> Result<T, AttemptFailure> {
+    match route {
+        ApprovalRoute::WindowsOnce => windows(),
+        ApprovalRoute::Auto => {
+            if discover().map_err(at("service_discovery"))? {
+                review()
+            } else {
+                windows()
+            }
+        }
+    }
+}
+
 pub(super) enum Worker {
     Child(OwnedHandle),
     Service(Scm),
@@ -186,16 +205,22 @@ impl Worker {
         id: &str,
         p: Profile,
         token: &Cancellation,
-        direct: bool,
+        route: WorkerRoute,
     ) -> Result<Self, AttemptFailure> {
-        if direct {
-            installed_client().map_err(at("protected_client"))?;
-            return Scm::start(id).map(Self::Service);
+        match route {
+            WorkerRoute::ServiceBatch => {
+                installed_client().map_err(at("protected_client"))?;
+                Scm::start(id).map(Self::Service)
+            }
+            WorkerRoute::Interactive(approval) => start_interactive(
+                approval,
+                installed,
+                || launch(id, p, token).map(Self::Child),
+                || Self::review(id, p),
+            ),
         }
-        if !installed().map_err(at("service_discovery"))? {
-            return launch(id, p, token).map(Self::Child);
-        }
-        // No fallback to a UAC prompt when an enrolled request fails.
+    }
+    fn review(id: &str, p: Profile) -> Result<Self, AttemptFailure> {
         let child = std::process::Command::new(IMAGE)
             .args(["--review-diagnostic", id, &format!("{p:?}")])
             .creation_flags(CREATE_NO_WINDOW)
@@ -374,7 +399,7 @@ impl ServiceBatch {
                 Ok(permit)
             },
             ready,
-            true,
+            WorkerRoute::ServiceBatch,
         );
         if !matches!(&result,Ok(r) if matches!(r.outcome(),"Observed"|"Incomplete"|"MissingEvents"))
         {
@@ -464,6 +489,52 @@ pub(super) fn review(id: &str, profile: &str) -> Result<(), WorkerError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn windows_once_skips_discovery_and_auto_preserves_service_preference() {
+        for enrolled in [false, true] {
+            let review_selected = start_interactive(
+                ApprovalRoute::Auto,
+                || Ok(enrolled),
+                || Ok(false),
+                || Ok(true),
+            )
+            .unwrap();
+            assert_eq!(review_selected, enrolled);
+        }
+        let result = start_interactive(
+            ApprovalRoute::WindowsOnce,
+            || panic!("unexpected service discovery"),
+            || Ok("confirmed"),
+            || panic!("unexpected service review"),
+        );
+        assert_eq!(result.unwrap(), "confirmed");
+    }
+
+    #[test]
+    fn approval_failures_never_fall_back() {
+        let denied = start_interactive::<()>(
+            ApprovalRoute::Auto,
+            || Err(Fault::Denied),
+            || panic!("unexpected elevation"),
+            || panic!("unexpected review"),
+        );
+        assert_eq!(denied.unwrap_err().stage, "service_discovery");
+        let review = start_interactive::<()>(
+            ApprovalRoute::Auto,
+            || Ok(true),
+            || panic!("unexpected elevation"),
+            || Err(at("review")(Fault::Failed)),
+        );
+        assert_eq!(review.unwrap_err().stage, "review");
+        let refused = start_interactive::<()>(
+            ApprovalRoute::WindowsOnce,
+            || Ok(true),
+            || Err(at("confirmation")(Fault::Cancelled)),
+            || panic!("unexpected review"),
+        );
+        assert_eq!(refused.unwrap_err().fault, Fault::Cancelled);
+    }
+
     #[test]
     fn only_one_fixed_nonce_is_accepted() {
         for (s, accepted) in [

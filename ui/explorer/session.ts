@@ -14,7 +14,7 @@ export class Session {
   async pull() {
     if (
       this.pending ||
-      !this.active ||
+      !(this.active || this.overview) ||
       !this.book.live ||
       this.live.snapshot?.paused ||
       !this.live.snapshot?.observation
@@ -24,7 +24,7 @@ export class Session {
     const activation = this.activation;
     const visible = () =>
       activation === this.activation &&
-      this.active &&
+      (this.active || this.overview) &&
       this.book.live &&
       !this.live.snapshot?.paused &&
       !!this.live.snapshot?.observation;
@@ -63,6 +63,7 @@ export class Session {
   period = 500;
   error = "";
   active = false;
+  overview = false;
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => {
@@ -81,7 +82,7 @@ export class Session {
         this.live.stamp = t;
         this.live.revision++;
         if (s.paused) this.live.status = "Paused";
-        else void this.pull();
+        else if (this.active) void this.pull();
       } else this.live.ingest(s, t);
       if (this.active && this.book.live && prev !== this.live.previous) {
         this.monitor.arrival = t;
@@ -125,6 +126,13 @@ export class Session {
             ? "Stale"
             : b.status,
     );
+  }
+  watchOverview() {
+    this.overview = true;
+    return () => {
+      this.overview = false;
+      this.activation++;
+    };
   }
   start() {
     // Replay is immutable. It needs neither the live update clock nor new samples.

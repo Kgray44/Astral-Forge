@@ -385,11 +385,26 @@ export class Sentinel {
     } = c;
     const old = this.book.providers.get(provider);
     const entries = catalogEntries(c, old?.generation);
-    const ids = new Set(entries.map((e) => e.id));
+    // Only a complete, newer catalog retires IDs. Preflight the resulting
+    // live set before touching the prior generation, its pins or its cursor.
+    const { channels, live, capacity } = this.book;
+    const keys = new Set(entries.map((e) => e.key));
+    const retiring: Series[] = [];
+    let reserved = 0;
+    if (old || (live && capacity > MAX_SERIES)) {
+      for (const s of channels.values()) {
+        if (live && s.provider === "Astral Forge UI") reserved++;
+        if (!old || s.provider !== provider || keys.has(s.key)) continue;
+        // The legacy bridge and a v1 provider literally named "Phase 1"
+        // share a display name, but their dashboard keys are distinct.
+        if (provider === "Phase 1" && s.key !== keyOf(provider, s.id)) continue;
+        retiring.push(s);
+      }
+    }
+    let size = channels.size - (live ? retiring.length : 0);
+    for (const key of keys) if (!channels.has(key)) size++;
     check(
-      this.book.channels.size +
-        entries.filter((e) => !this.book.channels.has(e.key)).length <=
-        MAX_SERIES,
+      size <= Math.min(capacity, MAX_SERIES + reserved),
       "Catalog limit reached",
     );
     this.active = provider;
@@ -402,9 +417,7 @@ export class Sentinel {
       conflicts,
     });
     if (old) {
-      for (const s of this.book.channels.values())
-        if (s.provider === provider && !ids.has(s.id))
-          this.book.gone(s, this.book.last, true);
+      for (const s of retiring) this.book.gone(s, this.book.last, true);
       this.book.note({
         us: this.book.last,
         title: "Catalog changed",

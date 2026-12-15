@@ -10,6 +10,7 @@ import {
   CircuitBoard,
 } from "lucide-react";
 import { Globe } from "motion-kit";
+import { GlobeGrip } from "./globe";
 import { Platform, berth } from "./platform";
 const pdh = "Windows PDH",
   nv = "NVIDIA NVML",
@@ -450,11 +451,13 @@ function Topology({
           >
             <div className="corona" />
             <div className="star" />
-            {globe && <Meridian />}
-            {animate && (!native || globe) && (
-              <SafeGlobe>
-                <Globe compact={compact} />
-              </SafeGlobe>
+            {globe ? (
+              <GlobeGrip active={animate}>
+                <Meridian />
+                {animate && <SafeGlobe><Globe compact={compact} /></SafeGlobe>}
+              </GlobeGrip>
+            ) : animate && !native && (
+              <SafeGlobe><Globe compact={compact} /></SafeGlobe>
             )}
             <div className="ring" />
             <div className="ring far" />
@@ -523,9 +526,7 @@ function Topology({
               <small>
                 {d[m.key] != null
                   ? m.unit
-                  : native && m.key === "igpu" && live
-                    ? "Unsupported"
-                    : "N/A"}
+                  : "N/A"}
               </small>
             </b>
           </span>

@@ -89,7 +89,8 @@ impl Collector {
             nv: if nv_enabled {
                 nvml::Nvml::load()
             } else {
-                Err(Quality::Denied)
+                // No driver request was made. Reserve Denied for real access failures.
+                Err(Quality::Missing)
             },
             nv_enabled,
             prev: None,
@@ -107,6 +108,12 @@ impl Collector {
             self.nv = nvml::Nvml::load()
         }
         nvml::sample(&mut b, &self.nv);
+        if !self.nv_enabled {
+            b.gpu = "NVIDIA telemetry inactive".into();
+            for metric in b.metrics.values_mut().filter(|m| m.source == "NVIDIA NVML") {
+                metric.source = "NVIDIA NVML (inactive)".into();
+            }
+        }
         if b.seq % 60 == 0 && b.metrics["busy"].value.is_none() {
             self.pdh = Pdh::new()
         }

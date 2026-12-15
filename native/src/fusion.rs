@@ -26,8 +26,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod gpu;
+mod windows;
+#[cfg(test)]
+mod windows_profile_tests;
+
 const REVISION: &str = concat!("ignite-d9b3b54+fusion-", env!("CARGO_PKG_VERSION"));
 const TTL: u64 = 300 * SECOND;
+
+// Count the latest full catalogs even while their worker is disconnected.
+// PnP, one process page, one thread page, display, audio, and events.
+const WINDOWS_HEADROOM: usize = 64 + 40 + 24 + 96 + 192 + 32;
 
 fn reserve_ok(c: &Conditions) -> bool {
     c.free.is_some_and(|values| {
@@ -101,8 +110,7 @@ struct Active {
     expires: u64,
     cost: Duration,
 }
-// Only the newest full poll per source is retained for T9 selected-series
-// reads. No subscription, query or webview visibility change initiates a poll.
+// Directory reads are views of committed samples. They never start a poll.
 #[derive(Default)]
 struct Projection {
     directory: Directory,
@@ -110,8 +118,71 @@ struct Projection {
 }
 struct Projected {
     generation: u64,
-    batch: Arc<Mutex<Batch>>,
+    batch: Arc<Mutex<DirectoryBatch>>,
     spacing_us: Option<u64>,
+}
+
+struct DirectoryBatch {
+    latest: Batch,
+    // At most one observation per ID in the current bounded T1 catalog.
+    // Keep its own clock and sequence, never an entire batch per missed ID.
+    rotated: BTreeMap<String, (Stamp, u64, bool, Sample)>,
+}
+impl DirectoryBatch {
+    fn replace(&mut self, next: &Batch) -> Option<u64> {
+        let spacing = spacing_us(&self.latest, next);
+        let old = std::mem::replace(&mut self.latest, next.clone());
+        if spacing.is_none() || next.stamp.discontinuity(&old.stamp) {
+            // Includes T0's explicit one-shot gap. Never splice independent
+            // snapshots or carry a task across a worker restart.
+            self.rotated.clear();
+        } else if matches!(
+            next.provider.as_str(),
+            "windows.process"
+                | "windows.thread"
+                | "windows.display"
+                | "windows.audio"
+                | "windows.events"
+        ) {
+            for sample in old.samples {
+                self.rotated.insert(
+                    sample.id.clone(),
+                    (old.stamp.clone(), old.sequence, old.gap, sample),
+                );
+            }
+            for sample in &next.samples {
+                // Explicit nulls supersede older good readings as well.
+                self.rotated.remove(&sample.id);
+            }
+        }
+        spacing
+    }
+
+    fn selected(&self, id: &str, now: u64, stale_us: u64) -> Option<Batch> {
+        let b = &self.latest;
+        let (mut stamp, sequence, gap, mut v) =
+            if let Some(v) = b.samples.iter().find(|v| v.id == id) {
+                (b.stamp.clone(), b.sequence, b.gap, v.clone())
+            } else {
+                self.rotated.get(id)?.clone()
+            };
+        let elapsed = now.saturating_sub(stamp.mono_us);
+        v.age_us += elapsed;
+        if v.age_us >= stale_us && v.value.is_some() {
+            v.expire(Quality::Stale);
+        }
+        stamp.mono_us += elapsed;
+        stamp.utc_us += elapsed;
+        Some(Batch {
+            provider: b.provider.clone(),
+            provider_version: b.provider_version.clone(),
+            generation: b.generation,
+            sequence,
+            stamp,
+            gap,
+            samples: vec![v],
+        })
+    }
 }
 
 fn spacing_us(last: &Batch, next: &Batch) -> Option<u64> {
@@ -142,12 +213,14 @@ impl Projection {
         if let Some(previous) = self.current.get_mut(&c.provider) {
             if previous.generation == c.generation {
                 let mut prior = previous.batch.lock().map_err(|_| Fault::Failed)?;
-                previous.spacing_us = spacing_us(&prior, b);
-                *prior = b.clone();
+                previous.spacing_us = prior.replace(b);
                 return Ok(());
             }
         }
-        let slot = Arc::new(Mutex::new(b.clone()));
+        let slot = Arc::new(Mutex::new(DirectoryBatch {
+            latest: b.clone(),
+            rotated: BTreeMap::new(),
+        }));
         let shared = slot.clone();
         let stale: BTreeMap<_, _> = c
             .metrics
@@ -156,29 +229,8 @@ impl Projection {
             .collect();
         self.directory.register(c.clone(), move |id| {
             let guard = shared.try_lock().map_err(|_| Fault::Exhausted)?;
-            let Some(sample) = guard.samples.iter().find(|s| s.id == id) else {
-                return Ok(None);
-            };
-            let mut v = sample.clone();
-            let mut stamp = guard.stamp.clone();
-            let elapsed = (metrics::ticks() * 1000).saturating_sub(stamp.mono_us);
-            v.age_us += elapsed;
-            if v.age_us >= *stale.get(id).ok_or(Fault::Invalid)? && v.value.is_some() {
-                v.value = None;
-                v.uncertainty = None;
-                v.quality = Quality::Stale;
-            }
-            stamp.mono_us += elapsed;
-            stamp.utc_us += elapsed;
-            Ok(Some(Batch {
-                provider: guard.provider.clone(),
-                provider_version: guard.provider_version.clone(),
-                generation: guard.generation,
-                sequence: guard.sequence,
-                stamp,
-                gap: guard.gap,
-                samples: vec![v],
-            }))
+            let limit = *stale.get(id).ok_or(Fault::Invalid)?;
+            Ok(guard.selected(id, metrics::ticks() * 1000, limit))
         })?;
         self.current.insert(
             c.provider.clone(),
@@ -217,6 +269,8 @@ pub struct Fusion {
     projection: Projection,
     host: Runtime,
     graphics: astral_gpu::host::Controller,
+    gpu: gpu::Gate,
+    windows: windows::Rotation,
     changes: std::collections::VecDeque<Transition>,
     lost_changes: u64,
     clock: Clock,
@@ -263,7 +317,7 @@ fn volatile_store() -> bool {
         false
     }
 }
-fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
+fn diagnostics(dir: &std::path::Path, policy: &Policy, profile: Profile) -> Vec<ProviderState> {
     let present = if dir.join("PresentMon.exe").is_file() {
         "PresentMon 2.6.1 · unverified"
     } else {
@@ -295,12 +349,25 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
             "Phase 1",
             "Shared acquisition · second reader excluded",
         ),
-        row(
+    ];
+    if profile == Profile::Windows {
+        out.push(row(
+            "windows.inventory",
+            "Windows",
+            "Held · inventory scan excluded",
+        ));
+        out.push(row(
+            "windows.gpu",
+            "Windows PDH",
+            "Held · GPU polling excluded",
+        ));
+    } else {
+        out.push(row(
             "windows.process / thread / inventory / gpu",
             "Windows",
             "Inactive · broad scan excluded",
-        ),
-    ];
+        ));
+    }
     if policy.diagnostics.contains(&"ETW") {
         let permissions = astral_etw::permissions(astral_etw::Profile::Lifecycle);
         out[1].dependency = format!(
@@ -313,13 +380,18 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy) -> Vec<ProviderState> {
         out[2].dependency = profile_inventory(astral_profiling::windows::sources());
     }
     for src in astral_gpu::SOURCES {
-        if src != astral_gpu::Source::Power {
-            out.push(row(
-                &format!("graphics.{}", src.name()),
-                "Driver API",
-                "Inactive · adapter activation restricted",
-            ));
+        // Power and Engines already have Source rows. Graphics also has a
+        // live DXGI state, so never shadow it with a static inactive row.
+        if matches!(src, astral_gpu::Source::Power | astral_gpu::Source::Engines)
+            || (profile == Profile::Graphics && src == astral_gpu::Source::Graphics)
+        {
+            continue;
         }
+        out.push(row(
+            &format!("graphics.{}", src.name()),
+            "Driver API",
+            "Inactive · adapter activation restricted",
+        ));
     }
     out
 }
@@ -355,9 +427,15 @@ impl Fusion {
             },
             host,
             graphics: astral_gpu::host::Controller::new(
-                astral_gpu::host::Profile::Passive,
+                if selection.profile == Profile::Graphics {
+                    astral_gpu::host::Profile::Standard
+                } else {
+                    astral_gpu::host::Profile::Passive
+                },
                 &stamp.boot,
             )?,
+            gpu: gpu::Gate::for_profile(selection.profile),
+            windows: windows::Rotation::default(),
             changes: Default::default(),
             lost_changes: 0,
             clock,
@@ -369,7 +447,7 @@ impl Fusion {
             sensor: None,
             policy: selection.policy()?,
             selection,
-            diagnostics: diagnostics(&install, &selection.policy()?),
+            diagnostics: diagnostics(&install, &selection.policy()?, selection.profile),
             install,
             active: BTreeMap::new(),
             retry: BTreeMap::new(),
@@ -427,7 +505,11 @@ impl Fusion {
     }
 
     fn invalidate(&mut self) -> Result<(), Fault> {
+        if self.selection.profile == Profile::Windows {
+            self.windows_stop();
+        }
         self.graphics.invalidate()?;
+        self.gpu.reset();
         self.sensor = None;
         self.core_due = 0;
         self.core_period_us = None;
@@ -452,6 +534,13 @@ impl Fusion {
             }
         }
         for id in &revoked {
+            if id == Source::Pnp.id() {
+                self.gpu.reset();
+                self.graphics.invalidate()?;
+                self.hold_engines();
+            } else if id == Source::Engines.id() {
+                self.clear_engines();
+            }
             self.projection.forget(id);
         }
         self.active
@@ -486,6 +575,10 @@ impl Fusion {
     fn retire(&mut self, s: Source, f: Fault) {
         if s == Source::Pnp {
             let _ = self.graphics.invalidate();
+            self.gpu.reset();
+            self.hold_engines();
+        } else if s == Source::Engines {
+            self.clear_engines();
         }
         self.projection.forget(s.id());
         let _ = self.host.disconnect(s.id());
@@ -494,7 +587,10 @@ impl Fusion {
             .insert(s, (self.stamp.mono_us + s.period().max(30) * SECOND, f));
     }
     fn start(&mut self, s: Source, c: &Conditions) -> Result<(), Fault> {
-        if !matches!(s, Source::Pnp | Source::Platform) {
+        if !self.policy.sources.contains(&s)
+            || !matches!(s, Source::Pnp | Source::Platform | Source::Engines)
+            || (s == Source::Engines && !self.may_open_engines())
+        {
             return Err(Fault::Denied);
         }
         let id = s.id();
@@ -512,13 +608,18 @@ impl Fusion {
                 &self.cancel,
             )?;
         } else {
-            let budget = astral_gpu::Source::Power.budget(s.period() * SECOND, TTL, 64)?;
+            let source = if s == Source::Engines {
+                astral_gpu::Source::Engines
+            } else {
+                astral_gpu::Source::Power
+            };
+            let budget = source.budget(self.gpu_period(s), TTL, 64)?;
             let worker = Worker::start_with_args(
                 &path,
-                &["pnp", &self.stamp.boot],
+                &[source.name(), &self.stamp.boot],
                 Duration::from_millis(900),
             )?;
-            let guarded = self.graphics.bind_worker(astral_gpu::Source::Power, worker);
+            let guarded = self.graphics.bind_worker(source, worker);
             self.host.connect(id, guarded, budget, c, &self.cancel)?;
         }
         let cat = self.host.hub().discover(id)?.clone();
@@ -531,16 +632,62 @@ impl Fusion {
             .filter_map(|p| self.host.hub().discover(p).ok())
             .map(|c| c.metrics.len())
             .sum();
-        if used + cat.metrics.len() > self.policy.series {
+        let summary_series = if s == Source::Engines {
+            5 * cat.devices.len()
+        } else {
+            0
+        };
+        if used + cat.metrics.len() + summary_series > self.policy.series {
             return Err(Fault::Exhausted);
         }
         if s == Source::Pnp && cat.metrics.len() > 64 {
             return Err(Fault::Exhausted);
         }
+        let fixed = self.selection.profile == Profile::Graphics;
+        if fixed {
+            // The only scheduled sources are PnP and Engines. Each charged catalog
+            // fits 1 MiB and <=64 scalar samples (512-byte IDs and enum strings)
+            // fit another 256 KiB, well below 12 MiB even together with summary.
+            if cat.metrics.len() > 256
+                || cat.metrics.iter().any(|d| {
+                    !matches!(
+                        d.kind,
+                        Kind::Boolean | Kind::Gauge | Kind::Enumeration | Kind::Cumulative { .. }
+                    )
+                })
+                || serde_json::to_vec(&cat).map_err(|_| Fault::Invalid)?.len() > 1 << 20
+            {
+                return Err(Fault::Exhausted);
+            }
+            if s == Source::Engines {
+                if cat.devices.is_empty()
+                    || cat.devices.len() > 8
+                    || cat.conflicts != ["dxcore.engines"]
+                {
+                    return Err(Fault::Incompatible);
+                }
+                self.gpu.lease = Some(
+                    self.host
+                        .reserve_host(background(gpu::PERIOD, summary_series, &[]), c)?,
+                );
+                self.gpu.due = self.stamp.mono_us + gpu::PERIOD;
+            }
+        }
         let mut configured = 0;
         for m in &cat.metrics {
+            if s == Source::Engines && !gpu::selected_in(&cat, m) {
+                continue;
+            }
+            if s == Source::Engines && configured == 64 && m.state == Capability::Available {
+                return Err(Fault::Exhausted);
+            }
             if m.state == Capability::Available && configured < 64 {
-                self.host.configure(id, &m.id, m.cadence.default_us)?;
+                let period = if fixed {
+                    gpu::PERIOD
+                } else {
+                    m.cadence.default_us
+                };
+                self.host.configure(id, &m.id, period)?;
                 configured += 1;
             }
         }
@@ -632,6 +779,11 @@ impl Fusion {
         result
     }
     fn rebuild(&mut self) -> Result<(), Fault> {
+        // Both Graphics lanes are fixed. Idle doubling would expire D0
+        // continuity and invalidate adjacent counters.
+        if self.selection.profile == Profile::Graphics {
+            return Ok(());
+        }
         let mut sampling = Sampling::default();
         for (src, a) in &self.active {
             let cat = self.host.hub().discover(src.id())?;
@@ -763,12 +915,14 @@ impl Fusion {
             self.retire(src, Fault::Disconnected);
             self.retry.remove(&src);
         }
+        self.screen_engines(&c, pressure);
         // Stage discovery. A missing optional dependency never aborts the core.
         if t >= self.last_attempt + SECOND && !pressure {
             let next = self.policy.sources.iter().copied().find(|s| {
                 !s.manual()
                     && !s.restricted()
                     && !self.active.contains_key(s)
+                    && (*s != Source::Engines || self.may_open_engines())
                     && self.retry.get(s).is_none_or(|(retry, _)| *retry <= t)
             });
             if let Some(src) = next {
@@ -780,16 +934,46 @@ impl Fusion {
                 self.adaptive.context = ctx;
             }
         }
-        self.dispatch(&c, deliver)
+        self.dispatch(&c, &mut deliver)?;
+        if self.selection.profile == Profile::Windows {
+            self.cancel.check()?;
+            // Always finish the scheduled handoff first. Never discover two
+            // workers on the same tick, or let a pressure hold start a read.
+            if self.windows_held(&c, pressure) {
+                self.windows_stop();
+            } else if !resumed && self.last_attempt != t {
+                self.windows_step(&c, pressure, &mut deliver);
+            }
+        }
+        Ok(())
+    }
+    fn windows_held(&self, c: &Conditions, pressure: bool) -> bool {
+        pressure
+            || self.adaptive.context.resource_pressure
+            || self.adaptive.context.thermal_pressure
+            || (self.selection.profile == Profile::Windows
+                && self
+                    .host
+                    .hub()
+                    .discover(CORE)
+                    .map_or(0, |cat| cat.metrics.len())
+                    + WINDOWS_HEADROOM
+                    > self.policy.series.min(MAX_SERIES))
+            || (!volatile_store()
+                && (!reserve_ok(c)
+                    || self.permit.load(Ordering::Acquire) <= self.stamp.mono_us
+                    || self.storage.is_none_or(|id| !self.host.host_valid(id, c))))
     }
     fn dispatch(
         &mut self,
         c: &Conditions,
         mut deliver: impl FnMut(Option<metrics::Batch>, Record),
     ) -> Result<(), Fault> {
-        let results =
-            self.host
-                .tick_records(self.stamp.clone(), c, &self.cancel, Some(&self.adaptive))?;
+        let policy = (self.selection.profile != Profile::Graphics)
+            .then_some(&self.adaptive as &dyn astral_sentinel::schedule::Adaptive);
+        let results = self
+            .host
+            .tick_records(self.stamp.clone(), c, &self.cancel, policy)?;
         for (p, r) in results {
             let Some(s) = self.active.keys().find(|s| s.id() == p).copied() else {
                 continue;
@@ -805,11 +989,48 @@ impl Fusion {
                     // A directory or event projection failure cannot erase
                     // a commit or suppress delivery for a healthy sibling.
                     let projection = self.projection.update(&record.catalog, &record.batch);
-                    deliver(None, record);
                     if let Err(fault) = projection {
+                        deliver(None, record);
                         self.retire(s, fault);
                         continue;
                     }
+                    let health = match self.host.manage(&p, Request::Health, &self.cancel) {
+                        Ok(Reply::Health(h))
+                            if h.state == Capability::Available
+                                && h.diagnostics.get("rediscover").copied().unwrap_or(0) == 0 =>
+                        {
+                            Ok(())
+                        }
+                        Ok(Reply::Health(h)) => Err(h.last_fault.unwrap_or(Fault::Incompatible)),
+                        Err(f) => Err(f),
+                        _ => Err(Fault::Invalid),
+                    };
+                    if let Err(f) = health {
+                        deliver(None, record);
+                        self.retire(s, f);
+                        continue;
+                    }
+                    if s == Source::Engines {
+                        let summary = self.commit_engines(c, &record);
+                        deliver(None, record);
+                        match summary {
+                            Ok(frame) => {
+                                deliver(None, frame);
+                                if let Some(dx) = self.dxgi_step(c) {
+                                    deliver(None, dx);
+                                }
+                            }
+                            Err(f) => self.retire(s, f),
+                        }
+                        continue;
+                    }
+                    if s == Source::Pnp && self.selection.profile == Profile::Graphics {
+                        self.gpu.observe(&record.catalog, &record.batch);
+                        if !self.gpu.fresh(&self.stamp) {
+                            self.hold_engines();
+                        }
+                    }
+                    deliver(None, record);
                     if s == Source::Pnp {
                         let (edges, lost) = match self.graphics.changes() {
                             Ok(changes) => changes,
@@ -832,19 +1053,6 @@ impl Fusion {
                                 to: format!("{:?}", e.to),
                             });
                         }
-                    }
-                    match self.host.manage(&p, Request::Health, &self.cancel) {
-                        Ok(Reply::Health(h))
-                            if h.state == Capability::Available
-                                && h.diagnostics.get("rediscover").copied().unwrap_or(0) == 0 =>
-                        {
-                            ()
-                        }
-                        Ok(Reply::Health(h)) => {
-                            self.retire(s, h.last_fault.unwrap_or(Fault::Incompatible))
-                        }
-                        Err(f) => self.retire(s, f),
-                        _ => self.retire(s, Fault::Invalid),
                     }
                 }
             }
@@ -869,9 +1077,12 @@ impl Fusion {
                 out[i].status = "Unsupported configuration".into();
             }
         }
-        for (name, dep) in std::iter::once((CORE, "Windows counters"))
-            .chain(Source::ALL.iter().map(|s| (s.id(), s.binary())))
-        {
+        for (name, dep) in std::iter::once((CORE, "Windows counters")).chain(
+            Source::ALL
+                .iter()
+                .filter(|s| self.selection.profile != Profile::Windows || !s.manual())
+                .map(|s| (s.id(), s.binary())),
+        ) {
             let mut r = row(name, dep, "Disabled by profile");
             let src = Source::ALL.iter().find(|s| s.id() == name);
             if src.is_none() && self.core.is_some()
@@ -880,7 +1091,7 @@ impl Fusion {
                 r.status = "Active".into();
                 r.spacing_us = self.projection.current.get(name).and_then(|p| p.spacing_us);
                 if let Some(s) = src {
-                    r.policy_us = Some(s.period() * SECOND);
+                    r.policy_us = Some(self.gpu_period(*s));
                     r.scheduled_us = self.host.scheduler().periods_us(name);
                     r.setup_us = self
                         .active
@@ -899,6 +1110,8 @@ impl Fusion {
             } else if let Some(s) = src.filter(|s| self.policy.sources.contains(s)) {
                 r.status = if s.restricted() {
                     "Held · independent low-level clearance required"
+                } else if *s == Source::Engines && !self.may_open_engines() {
+                    "Held for fresh display D0 and resources"
                 } else if s.manual() {
                     "On demand"
                 } else {
@@ -916,6 +1129,12 @@ impl Fusion {
                 }
             }
             out.push(r);
+        }
+        if self.selection.profile == Profile::Graphics {
+            out.push(self.summary_state());
+            out.push(self.dxgi_state());
+        } else if self.selection.profile == Profile::Windows {
+            out.extend(self.windows_states());
         }
         out
     }

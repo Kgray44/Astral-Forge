@@ -60,7 +60,7 @@ jobs:
             cargo build --locked --manifest-path "crates/$crate/Cargo.toml" --bins --target-dir native/target
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          foreach ($group in "audio","events","display") {
+          foreach ($group in "audio","events","display","process","thread") {
             New-Item -ItemType HardLink -Path "native/target/debug/astral-windows-$group.exe" -Target (Resolve-Path "native/target/debug/astral-windows.exe") -ErrorAction Stop
           }
       - run: npm run check

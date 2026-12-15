@@ -3,13 +3,17 @@
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  background: #040b16;
   z-index: 20;
 }
 .approachVeil canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+}
+.approachVeil .scene {
+  mask-image: radial-gradient(ellipse 59% 50%, black 49%, transparent 100%);
 }
 .ignition {
   position: fixed;
@@ -246,8 +250,10 @@
     linear-gradient(#040b16cf, transparent 26%, transparent 83%, #040b1666),
     url("./sky/stars.png") center/cover no-repeat;
 }
-.native .camera:has(.space:not(.flat))::before,
-.native:not(.compact) .camera:has(.space:not(.flat))::after {
+.native:not(.spatial-ui) .camera:has(.space:not(.flat))::before,
+.native:not(.spatial-ui):not(.compact) .camera:has(.space:not(.flat))::after,
+.native .canopy::before,
+.native:not(.compact) .canopy::after {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -260,7 +266,8 @@
   transform-origin: 54% 48%;
   opacity: 0.78;
 }
-.native:not(.compact) .camera:has(.space:not(.flat))::after {
+.native:not(.spatial-ui):not(.compact) .camera:has(.space:not(.flat))::after,
+.native:not(.compact) .canopy::after {
   top: -1%;
   left: 47%;
   background-image: url("./sky/veil.png");
@@ -268,10 +275,10 @@
   transform: rotate(159deg);
   opacity: 0.71;
 }
-.native[data-render="spatial"] .camera::before {
+.native[data-render="spatial"] :is(.camera,.canopy)::before {
   animation: cloudDrift 41s ease-in-out -7s infinite;
 }
-.native[data-render="spatial"]:not(.compact) .camera::after {
+.native[data-render="spatial"]:not(.compact) :is(.camera,.canopy)::after {
   animation: cloudEddy 33s ease-in-out -12s infinite;
 }
 @keyframes cloudDrift {

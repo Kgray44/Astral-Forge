@@ -19,6 +19,8 @@ pub enum Profile {
     Passive,
     #[default]
     Standard,
+    Graphics,
+    Windows,
     Engineering,
     Gaming,
     Benchmark,
@@ -51,6 +53,7 @@ impl Default for Selection {
 pub enum Source {
     Platform,
     Pnp,
+    Engines,
     Display,
     Events,
     Storage,
@@ -58,9 +61,10 @@ pub enum Source {
     Audio,
 }
 impl Source {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Platform,
         Self::Pnp,
+        Self::Engines,
         Self::Display,
         Self::Events,
         Self::Storage,
@@ -71,6 +75,7 @@ impl Source {
         match self {
             Self::Platform => astral_hardware::Source::Platform.id(),
             Self::Pnp => "graphics.pnp",
+            Self::Engines => "graphics.engines",
             Self::Display => "windows.display",
             Self::Events => "windows.events",
             Self::Audio => "windows.audio",
@@ -81,7 +86,7 @@ impl Source {
     pub fn binary(self) -> &'static str {
         match self {
             Self::Platform => "hardware-platform.exe",
-            Self::Pnp => "astral-gpu.exe",
+            Self::Pnp | Self::Engines => "astral-gpu.exe",
             Self::Storage => "hardware-storage.exe",
             Self::Hwinfo => "hardware-hwinfo.exe",
             Self::Events => "astral-windows-events.exe",
@@ -98,7 +103,7 @@ impl Source {
     pub fn period(self) -> u64 {
         match self {
             Self::Pnp => 5,
-            Self::Hwinfo => 2,
+            Self::Hwinfo | Self::Engines => 2,
             Self::Storage => 60,
             _ => 30,
         }
@@ -168,6 +173,10 @@ impl Selection {
             Dormant => (0, &[], 0, 0, &[]),
             Passive => (2, &[Pnp], 1024, 10, &[]),
             Standard => (1, &[Pnp], 2048, 5, &[]),
+            Graphics => (1, &[Pnp, Engines], 2048, 5, &[]),
+            // The Windows rotation owns its one serial worker slot. Including
+            // these groups in sources would also grant manual snapshot access.
+            Windows => (1, &[Pnp], 4096, 5, &[]),
             Engineering => (
                 1,
                 &[Pnp, Display, Events, Platform, Storage, Hwinfo, Audio],
@@ -274,6 +283,8 @@ mod tests {
             Dormant,
             Passive,
             Standard,
+            Graphics,
+            Windows,
             Engineering,
             Gaming,
             Benchmark,
@@ -289,6 +300,11 @@ mod tests {
             .policy()
             .unwrap();
             assert_eq!(p.core_seconds == 0, profile == Dormant);
+            assert_eq!(p.sources.contains(&Source::Engines), profile == Graphics);
+            if profile == Graphics {
+                assert_eq!(p.sources, BTreeSet::from([Source::Pnp, Source::Engines]));
+                assert!(p.diagnostics.is_empty());
+            }
             for name in p.diagnostics {
                 assert_eq!(
                     Governor::default().admit(

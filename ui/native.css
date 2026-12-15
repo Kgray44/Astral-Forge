@@ -50,6 +50,11 @@
   width: 100%;
   text-align: left;
 }
+.native aside > section { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.native .gpu-access button { color: var(--ice); padding: 9px 0; gap: 5px; }
+.native .gpu-access .stat { gap: 8px; font-size: 12px; }
+.native .gpu-access .stat b { white-space: nowrap; }
+.native .gpu-access p { line-height: 1.4; margin-top: 6px; }
 .native .signal {
   padding: 12px 5px;
 }

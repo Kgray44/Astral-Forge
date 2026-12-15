@@ -16,6 +16,8 @@ const profiles = [
   "Microarchitecture",
   "Forensic",
   "Custom",
+  "Graphics",
+  "Windows",
 ];
 export function Observation({ session }: { session: Session }) {
   const b = useBeat(session),
@@ -28,6 +30,8 @@ export function Observation({ session }: { session: Session }) {
     return <p>Observation settings require the native collector.</p>;
   const v = choice ?? current,
     policy = snap.policy;
+  const providers = session.stream.providers;
+  const rotating = providers.filter(p => p.health?.diagnostics.rotation_pages != null);
   async function apply(selection: Selection) {
     lock(true);
     try {
@@ -109,20 +113,27 @@ export function Observation({ session }: { session: Session }) {
             </label>
           </div>
         )}
-        <label>
+        {v.profile === "Windows" && <p>Rotate through bounded Windows snapshots of processes,
+          threads, displays, audio and events. Local history can include app and device names.
+          Coverage depends on limits and permissions. Apply Standard to stop.</p>}
+        {v.profile === "Graphics" ? (
+          <p>DXCore reads the busiest observed engine on each GPU every two seconds.
+            It waits for two awake reports from all display adapters. Driver temperature and capacity can take over a minute. Partial coverage
+            may understate usage. This can increase power consumption. Apply Standard to stop.</p>
+        ) : <label>
           <input
             type="checkbox"
             checked={v.adaptive}
             onChange={(e) => choose({ ...v, adaptive: e.target.checked })}
           />{" "}
           Slow optional reads during light CPU use
-        </label>
+        </label>}
         <p>
           Changes apply until exit and start a new observation run. The tray
           pause takes priority. Profiles never authorize tuning, tracing or
           physical tests.
         </p>
-        {policy.sources.some((s) =>
+        {current.profile !== "Windows" && policy.sources.some((s) =>
           ["Audio", "Events", "Display"].includes(s),
         ) && (
           <>
@@ -143,6 +154,11 @@ export function Observation({ session }: { session: Session }) {
           </>
         )}
         <p role="status">{error}</p>
+        {!policy.diagnostics.includes("ETW") && (
+          <p>For a short Windows diagnostic, choose Deep Trace and apply the profile.
+            You can request Windows approval for a single capture there.
+            GPU usage is available separately under Graphics.</p>
+        )}
         {policy.diagnostics.includes("ETW") && (
           <EtwDiagnostic disabled={busy || snap.paused || !!choice} />
         )}
@@ -199,6 +215,14 @@ export function Observation({ session }: { session: Session }) {
       </div>
       <div>
         <label>Provider lifecycle</label>
+        <p>{providers.filter(p => p.status === "Active").length} active providers
+          {" · "}{providers.reduce((sum,p) => sum + p.metrics,0).toLocaleString()} registered signals.
+          Catalog shows individual readings and their quality.</p>
+        {rotating.length > 0 && <p>
+          {rotating.length} rotating groups · {rotating.reduce((sum,p) =>
+            sum + (p.health?.diagnostics.selected ?? 0), 0)} selected across the latest pages.
+          A pass covers multiple pages. Retired tasks leave the live catalog.
+        </p>}
         {session.error && <p role="alert">{session.error}</p>}
         {session.stream.providers.map((p) => (
           <div className="provider-state" key={p.provider}>

@@ -110,6 +110,7 @@ fn cumulative(bits: u8) -> Kind {
 // Transient acquisition state only. Never serialized separately from Sentinel.
 struct Frame<'a> {
     pid: Option<u32>,
+    rotation: Option<(u32, usize)>,
     group: &'a str,
     boot: &'a str,
     cancel: &'a Cancellation,
@@ -287,6 +288,7 @@ fn check_wire(reply: &Reply) -> Result<(), Fault> {
 }
 
 pub struct WindowsProvider {
+    rotation: Option<(u32, usize)>,
     policy: policy::Policy,
     production: bool,
     refreshed: Option<Instant>,
@@ -304,6 +306,22 @@ pub struct WindowsProvider {
     previous: BTreeMap<String, u64>,
 }
 impl WindowsProvider {
+    /// Only the dedicated task workers opt into paging. The numeric ID is
+    /// an ordering cursor, never attribution. An all-denied probe window
+    /// can be skipped by count without publishing protected IDs in Health.
+    pub fn rotate_tasks(mut self, after: u32, skip: usize) -> Result<Self, Fault> {
+        if !self.production
+            || self.pid.is_some()
+            || !matches!(self.group.as_str(), "process" | "thread")
+            || skip >= policy::MAX_TASK_SCAN
+            || !skip.is_multiple_of(policy::MAX_TASK_PROBES)
+        {
+            return Err(Fault::Invalid);
+        }
+        self.rotation = Some((after, skip));
+        Ok(self)
+    }
+
     pub fn for_pid(mut self, pid: u32) -> Self {
         self.pid = Some(pid);
         self
@@ -323,6 +341,7 @@ impl WindowsProvider {
             return Err(Fault::Invalid);
         }
         Ok(Self {
+            rotation: None,
             policy: policy::policy(group)?,
             production: false,
             refreshed: None,
@@ -360,10 +379,14 @@ impl WindowsProvider {
     ) -> Result<(Catalog, BTreeMap<String, Reading>), Fault> {
         let discovering = requested.is_empty();
         let mut f = Frame {
+            rotation: self.rotation,
             production: self.production,
             prior: self.catalog.as_ref(),
             requested,
-            limit: if self.production {
+            limit: if self.rotation.is_some() {
+                // Admit a complete page whose distinct IDs fit one lease.
+                self.policy.active.min(self.policy.catalog)
+            } else if self.production {
                 self.policy.catalog
             } else {
                 MAX_SERIES

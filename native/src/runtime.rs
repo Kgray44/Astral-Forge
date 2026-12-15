@@ -568,6 +568,14 @@ impl Engine {
     }
 
     pub fn trace(&self, profile: astral_etw::Profile) -> Result<TraceAttempt, Fault> {
+        self.trace_with_route(profile, astral_etw::diagnostic::ApprovalRoute::Auto)
+    }
+
+    pub fn trace_with_route(
+        &self,
+        profile: astral_etw::Profile,
+        route: astral_etw::diagnostic::ApprovalRoute,
+    ) -> Result<TraceAttempt, Fault> {
         use astral_etw::diagnostic;
         self.cancel.check()?;
         diagnostic::config(profile)?;
@@ -591,8 +599,9 @@ impl Engine {
         // A single strong owner spans authorization, capture, and worker exit.
         let mut admitted = false;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            diagnostic::request_with_signal(
+            diagnostic::request_with_route(
                 profile,
+                route,
                 &cancel,
                 |_| {
                     self.cancel.check()?;

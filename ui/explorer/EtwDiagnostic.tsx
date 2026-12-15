@@ -14,6 +14,7 @@ const profiles = {
   DiskRequests: "Disk request initiation and completion",
 };
 type Profile = keyof typeof profiles;
+type ApprovalRoute = "Auto" | "WindowsOnce";
 type Result = {
   outcome: string;
   failure: {
@@ -55,6 +56,7 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
   const [status, setStatus] = useState("");
   const [result, setResult] = useState<Result>();
   const active = useRef(false);
+  const blocked = disabled || result?.outcome === "CleanupUnconfirmed";
   async function stop() {
     if (!active.current) return;
     setStatus("Stopping… Dismiss any open consent prompt.");
@@ -68,14 +70,16 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
     if (active.current) void invoke("etw_stop").catch(() => {});
   }, []);
 
-  async function run() {
-    if (active.current || disabled) return;
+  async function run(route: ApprovalRoute) {
+    if (active.current || blocked) return;
     active.current = true;
     setRunning(true);
     setResult(undefined);
-    setStatus("Waiting for approval or a capture of up to two seconds…");
+    setStatus(route === "WindowsOnce"
+      ? "Review the diagnostic, then respond to the Windows prompt…"
+      : "Waiting for approval or a capture of up to two seconds…");
     try {
-      const data = await invoke<Result>("etw_once", { profile });
+      const data = await invoke<Result>("etw_once", { profile, route });
       setResult(data);
       const key = data.outcome === "NoReport" ? data.failure?.fault ?? "Failed" : data.outcome;
       setStatus(messages[key] ?? "Diagnostic unavailable. Check the stage below.");
@@ -90,11 +94,11 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
   return (
     <section className="etw-review" aria-label="Windows event tracing">
       <h3><ShieldCheck size={18} /> Windows diagnostic</h3>
-      <p>Review one ETW capture of up to two seconds. Astral Forge uses its installed
-        diagnostics service when available. Otherwise Windows requests administrator
-        approval. Only counts and status codes return here.</p>
+      <p>Collect event counts and status for up to two seconds. By default,
+        Astral Forge uses the installed diagnostics service when available.
+        Otherwise Windows asks for administrator approval.</p>
       <div className="row">
-        <select aria-label="ETW profile" disabled={running || disabled}
+        <select aria-label="ETW profile" disabled={running || blocked}
           value={profile} onChange={(e) => {
             select(e.target.value as Profile);
             setResult(undefined);
@@ -105,11 +109,20 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
         {running ? (
           <button className="etw-stop" onClick={stop}><Square size={12} /> Stop diagnostic</button>
         ) : (
-          <button disabled={disabled || result?.outcome === "CleanupUnconfirmed"}
-            onClick={run}>Review and run…</button>
+          <>
+            <button type="button" disabled={blocked}
+              onClick={() => run("Auto")}>Review and run…</button>
+            <button type="button" disabled={blocked} aria-describedby="etw-windows-once"
+              onClick={() => run("WindowsOnce")}>
+              <ShieldCheck size={14} aria-hidden="true" /> Request Windows approval once…
+            </button>
+          </>
         )}
       </div>
       <p>{profiles[profile]}</p>
+      <p id="etw-windows-once">Choose Windows approval to use UAC for this capture
+        even when the service is installed. Only the diagnostic worker runs
+        as administrator.</p>
       <strong role="status">{status}</strong>
       {result?.failure && (
         <p>Stopped at {result.failure.stage} · {result.failure.fault}

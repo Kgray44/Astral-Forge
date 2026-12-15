@@ -43,6 +43,49 @@ fn utc() -> u64 {
         .unwrap()
         .as_micros() as u64
 }
+fn rotation_args(group: &str, args: &[String]) -> Result<WindowsProvider, Fault> {
+    let [mode, boot, after, skip] = args else {
+        return Err(Fault::Invalid);
+    };
+    if mode != "rotate"
+        || !matches!(group, "process" | "thread")
+        || !boot
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        || [after, skip]
+            .iter()
+            .any(|s| s.is_empty() || s.len() > 10 || !s.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(Fault::Invalid);
+    }
+    WindowsProvider::production(group, boot)?.rotate_tasks(
+        after.parse().map_err(|_| Fault::Invalid)?,
+        skip.parse().map_err(|_| Fault::Invalid)?,
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn fixed_task_worker_arguments_are_bounded() {
+    let mut args = ["rotate", "phase1.1", "4294967295", "512"].map(str::to_owned);
+    assert!(rotation_args("process", &args).is_ok());
+    assert!(rotation_args("thread", &args).is_ok());
+    assert!(rotation_args("gpu", &args).is_err());
+    assert!(rotation_args("thread", &args[..3]).is_err());
+    for (index, invalid) in [
+        (0, "capture"),
+        (1, "x/y"),
+        (2, "4294967296"),
+        (2, "-1"),
+        (3, "1"),
+        (3, "65536"),
+    ] {
+        let original = std::mem::replace(&mut args[index], invalid.into());
+        assert!(rotation_args("thread", &args).is_err());
+        args[index] = original;
+    }
+}
+
 fn main() -> Result<(), Fault> {
     let image = env::current_exe().map_err(|_| Fault::Dependency)?;
     if let Some(group) = image
@@ -52,7 +95,12 @@ fn main() -> Result<(), Fault> {
         .and_then(|s| s.strip_suffix(".exe"))
     {
         if env::args_os().len() != 1 {
-            return Err(Fault::Invalid);
+            let args = env::args_os()
+                .skip(1)
+                .take(5)
+                .map(|s| s.into_string().map_err(|_| Fault::Invalid))
+                .collect::<Result<Vec<_>, _>>()?;
+            return serve(rotation_args(group, &args)?);
         }
         let boot = env::var("ASTRAL_WINDOWS_BOOT").map_err(|_| Fault::Invalid)?;
         return serve(WindowsProvider::production(group, &boot)?);

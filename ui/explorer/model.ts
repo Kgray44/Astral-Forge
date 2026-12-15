@@ -272,12 +272,31 @@ export class Book {
     this.events.push(event);
     this.revision++;
   }
+  // A chart can still hold the previous row or its points until the next
+  // display tick. Keep the watched key, never its old generation's readings.
+  private invalidateLive(s: Series) {
+    if (!this.live) return;
+    if (s.state !== "Gone") s.state = "Retired";
+    s.points.length = 0;
+    delete s.latest;
+    delete s.received;
+    delete s.age;
+  }
+  evict(s: Series) {
+    if (this.channels.get(s.key) !== s) return;
+    this.invalidateLive(s);
+    this.channels.delete(s.key);
+    this.nativeIds.delete(s.key);
+    this.catalog++;
+    this.revision++;
+  }
   describe(d: Channel) {
     const old = this.channels.get(d.key);
     requireValid(
       old || this.channels.size < this.capacity,
       "Catalog exceeds 8,192 metrics",
     );
+    if (old) this.invalidateLive(old);
     const s: Series = {
       ...d,
       points: [],
@@ -289,16 +308,18 @@ export class Book {
     return s;
   }
   gone(s: Series, us: number, retired = false) {
-    if (s.state === "Gone" || s.state === "Retired") return;
-    s.state = retired ? "Retired" : "Gone";
-    this.catalog++;
-    this.revision++;
-    this.note({
-      us,
-      key: s.key,
-      title: retired ? "Series retired" : "Sensor gone",
-      detail: s.name,
-    });
+    if (s.state !== "Gone" && s.state !== "Retired") {
+      s.state = retired ? "Retired" : "Gone";
+      this.catalog++;
+      this.revision++;
+      this.note({
+        us,
+        key: s.key,
+        title: retired ? "Series retired" : "Sensor gone",
+        detail: s.name,
+      });
+    }
+    if (retired && this.live) this.evict(s);
   }
   add(s: Series, p: Reading, age = 0, now = performance.now()) {
     requireValid(validInt(p.us), "Invalid timestamp");

@@ -105,6 +105,7 @@ async fn etw_once(
     app: AppHandle,
     window: tauri::WebviewWindow,
     profile: astral_etw::Profile,
+    route: Option<astral_etw::diagnostic::ApprovalRoute>,
 ) -> Result<astral_forge::runtime::TraceAttempt, Fault> {
     if window.label() != "main"
         || !window.is_visible().unwrap_or(false)
@@ -114,9 +115,12 @@ async fn etw_once(
     {
         return Err(Fault::Denied);
     }
-    tauri::async_runtime::spawn_blocking(move || app.state::<Engine>().trace(profile))
-        .await
-        .map_err(|_| Fault::Failed)?
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Engine>()
+            .trace_with_route(profile, route.unwrap_or_default())
+    })
+    .await
+    .map_err(|_| Fault::Failed)?
 }
 
 #[tauri::command]

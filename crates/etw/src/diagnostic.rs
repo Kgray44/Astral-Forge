@@ -167,7 +167,8 @@ impl Report {
 pub use crate::windows::elevated::service::{installed, ServiceBatch};
 #[cfg(windows)]
 pub use crate::windows::elevated::{
-    request, request_with_signal, worker_entry, worker_exit, AttemptFailure,
+    request, request_with_route, request_with_signal, worker_entry, worker_exit, ApprovalRoute,
+    AttemptFailure,
 };
 
 #[cfg(test)]

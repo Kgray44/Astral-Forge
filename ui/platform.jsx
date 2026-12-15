@@ -81,8 +81,14 @@ export function Platform({ layout, selected, data }) {
               <ellipse rx="49" ry="14" fill="#0c1a31" strokeWidth={focus ? 3 : 1} />
               <ellipse rx="41" ry="11" strokeWidth="3" strokeDasharray="1 3" />
               <ellipse rx="32" ry="8" fill={m.color} fillOpacity={focus ? .78:.32} />
-              <path d="M-28 0L-62 -54H62L28 0Z" stroke="none" fill="url(#flare)" opacity={focus ? 1:.74} />
-              <ellipse rx="17" ry="2" fill="white" />
+              {/* Explicit local tints remain bounded even when a transformed
+                  SVG gradient collapses to its last stop in WebView2. */}
+              <g className="uplight" stroke="none" fill={m.color} opacity={focus ? .8 : .52}>
+                <path d="M-26 0L-58 -52H58L26 0Z" fillOpacity=".075" />
+                <path d="M-26 0L-45 -30H45L26 0Z" fillOpacity=".11" />
+                <path d="M-26 0L-36 -16H36L26 0Z" fillOpacity=".19" />
+                <ellipse rx="18" ry="2" />
+              </g>
             </g>
           </g>
         );

@@ -63,12 +63,14 @@ type Props = {
   visible: boolean;
   animate: boolean;
   inspect: (id: string) => void;
+  observationRequest?: number;
 };
 export const Explorer = memo(function Explorer({
   session,
   visible,
   animate,
   inspect,
+  observationRequest,
 }: Props) {
   const [tab, go] = useState(0),
     [files, update] = useState<Recording[]>([]);
@@ -120,6 +122,12 @@ export const Explorer = memo(function Explorer({
     choose(series[0] ?? "");
     pin(series);
   }
+  useEffect(() => {
+    if (observationRequest) {
+      if (!session.book.live) switchTo(session.live);
+      go(tabs.indexOf("Observation"));
+    }
+  }, [observationRequest, session]);
   function toggle(k: string) {
     say("");
     if (keys.includes(k)) pin(keys.filter((v) => v !== k));

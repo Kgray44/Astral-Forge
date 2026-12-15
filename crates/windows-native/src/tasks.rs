@@ -235,6 +235,12 @@ fn process(
         );
     }
 }
+fn window_start<T>(rows: &[T], after: u32, skip: usize, id: impl Fn(&T) -> u32) -> usize {
+    rows.partition_point(|row| id(row) <= after)
+        .saturating_add(skip)
+        .min(rows.len())
+}
+
 pub fn collect(f: &mut Frame) -> Result<(), Fault> {
     let before = file_time();
     let threads = f.group == "thread";
@@ -340,8 +346,20 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
             f.diagnostics.insert("gone_tasks".into(), unseen as u32);
         }
     }
-    // Existing identities get first refusal. Admission order is independent of Toolhelp order.
-    candidates.sort_unstable();
+    // Reapply the numeric cursor on discovery only. Samples revalidate the
+    // original anchors even if unrelated tasks have entered or left the page.
+    if let Some((after, skip)) = f.rotation.filter(|_| f.discovering) {
+        candidates.sort_unstable_by_key(|row| row.1);
+        let offset = window_start(&candidates, after, skip, |row| row.1);
+        f.diagnostics
+            .insert("rotation_candidates".into(), candidates.len() as u32);
+        f.diagnostics
+            .insert("rotation_before".into(), offset as u32);
+        candidates.drain(..offset);
+    } else {
+        // Existing identities get first refusal in ordinary discovery.
+        candidates.sort_unstable();
+    }
     let width = if threads { 6 } else { 20 };
     let count = candidates.len();
     let probes = if f.production {
@@ -442,6 +460,16 @@ pub fn collect(f: &mut Frame) -> Result<(), Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rotation_survives_churn_and_bounded_denied_windows() {
+        let ids = [3, 10, 12, 42];
+        assert_eq!(window_start(&ids, 10, 0, |n| *n), 2);
+        assert_eq!(window_start(&ids, 11, 0, |n| *n), 2);
+        assert_eq!(window_start(&ids, u32::MAX, 0, |n| *n), 4);
+        let many: Vec<u32> = (1..=800).collect();
+        assert_eq!(window_start(&many, 10, 512, |n| *n), 522);
+        assert_eq!(window_start(&ids, 0, 512, |n| *n), ids.len());
+    }
     #[test]
     fn excludes_reused_and_exited() {
         assert_eq!(verify(100, 0, 99), Err(Quality::Gone));
