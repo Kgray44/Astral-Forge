@@ -80,6 +80,8 @@ pub struct Snapshot {
     #[serde(skip)]
     epoch: u64,
     #[serde(skip)]
+    power_epoch: Cancellation,
+    #[serde(skip)]
     trace: Option<Cancellation>,
     #[serde(skip)]
     trace_blocked: bool,
@@ -276,9 +278,9 @@ fn sampler(
     // Scope cooldowns to the desktop lifetime, including profile changes.
     let mut starts = WindowsStarts::default();
     loop {
-        let (paused, selection, generation) = {
+        let (paused, selection, generation, power_epoch) = {
             let s = state.lock().unwrap();
-            (s.paused, s.observation, s.epoch)
+            (s.paused, s.observation, s.epoch, s.power_epoch.clone())
         };
         if epoch != generation {
             drain(&mut fusion, &events, &permit, &mut starts);
@@ -298,6 +300,7 @@ fn sampler(
                             cancel.clone(),
                         )?;
                         next.windows_starts = std::mem::take(&mut starts);
+                        next.bind_power_epoch(power_epoch);
                         fusion = Some(next);
                     }
                     let flush = selection.policy()?.flush;
@@ -494,6 +497,7 @@ impl Engine {
             if let Some(t) = &s.trace {
                 t.cancel();
             }
+            std::mem::take(&mut s.power_epoch).cancel();
             s.epoch += 1;
             s.latest = None;
             s.observation = selection;
@@ -509,6 +513,7 @@ impl Engine {
                 t.cancel();
             }
             s.paused = paused;
+            std::mem::take(&mut s.power_epoch).cancel();
             s.epoch += 1;
             if !paused {
                 s.latest = None;
@@ -656,6 +661,9 @@ impl Engine {
         self.stop_trace();
         if let Some(w) = self.workers.lock().unwrap().take() {
             self.cancel.cancel();
+            if let Ok(s) = self.state.lock() {
+                s.power_epoch.cancel();
+            }
             let _ = self.control.send(Control::Stop);
             let _ = w.sampling.join();
         }

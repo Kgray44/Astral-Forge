@@ -17,7 +17,7 @@ import {
   fileLimit,
 } from "./explorer/recordings.ts";
 import { Session, loadDashboards } from "./explorer/session.ts";
-import { historyKey, priorLanes, sampleDetails } from "./explorer/replay.ts";
+import { historyKey, priorLanes, recordedSeries, sampleDetails } from "./explorer/replay.ts";
 
 const identity = { provider: "fixture", provider_version: "1", generation: 1 };
 function catalog(n = 1) {
@@ -824,6 +824,70 @@ test("history requests track pinned definitions and clocks, not catalog traffic"
   wire.batch({ ...batch(3), generation: 2 });
   assert.notEqual(current(), bound);
   assert.notEqual(historyKey(pins(), "r", true), prior);
+});
+
+test("Available replays only its original Phase 1 RAM epoch after restart", () => {
+  const provider = "phase1.sentinel";
+  const key = keyOf(provider, "free");
+  function memory(start, generation, value) {
+    const boot = "phase1.1200";
+    const run = boot + "." + start;
+    const c = { ...catalog(), provider, generation, provider_version: "fusion-" + start };
+    c.devices[0] = {
+      local_id: "ram", label: "RAM " + start, state: "Available", kind: "Sensor",
+      anchor: { Boot: { boot, key: run + ".ram" } },
+    };
+    Object.assign(c.metrics[0], {
+      id: "free", original_id: "free", name: "Available",
+      description: "Available at " + start, device: "ram",
+      unit: "MiB", original_unit: "MiB", source: "GlobalMemoryStatusEx",
+      semantics: "phase1.free", taxonomy: "phase1.signal",
+      verification: "Observed", class: "Unspecified",
+    });
+    const b = batch(37, [sample("free", { Gauge: value })]);
+    Object.assign(b, { provider, generation, provider_version: c.provider_version });
+    Object.assign(b.stamp, { boot, run });
+    return { catalog: c, batches: [b] };
+  }
+  function open(epoch) {
+    const book = new Book(true);
+    const wire = new Sentinel(book);
+    wire.catalog(epoch.catalog);
+    wire.batch(epoch.batches[0]);
+    return book.channels.get(key);
+  }
+  const old = memory(2000, 7, 12026.125);
+  const current = memory(3000, 1, 2048);
+  const original = open(old);
+  const before = sampleDetails(original, original.latest);
+  const pin = open(current);
+  const live = structuredClone(pin);
+  const page = { epochs: [old, current], truncated: false };
+  const active = pin.latest.run;
+  assert.deepEqual(historical(page, pin, active).points.map((p) => p.number), [2048]);
+  const sessions = priorLanes(page, pin, active);
+  const clock = JSON.stringify(["phase1.1200", "phase1.1200.2000"]);
+  assert.deepEqual([...sessions.keys()], [clock]);
+  const [point] = sessions.get(clock).points;
+  assert.equal(point.number, 12026.125);
+  assert.equal(recordedSeries(point).label, "RAM 2000");
+  assert.deepEqual(sampleDetails(pin, point), before);
+  assert.deepEqual(pin, live);
+  assert.notDeepEqual(sampleDetails(pin, pin.latest).device, before.device);
+
+  for (const change of [
+    (c) => (c.devices[0].anchor.Boot.key = active + ".ram"),
+    (c) => (c.devices[0].anchor.Boot.boot = "phase1.9999"),
+    (c) => (c.devices[0].kind = "Memory"),
+    (c) => (c.metrics[0].original_id = "total"),
+    (c) => (c.metrics[0].unit = "bytes"),
+    (c) => (c.metrics[0].source = "other"),
+  ]) {
+    const bad = structuredClone(old);
+    change(bad.catalog);
+    const excluded = priorLanes({ ...page, epochs: [bad] }, pin, active);
+    assert.deepEqual(excluded.get(clock).points, []);
+  }
 });
 
 test("a prior Dashboard session binds both clocks and never borrows a live sample", () => {

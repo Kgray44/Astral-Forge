@@ -31,9 +31,14 @@ fn installed_rotation() {
         Cancellation::default(),
     )
     .unwrap();
-    // Cargo places the library test under debug/deps, beside the staged
-    // debug directory's binaries. Never accept an executable path from input.
-    f.install = f.install.parent().unwrap().to_owned();
+    // Cargo can put a test under deps or build/<crate>/<hash>/out.
+    // Use the fixed staging directory and confirm the running binary belongs to it.
+    let stage = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/debug")
+        .canonicalize()
+        .unwrap();
+    assert!(f.install.canonicalize().unwrap().starts_with(&stage));
+    f.install = stage;
     for group in GROUPS {
         assert!(f.install.join(plan(group).unwrap().worker).is_file());
     }

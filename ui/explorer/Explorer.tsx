@@ -64,6 +64,7 @@ type Props = {
   animate: boolean;
   inspect: (id: string) => void;
   observationRequest?: number;
+  powerLane?: string;
 };
 export const Explorer = memo(function Explorer({
   session,
@@ -71,11 +72,12 @@ export const Explorer = memo(function Explorer({
   animate,
   inspect,
   observationRequest,
+  powerLane,
 }: Props) {
-  const [tab, go] = useState(0),
+  const [tab, go] = useState(powerLane ? tabs.indexOf("Dashboard") : 0),
     [files, update] = useState<Recording[]>([]);
   const [book, show] = useState(session.live);
-  const [keys, pin] = useState(defaultKeys),
+  const [keys, pin] = useState(() => powerLane ? [powerLane, defaultKeys[0], defaultKeys[2]] : defaultKeys),
     [selected, choose] = useState(defaultKeys[0]);
   const [span, setSpan] = useState(60),
     [dots, setDots] = useState(false);

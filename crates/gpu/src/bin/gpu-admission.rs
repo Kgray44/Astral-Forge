@@ -62,7 +62,7 @@ impl Session {
                 }
                 let source = SOURCES
                     .into_iter()
-                    .find(|s| s.name() == cmd && *s != Source::Power)
+                    .find(|s| s.name() == cmd && !matches!(s, Source::Power | Source::NvmlPower))
                     .ok_or(Fault::Invalid)?;
                 let b = source.budget(PERIOD_US, SESSION_US - now, MAX_SERIES as u32)?;
                 self.candidate = Some(self.governor.admit(now, b, c)?);

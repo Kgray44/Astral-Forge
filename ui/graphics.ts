@@ -2,10 +2,56 @@ import type { Metric } from "./contract.ts";
 import { current, keyOf, type Book, type Series } from "./explorer/model.ts";
 import type { Stream } from "./explorer/stream.ts";
 
+export const wattsProvider = "graphics.nvml-power";
+const wattId = "nvmlDeviceGetPowerUsage";
+export type Power = {key:string; watts:number; device:string; age:number; expires:number; driver:string; observed:number};
+
+// This is one instantaneous driver report. Its electrical scope and sampling
+// window are vendor defined. Never infer board watts from D0, load or a TDP.
+function readPower(book: Book, stream: Stream, board: Series, now: number): Power | undefined {
+  const key = board.device;
+  const match = /^pci\.4318\.0\.(\d+)\.(\d+)\.(\d+)$/.exec(key);
+  if (!match || !board.canonical) return;
+  const [bus, slot, fn] = match.slice(1).map(Number);
+  if (bus > 255 || slot > 31 || fn > 7) return;
+  const hex = (v: number) => v.toString(16).toUpperCase().padStart(2,"0");
+  const address = "00000000:" + hex(bus) + ":" + hex(slot) + "." + fn;
+  const from = (id:string) => book.channels.get(keyOf(wattsProvider,key+"/"+id));
+  const watt = from(wattId);
+  const r = watt?.latest;
+  if (!watt || !r || watt.origin !== "DriverReport" || watt.unit !== "mW") return;
+  let age = 0;
+  function field(name: string, kind: string) {
+    const s = from(name);
+    if (!s || !r || s.domain !== "Gpu" || s.device !== key ||
+        s.canonical !== board.canonical || s.source !== "nvml-power" ||
+        s.kind !== kind || s.latest?.run !== stream.run ||
+        s.latest.seq !== r.seq || s.latest.mono !== r.mono ||
+        s.latest.us !== r.us || (s.raw as { descriptor?: {original_id:string} })?.descriptor?.original_id !== name)
+      return;
+    const reading = current(s, true, now, book.status);
+    if (reading.quality !== "Good" || reading.age == null || !(reading.age >= 0 && reading.age < 15e6)) return;
+    age = Math.max(age, reading.age);
+    return s.latest;
+  }
+  const mw = field(wattId,"Gauge")?.number;
+  const pci = field("nvmlDeviceGetPciInfo_v3.pciDeviceId","Gauge")?.number;
+  const id = field("nvmlDeviceGetPciInfo_v3.busId","Enumeration")?.exact;
+  const driver = field("nvmlSystemGetDriverVersion","Enumeration")?.exact;
+  const observed = field("power.observed_utc_us","Gauge")?.number;
+  if (mw == null || !Number.isSafeInteger(mw) || mw <= 0 || mw >= 0xffffffff ||
+      pci == null || !Number.isInteger(pci) || pci < 65536 || pci >= 0xffff0000 ||
+      pci % 65536 !== 4318 || id !== address || !driver?.trim() ||
+      observed == null || !Number.isSafeInteger(observed) || observed <= 0) return;
+  return { key: watt.key, watts: mw / 1000, device: key, age, expires: now + (15e6-age)/1000, driver, observed };
+}
+
 const engines = "graphics.engines.summary", pnp = "graphics.pnp";
 type Board = { label: string; state: string; age: number };
 export type GraphicsView = {
   boards: Board[];
+  power?: Power;
+  powerStatus?: string;
   gauges: Record<string, Metric>;
   labels: Record<string, string>;
   ages: Record<string, number>;
@@ -22,7 +68,12 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
     p.provider === provider && p.status === "Active" && p.health?.state === "Available");
   const graphics = book.snapshot?.observation?.profile === "Graphics";
   const active = graphics && enabled(engines);
-  if (!enabled(pnp)) return view;
+  if (graphics) view.powerStatus = stream.providers.find(p => p.provider === wattsProvider)?.status ?? "Waiting for the power provider";
+  const targets: Series[] = [];
+  if (!enabled(pnp)) {
+    if (graphics) view.powerStatus = "Waiting for Windows display state";
+    return view;
+  }
   function age(s: Series, ttl: number) {
     const r = current(s, true, now, book.status);
     if (s.latest?.run !== stream.run || s.domain !== "Gpu" ||
@@ -42,7 +93,15 @@ export function graphicsView(book: Book, stream: Stream, now: number): GraphicsV
       continue;
     }
     awake &&= state === "D0" && !s.latest?.gap;
+    if (s.device.startsWith("pci.4318.")) targets.push(s);
     view.boards.push({label: s.label, state, age: elapsed});
+  }
+  if (graphics && !awake) view.powerStatus = "Waiting for fresh D0 reports from all GPUs";
+  if (graphics && awake && targets.length !== 1) view.powerStatus = "Waiting for one identified NVIDIA GPU";
+  if (graphics && awake && targets.length === 1 && enabled(wattsProvider)) {
+    view.power = readPower(book, stream, targets[0], now);
+    if (!view.power) view.powerStatus = "Waiting for a fresh, identified NVIDIA sample";
+    else view.expires = Math.min(view.expires, view.power.expires);
   }
   if (!awake || !view.boards.length || !usage.length) return view;
 

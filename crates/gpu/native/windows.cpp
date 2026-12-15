@@ -1,4 +1,6 @@
 #include "read.hpp"
+#include <memory>
+#include <tlhelp32.h>
 #include <initguid.h>
 #include <devguid.h>
 #include <devpkey.h>
@@ -464,6 +466,146 @@ struct SensorSlot {
         }
     }
 };
+
+
+// This leaf never enters the general NVML enumeration path. The worker owns
+// one synchronous stdio session and the mutex is released on that same thread.
+namespace {
+thread_local std::unique_ptr<SensorSlot> power_owner;
+
+bool conflicting_image(const wchar_t *image) {
+    if (!image || !*image)
+        return true;
+    std::wstring name(image);
+    for (auto &ch : name)
+        if (ch >= L'A' && ch <= L'Z')
+            ch += L'a' - L'A';
+    for (auto token : {L"hwinfo", L"hardware-", L"hwmonitor", L"mythcool", L"afterburner",
+                       L"librehardware", L"openhardware", L"presentmon", L"nvidia-smi",
+                       L"gpu-z", L"xrt-smi", L"rtss", L"framemon", L"aida64", L"ryzenmaster",
+                       L"amduprof", L"fancontrol", L"cpuz", L"cpu-z", L"smartctl", L"diskinfo"})
+        if (name.find(token) != std::wstring::npos)
+            return true;
+    return false;
+}
+
+void producer_absent(const wchar_t *mapping, const wchar_t *mutex) {
+    HANDLE h = OpenFileMappingW(FILE_MAP_READ, FALSE, mapping);
+    if (h) {
+        CloseHandle(h);
+        throw conflict;
+    }
+    if (GetLastError() != ERROR_FILE_NOT_FOUND)
+        throw denied;
+    h = OpenMutexW(SYNCHRONIZE, FALSE, mutex);
+    if (h) {
+        CloseHandle(h);
+        throw conflict;
+    }
+    if (GetLastError() != ERROR_FILE_NOT_FOUND)
+        throw denied;
+}
+
+void check_external() {
+    producer_absent(L"Global\\HWiNFO_SENS_SM2", L"Global\\HWiNFO_SM2_MUTEX");
+    // Name-only safety exclusion. No process handles, IDs, command lines,
+    // client enumeration, persistent process inventory or diagnostics.
+    struct Snapshot {
+        HANDLE handle;
+        ~Snapshot() { CloseHandle(handle); }
+    } snapshot{CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)};
+    if (snapshot.handle == INVALID_HANDLE_VALUE)
+        throw denied;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (!Process32FirstW(snapshot.handle, &entry))
+        throw denied;
+    unsigned count = 0;
+    do {
+        if (++count > 4096 || conflicting_image(entry.szExeFile))
+            throw conflict;
+    } while (Process32NextW(snapshot.handle, &entry));
+    if (GetLastError() != ERROR_NO_MORE_FILES)
+        throw denied;
+}
+} // namespace
+
+void require_power_owner() {
+    if (!power_owner)
+        throw denied;
+    check_external();
+}
+
+// Operation 0 only probes conflicts. No mutex acquisition and no driver load.
+extern "C" int power_guard(unsigned operation) noexcept {
+    try {
+        switch (operation) {
+        case 0:
+            check_external();
+            break;
+        case 1:
+            if (power_owner)
+                return conflict;
+            check_external();
+            power_owner = std::make_unique<SensorSlot>(true);
+            require_power_owner();
+            break;
+        case 2:
+            require_power_owner();
+            break;
+        case 3:
+            require_power_owner();
+            power_owner.reset();
+            break;
+        default:
+            return invalid;
+        }
+        return ok;
+    } catch (State q) {
+        if (operation == 1 || operation == 3)
+            power_owner.reset();
+        return q;
+    } catch (...) {
+        if (operation == 1 || operation == 3)
+            power_owner.reset();
+        return failed;
+    }
+}
+
+extern "C" int power_guard_fixture() noexcept {
+    try {
+        std::wstring key = L"Local\\AstralForge.Power.Test." + std::to_wstring(GetCurrentProcessId());
+        auto map = key + L".map";
+        auto blocked = [&]() {
+            try {
+                producer_absent(map.c_str(), key.c_str());
+            } catch (State q) {
+                return q == conflict;
+            }
+            return false;
+        };
+        producer_absent(map.c_str(), key.c_str());
+        HANDLE h = CreateMutexW(nullptr, FALSE, key.c_str());
+        if (!h)
+            return failed;
+        bool mutex_blocked = blocked();
+        CloseHandle(h);
+        h = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 16, map.c_str());
+        if (!h)
+            return failed;
+        bool map_blocked = blocked();
+        CloseHandle(h);
+        producer_absent(map.c_str(), key.c_str());
+        for (auto name : {L"HWiNFO.exe", L"hwinfo32.exe", L"HWiNFO64.EXE", L"hardware-watch.exe",
+                          L"HWMonitor.exe", L"HWMonitor64.exe", L"mythcool.exe", L"RzPresentMon.exe",
+                          L"LibreHardwareMonitor.exe", L"AIDA64.exe", L"AMD RyzenMaster.exe"})
+            if (!conflicting_image(name))
+                return failed;
+        return mutex_blocked && map_blocked && !conflicting_image(L"astral-gpu.exe") ? ok : failed;
+    } catch (...) {
+        return failed;
+    }
+}
 
 void nvml_boundary(int stage);
 extern "C" int qualification_nvml(int stage) noexcept {

@@ -313,7 +313,9 @@ function App() {
   const [id, select] = useState("busy");
   const [drive, focusDrive] = useState("");
   const [request, openSettings] = useState(0);
+  const [powerLane, setPowerLane] = useState<string>();
   function observation() {
+    setPowerLane(undefined);
     openSettings(v => v + 1);
     go(2);
   }
@@ -334,12 +336,17 @@ function App() {
   const overview = visible && !film.opening && page < 2 && (graphicsMode || gpuFocus);
   useEffect(() => overview ? session.watchOverview() : undefined, [overview, session]);
   const [, refresh] = useState(0);
+  const now = performance.now();
+  const gpu = overview && live && graphics
+    ? now < graphics.expires ? graphics : graphicsView(session.live, session.stream, now)
+    : undefined;
   useEffect(() => {
-    if (!overview || !graphics || !Number.isFinite(graphics.expires)) return;
-    const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, Math.ceil(graphics.expires - performance.now())));
+    if (!gpu || !Number.isFinite(gpu.expires)) return;
+    const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, Math.ceil(gpu.expires - performance.now())));
     return () => clearTimeout(timer);
-  }, [graphics, overview]);
-  const gpu = overview && live && graphics && performance.now() < graphics.expires ? graphics : undefined;
+  }, [gpu]);
+  const power = gpu?.power;
+  const reason = !live ? state : gpu?.powerStatus ?? "Waiting for NVML";
   const b = s?.latest,
     metrics: Metrics = { ...b?.metrics, ...gpu?.gauges },
     rows = live ? metrics : {};
@@ -463,7 +470,7 @@ function App() {
               <button
                 key={name}
                 aria-pressed={page === i}
-                onClick={() => { openSettings(0); go(i); }}
+                onClick={() => { openSettings(0); setPowerLane(undefined); go(i); }}
               >
                 <Icon />
                 {name}
@@ -519,7 +526,7 @@ function App() {
           {page === 3 ? (
             <Archive metrics={b?.metrics ?? {}} id={id} select={select} />
           ) : page === 2 ? (
-            <Explorer observationRequest={request} {...{ session, visible, animate, inspect }} />
+            <Explorer powerLane={powerLane} observationRequest={request} {...{ session, visible, animate, inspect }} />
           ) : (
             <div className="camera">
               <Topology
@@ -581,6 +588,22 @@ function App() {
                 {value != null ? n.unit : live ? m?.quality : state}
               </small>
             </div>
+            {graphicsMode && (n.key === "gpu" || n.key === "temp") && (
+              <button className="boardWatts" disabled={!power}
+                title={power ? "Open NVIDIA power in Dashboard · " + power.driver + " · " + new Date(power.observed / 1000).toLocaleTimeString() : reason}
+                onClick={() => {
+                  if (!power) return;
+                  openSettings(0);
+                  setPowerLane(power.key);
+                  go(2);
+                }}>
+                <PlugZap size={18} />
+                <span>NVIDIA power<small>{power
+                    ? "NVML · " + (power.age / 1e6).toFixed(1) + " s ago"
+                    : reason}</small></span>
+                {power && <b>{power.watts.toFixed(2)} <small>W</small></b>}
+              </button>
+            )}
             <div className="graph">
               <Trace n={{ ...n, key: focus }} samples={frames} />
             </div>
@@ -630,7 +653,7 @@ function App() {
                 ))}
                 <p className="note">{graphicsMode
                   ? "Windows power state · D0 means awake. Engine usage needs consecutive awake samples."
-                  : "Windows power state · D0 means awake. Choose Graphics and apply for GPU usage."}</p>
+                  : "D0 means awake. Choose Graphics and apply for GPU usage and NVIDIA power."}</p>
                 <button onClick={observation}>Graphics &amp; sensors <ArrowUpRight size={15}/></button>
               </div>
             )}
@@ -671,6 +694,9 @@ function App() {
                   {fmt(rows[node.key]?.value, node.unit)}{" "}
                   <small>{node.unit}</small>
                 </b>
+                {node.key === "gpu" && power && (
+                  <span className="stripWatts">{power.watts.toFixed(2)} W</span>
+                )}
               </div>
               <Usage metric={rows[node.key]} node={node} animate={animate} />
               <Trace n={node} samples={frames} />

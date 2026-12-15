@@ -37,6 +37,9 @@ impl Profile {
             (_, Power) => 1,
             (Self::Standard, Engines) => 2,
             (Self::Standard, Graphics) => 60,
+            // Explicit PCI-bound leaf only. This does not grant LowLevel.
+            (Self::Standard, NvmlPower) => 5,
+            (_, NvmlPower) => return None,
             (Self::Standard, _) => return None,
             (Self::Gaming, Engines) => 1,
             (Self::Gaming, Graphics) => 60,
@@ -218,6 +221,16 @@ impl Tracker {
         }
         Ok(())
     }
+    fn nvidia_target(&self) -> Result<&str, Fault> {
+        let mut keys = self.states.keys().filter(|k| k.starts_with("pci.4318."));
+        let target = keys.next().ok_or(Fault::Unavailable)?;
+        if keys.next().is_some() {
+            return Err(Fault::Conflict);
+        }
+        power::address(target)?;
+        Ok(target)
+    }
+
     fn allow(&self, profile: Profile, source: Source, now: Option<&Stamp>) -> Result<(), Fault> {
         profile.period(source).ok_or(Fault::Denied)?;
         if source == Source::Power {
@@ -248,6 +261,9 @@ impl Tracker {
         }
         // Driver enumeration may touch other boards. Require all display-class PCI
         // devices to be ready, including other vendors. Full DXCore also visits NPUs.
+        if source == Source::NvmlPower {
+            self.nvidia_target()?;
+        }
         let mut target = false;
         for (key, (_, ready)) in &self.states {
             let gpu = key.starts_with("pci.");
@@ -255,7 +271,7 @@ impl Tracker {
                 return Err(Fault::Unavailable);
             }
             target |= match source {
-                Source::Nvml | Source::Nvapi => key.starts_with("pci.4318."),
+                Source::Nvml | Source::NvmlPower | Source::Nvapi => key.starts_with("pci.4318."),
                 Source::Adl => key.starts_with("pci.4098."),
                 Source::Igcl => key.starts_with("pci.32902."),
                 Source::Compute | Source::Clients => true,
@@ -308,6 +324,10 @@ impl Controller {
         cancel: &Cancellation,
     ) -> Result<(), Fault> {
         cancel.check()?;
+        if source == Source::NvmlPower {
+            // No path-only launcher can establish the required PCI binding.
+            return Err(Fault::Denied);
+        }
         let period = self.profile.period(source).ok_or(Fault::Denied)?;
         let budget = source.budget(period, 300_000_000, MAX_SERIES as u32)?;
         self.state
@@ -398,6 +418,11 @@ impl<P: Provider> Bound<P> {
                 if !power && reading && self.opened_epoch.needs_recovery(state.epoch(self.source)) {
                     return Err(Fault::Unavailable);
                 }
+                if self.source == Source::NvmlPower {
+                    if let Request::Sample { ids, .. } = &r {
+                        power::check_ids(state.nvidia_target()?, ids)?;
+                    }
+                }
                 state.admit(self.profile, self.source, &r, at)?;
             }
             if power {
@@ -440,6 +465,12 @@ impl<P: Provider> Bound<P> {
             Reply::Catalog(c) => {
                 if c.provider != format!("graphics.{}", self.source.name()) {
                     return Err(Fault::Incompatible);
+                }
+                if self.source == Source::NvmlPower {
+                    let t = self.state.lock().map_err(|_| Fault::Failed)?;
+                    if c.devices.len() != 1 || c.devices[0].local_id != t.nvidia_target()? {
+                        return Err(Fault::Incompatible);
+                    }
                 }
                 for device in &mut c.devices {
                     match &mut device.anchor {

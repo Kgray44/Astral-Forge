@@ -1,4 +1,6 @@
 #include "read.hpp"
+#include <cstdio>
+#include <cstring>
 
 // C ABI projections of public query results. No driver SDK or import library needed.
 namespace {
@@ -398,5 +400,114 @@ void nvapi(Sink &s) {
                           ", no live rail reading");
             }
         }
+    }
+}
+
+// Explicit PCI-targeted, power-only path. No count, index, name, utilization,
+// limit, client, topology or tuning functions are resolved by this entry point.
+void require_power_owner();
+namespace {
+struct PowerReading {
+    u32 packed, mw;
+    char driver[128];
+    u64 observed;
+};
+static_assert(sizeof(PowerReading) == 144);
+
+struct PowerSession {
+    Library dll{L"nvml.dll"};
+    using Exit = int (*)();
+    Exit stop = dll.find<Exit>("nvmlShutdown");
+    bool open = false;
+    ~PowerSession() {
+        if (open)
+            stop();
+    }
+    template <class... Args> void query(const char *name, Args... args) {
+        require_power_owner();
+        auto fn = dll.find<int (*)(Args...)>(name);
+        if (!fn)
+            throw unsupported;
+        State q = nv(fn(args...));
+        require_power_owner();
+        if (q != ok)
+            throw q;
+    }
+    void init() {
+        if (!stop)
+            throw unsupported;
+        require_power_owner();
+        auto fn = dll.find<Exit>("nvmlInit_v2");
+        if (!fn)
+            throw unsupported;
+        State q = nv(fn());
+        open = q == ok;
+        require_power_owner();
+        if (!open)
+            throw q;
+    }
+    void close() {
+        require_power_owner();
+        open = false;
+        State q = nv(stop());
+        require_power_owner();
+        if (q != ok)
+            throw q;
+    }
+};
+} // namespace
+
+extern "C" int read_nvml_power(u32 bus, u32 slot, u32 function, PowerReading *out) noexcept {
+    if (!out || bus > 255 || slot > 31 || function > 7)
+        return invalid;
+    PowerReading value{};
+    try {
+        require_power_owner();
+        {
+            PowerSession session;
+            session.init();
+            char address[32]{}, short_address[32]{};
+            sprintf_s(address, "%08X:%02X:%02X.%X", 0u, bus, slot, function);
+            sprintf_s(short_address, "%04X:%02X:%02X.%X", 0u, bus, slot, function);
+            Handle device = nullptr;
+            session.query("nvmlDeviceGetHandleByPciBusId_v2", static_cast<const char *>(address), &device);
+            if (!device)
+                throw unavailable;
+            Pci p{};
+            session.query("nvmlDeviceGetPciInfo_v3", device, &p);
+            if (p.domain != 0 || p.bus != bus || p.device != slot || p.address[31] != 0 ||
+                (_stricmp(address, p.address) && _stricmp(short_address, p.address)) ||
+                (p.id & 65535) != 0x10de || !(p.id >> 16) || (p.id >> 16) == 65535)
+                throw invalid;
+            value.packed = p.id;
+            session.query("nvmlSystemGetDriverVersion", value.driver, 128u);
+            if (!value.driver[0] || value.driver[127])
+                throw invalid;
+            require_power_owner();
+            auto watts = session.dll.find<int (*)(Handle, u32 *)>("nvmlDeviceGetPowerUsage");
+            if (!watts)
+                throw unsupported;
+            State q = nv(watts(device, &value.mw));
+            // Receipt time at the API boundary, not a driver sampling timestamp.
+            value.observed = now() / 10 - 11644473600000000ULL;
+            require_power_owner();
+            if (q != ok)
+                throw q;
+            if (value.mw == 0 || value.mw == UINT32_MAX)
+                throw unavailable;
+            session.close();
+        }
+        require_power_owner();
+        *out = value;
+        return ok;
+    } catch (State q) {
+        try {
+            require_power_owner();
+        } catch (...) {
+            return conflict;
+        }
+        return q;
+    } catch (...) {
+        return failed;
     }
 }

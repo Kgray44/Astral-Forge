@@ -9,6 +9,7 @@ use std::time::Instant;
 
 #[cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))]
 mod ffi;
+pub mod power;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -22,8 +23,9 @@ pub enum Source {
     Igcl,
     Clients,
     Engines,
+    NvmlPower,
 }
-pub const SOURCES: [Source; 9] = [
+pub const SOURCES: [Source; 10] = [
     Source::Power,
     Source::Graphics,
     Source::Compute,
@@ -33,12 +35,22 @@ pub const SOURCES: [Source; 9] = [
     Source::Igcl,
     Source::Clients,
     Source::Engines,
+    Source::NvmlPower,
 ];
 
 impl Source {
     pub fn name(self) -> &'static str {
         [
-            "pnp", "dxgi", "dxcore", "nvml", "nvapi", "adl", "igcl", "clients", "engines",
+            "pnp",
+            "dxgi",
+            "dxcore",
+            "nvml",
+            "nvapi",
+            "adl",
+            "igcl",
+            "clients",
+            "engines",
+            "nvml-power",
         ][self as usize]
     }
     fn dependency(self) -> &'static str {
@@ -52,6 +64,7 @@ impl Source {
             "ControlLib.dll",
             "dxcore.dll",
             "dxcore.dll",
+            "nvml.dll",
         ][self as usize]
     }
     /// The host must acquire this lease before discovery. Only PnP is passive.
@@ -64,7 +77,10 @@ impl Source {
             return Err(Fault::Invalid);
         }
         let mut activities = BTreeSet::from([Activity::Background]);
-        if matches!(self, Self::Adl | Self::Nvml | Self::Nvapi | Self::Igcl) {
+        if matches!(
+            self,
+            Self::Adl | Self::Nvml | Self::NvmlPower | Self::Nvapi | Self::Igcl
+        ) {
             activities.insert(Activity::LowLevel);
         }
         Ok(Budget {
@@ -78,7 +94,7 @@ impl Source {
     }
     fn conflicts(self) -> Vec<String> {
         match self {
-            Self::Nvml | Self::Nvapi => vec![
+            Self::Nvml | Self::NvmlPower | Self::Nvapi => vec![
                 "sensor.low-level".into(),
                 "phase1.nvml".into(),
                 "nvidia.driver".into(),
@@ -96,7 +112,11 @@ impl Source {
             _ => 5_000_000,
         };
         Cadence {
-            min_us: 1_000_000,
+            min_us: if self == Self::NvmlPower {
+                5_000_000
+            } else {
+                1_000_000
+            },
             default_us,
             max_us: 300_000_000,
             stale_us: default_us * 3,
@@ -328,6 +348,10 @@ impl Frame {
 
 type Capture = fn(Source, &str, &Cancellation) -> Result<Frame, Fault>;
 fn capture(source: Source, boot: &str, cancel: &Cancellation) -> Result<Frame, Fault> {
+    // The narrow leaf requires a validated PCI target and its own owner lifetime.
+    if source == Source::NvmlPower {
+        return Err(Fault::Denied);
+    }
     #[cfg(all(windows, target_arch = "x86_64", target_env = "msvc"))]
     {
         ffi::read(source, boot, cancel)

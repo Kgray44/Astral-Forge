@@ -157,6 +157,28 @@ pub struct Policy {
     pub retention: &'static str,
 }
 impl Selection {
+    /// Explicit initial profile for a new process. Never infer an opt-in
+    /// from background startup, diagnostics arguments or saved UI state.
+    pub fn startup(args: impl IntoIterator<Item = std::ffi::OsString>) -> Self {
+        let mut args = args.into_iter();
+        if args.next().as_deref() == Some(std::ffi::OsStr::new("--graphics"))
+            && args.next().is_none()
+        {
+            Self {
+                profile: Profile::Graphics,
+                ..Self::default()
+            }
+        } else {
+            Self::default()
+        }
+    }
+
+    // This choice enables only the additional gated driver-power request.
+    // The governor still receives a fresh, isolated grant on each attempt.
+    pub(crate) fn driver_power(self) -> bool {
+        self.version == 1 && self.profile == Profile::Graphics
+    }
+
     pub fn policy(self) -> Result<Policy, Fault> {
         if self.version != 1 || !(1..=10).contains(&self.custom_seconds) {
             return Err(Fault::Invalid);

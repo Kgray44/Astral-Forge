@@ -361,3 +361,40 @@ fn active_results_require_unbroken_power_and_recovery() {
         assert!(b.gap);
     }
 }
+
+#[test]
+fn power_only_standard_requires_fresh_display_pair_and_unique_nvidia_target() {
+    let profile = Profile::Standard;
+    assert_eq!(profile.period(Source::NvmlPower), Some(5 * STEP));
+    assert_eq!(profile.period(Source::Nvml), None);
+    assert_eq!(Profile::Passive.period(Source::NvmlPower), None);
+    let ctl = Controller::new(profile, "boot").unwrap();
+    let mut worker = Graphics::new(Source::Power, LEAF.into());
+    worker.reader = passive;
+    let mut p = ctl.bind(Source::Power, worker, LEAF.into());
+    let token = Cancellation::default();
+    p.handle(Request::Initialize, &token).unwrap();
+    let Reply::Catalog(c) = p.handle(Request::Discover, &token).unwrap() else {
+        panic!()
+    };
+    read(&mut p, &c, 1);
+    let allowed = |t| {
+        ctl.state
+            .lock()
+            .unwrap()
+            .allow(profile, Source::NvmlPower, Some(&now(t)))
+    };
+    assert_eq!(allowed(1), Err(Fault::Unavailable));
+    read(&mut p, &c, 3);
+    assert_eq!(allowed(4), Ok(()));
+    assert_eq!(allowed(7), Err(Fault::Unavailable));
+    {
+        let mut state = ctl.state.lock().unwrap();
+        state
+            .states
+            .insert("pci.4318.0.8.0.0".into(), (Power::D0, true));
+    }
+    assert_eq!(allowed(4), Err(Fault::Conflict));
+    ctl.invalidate().unwrap();
+    assert_eq!(allowed(4), Err(Fault::Unavailable));
+}

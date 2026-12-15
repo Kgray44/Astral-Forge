@@ -27,6 +27,7 @@ use std::{
 };
 
 mod gpu;
+mod power;
 mod windows;
 #[cfg(test)]
 mod windows_profile_tests;
@@ -289,6 +290,7 @@ pub struct Fusion {
     host: Runtime,
     graphics: astral_gpu::host::Controller,
     gpu: gpu::Gate,
+    watts: power::Power,
     windows: windows::Rotation,
     changes: std::collections::VecDeque<Transition>,
     lost_changes: u64,
@@ -402,7 +404,11 @@ fn diagnostics(dir: &std::path::Path, policy: &Policy, profile: Profile) -> Vec<
         // Power and Engines already have Source rows. Graphics also has a
         // live DXGI state, so never shadow it with a static inactive row.
         if matches!(src, astral_gpu::Source::Power | astral_gpu::Source::Engines)
-            || (profile == Profile::Graphics && src == astral_gpu::Source::Graphics)
+            || (profile == Profile::Graphics
+                && matches!(
+                    src,
+                    astral_gpu::Source::Graphics | astral_gpu::Source::NvmlPower
+                ))
         {
             continue;
         }
@@ -454,6 +460,7 @@ impl Fusion {
                 &stamp.boot,
             )?,
             gpu: gpu::Gate::for_profile(selection.profile),
+            watts: Default::default(),
             windows: windows::Rotation::default(),
             windows_starts: WindowsStarts::default(),
             changes: Default::default(),
@@ -525,6 +532,7 @@ impl Fusion {
     }
 
     fn invalidate(&mut self) -> Result<(), Fault> {
+        self.clear_watts(None);
         if self.selection.profile == Profile::Windows {
             self.windows_stop();
         }
@@ -555,6 +563,7 @@ impl Fusion {
         }
         for id in &revoked {
             if id == Source::Pnp.id() {
+                self.clear_watts(None);
                 self.gpu.reset();
                 self.graphics.invalidate()?;
                 self.hold_engines();
@@ -594,6 +603,7 @@ impl Fusion {
     }
     fn retire(&mut self, s: Source, f: Fault) {
         if s == Source::Pnp {
+            self.clear_watts(None);
             let _ = self.graphics.invalidate();
             self.gpu.reset();
             self.hold_engines();
@@ -958,7 +968,11 @@ impl Fusion {
             }
         }
         self.dispatch(&c, &mut deliver)?;
-        if self.selection.profile == Profile::Windows {
+        if self.selection.driver_power() {
+            if let Some(record) = self.power_step(&c, pressure || resumed, t) {
+                deliver(None, record);
+            }
+        } else if self.selection.profile == Profile::Windows {
             self.cancel.check()?;
             // Always finish the scheduled handoff first. Never discover two
             // workers on the same tick, or let a pressure hold start a read.
@@ -1156,6 +1170,7 @@ impl Fusion {
         if self.selection.profile == Profile::Graphics {
             out.push(self.summary_state());
             out.push(self.dxgi_state());
+            out.push(self.power_state());
         } else if self.selection.profile == Profile::Windows {
             out.extend(self.windows_states());
         }

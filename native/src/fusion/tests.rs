@@ -1550,7 +1550,7 @@ mod graphics {
         let (cat, batch) = dx_fixture(&f.stamp);
         let p = "graphics.dxgi";
         f.dx_room(Some(&cat)).unwrap();
-        f.policy.series = 64 + 256 + 10 + 64;
+        f.policy.series = 64 + 256 + 10 + 64 + 5;
         assert_eq!(f.dx_room(Some(&cat)), Err(Fault::Exhausted));
         f.policy.series = 2048;
         let ids = cat.metrics.iter().map(|m| m.id.clone()).collect();

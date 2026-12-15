@@ -118,7 +118,9 @@ export function Observation({ session }: { session: Session }) {
           Coverage depends on limits and permissions. Apply Standard to stop.</p>}
         {v.profile === "Graphics" ? (
           <p>DXCore reads the busiest observed engine on each GPU every two seconds.
-            It waits for two awake reports from all display adapters. Driver temperature and capacity can take over a minute. Partial coverage
+            With all display adapters awake, the NVIDIA driver reports power at most once every five seconds.
+            Other sensor tools can prevent this read. No administrator prompt is required.
+            Driver temperature and capacity can take over a minute. Partial coverage
             may understate usage. This can increase power consumption. Apply Standard to stop.</p>
         ) : <label>
           <input

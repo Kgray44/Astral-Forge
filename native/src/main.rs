@@ -280,7 +280,7 @@ fn main() {
             app.manage(Engine::with_selection(
                 path,
                 app.state::<Directory>().inner().clone(),
-                Selection::default(),
+                Selection::startup(std::env::args_os().skip(1)),
             ));
             let item =
                 |id: &str, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);

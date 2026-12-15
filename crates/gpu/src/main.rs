@@ -33,6 +33,13 @@ fn main() -> Result<(), Fault> {
         .find(|s| s.name() == name)
         .ok_or(Fault::Unsupported)?;
     let boot = args.next().ok_or(Fault::Invalid)?;
+    if source == astral_gpu::Source::NvmlPower {
+        let key = args.next().ok_or(Fault::Invalid)?;
+        if args.next().is_some() {
+            return Err(Fault::Invalid);
+        }
+        return astral_gpu::power::serve(boot, key);
+    }
     if args.next().is_some() {
         return Err(Fault::Invalid);
     }

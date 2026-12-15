@@ -113,3 +113,51 @@ test("DXCore adapter residency, isolated KMT temperature and expiry", () => {
   temp.canonical = "different boot";
   assert.equal(view().gauges.temp,undefined);
 });
+test("NVML driver watts require one fresh, byte-matched PCI identity, never an engine percentage", () => {
+  const provider="graphics.nvml-power", device="pci.4318.0.11.0.0";
+  const {book,add,stream,view} = fixture();
+  const state=add("graphics.pnp",device,"SPDRP_DEVICE_POWER_DATA.PD_MostRecentPowerState",null,"enum","Enumeration");
+  stream.providers.push({provider,status:"Active",health:{state:"Available"}});
+  function supply(id,value,unit) {
+    const numeric=typeof value === "number";
+    const s=add(provider,device,id,numeric ? value : null,unit,numeric?"Gauge":"Enumeration");
+    s.latest.gap=true;
+    s.latest.exact=String(value);
+    s.stale=15e6;
+    s.origin="DriverReport";
+    s.raw={descriptor:{original_id:id}};
+    return s;
+  }
+  const report=supply("nvmlDeviceGetPowerUsage",12345,"mW");
+  const address=supply("nvmlDeviceGetPciInfo_v3.busId","00000000:0B:00.0","enum");
+  const identity=supply("nvmlDeviceGetPciInfo_v3.pciDeviceId",0x123410de,"id");
+  supply("nvmlSystemGetDriverVersion","fixture","enum");
+  const utc=supply("power.observed_utc_us",1777000000000000,"us");
+  assert.equal(view().power.watts,12.345);
+  assert.equal(view().power.key, keyOf(provider,report.id));
+  assert.equal(view().boards.length,3);
+  stream.providers[0].status="Stale";
+  assert.equal(view().power.watts,12.345);
+  report.age=14e6;
+  assert.equal(view(999).power.watts,12.345);
+  assert.equal(view(1000).power, undefined);
+  report.age=0;
+  for(const [obj,key,bad] of [
+    [report.latest,"quality","Denied"],[report.latest,"number",null],
+    [report.latest,"number",NaN],[report.latest,"number",-1],
+    [report,"unit","W"],[report,"canonical","another boot"],
+    [utc.latest,"seq",22],[address.latest,"exact","00000000:0C:00.0"],
+    [identity.latest,"number",0x12341002],[state.latest,"exact","D3"],
+    [book.snapshot,"paused",true],[book.snapshot.observation,"profile","Standard"],
+    [stream.providers.at(-1),"status","Conflict"],
+  ]){
+    const original=obj[key];
+    obj[key]=bad;
+    assert.equal(view().power, undefined,key);
+    obj[key]=original;
+  }
+  report.latest.number=0;
+  assert.equal(view().power,undefined);
+  report.latest.number=0xffffffff;
+  assert.equal(view().power,undefined);
+});

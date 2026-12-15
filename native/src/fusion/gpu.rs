@@ -373,6 +373,42 @@ impl Fusion {
             && self.cancel.check().is_ok()
     }
 
+    pub(super) fn power_target(&self) -> Result<String, Fault> {
+        self.power_deadline()?;
+        let mut targets = self
+            .gpu
+            .expected
+            .as_ref()
+            .ok_or(Fault::Unavailable)?
+            .keys()
+            .filter(|key| key.starts_with("pci.4318."));
+        let target = targets.next().ok_or(Fault::Unavailable)?;
+        if targets.next().is_some() {
+            return Err(Fault::Conflict);
+        }
+        astral_gpu::power::address(target)?;
+        Ok(target.clone())
+    }
+
+    pub(super) fn power_deadline(&self) -> Result<u64, Fault> {
+        if !self.may_open_engines() || self.trace.is_some() {
+            return Err(Fault::Denied);
+        }
+        let deadline = self
+            .gpu
+            .power
+            .as_ref()
+            .ok_or(Fault::Unavailable)?
+            .stamp
+            .mono_us
+            .checked_add(PERIOD)
+            .ok_or(Fault::Invalid)?;
+        if metrics::ticks() * 1000 >= deadline {
+            return Err(Fault::Unavailable);
+        }
+        Ok(deadline)
+    }
+
     pub(super) fn clear_engines(&mut self) {
         self.close_dxgi(None);
         if let Some(id) = self.gpu.lease.take() {
@@ -699,7 +735,8 @@ impl Fusion {
     // each. Core has already been delivered. Count it and the derived stream
     // too, reserving one extra 256 KiB scalar payload per worker/summary.
     pub(super) fn dx_room(&self, extra: Option<&Catalog>) -> Result<(), Fault> {
-        let mut series = extra.map_or(256, |c| c.metrics.len());
+        // Leave room for the serial five-field power snapshot.
+        let mut series = 5 + extra.map_or(256, |c| c.metrics.len());
         let mut bytes = match extra {
             Some(c) => serde_json::to_vec(c).map_err(|_| Fault::Invalid)?.len(),
             None => DX_CATALOG,
@@ -709,7 +746,7 @@ impl Fusion {
             series += cat.metrics.len();
             bytes += serde_json::to_vec(cat).map_err(|_| Fault::Invalid)?.len();
         }
-        if series > self.policy.series || bytes + 4 * (256 << 10) > 12 << 20 {
+        if series > self.policy.series || bytes + (64 << 10) + 4 * (256 << 10) > 12 << 20 {
             return Err(Fault::Exhausted);
         }
         Ok(())

@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { historical, liveClock, type EpochPage } from "./stream.ts";
-import { historyKey, priorLanes, sampleDetails, type PriorLane } from "./replay.ts";
+import {
+  historyKey,
+  priorLanes,
+  recordedSeries,
+  sampleDetails,
+  type PriorLane,
+} from "./replay.ts";
 import type { History } from "../contract.ts";
 import {
   nativeReading,
@@ -419,18 +425,19 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
               setCursor(start + Number(e.target.value));
             }}
           />
-          {metricKeys.map((s, i) => {
+          {metricKeys.map((pin, i) => {
             const loaded = history?.get(keys[i]);
             const lane =
               prior && loaded?.sessions ? loaded.sessions.get(chosen) : loaded;
             const points = (
-              retrieval ? (lane?.points ?? []) : (s?.points ?? [])
+              retrieval ? (lane?.points ?? []) : (pin?.points ?? [])
             ).filter((p) => p.us >= start && p.us <= end);
             const nearest = points.reduce<Reading | undefined>(
               (a, p) =>
                 !a || Math.abs(p.us - at) < Math.abs(a.us - at) ? p : a,
               undefined,
             );
+            const s = prior ? (nearest && recordedSeries(nearest)) : pin;
             const point =
               nearest && s && Math.abs(nearest.us - at) < s.stale
                 ? nearest
@@ -439,13 +446,20 @@ export function Charts({ keys, span, dots, session, remove }: Config) {
               <div className="lane" key={keys[i]}>
                 <div className="row">
                   <strong style={{ color: colors[i] }}>
-                    {s?.name ?? "Metric absent"}
+                    {s?.name ?? pin?.name ?? "Metric absent"}
                   </strong>
                   <small>
-                    {s?.label} · {s?.unit} · {s?.source}
+                    {prior && !s ? (
+                      "Pinned metric · no recorded point selected"
+                    ) : (
+                      <>
+                        {prior && "Recorded identity · "}
+                        {s?.label} · {s?.unit} · {s?.source}
+                      </>
+                    )}
                   </small>
                   <button
-                    aria-label={"Remove " + (s?.name ?? "metric")}
+                    aria-label={"Remove " + (pin?.name ?? "metric")}
                     onClick={() => remove(keys[i])}
                   >
                     <X />

@@ -51,6 +51,26 @@
   text-align: left;
 }
 .native aside > section { min-height: 0; overflow: auto; scrollbar-width: thin; }
+.native .boardWatts {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  margin: 4px 0 10px;
+  padding: 10px 8px;
+  background: linear-gradient(90deg, #4ef3cc19, #4ef3cc03);
+  border-block: 1px solid #4ef3cc33;
+  color: #91f9dc;
+  font-size: 13px;
+  opacity: 1;
+}
+.native .boardWatts:not(:disabled):hover { background: #4ef3cc21; }
+.native .boardWatts svg { flex-shrink: 0; }
+.native .boardWatts span small { display: block; color: #b5d3dc; margin-top: 3px; font-size: 11px; }
+.native .boardWatts b { margin-left: auto; white-space: nowrap; font-size: 21px; font-variant-numeric: tabular-nums; }
+.native .boardWatts b small { font-size: 13px; }
+.native .stripWatts { color: var(--c); font: 12px "IBM Plex Mono", monospace; white-space: nowrap; }
 .native .gpu-access button { color: var(--ice); padding: 9px 0; gap: 5px; }
 .native .gpu-access .stat { gap: 8px; font-size: 12px; }
 .native .gpu-access .stat b { white-space: nowrap; }

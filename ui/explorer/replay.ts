@@ -1,5 +1,5 @@
 import { requireValid as check, type Reading, type Series } from "./model.ts";
-import { anchor, type Batch, type Catalog } from "./sentinel.ts";
+import { anchor, catalogEntries, type Batch, type Catalog } from "./sentinel.ts";
 import { historyForSession, liveClock, type EpochPage } from "./stream.ts";
 
 // Ordered pins determine which queries to issue. Catalog updates on unrelated
@@ -38,6 +38,38 @@ export type PriorLane = {
   message?: string;
 };
 
+// The Phase 1 adapter scopes its RAM sensor to a single run. A pin names
+// the measurement to look up, never the device to substitute on replay.
+function availableMemory(c: Catalog, boot: string, run: string) {
+  const m = c.metrics[0];
+  const d = c.devices[0];
+  return (
+    c.provider === "phase1.sentinel" &&
+    m.id === "free" &&
+    m.original_id === "free" &&
+    m.name === "Available" &&
+    m.source === "GlobalMemoryStatusEx" &&
+    m.semantics === "phase1.free" &&
+    m.taxonomy === "phase1.signal" &&
+    m.kind === "Gauge" &&
+    m.unit === "MiB" &&
+    m.original_unit === "MiB" &&
+    m.device === "ram" &&
+    d.local_id === "ram" &&
+    d.kind === "Sensor" &&
+    /^phase1\.\d+$/.test(boot) &&
+    run.startsWith(boot + ".") &&
+    /^\d+$/.test(run.slice(boot.length + 1)) &&
+    "Boot" in d.anchor &&
+    d.anchor.Boot.boot === boot &&
+    d.anchor.Boot.key === run + ".ram"
+  );
+}
+
+export function recordedSeries(point: Reading) {
+  return (point.raw as { recorded?: Series }).recorded;
+}
+
 // Only the committed raw projection is eligible. Never infer a session from
 // a timestamp, a label, an empty live subscription or the last row in a page.
 export function priorLanes(page: EpochPage, series: Series, activeRun: string) {
@@ -67,15 +99,32 @@ export function priorLanes(page: EpochPage, series: Series, activeRun: string) {
         ),
     );
     if (run === activeRun) continue;
-    // Explicitly bind one homogeneous recorded clock domain. Keep
-    // the pinned definition, anchor and provider-version checks unchanged.
-    const result = historyForSession(
-      { epochs: [epoch], truncated: false },
-      series,
-      { boot, run },
-    );
     const key = JSON.stringify([boot, run]);
     const lane: PriorLane = lanes.get(key) ?? { boot, run, last: 0, points: [] };
+    const memory = series.provider === "phase1.sentinel" && series.id === "free";
+    if (
+      memory &&
+      (series.source !== "GlobalMemoryStatusEx" ||
+        series.device !== "ram" ||
+        series.unit !== "MiB" ||
+        !availableMemory(catalog, boot, run))
+    ) {
+      lane.message = "Different memory identity excluded";
+      lanes.set(key, lane);
+      continue;
+    }
+    // Decode only the recorded epoch. Keep each epoch's own version,
+    // generation, device and definition on its points, including nulls.
+    const recorded: Series = {
+      ...catalogEntries(catalog)[0],
+      points: [],
+      search: "",
+    };
+    const result = historyForSession(
+      { epochs: [epoch], truncated: false },
+      memory ? recorded : series,
+      { boot, run },
+    );
     if (result.message) lane.message = result.message;
     for (const point of result.points) {
       const id = JSON.stringify([key, catalog.generation, point.seq]);
@@ -83,8 +132,7 @@ export function priorLanes(page: EpochPage, series: Series, activeRun: string) {
       seen.add(id);
       const raw = point.raw as { stamp: Batch["stamp"] };
       lane.last = Math.max(lane.last, raw.stamp.utc_us);
-      // Keep the generation of this observation, even across catalog changes.
-      point.raw = { ...raw, generation: catalog.generation };
+      point.raw = { ...raw, recorded };
       lane.points.push(point);
     }
     lanes.set(key, lane);
@@ -94,7 +142,8 @@ export function priorLanes(page: EpochPage, series: Series, activeRun: string) {
 
 // On demand only. Preserve the raw gap flag (distinct from a chart break),
 // source precision and both receipt clocks for a local readback comparison.
-export function sampleDetails(s: Series, p: Reading) {
+export function sampleDetails(pin: Series, p: Reading) {
+  const s = recordedSeries(p) ?? pin;
   const source = s.raw as {
     provider_version: string;
     generation: number;
@@ -105,14 +154,13 @@ export function sampleDetails(s: Series, p: Reading) {
     sample: Batch["samples"][number];
     stamp: Batch["stamp"];
     gap: boolean;
-    generation?: number;
   };
   return {
     provider: s.provider,
     provider_version: source.provider_version,
     device: anchor(source.device),
     descriptor: source.descriptor,
-    generation: raw.generation ?? source.generation,
+    generation: source.generation,
     sequence: p.seq,
     stamp: raw.stamp,
     gap: raw.gap,
