@@ -343,6 +343,57 @@ fn replay_phase1(mode: Replay) {
 }
 
 #[test]
+fn low_level_sources_stay_held_across_profiles() {
+    use astral_hardware::Source as Hardware;
+    let (mut f, c) = fixture();
+    let shared = ["sensor.low-level", "storage.health"];
+    assert_eq!(Hardware::Hwinfo.resources(), shared);
+    assert_eq!(Hardware::Libre.resources(), shared);
+    assert_eq!(Hardware::Storage.resources(), ["storage.health"]);
+    assert!(Hardware::Platform.resources().is_empty());
+    for profile in [
+        Profile::Dormant,
+        Profile::Passive,
+        Profile::Standard,
+        Profile::Engineering,
+        Profile::Gaming,
+        Profile::Benchmark,
+        Profile::DeepTrace,
+        Profile::Microarchitecture,
+        Profile::Forensic,
+        Profile::Custom,
+    ] {
+        for sensors in [false, true] {
+            f.policy = Selection {
+                profile,
+                sensors,
+                ..Default::default()
+            }
+            .policy()
+            .unwrap();
+            let rows = f.providers();
+            for (s, hw) in [
+                (Source::Hwinfo, Hardware::Hwinfo),
+                (Source::Storage, Hardware::Storage),
+            ] {
+                assert_eq!(s.id(), hw.id());
+                assert!(s.restricted() && !s.manual());
+                assert_eq!(f.start(s, &c), Err(Fault::Denied));
+                assert!(matches!(f.read_once(s), Err(Fault::Denied)));
+                let row = rows.iter().find(|r| r.provider == hw.id()).unwrap();
+                if f.policy.sources.contains(&s) {
+                    assert!(row.status.starts_with("Held"));
+                } else {
+                    assert_eq!(row.status, "Disabled by profile");
+                }
+                assert_eq!(row.metrics, 0);
+                assert!(!f.active.contains_key(&s));
+            }
+        }
+    }
+}
+
+#[test]
 fn one_shot_manifest_and_permissions() {
     let (mut f, c) = fixture();
     let root = std::env::temp_dir()

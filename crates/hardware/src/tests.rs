@@ -161,6 +161,132 @@ fn frozen_future_and_regressed_stamps() {
     assert!(next.gap && next.samples[0].value.is_some());
     assert_eq!(next.generation, first.generation);
 }
+fn poll_at<const T: u32>(_: Source, boot: &str, _: &Cancellation) -> Result<Snapshot, Fault> {
+    let mut frame = fixture(true);
+    set(&mut frame, 12, T);
+    hwinfo::decode(&frame, boot)
+}
+
+#[test]
+fn frozen_poll_stays_stale_across_clock_rollback_and_recovery() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    assert_eq!(batch(&mut h, 101).samples[0].quality, Quality::Good);
+    assert_eq!(batch(&mut h, 110).samples[0].quality, Quality::Stale);
+    for mono in [111, 112] {
+        if mono == 112 {
+            h.attempted = None;
+            assert_eq!(h.handle(Request::Recover, &c), Ok(Reply::Ready));
+            assert!(matches!(
+                h.handle(Request::Discover, &c),
+                Ok(Reply::Catalog(_))
+            ));
+        }
+        let mut r = request(mono);
+        if let Request::Sample { stamp, .. } = &mut r {
+            stamp.utc_us -= 9_000_000;
+        }
+        let Ok(Reply::Batch(b)) = h.handle(r, &c) else {
+            panic!()
+        };
+        assert!(b.gap);
+        assert_eq!(b.samples[0].quality, Quality::Stale);
+        assert_eq!(b.samples[0].value, None);
+    }
+    h.read = poll_at::<113>;
+    h.attempted = None;
+    let resumed = batch(&mut h, 114);
+    assert!(resumed.gap);
+    assert_eq!(resumed.samples[0].quality, Quality::Good);
+}
+
+#[test]
+fn closed_mapping_cannot_republish_a_previous_poll_as_fresh() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    let initial = batch(&mut h, 101);
+    h.read = |_, _, _| Err(Fault::Unavailable);
+    h.attempted = None;
+    let lost = batch(&mut h, 102);
+    assert_eq!(lost.samples[0].quality, Quality::Gone);
+    assert!(lost.gap && lost.samples[0].value.is_none());
+    h.read = source;
+    h.attempted = None;
+    assert_eq!(h.handle(request(103), &c), Err(Fault::Incompatible));
+    let Ok(Reply::Catalog(cat)) = h.handle(Request::Discover, &c) else {
+        panic!()
+    };
+    assert!(cat.generation > initial.generation);
+    let old = batch(&mut h, 104);
+    assert!(old.gap && old.samples[0].value.is_none());
+    assert_eq!(old.samples[0].quality, Quality::Stale);
+    h.read = poll_at::<105>;
+    h.attempted = None;
+    let fresh = batch(&mut h, 106);
+    assert!(fresh.gap && fresh.samples[0].value.is_some());
+    assert_eq!(fresh.generation, cat.generation);
+}
+
+#[test]
+fn runtime_recovers_through_discovery_only_after_a_new_sm2_poll() {
+    use astral_sentinel::{admission::Conditions, hub::Hub, runtime::Runtime, schedule::Scheduler};
+    // Emulate publisher events at the reader boundary. Never touch global
+    // objects or adjust the system clock, even on a Windows runner.
+    struct Reader(Hardware, std::vec::IntoIter<Read>);
+    impl Provider for Reader {
+        fn handle(&mut self, r: Request, c: &Cancellation) -> Response {
+            // Runtime uses explicit timestamps. Avoid sleeping for the real
+            // adapter's second rate limiter in this deterministic fixture.
+            self.0.attempted = None;
+            if matches!(r, Request::Discover | Request::Sample { .. }) {
+                self.0.read = self.1.next().unwrap();
+            }
+            self.0.handle(r, c)
+        }
+    }
+    let gone: Read = |_, _, _| Err(Fault::Unavailable);
+    let reads: Vec<Read> = vec![source, source, gone, gone, source, source, poll_at::<105>];
+    let h = Hardware::new(Source::Hwinfo, "b").unwrap();
+    let c = Cancellation::default();
+    let cond = Conditions::default();
+    let p = Source::Hwinfo.id();
+    let mut rt = Runtime::new(
+        Hub::new(8, 1 << 20).unwrap(),
+        Scheduler::new(1).unwrap(),
+        stamp(100),
+    )
+    .unwrap();
+    rt.connect(
+        p,
+        Reader(h, reads.into_iter()),
+        Source::Hwinfo.budget(),
+        &cond,
+        &c,
+    )
+    .unwrap();
+    let sample = |rt: &mut Runtime, t, quality| {
+        rt.advance(stamp(t), &cond).unwrap();
+        let Ok(Reply::Batch(b)) = rt.manage(p, request(t), &c) else {
+            panic!()
+        };
+        let s = &b.samples[0];
+        assert_eq!(s.quality, quality);
+        assert_eq!(s.value.is_some(), quality == Quality::Good);
+        assert!(b.gap);
+        b.generation
+    };
+    let initial = sample(&mut rt, 101, Quality::Good);
+    sample(&mut rt, 102, Quality::Gone);
+    assert_eq!(rt.manage(p, Request::Discover, &c), Err(Fault::Unavailable));
+    let Ok(Reply::Catalog(cat)) = rt.manage(p, Request::Discover, &c) else {
+        panic!()
+    };
+    assert!(cat.generation > initial);
+    assert_eq!(sample(&mut rt, 104, Quality::Stale), cat.generation);
+    assert_eq!(sample(&mut rt, 106, Quality::Good), cat.generation);
+    assert!(rt.shutdown().is_empty());
+}
+
 #[test]
 fn failed_poll_is_null_reconnect_requires_matching_generation() {
     for (fault, q) in [
@@ -185,7 +311,7 @@ fn failed_poll_is_null_reconnect_requires_matching_generation() {
         assert_eq!(b.samples[0].quality, q);
         assert_eq!(b.samples[0].value, None);
         assert_eq!(h.health.last_fault, Some(fault));
-        h.read = source;
+        h.read = poll_at::<102>;
         h.attempted = None;
         let c = Cancellation::default();
         assert_eq!(h.handle(request(102), &c), Err(Fault::Incompatible));
@@ -193,6 +319,7 @@ fn failed_poll_is_null_reconnect_requires_matching_generation() {
             panic!()
         };
         let next = batch(&mut h, 103);
+        assert_eq!(next.samples[0].quality, Quality::Good);
         assert!(next.gap && next.generation > b.generation && next.generation == cat.generation);
     }
 }
@@ -537,6 +664,87 @@ fn typed_location_and_unit_required() {
     }
 }
 #[test]
+fn mobile_original_labels_keep_location_and_threshold_separate() {
+    use semantics::sm2;
+    let ryzen = "CPU [#0]: AMD Ryzen AI 7 350";
+    let enhanced = "CPU [#0]: AMD Ryzen AI 7 350: Enhanced";
+    let dgpu = "dGPU [#0]: NVIDIA";
+    for (ty, group, name, unit, key) in [
+        (1, enhanced, "Core0", "°C", "cpu.temperature.core.report"),
+        (1, enhanced, "Core7", "°C", "cpu.temperature.core.report"),
+        (1, enhanced, "CPU Core", "°C", "vendor.temperature"),
+        (1, ryzen, "Core0", "°C", "vendor.temperature"),
+        (
+            1,
+            enhanced,
+            "CPU VDDCR_SOC VRM (SVI3 TFN)",
+            "°C",
+            "vrm.temperature.soc.report",
+        ),
+        (1, enhanced, "L3 Cache", "°C", "cpu.temperature.l3.report"),
+        (
+            6,
+            ryzen,
+            "Zen5c Core 7 T1 Effective Clock",
+            "MHz",
+            "cpu.clock.thread_effective.report",
+        ),
+        (
+            6,
+            ryzen,
+            "Zen5 Core 0 T0 Effective Clock",
+            "MHz",
+            "cpu.clock.thread_effective.report",
+        ),
+        (
+            6,
+            ryzen,
+            "Zen5 Core 0 Clock (perf #3)",
+            "MHz",
+            "vendor.clock",
+        ),
+        (
+            2,
+            ryzen,
+            "Zen5c Core 1 VID",
+            "V",
+            "cpu.voltage.vid.requested.report",
+        ),
+        (
+            1,
+            dgpu,
+            "GPU Thermal Limit",
+            "°C",
+            "gpu.limit.thermal_celsius.report",
+        ),
+        (
+            1,
+            dgpu,
+            "GPU Memory Junction Temperature",
+            "°C",
+            "memory.temperature.junction.report",
+        ),
+        (
+            1,
+            "iGPU [#1]: AMD",
+            "GPU Temperature",
+            "°C",
+            "gpu.temperature.core.report",
+        ),
+        (
+            1,
+            "DDR5 DIMM [#1]: Test",
+            "SPD Hub Temperature",
+            "°C",
+            "memory.temperature.spd_hub.report",
+        ),
+    ] {
+        assert_eq!(sm2(ty, group, name, unit), key);
+        assert!(sm2(ty, "ACPI", name, unit).starts_with("vendor."));
+    }
+}
+
+#[test]
 fn enhanced_reports_require_original_group_type_and_unit() {
     use semantics::sm2;
     let amd = "CPU [#0]: AMD Ryzen test: Enhanced";
@@ -677,4 +885,101 @@ fn capacity_and_catalog_wire_limit() {
     assert!(serde_json::to_vec(&frame).unwrap().len() < MAX_FRAME);
     set(&mut bytes, 40, (MAX_SERIES / 4 + 1) as u32);
     assert!(matches!(hwinfo::decode(&bytes, "b"), Err(Fault::Exhausted)));
+}
+
+#[test]
+fn interrupted_sm2_session_requires_a_new_tick_before_reuse() {
+    let c = Cancellation::default();
+    for (fault, expected) in [
+        (Fault::Denied, Quality::Denied),
+        (Fault::Conflict, Quality::Unavailable),
+        (Fault::Invalid, Quality::Failed),
+    ] {
+        let mut h = setup();
+        let initial = batch(&mut h, 101);
+        h.read = match fault {
+            Fault::Denied => |_, _, _| Err(Fault::Denied),
+            Fault::Conflict => |_, _, _| Err(Fault::Conflict),
+            _ => |_, _, _| Err(Fault::Invalid),
+        };
+        h.attempted = None;
+        let interruption = batch(&mut h, 102);
+        assert_eq!(interruption.samples[0].quality, expected);
+        assert!(interruption.gap && interruption.samples[0].value.is_none());
+        assert_eq!(h.health.last_fault, Some(fault));
+        assert!(!h
+            .health
+            .diagnostics
+            .contains_key("mapping_closed_or_session_expired"));
+        h.read = source;
+        h.attempted = None;
+        assert!(matches!(
+            h.handle(Request::Discover, &c),
+            Ok(Reply::Catalog(_))
+        ));
+        let old = batch(&mut h, 103);
+        assert!(old.generation > initial.generation);
+        assert_eq!(old.samples[0].quality, Quality::Stale);
+        assert!(old.gap && old.samples[0].value.is_none());
+        h.read = poll_at::<104>;
+        h.attempted = None;
+        let next = batch(&mut h, 105);
+        assert!(next.gap && next.samples[0].quality == Quality::Good);
+    }
+}
+
+#[test]
+fn interrupted_sm2_recover_during_silence_cannot_reset_age() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    let first = batch(&mut h, 101);
+    // No sample observed the outage. The host recovers after a long
+    // suspension, with UTC also corrected back toward the original poll.
+    h.attempted = None;
+    assert_eq!(h.handle(Request::Recover, &c), Ok(Reply::Ready));
+    assert!(matches!(
+        h.handle(Request::Discover, &c),
+        Ok(Reply::Catalog(_))
+    ));
+    let resumed = |h: &mut Hardware, utc| {
+        let mut req = request(utc);
+        if let Request::Sample { stamp, .. } = &mut req {
+            stamp.mono_us += 43_200_000_000;
+        }
+        let Ok(Reply::Batch(b)) = h.handle(req, &c) else {
+            panic!()
+        };
+        b
+    };
+    let old = resumed(&mut h, 102);
+    assert!(old.generation > first.generation);
+    assert_eq!(old.samples[0].quality, Quality::Stale);
+    assert!(old.gap && old.samples[0].value.is_none());
+    h.read = poll_at::<103>;
+    h.attempted = None;
+    let next = resumed(&mut h, 104);
+    assert!(next.gap && next.samples[0].quality == Quality::Good);
+}
+
+#[test]
+fn interrupted_sm2_publisher_regression_cannot_lower_the_watermark() {
+    let mut h = setup();
+    let c = Cancellation::default();
+    let first = batch(&mut h, 101);
+    h.read = poll_at::<99>;
+    h.attempted = None;
+    let Ok(Reply::Catalog(cat)) = h.handle(Request::Discover, &c) else {
+        panic!()
+    };
+    assert!(cat.generation > first.generation);
+    let regressed = batch(&mut h, 102);
+    assert_eq!(regressed.samples[0].quality, Quality::Stale);
+    assert!(regressed.gap && regressed.samples[0].value.is_none());
+    h.read = source;
+    h.attempted = None;
+    assert_eq!(batch(&mut h, 103).samples[0].quality, Quality::Stale);
+    h.read = poll_at::<104>;
+    h.attempted = None;
+    let fresh = batch(&mut h, 105);
+    assert!(fresh.gap && fresh.samples[0].quality == Quality::Good);
 }

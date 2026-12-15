@@ -463,9 +463,20 @@ mod tests {
         sample(&mut provider, 113, Quality::Good);
         drop(map);
         data[..4].copy_from_slice(b"DEAD");
-        let _closed = publish(&data);
+        let closed = publish(&data);
         sample(&mut provider, 114, Quality::Gone);
         assert_eq!(provider.health.last_fault, Some(Fault::Disconnected));
+        drop(closed);
+        // Reopening the same bytes after DEAD must not resurrect the old tick,
+        // even while its wall-clock age is within the freshness interval.
+        data[..4].copy_from_slice(b"HWiS");
+        let reopened = publish(&data);
+        discover(&mut provider);
+        sample(&mut provider, 115, Quality::Stale);
+        drop(reopened);
+        data[12..20].copy_from_slice(&116u64.to_le_bytes());
+        let _fresh = publish(&data);
+        sample(&mut provider, 117, Quality::Good);
         assert_eq!(provider.handle(Request::Shutdown, &c), Ok(Reply::Stopped));
         assert_eq!(
             provider.handle(Request::Discover, &c),

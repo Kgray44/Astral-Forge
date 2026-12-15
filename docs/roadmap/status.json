@@ -131,7 +131,8 @@
     "track": "T2",
     "status": "IMPLEMENTED",
     "windowsBatteryAndNvme": "LOCALLY_VERIFIED",
-    "cpuThermalAndLibreHardwareMonitor": "EXTERNAL_BLOCKED",
+    "hwinfoSm2AndCpuReports": "LOCALLY_VERIFIED",
+    "thermalAdmissionAndLibreHardwareMonitor": "EXTERNAL_BLOCKED",
     "evidence": "docs/evidence/hardware-t2.md"
   },
   "graphicsTelemetry": {
