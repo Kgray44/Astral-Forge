@@ -17,6 +17,7 @@ class AdmissionTest(unittest.TestCase):
         self.assertFalse(guard.running(2))
         guard.advance("active", 2, 2.5)
         self.assertFalse(guard.running(4.5))
+        self.assertFalse(guard.waitable("contention"))
         self.assertFalse(guard.running(3))
 
     def test_bad_sequence_clears_active(self):
@@ -60,3 +61,16 @@ class AdmissionTest(unittest.TestCase):
             watch.side_effect = InterruptedError("manual stop")
             with self.assertRaises(InterruptedError):
                 guard.observe(lab, data, 2.7)
+
+    def test_waiting_never_extends_to_post_approval_or_capture(self):
+        guard = CaptureWindow()
+        for reason in ("contention", "power hold", "thermal hold"):
+            self.assertTrue(guard.waitable(reason))
+        for hard in ("power transition", "hardware limit", "sensor loss", "manual stop"):
+            self.assertFalse(guard.waitable(hard))
+        guard.advance("check", 1, 0)
+        self.assertFalse(guard.waitable("contention"))
+        guard.advance("active", 1, 1)
+        self.assertFalse(guard.waitable("contention"))
+        guard.advance("end", 1, 2)
+        self.assertTrue(guard.waitable("contention"))

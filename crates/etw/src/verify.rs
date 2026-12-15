@@ -202,3 +202,43 @@ pub fn barrier(index: u8, cancel: &Cancellation, seconds: u64) -> Result<(), Fau
         }
     }
 }
+
+/// An explicit ordered subset can omit completed profiles. No repeats and no
+/// automatic selection from prior receipts.
+pub fn subset(names: impl IntoIterator<Item = String>) -> Result<Vec<Profile>, Fault> {
+    let mut available = astral_etw::diagnostic::PROFILES.into_iter();
+    let mut selected = Vec::new();
+    for name in names {
+        let item = available
+            .find(|p| format!("{p:?}").eq_ignore_ascii_case(&name))
+            .ok_or(Fault::Invalid)?;
+        selected.push(item);
+    }
+    if selected.is_empty() {
+        return Err(Fault::Invalid);
+    }
+    Ok(selected)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fresh_selection_can_only_narrow_the_original_sequence() {
+        let parse = |names: &[&str]| subset(names.iter().map(|s| s.to_string()));
+        assert_eq!(
+            parse(&["Disk", "Network", "DiskRequests"]).unwrap(),
+            vec![Profile::Disk, Profile::Network, Profile::DiskRequests]
+        );
+        for invalid in [
+            &[][..],
+            &["Memory"],
+            &["Disk", "Disk"],
+            &["File", "Disk"],
+            &["bad"],
+        ] {
+            assert_eq!(parse(invalid), Err(Fault::Invalid));
+        }
+    }
+}

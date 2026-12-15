@@ -66,6 +66,11 @@ fn run_plan(
     for (i, &profile) in profiles.iter().enumerate() {
         let index = (i + 1) as u8;
         cancel.check()?;
+        if supervised && i > 0 {
+            // Settle only before a new prompt, with no elevated worker waiting.
+            let left = std::time::Duration::from_secs(180).saturating_sub(origin.elapsed());
+            verify::barrier(100 + index, cancel, left.as_secs().min(10))?;
+        }
         if origin.elapsed() > std::time::Duration::from_secs(180) {
             return Err(Fault::Timeout);
         }
@@ -168,17 +173,19 @@ fn run() -> Result<(), Fault> {
             Some("--supervised") => true,
             _ => return Err(Fault::Invalid),
         };
-        if args.next().is_some() {
-            return Err(Fault::Invalid);
-        }
-        return diagnostics_plan(&diagnostic::PROFILES, true, supervised);
+        let profiles = match args.next().as_deref() {
+            None => diagnostic::PROFILES.to_vec(),
+            Some("--only") if supervised => verify::subset(args)?,
+            _ => return Err(Fault::Invalid),
+        };
+        return diagnostics_plan(&profiles, true, supervised);
     }
     if verb == "--idle" && args.next().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--only PROFILE ...]] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
