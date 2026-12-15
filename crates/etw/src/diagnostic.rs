@@ -104,25 +104,38 @@ impl Report {
         ) else {
             return false;
         };
-        let within_total = |first: &str, second: &str| {
-            d.get(first)
-                .zip(d.get(second))
-                .is_some_and(|(a, b)| a.saturating_add(*b) <= raw)
+        let total = |keys: &[&str]| {
+            keys.iter()
+                .try_fold(0u64, |sum, key| Some(sum + u64::from(*d.get(*key)?)))
         };
+        let arrivals = total(&["faults.before_begin", "faults.after_end"]);
+        let selected = total(&[
+            "faults.other_source",
+            "faults.other_id",
+            "aggregate.headers",
+        ]);
+        // Arrival phase can overlap selection. Only sum disjoint classes.
+        let bounded = |n: u64| n <= u64::from(raw);
+        let Some(active) = self.active_us else {
+            return false;
+        };
+        let parts = u64::from(setup).saturating_add(active);
         let limit = u64::from(FAULTS_WINDOW_US);
         self.profile == Profile::Faults
             && d.contains_key("aggregate.decoded")
             && d.get("faults.window_us") == Some(&FAULTS_WINDOW_US)
             && d.get("faults.overrun_us") == Some(&0)
             && d.get("faults.outer_expired") == Some(&0)
-            && self.active_us.is_some_and(|us| (1..=limit).contains(&us))
+            && (1..=limit).contains(&active)
             && setup <= DURATION_MS * 1000 - FAULTS_WINDOW_US
-            && setup <= elapsed
+            && (parts..=parts.saturating_add(1)).contains(&u64::from(elapsed))
             && elapsed <= DURATION_MS * 1000
             && d.contains_key("faults.stop_us")
             && d.contains_key("faults.drain_us")
-            && within_total("faults.before_begin", "faults.after_end")
-            && within_total("faults.other_source", "faults.other_id")
+            && arrivals.is_some_and(bounded)
+            && selected.is_some_and(bounded)
+            && d.get("ProcessTrace").is_none_or(|rc| *rc == 0)
+            && d.get("CloseTrace").is_none_or(|rc| *rc == 0)
             && !d.contains_key("ControlTraceW.flush")
     }
     fn complete_counts(&self) -> bool {
@@ -337,6 +350,12 @@ mod tests {
             ("faults.window_us", 100_001),
             ("faults.setup_us", 1_900_001),
             ("faults.elapsed_us", 2_000_001),
+            ("faults.elapsed_us", 420_000),
+            ("faults.elapsed_us", 520_002),
+            ("faults.other_source", 131068),
+            ("faults.other_id", u32::MAX),
+            ("ProcessTrace", 1),
+            ("CloseTrace", 1),
             ("faults.after_end", 131071),
             ("ControlTraceW.flush", 0),
         ] {
@@ -349,6 +368,11 @@ mod tests {
             assert_eq!(r.outcome(), "Incomplete");
         }
         r.active_us = Some(85_000);
+        r.diagnostics.insert("faults.elapsed_us".into(), 505_001);
+        r.diagnostics.insert("faults.after_end".into(), 131061);
+        r.diagnostics.insert("faults.other_source".into(), 129020);
+        r.diagnostics.insert("ProcessTrace".into(), 0);
+        r.diagnostics.insert("CloseTrace".into(), 0);
         r.diagnostics.insert("aggregate.target_stop".into(), 1);
         assert_eq!(r.outcome(), "Observed");
         r.loss.as_mut().unwrap().dropped = 1;

@@ -59,9 +59,31 @@ pub(super) fn micros(d: Duration) -> u32 {
     d.as_micros().min(u128::from(u32::MAX)) as u32
 }
 
+/// Setup and elapsed share the exact same QPC origin as the active interval.
+/// Two separately floored subintervals can sum to one microsecond less.
+pub(super) fn timing(
+    clock: Clock,
+    origin: u64,
+    begin: u64,
+    end: u64,
+    codes: &mut Codes,
+) -> Result<(), Fault> {
+    let from_origin = |tick: u64| {
+        let ticks = tick.checked_sub(origin).ok_or(Fault::Invalid)?;
+        let us = clock.micros(ticks).ok_or(Fault::Invalid)?;
+        u32::try_from(us).map_err(|_| Fault::Invalid)
+    };
+    codes.extend([
+        ("faults.setup_us".into(), from_origin(begin)?),
+        ("faults.elapsed_us".into(), from_origin(end)?),
+        ("faults.overrun_us".into(), overrun(clock, begin, end)?),
+    ]);
+    Ok(())
+}
+
 /// Round positive excess up. Floor conversion of the active interval alone
 /// would hide a fractional microsecond past the deadline.
-pub(super) fn overrun(clock: Clock, begin: u64, end: u64) -> Result<u32, Fault> {
+fn overrun(clock: Clock, begin: u64, end: u64) -> Result<u32, Fault> {
     let ticks = end.checked_sub(begin).ok_or(Fault::Invalid)?;
     if ticks == 0 || clock.hz == 0 {
         return Err(Fault::Invalid);
@@ -104,6 +126,15 @@ mod tests {
             uncertainty_us: 1,
         };
         let begin = 19_000_000;
+        let mut codes = Codes::new();
+        timing(clock, 5, begin, begin + 900_005, &mut codes).unwrap();
+        assert_eq!(codes["faults.setup_us"], 1_899_999);
+        assert_eq!(codes["faults.elapsed_us"], 1_990_000);
+        assert_eq!(codes["faults.overrun_us"], 0);
+        assert_eq!(
+            timing(clock, begin + 1, begin, begin + 2, &mut codes),
+            Err(Fault::Invalid)
+        );
         assert_eq!(overrun(clock, begin, begin - 1), Err(Fault::Invalid));
         assert_eq!(overrun(clock, begin, begin), Err(Fault::Invalid));
         assert_eq!(overrun(clock, begin, begin + 1_000_000), Ok(0));

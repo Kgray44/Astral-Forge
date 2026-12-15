@@ -535,6 +535,13 @@ pub(crate) fn monitor(ms: u32) -> Result<(), Fault> {
     lease::monitor(ms)
 }
 
+// Reserve four polling steps in the short window for scheduling latency.
+// A late wake still counts as measured time. Never spin or change OS timers.
+fn next_wait(left: Duration, short: bool) -> Option<Duration> {
+    let reserve = Duration::from_millis(if short { 20 } else { 2 });
+    (left > reserve).then(|| Duration::from_millis(5).min(left - reserve))
+}
+
 fn record_with_lease(
     c: Config,
     cancel: &Cancellation,
@@ -582,6 +589,7 @@ fn record_with_lease(
     // Sentinel subscriptions, rolling capture and CLI replay stay unchanged.
     let aggregate = signal.is_some() && aggregate::enabled(c.profile);
     let short = aggregate && c.profile == Profile::Faults;
+    let setup_tick = if short { Some(qpc()?) } else { None };
     let interval = aggregate.then(|| Arc::new(aggregate::Interval::default()));
     let reader_interval = interval.clone();
     let mut owned = Owned::start(c, lease.as_deref(), codes, aggregate)?;
@@ -703,10 +711,10 @@ fn record_with_lease(
             }
         }
         let left = deadline.saturating_duration_since(Instant::now());
-        if left <= Duration::from_millis(2) {
+        let Some(wait) = next_wait(left, short) else {
             break;
-        }
-        thread::sleep(Duration::from_millis(5).min(left - Duration::from_millis(2)));
+        };
+        thread::sleep(wait);
     }
     let ended = qpc();
     let end_at = Instant::now();
@@ -732,11 +740,9 @@ fn record_with_lease(
             ("faults.drain_us".into(), faults::micros(drained - stop_at)),
         ]);
         if activation.is_some() {
-            owned.codes.extend([
-                ("faults.setup_us".into(), faults::micros(since - started)),
-                ("faults.elapsed_us".into(), faults::micros(end_at - started)),
-                ("faults.outer_expired".into(), u32::from(end_at > outer)),
-            ]);
+            owned
+                .codes
+                .insert("faults.outer_expired".into(), u32::from(end_at > outer));
         }
     }
     let closed = unsafe { CloseTrace(handle) };
@@ -766,11 +772,8 @@ fn record_with_lease(
         > 5_000;
     let active = active?;
     let end = ended?;
-    if short {
-        owned.codes.insert(
-            "faults.overrun_us".into(),
-            faults::overrun(clock, active, end)?,
-        );
+    if let Some(origin) = setup_tick {
+        faults::timing(clock, origin, active, end, owned.codes)?;
     }
     if let Some((span, counts)) = counts {
         owned.codes.insert(
@@ -843,6 +846,19 @@ mod tests {
             .stop()
             .unwrap();
     }
+    #[test]
+    fn only_the_short_window_stops_scheduling_waits_at_twenty_ms() {
+        let ms = Duration::from_millis;
+        for short in [true, false] {
+            let reserve = if short { 20 } else { 2 };
+            assert_eq!(next_wait(ms(0), short), None);
+            assert_eq!(next_wait(ms(reserve), short), None);
+            assert_eq!(next_wait(ms(reserve + 1), short), Some(ms(1)));
+            assert_eq!(next_wait(ms(reserve + 5), short), Some(ms(5)));
+            assert_eq!(next_wait(ms(100), short), Some(ms(5)));
+        }
+    }
+
     #[test]
     fn buffered_faults_and_filtered_callbacks_still_charge_the_raw_limit() {
         let config = diagnostic::config(Profile::Faults).unwrap();
