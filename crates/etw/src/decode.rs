@@ -138,7 +138,10 @@ impl Header {
                 tid = u32_at(4)?;
                 Data::Thread
             }
-            (Source::Thread, 36, 2..=4) => {
+            // The v5 record retains the two leading DWORDs. PerfView
+            // validates at least 24 bytes for versions after v2.
+            (Source::Thread, 36, 5) if p.len() < 24 => return None,
+            (Source::Thread, 36, 2..=5) => {
                 tid = u32_at(0)?;
                 Data::Switch { old: u32_at(4)? }
             }

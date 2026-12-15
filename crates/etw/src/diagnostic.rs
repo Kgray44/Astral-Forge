@@ -53,6 +53,30 @@ pub struct Report {
     pub limit_reached: bool,
 }
 
+pub(crate) fn delivered<'a>(
+    profile: Profile,
+    counts: impl Iterator<Item = (&'a str, u32)> + Clone,
+) -> bool {
+    let has = |prefix: &str| counts.clone().any(|(k, n)| n > 0 && k.starts_with(prefix));
+    let exact = |name: &str| counts.clone().any(|(k, n)| n > 0 && k == name);
+    let disk = exact("disk.read") || exact("disk.write");
+    let irq = has("dpc") || has("isr");
+    match profile {
+        Profile::Lifecycle => has("thread.") || has("process."),
+        Profile::Disk => disk,
+        Profile::File => has("file.read") || has("file.write"),
+        Profile::Network => has("tcp.") || has("udp."),
+        Profile::Scheduling => has("cpu.switch") && has("cpu.ready"),
+        Profile::Interrupts => irq,
+        Profile::Faults => has("fault."),
+        Profile::FrameContext => has("cpu.switch") && irq && disk,
+        Profile::DiskRequests => ["disk.read", "disk.write"]
+            .iter()
+            .any(|kind| exact(kind) && has(&format!("{kind}_init"))),
+        _ => false,
+    }
+}
+
 impl Report {
     #[cfg(any(windows, test))]
     pub(crate) fn empty(profile: Profile) -> Self {
@@ -69,6 +93,33 @@ impl Report {
             active_us: None,
             limit_reached: false,
         }
+    }
+    fn complete_counts(&self) -> bool {
+        let d = &self.diagnostics;
+        if !d
+            .keys()
+            .any(|k| k.starts_with("aggregate.") || k.starts_with("header."))
+        {
+            return true;
+        }
+        let Some(&n) = d.get("aggregate.decoded") else {
+            return false;
+        };
+        let sum = self.counts.values().copied().map(u64::from).sum::<u64>();
+        let headers = d
+            .iter()
+            .filter(|(k, _)| k.starts_with("header."))
+            .map(|(_, v)| u64::from(*v))
+            .sum::<u64>();
+        sum == u64::from(n)
+            && headers == sum
+            && d.get("aggregate.headers") == Some(&n)
+            && d.get("aggregate.callbacks")
+                .is_some_and(|seen| *seen >= n && *seen < 131072)
+            && d.get("StartTraceW") == Some(&0)
+            && d.get("ControlTraceW.flush").is_none_or(|rc| *rc == 0)
+            && d.get("aggregate.target_stop")
+                .is_some_and(|s| *s == 0 || (*s == 1 && d.get("aggregate.target_met") == Some(&1)))
     }
     /// A start alone is insufficient. Check delivery for the requested family,
     /// keep partial evidence separate, and never infer physical accuracy here.
@@ -95,34 +146,15 @@ impl Report {
         }
         if self.active_us.unwrap_or(0) == 0
             || self.limit_reached
+            || !self.complete_counts()
             || self.loss.is_none_or(|l| l.incomplete())
         {
             return "Incomplete";
         }
-        let has = |prefix: &str| {
-            self.counts
-                .iter()
-                .any(|(k, n)| *n > 0 && k.starts_with(prefix))
-        };
-        let disk = ["disk.read", "disk.write"]
-            .iter()
-            .any(|k| self.counts.get(*k).is_some_and(|n| *n > 0));
-        let irq = has("dpc") || has("isr");
-        let seen = match self.profile {
-            Profile::Lifecycle => has("thread.") || has("process."),
-            Profile::Disk => disk,
-            Profile::File => has("file.read") || has("file.write"),
-            Profile::Network => has("tcp.") || has("udp."),
-            Profile::Scheduling => has("cpu.switch") && has("cpu.ready"),
-            Profile::Interrupts => irq,
-            Profile::Faults => has("fault."),
-            Profile::FrameContext => has("cpu.switch") && irq && disk,
-            Profile::DiskRequests => ["disk.read", "disk.write"].iter().any(|kind| {
-                self.counts.get(*kind).copied().unwrap_or_default() > 0
-                    && has(&format!("{kind}_init"))
-            }),
-            _ => false,
-        };
+        let seen = delivered(
+            self.profile,
+            self.counts.iter().map(|(k, n)| (k.as_str(), *n)),
+        );
         if seen {
             "Observed"
         } else {
@@ -194,6 +226,35 @@ mod tests {
             r.limit_reached = true;
             assert_eq!(r.outcome(), "Incomplete");
         }
+    }
+
+    #[test]
+    fn partial_counters_cannot_certify_delivery() {
+        let mut r = Report::empty(Profile::File);
+        r.session_clear = true;
+        r.restored = true;
+        r.loss = Some(Loss::default());
+        r.active_us = Some(250_000);
+        r.counts.insert("file.read".into(), 1);
+        for (key, value) in [
+            ("watchdog.confirmed", 1),
+            ("ControlTraceW.stop", 0),
+            ("StartTraceW", 0),
+            ("aggregate.headers", 1),
+            ("aggregate.decoded", 1),
+            ("aggregate.callbacks", 2),
+            ("aggregate.target_stop", 0),
+        ] {
+            r.diagnostics.insert(key.into(), value);
+        }
+        assert_eq!(r.outcome(), "Incomplete");
+        r.diagnostics.insert("header.File.15.v0".into(), 1);
+        assert_eq!(r.outcome(), "Observed");
+        r.diagnostics.insert("ControlTraceW.flush".into(), 5);
+        assert_eq!(r.outcome(), "Incomplete");
+        r.diagnostics.insert("ControlTraceW.flush".into(), 0);
+        r.diagnostics.insert("aggregate.callbacks".into(), 131072);
+        assert_eq!(r.outcome(), "Incomplete");
     }
 
     #[test]
