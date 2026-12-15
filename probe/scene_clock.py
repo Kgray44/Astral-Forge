@@ -1,6 +1,5 @@
 """Hosted source check only. No desktop attachment, trace export or PresentMon."""
 
-from collections import Counter
 import ctypes
 import os
 from pathlib import Path
@@ -65,19 +64,119 @@ def collect(ctx, page):
     return events, marks
 
 
+def frequency():
+    n = ctypes.c_longlong()
+    require(ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(n))
+            and n.value > 0, "QPC frequency")
+    return n.value
+
+
+def positive(n):
+    return type(n) is int and n > 0
+
+
+def scene_qpc(events, marks, hz):
+    """Map a single renderer's submit markers to QPC with a common offset interval.
+
+    Chromium cc/trees/layer_tree_host_impl.cc emits this marker on the
+    submission path before handing the frame to the client. Delivery,
+    ownership of the presenting chain and scanout require separate evidence.
+    """
+    keys = ["forge" + group + str(i) for group in "AB" for i in range(5)]
+    require(set(marks) == set(keys) and positive(hz), "invalid clock inputs")
+    anchors = {}
+    for event in events:
+        name = event.get("name")
+        if name in marks:
+            require(name not in anchors and "blink.user_timing" in event["cat"].split(","),
+                    "ambiguous timing mark")
+            anchors[name] = event
+    require(len(anchors) == len(keys), "missing scene clock markers")
+    pid, tid = anchors[keys[0]]["pid"], anchors[keys[0]]["tid"]
+    require(positive(pid) and positive(tid), "invalid renderer")
+    lower, upper = [], []
+    prev_ts = prev_hi = 0
+    for key in keys:
+        e = anchors[key]
+        ts = e["ts"]
+        lo, hi = marks[key]
+        require((e["pid"], e["tid"]) == (pid, tid) and positive(ts)
+                and positive(lo) and positive(hi) and prev_hi <= lo < hi
+                and prev_ts < ts, "invalid clock order or renderer change")
+        # One microsecond for trace rounding. Work in millionths of a
+        # counter tick until final conversion to avoid cancellation.
+        lower.append(lo * 1_000_000 - hz * (ts + 1))
+        upper.append(hi * 1_000_000 - hz * (ts - 1))
+        prev_ts, prev_hi = ts, hi
+    left, right = max(lower), min(upper)
+    require(0 <= right - left <= hz * 5000, "unstable clock offset")
+    begin, end = anchors["forgeA4"]["ts"], anchors["forgeB0"]["ts"]
+    require(end - begin >= 1_500_000, "short scene")
+    stamps, threads, frames = [], set(), set()
+    for e in events:
+        if e.get("pid") != pid or e.get("name") != "Graphics.Pipeline":
+            continue
+        data = e.get("args", {}).get("chrome_graphics_pipeline", {})
+        if data.get("step") != "STEP_SUBMIT_COMPOSITOR_FRAME":
+            continue
+        require(positive(e["ts"]), "invalid trace time")
+        if not begin < e["ts"] < end:
+            continue
+        require(e["ph"] == "X" and positive(e["tid"]), "invalid submission")
+        frame = data.get("surface_frame_trace_id")
+        if isinstance(frame, str):
+            frame = int(frame, 16 if frame.startswith("0x") else 10)
+        require(positive(frame) and frame not in frames, "ambiguous frame identifier")
+        frames.add(frame)
+        threads.add(e["tid"])
+        stamps.append(e["ts"])
+    stamps.sort()
+    require(len(threads) == 1 and len(stamps) >= 2
+            and stamps[0] - begin < 500_000 and end - stamps[-1] < 500_000,
+            "no continuous renderer endpoints")
+
+    def tick(ts):
+        return (2 * hz * ts + left + right + 1_000_000) // 2_000_000
+
+    ticks = [tick(ts) for ts in stamps]
+    require(all(0 < a < b for a, b in zip(ticks, ticks[1:])), "duplicate submit time")
+    # Half-width plus one trace microsecond and half a QPC tick, rounded up.
+    error_us = (right - left + 1_000_000 + 2 * hz - 1) // (2 * hz) + 1
+    return ticks, error_us
+
+
+def test_mapping():
+    marks, events = {}, []
+    hz = 10_000_000
+    for i in range(10):
+        t = 1_000_000 + 200 * i + (2_000_000 if i >= 5 else 0)
+        name = "forge" + "AB"[i // 5] + str(i % 5)
+        marks[name] = (10 * t + 900, 10 * t + 1100)
+        events.append(dict(name=name, pid=1, tid=2, ts=t, cat="blink.user_timing"))
+    for i, t in enumerate((1_100_000, 2_900_000)):
+        events.append(dict(name="Graphics.Pipeline", pid=1, tid=3, ts=t, ph="X", args={
+            "chrome_graphics_pipeline": {"step": "STEP_SUBMIT_COMPOSITOR_FRAME",
+                                         "surface_frame_trace_id": i + 1}}))
+    require(scene_qpc(events[::-1], marks, hz) == ([11_001_000, 29_001_000], 13),
+            "fixture conversion failed")
+    for mutation in (events[1:], events + events[:1], events + events[-1:],
+                     events[:10] + [dict(name="AnimationFrame", pid=1)],
+                     [dict(events[0], pid=2)] + events[1:],
+                     [dict(events[0], ts=999_950)] + events[1:],
+                     *[events[:-1] + [dict(events[-1], **change)] for change in (
+                         dict(pid=2), dict(tid=4), dict(ph="I"), dict(ts=1_100_000),
+                         dict(args=events[-2]["args"]), dict(ts=2_000_000))]):
+        try:
+            scene_qpc(mutation, marks, hz)
+        except RuntimeError:
+            continue
+        raise RuntimeError("invalid scene accepted")
+
+
 def check(events, marks):
-    anchors = [e for e in events if e.get("name") in marks]
-    require(len(anchors) == len(marks), "missing scene clock markers")
-    pid, = {e["pid"] for e in anchors}
-    rows = [e for e in events if e.get("pid") == pid and e.get("ph") in ("X", "I", "i", "B")]
-    graphics = [e for e in rows if e["name"] == "Graphics.Pipeline"]
-    # No raw trace, identifiers, timing anchors or arguments leave the runner.
-    print("Pipeline fields", Counter(tuple(sorted(e.get("args", {}))) for e in graphics).most_common(5))
-    print("Renderer events", Counter(e["name"] for e in rows
-                                     if "Submit" in e["name"] or "Frame" in e["name"]).most_common(25))
-    print("Pipeline count", len(graphics))
-    print("Submit markers", Counter(e.get("ph") for e in rows if "STEP_SUBMIT_COMPOSITOR_FRAME" in str(e.get("args", {}))))
-    require(len(graphics) > 0, "no pipeline data")
+    ticks, error_us = scene_qpc(events, marks, frequency())
+    print("Mapped renderer submissions", len(ticks), "clock bound us", error_us,
+          "bracketed marks", len(marks), flush=True)
 
 
 def run(pw, native):
@@ -107,13 +206,17 @@ def run(pw, native):
         require(len(ctx.pages) == 1 and page.evaluate("!document.hidden && document.hasFocus()"),
                 "unexpected visibility")
         print("Phase", int(native), "Edge", browser.version, flush=True)
-        check(*collect(ctx, page))
+        events, marks = collect(ctx, page)
+        require(len(ctx.pages) == 1 and page.evaluate("!document.hidden && document.hasFocus()"),
+                "visibility lost")
+        check(events, marks)
 
 
 if __name__ == "__main__":
     require(os.environ.get("GITHUB_ACTIONS") == "true"
             and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and os.name == "nt", "requires disposable hosted Windows")
+    test_mapping()
     with sync_playwright() as pw:
         for native in (False, True):
             run(pw, native)
