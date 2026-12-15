@@ -31,7 +31,7 @@ def verify(rows):
             require("reply" not in r and r["discover"] == {"Err": "Unavailable"})
     delivered = [r for r in checks if "reply" in r]
     require(len(delivered) == 13)
-    stamps, upstream = [], []
+    stamps, ticks = [], {1: [], 2: []}
     ages, values, producers = [], [], {1: set(), 2: set()}
     for seq, row in enumerate(delivered, 1):
         batch = row["reply"]["Ok"]["Batch"]
@@ -57,18 +57,26 @@ def verify(rows):
         require(type(sample["age_us"]) is int and sample["age_us"] >= 0)
         values.append(value)
         ages.append(sample["age_us"])
-        upstream.append(batch["stamp"]["utc_us"] - ages[-1])
+        stamp = batch["stamp"]
+        require(all(type(stamp[k]) is int and stamp[k] >= ages[-1] for k in ("mono_us", "utc_us")))
+        # Projection from a shared SM2 tick. No per-row clock or First Light timer.
+        ticks[gen].append(stamp["utc_us"] - ages[-1])
     require(len({(s["boot"], s["run"]) for s in stamps}) == 1)
     require(all(a["mono_us"] < b["mono_us"] for a, b in zip(stamps, stamps[1:])))
     require(all(len(p) == 1 for p in producers.values()))
     require(producers[1].isdisjoint(producers[2]))
-    require(all(a < b for a, b in zip(upstream, upstream[1:])))
+    steps = [[b - a for a, b in zip(group, group[1:])] for group in ticks.values()]
+    require(all(dt > 0 for group in steps for dt in group))
+    gap = ticks[2][0] - ticks[1][-1]
+    require(gap > 0)
     return {
-        "publisher_gap_us": upstream[8] - upstream[7],
+        "publisher_gap_us": gap,
+        "publisher_steps_us_by_generation": steps,
+        "first_light_collection_elapsed_us": None,
+        "per_field_age_us": None,
         "states": dict(Counter(r["state"] for r in checks)),
         "good_age_us": [min(ages), max(ages)],
         "reported_C": [min(values), max(values)],
-        "good_within_600ms": sum(age <= 600_000 for age in ages),
         "loss_to_recovery_us": stamps[9]["mono_us"] - stamps[8]["mono_us"],
     }
 

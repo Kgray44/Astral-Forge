@@ -18,12 +18,12 @@
     {
       "stream": "Phase 1",
       "pr": 3,
-      "revision": "7770d5c4c7958c95ffd6fbe80f16758df52f46cc",
+      "revision": "bad425cb74a6e3f907dfc136e1b3f6c18259f2d1",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/7770d5c4c7958c95ffd6fbe80f16758df52f46cc/docs/evidence/ignite-the-core.md",
-      "implemented": "Native collector, tray and WebView. 7770d5c separates offline review and adds an identified GPU check to existing live safeguards.",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/bad425cb74a6e3f907dfc136e1b3f6c18259f2d1/docs/evidence/ignite-the-core.md",
+      "implemented": "Native collector, tray and WebView. 7770d5c separates offline review and adds an identified GPU check to existing live safeguards. bad425c distinguishes direct collection_seconds from publisher expiry for display.",
       "contract_verified": "Native v1 decoder parity at 34db439",
       "synthetic_verified": "Lifecycle and replay harness",
       "recorded_data_verified": "Three interrupted native sequences, 20 retained batches with 1080 observations and 155 nulls. Reopened across two catalog epochs each. Exclude from benchmark results.",
@@ -78,11 +78,11 @@
     {
       "stream": "T2",
       "pr": 7,
-      "revision": "d3cae15c791532dbc89156d13956cf16e2a3fa57",
+      "revision": "52a5f824185341ef56b6d526fe2f1d76931934ec",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/d3cae15c791532dbc89156d13956cf16e2a3fa57/docs/evidence/hardware-t2.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/52a5f824185341ef56b6d526fe2f1d76931934ec/docs/evidence/hardware-t2.md",
       "implemented": "Battery, storage and read-only sensor adapters",
       "contract_verified": "T0 descriptors and resource intersections",
       "synthetic_verified": "SM2 parser and failure fixtures. Fixed-worker timeout on Windows at 4c17177, passed at bc2f55b with unchanged deadline. Retired upstream tick regressions at c16b582.",
@@ -92,17 +92,17 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Battery temperature unavailable in owner run",
-      "blocked": "No per-field freshness or uncertainty proof. None of 12 Good ages met 600 ms. The two anomalous constants remain excluded. No independent CPU safety source.",
+      "blocked": "No per-field freshness or uncertainty proof. SM2 reports shared publisher age. First Light separately times its own collection call. The two anomalous constants remain excluded. No independent CPU safety source.",
       "conflict": false
     },
     {
       "stream": "T3",
       "pr": 8,
-      "revision": "a96fa6603331f75b0432055c4da5c555aad94e68",
+      "revision": "7db0855d3b1ebe1dba6eb37018acd348c53a0505",
       "base": "main",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/a96fa6603331f75b0432055c4da5c555aad94e68/docs/evidence/gpu-t3.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/7db0855d3b1ebe1dba6eb37018acd348c53a0505/docs/evidence/gpu-t3.md",
       "implemented": "Nine graphics sources plus XRT import",
       "contract_verified": "Nine lifecycle checks without discovery at 76e5af0",
       "synthetic_verified": "XRT privacy and ambiguous import. Updated PnP age and process field checks at a96fa66.",
@@ -198,7 +198,7 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "5ebd5f2c2a74756d3ae11d21bad1f76bd1b35ea3",
+      "revision": "f289af91ffa0ee0927480c542674d1fda1bf0715",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -238,7 +238,7 @@
     {
       "stream": "T10",
       "pr": 16,
-      "revision": "61553b50e00ff562b6eef513567c937a1265ec27",
+      "revision": "2bdb9e83b4f05828c1b5ee0d35b720b159573f0d",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -256,7 +256,7 @@
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-15T04:11:32Z",
+  "checkedUtc": "2026-12-15T04:25:55Z",
   "followups": [
     {
       "stream": "T5",
@@ -349,12 +349,12 @@
     {
       "stream": "T10",
       "pr": 23,
-      "revision": "8aa79382dcc1b82138eca45cde694048ee0a55ea",
+      "revision": "366106af7edde1d70751d855aceff4eb2cdb9a2d",
       "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74. Added the 38569f4 queued restart test and the 8aa7938 hosted suspension handshake. See docs/evidence/qualification-t8.md. T8 checked all three suspension acknowledgments and 18 windows independently in hosted job 152246824266.",
+      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74. Added the 38569f4 queued restart test and the 8aa7938 hosted suspension handshake. See docs/evidence/qualification-t8.md. T8 checked all three suspension acknowledgments and 18 windows independently in hosted job 152246824266. Merge 366106a adds #24 via 2bdb9e8. T8 checked the new 7 images, 17 inputs, 8 private and 3 public replays, and 3 queued restarts. Prior timings remain tied to the older packages.",
       "evidence": "docs/evidence/qualification-t8-delivery.json"
     },
     {
@@ -362,10 +362,21 @@
       "pr": 24,
       "revision": "e1bc67799eaac9822da76d6df29c6db76a86a394",
       "base": "codex/fusion-t10",
+      "merge": "2bdb9e83b4f05828c1b5ee0d35b720b159573f0d",
+      "state": "merged",
+      "conflict": null,
+      "scope": "Bounded counts at bb48e3a and tests at e1bc677. File observed in aggregate only. Five remaining profile outcomes and duration enforcement unresolved.",
+      "evidence": "docs/evidence/qualification-t8.md"
+    },
+    {
+      "stream": "T5",
+      "pr": 25,
+      "revision": "bfd51a411b8b38db9f61c42f91f59a12e4dbeda0",
+      "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Bounded counts at bb48e3a and tests at e1bc677. File observed in aggregate only. Five remaining profile outcomes and duration enforcement unresolved.",
+      "scope": "Optional diagnostics service proposed. Deployment, rollback and activation unverified. No enrollment or trace permission from this entry.",
       "evidence": "docs/evidence/qualification-t8.md"
     }
   ]

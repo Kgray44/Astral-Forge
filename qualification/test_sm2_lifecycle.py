@@ -34,13 +34,33 @@ def fixture():
 class Lifecycle(unittest.TestCase):
     def test_loss_and_restart(self):
         rows = fixture()
-        self.assertEqual(verify(rows)["good_within_600ms"], 0)
+        result = verify(rows)
+        self.assertEqual(result["publisher_steps_us_by_generation"], [[2_000_000] * 7, [2_000_000] * 3])
+        self.assertEqual(result["publisher_gap_us"], 16_000_000)
         for index, field, value in ((67, "value", {"Gauge": 60}),
                                     (74, "quality", "Stale"), (75, "id", "wrong")):
             broken = copy.deepcopy(rows)
             broken[index]["reply"]["Ok"]["Batch"]["samples"][0][field] = value
             with self.assertRaises(ValueError):
                 verify(broken)
+
+    def test_source_age_is_separate_from_collection_time(self):
+        for age in (100_000, 900_000):
+            rows = fixture()
+            for row in rows:
+                if row.get("state") == "Good":
+                    row["reply"]["Ok"]["Batch"]["samples"][0]["age_us"] = age
+            result = verify(rows)
+            self.assertEqual(result["good_age_us"], [age, age])
+            self.assertIsNone(result["first_light_collection_elapsed_us"])
+            self.assertIsNone(result["per_field_age_us"])
+
+    def test_reject_frozen_or_impossible_tick(self):
+        for age in (2_900_000, -1, True, 130_000_000):
+            rows = fixture()
+            rows[60]["reply"]["Ok"]["Batch"]["samples"][0]["age_us"] = age
+            with self.assertRaises(ValueError):
+                verify(rows)
 
     def test_no_false_reconnection(self):
         for field, value in (("gap", False), ("generation", 1), ("sequence", 1)):

@@ -442,7 +442,7 @@
       ],
       "criterion": "Preserve distinct IDs and units. Exclude constant CCD1 and CPU Core from admission. Require independent timing, uncertainty, loss and restart evidence.",
       "state": "recorded-data verification passed",
-      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking. Two subsequent waits saw no producer. A separate preflight stopped before reader activation. Later verified 12 Good readings and Gone on actual exit and reattachment. No age met 600 ms.",
+      "method": "Two six-poll T2 tapes. T8 double replay, identity and taxonomy drift, Explorer and Fusion parity, injected stale masking. Two subsequent waits saw no producer. A separate preflight stopped before reader activation. Later verified 12 Good readings and Gone on actual exit and reattachment. Observed shared SM2 age from 774510 to 1865066 us across restart. This receipt does not measure First Light collection latency.",
       "date": "2026-12-15",
       "evidence": [
         "docs/evidence/qualification-t8.md",
