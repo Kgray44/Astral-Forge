@@ -108,8 +108,10 @@ class _Pair:
             _require("production" not in meta and "surfaceSha256" not in meta)
             _require(not (directory / "surface.json").exists())
             _require(meta["traceReleased"] is True and meta["consoleExitCode"] == 0)
+            _require(meta["environment"].get("ac") is True)
             observed = meta["sessionObservation"]
             _require(observed["ownObserved"] is True and observed["conflict"] is False)
+            _require(observed.get("otherPresentMon") is False)
             cfg = meta["conditions"]
             _require(cfg["v2"] is True and cfg["seconds"] == 22)
             _require(cfg["display"] is not None and cfg["refreshHz"] and cfg["uiIntervalMs"])

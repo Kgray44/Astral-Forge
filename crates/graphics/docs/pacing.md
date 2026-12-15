@@ -43,6 +43,13 @@ from historical captures and D3D9 functional pairs. Existing stop markers still 
    and timing validation. Neither a single-run marker nor a file's existence establishes
    a valid study. Preserve original inputs and all subsequent exclusions.
 
+Both the pacing producer and reader require an explicit `environment.ac = true`
+and `sessionObservation.otherPresentMon = false` for each run. The supervisor's
+`conflict` flag covers other named sessions separately. Missing, null or contradictory
+power and competition observations invalidate the comparison even when the controller
+asserts admission and isolation. These snapshots cannot replace continuous monitoring.
+This requirement is scoped to pacing. Historical T4 recordings retain their original rules.
+
 The hosted contract starts with **raw synthetic events only** from an ignored Rust
 fixture. It replaces the machine, target, clock and trace boundary with test doubles.
 Python runs the supervisor and producer against closed files. The built Rust executable

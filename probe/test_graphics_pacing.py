@@ -69,7 +69,7 @@ class Contract(unittest.TestCase):
             digest=lambda path, *a: g.SHA if path == console else digest(path, *a),
             write=checked_write, qualification_lease=self.lease, reserve=Mock(),
             check_trace_conflicts=Mock(), run_trace=self.closed_stream,
-            inventory=lambda: dict(boot="fixture", displays=[dict(hz=165)]),
+            inventory=self.inventory,
             Target=lambda pid: SimpleNamespace(pid=pid, ticks=str(pid), name="scene.exe", close=Mock()),
         ))
         self.study = Study()
@@ -93,6 +93,12 @@ class Contract(unittest.TestCase):
             for name in ("complete.json", "sequence.json", "arm.json"):
                 self.assertFalse((folder / name).exists())
 
+    def inventory(self):
+        env = dict(boot="fixture", displays=[dict(hz=165)])
+        if self.fault != "missing-ac":
+            env["ac"] = self.fault != "battery"
+        return env
+
     def closed_stream(self, target, meta, folder, service):
         self.assertTrue(self.held)
         self.current.append(folder)
@@ -102,6 +108,8 @@ class Contract(unittest.TestCase):
         meta.update(consoleExitCode=0, sessionObservation=dict(
             ownObserved=self.fault != "ownership", conflict=False,
         ))
+        if self.fault != "missing-competitor-check":
+            meta["sessionObservation"]["otherPresentMon"] = self.fault == "competing-console"
         # No live stats. Compute the control summary using the built worker.
         return g.replay(folder, dict(meta, complete=True, sha256=g.digest(path)))
 
@@ -194,7 +202,8 @@ class Contract(unittest.TestCase):
 
     def test_failures_never_publish_a_study(self):
         for self.fault in ("cancel", "release", "cleanup", "ownership", "owner",
-                           "callback", "relabel", "publication"):
+                           "callback", "relabel", "publication", "battery", "missing-ac",
+                           "competing-console", "missing-competitor-check"):
             with self.subTest(fault=self.fault):
                 self.study = Study()
                 with self.assertRaises((ValueError, OSError)):

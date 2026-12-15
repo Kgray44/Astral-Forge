@@ -104,7 +104,7 @@ impl Study {
                 let mut m = json!({"run":run,"boot":"fixture","pid":id,"creationTicks":id.to_string(),
                     "readerSha256":"3".repeat(64),"consoleSha256":CONSOLE,"startedUtcUs":pre*1000,
                     "conditions":{"seconds":22,"v2":true,"refreshHz":165,"workload":"orbit","display":0,"uiIntervalMs":1000},
-                    "qpcHz":1000,"application":"scene.exe","environment":{"build":"fixture"},"complete":false});
+                    "qpcHz":1000,"application":"scene.exe","environment":{"build":"fixture","ac":true},"complete":false});
                 put(&dir.join("start.json"), &m);
                 m["complete"] = json!(true);
                 m["sequenceRuns"] = json!([run]);
@@ -112,6 +112,7 @@ impl Study {
                 m["traceReleased"] = json!(true);
                 m["sessionObservation"] = json!({"ownObserved":true,"conflict":false});
                 m["consoleExitCode"] = json!(0);
+                m["sessionObservation"]["otherPresentMon"] = json!(false);
                 let digest = put(&dir.join("complete.json"), &m);
                 put(&dir.join("sequence.json"), &json!({(run.clone()):digest}));
                 let scene: Vec<_> = (start - 500..=start + 20500).step_by(50).collect();
@@ -253,5 +254,48 @@ fn raw_pacing_events_for_python() {
         let start = 13000 + i as u64 * 40000;
         let bytes = events(&run, step, id, start, false);
         fs::write(root.join(run), bytes).unwrap();
+    }
+}
+
+#[test]
+fn pacing_requires_explicit_ac_and_absent_competing_console() {
+    let f = Study::new();
+    let mut index = get(&f.marker());
+    // Change every arm identically and renew the entire digest chain. Otherwise
+    // a mismatched environment or stale hash could hide an admission bug.
+    for (group, key, value, valid) in [
+        ("environment", "ac", Some(false), false),
+        ("environment", "ac", None, false),
+        ("environment", "ac", Some(true), true),
+        ("sessionObservation", "otherPresentMon", Some(true), false),
+        ("sessionObservation", "otherPresentMon", None, false),
+        ("sessionObservation", "otherPresentMon", Some(false), true),
+    ] {
+        for pair in index["pairs"].as_array_mut().unwrap() {
+            for link in pair["arms"].as_array_mut().unwrap() {
+                let run = link["run"].as_str().unwrap().to_owned();
+                let dir = f.0.join(&run);
+                let mut meta = get(&dir.join("complete.json"));
+                if let Some(flag) = value {
+                    meta[group][key] = json!(flag);
+                } else {
+                    meta[group].as_object_mut().unwrap().remove(key);
+                }
+                if group == "environment" {
+                    let path = dir.join("start.json");
+                    let mut start = get(&path);
+                    start[group] = meta[group].clone();
+                    put(&path, &start);
+                }
+                let hash = put(&dir.join("complete.json"), &meta);
+                put(&dir.join("sequence.json"), &json!({(run):hash}));
+                let path = dir.join("arm.json");
+                let mut arm = get(&path);
+                arm["manifestSha256"] = json!(hash);
+                link["sha256"] = json!(put(&path, &arm));
+            }
+        }
+        put(&f.marker(), &index);
+        assert_eq!(compare(&f.marker()).is_ok(), valid, "{key} {value:?}");
     }
 }
