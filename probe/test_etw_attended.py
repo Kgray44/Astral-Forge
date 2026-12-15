@@ -45,7 +45,7 @@ class AdmissionTest(unittest.TestCase):
 
         data = dict(temp=56, zone=80.05, power=15, apuW=18, ceiling=90,
                     limit=100, throttle=0, reasons=0, gpu=10, busy=36.224,
-                    free=11086, age=0.01, ac=True)
+                    free=11086, age=0.01, collection_seconds=0.01, ac=True)
         guard = CaptureWindow()
         with patch.object(lab, "watch", return_value="contention") as watch:
             guard.advance("check", 1, 1)
@@ -55,6 +55,11 @@ class AdmissionTest(unittest.TestCase):
             self.assertEqual(guard.observe(lab, dict(data, busy=56), 2.2), "contention")
             self.assertEqual(guard.observe(lab, dict(data, zone=88), 2.3), "thermal hold")
             self.assertEqual(guard.observe(lab, dict(data, age=0.8), 2.4), "sensor loss")
+            slow = dict(data, age=0.8, collection_seconds=0.8)
+            self.assertEqual(guard.observe(lab, slow, 2.41), "slow direct read")
+            missing = data.copy()
+            del missing["collection_seconds"]
+            self.assertEqual(guard.observe(lab, missing, 2.42), "sensor loss")
             self.assertEqual(guard.observe(lab, dict(data, ac=False), 2.5), "power transition")
             guard.advance("end", 1, 2.6)
             self.assertEqual(guard.observe(lab, data, 2.6), "contention")
