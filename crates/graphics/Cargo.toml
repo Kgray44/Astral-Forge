@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+sha2 = "0.10"
 astral-sentinel = { path = "../sentinel", version = "1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

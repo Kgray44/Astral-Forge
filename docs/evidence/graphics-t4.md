@@ -137,6 +137,12 @@ The two completed hardware recordings above predate the sequence receipt. T8 ind
 
 The offline update on main 04ecb5c adopts the seven-name sensor list from T10 4e214ce and defers completion through final overlap checks and lock release. All 20 local Python tests passed, including the built-worker admission check using simulated free space. The new fault test simulated sensor shutdown failure, final overlap, outer lease release failure and failure publishing the second manifest. In each case the reader excluded both members and retained separate failure evidence. The success case also verified that damage to the second manifest invalidates the first member. These are injected failures, not evidence of a physical monitor conflict during the original captures.
 
+## T10 offline integration on 5e141f6
+
+The shared Rust reader and paired CLI export at `98ec217` passed 18 Windows Rust tests, Clippy with warnings denied and 17 graphics supervisor tests. The suite regenerated ordered tapes, replayed them into separate T0 Hubs, rejected mismatched or incomplete evidence and emitted no first tape after corruption of the second event stream. This is offline verification only. The historical recordings predate the group receipt. Both original Explorer exports matched byte for byte on read-only replay using the updated worker. No sequence marker was added to either.
+
+For the synthetic desktop check, set `AF_T4_SYNTHETIC_DIR` to a fresh, nonexistent direct child of the system temp directory. Run `cargo test --locked --manifest-path crates/graphics/Cargo.toml --test sequence write_synthetic_pair -- --ignored --exact`. The caller owns cleanup. This test-only writer uses the synthetic provider and writes under the requested directory only. Select `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/sequence.json` there. The b run precedes the a run despite lexical order. Both Python exports matched the Rust output and the T10 checkout's Explorer reader opened both with three batches and 27 fields apiece. No hardware or desktop window was opened by T4. The native picker, UI and integrated physical qualification have separate evidence.
+
 ## Explorer compatibility
 
 The original T9 import at ce9b3d8 did not recognize the standalone stream. In a separate Node 24.18.0 check, the generic readRecording function from T9 d48d4a5 opened all five unmodified private streams with complete=false. Counts were 899, 870, 870, 1,508 and 3,306 observations. T8 independently verified all 7,453 fields. No original stream was promoted.

@@ -686,18 +686,21 @@ def completed(run):
 
 
 def encode_tape(folder, meta):
-    replay(folder, meta)  # Require a verified source and matching task lifetime.
-    raw = sp.check_output(
-        [
-            str(WORKER),
+    if len(meta.get("sequenceRuns", [])) == 2:
+        # Verify both sources, their independent reports and any saved exports
+        # in the same reader as Fusion before emitting even a single tape.
+        marker = CAPTURES / meta["sequenceRuns"][0] / "sequence.json"
+        args = ["sequence-tape", str(marker), meta["run"]]
+    else:
+        replay(folder, meta)  # Historical and standalone source checks.
+        args = [
             "tape",
             str(meta["qpcHz"]),
             str(meta["conditions"]["refreshHz"] or "-"),
             str(folder / "events.jsonl"),
             meta["run"],
-        ],
-        timeout=30,
-    )
+        ]
+    raw = sp.check_output([str(WORKER), *args], timeout=30)
     if (
         not 0 < len(raw) <= 8 * 1024**2
         or digest(folder / "events.jsonl") != meta["sha256"]
