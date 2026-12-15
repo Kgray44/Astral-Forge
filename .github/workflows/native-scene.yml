@@ -1,0 +1,94 @@
+name: Native compositor path
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/native-scene.yml'
+      - 'probe/hosted_scene.py'
+      - 'probe/scene_swap.py'
+      - 'probe/test_scene_swap.py'
+      - 'probe/scene_clock.py'
+      - 'probe/native_check.py'
+      - 'probe/hosted_restart.py'
+      - 'ui/native.tsx'
+      - 'ui/scene.jsx'
+      - 'ui/materials.jsx'
+      - 'native/src/main.rs'
+      - 'native/src/runtime.rs'
+permissions:
+  contents: read
+concurrency:
+  group: native-scene-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scene:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check both Windows volumes before staging
+        id: admit
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+        run: |
+          @'
+          import os
+          from probe.hosted_restart import capacity
+          eligible = capacity(prebuild=True)
+          if not eligible:
+              print("::notice::HELD before staging, no native timing result")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("eligible=" + str(eligible).lower(), file=out)
+          '@ | python -B -
+      - uses: actions/setup-node@v4
+        if: steps.admit.outputs.eligible == 'true'
+        with:
+          node-version: 24
+      - name: Prepare public desktop inputs
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+        if: steps.admit.outputs.eligible == 'true'
+        run: |
+          python -B -c "from probe.hosted_restart import capacity; raise SystemExit(0 if capacity(prebuild=True) else 1)"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node build.mjs --native --plain
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install -r requirements.txt
+      - name: Ensure the hosted worker has WebView2
+        if: steps.admit.outputs.eligible == 'true'
+        shell: pwsh
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          if (-not (Test-Path $runtime)) {
+            $bootstrap = Join-Path $env:RUNNER_TEMP 'WebView2Bootstrap.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+            $signature = Get-AuthenticodeSignature -FilePath $bootstrap
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+              throw 'Cannot verify Microsoft bootstrapper'
+            }
+            $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
+            if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
+          }
+      - name: Renew build allowance before Cargo
+        if: steps.admit.outputs.eligible == 'true'
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+        run: python -B -c "from probe.hosted_restart import capacity; raise SystemExit(0 if capacity(prebuild=True) else 1)"
+      - name: Verify joins on known and invalid pipeline events
+        if: steps.admit.outputs.eligible == 'true'
+        run: python -B -m unittest discover -s probe -p test_scene_swap.py -v
+      - name: Build standard desktop without smoke hooks or optional workers
+        if: steps.admit.outputs.eligible == 'true'
+        run: cargo build --locked --manifest-path native/Cargo.toml --bin astral-forge
+      - name: Correlate renderer submissions and swap acknowledgments
+        if: steps.admit.outputs.eligible == 'true'
+        timeout-minutes: 3
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+        run: python -B -u probe/hosted_scene.py
