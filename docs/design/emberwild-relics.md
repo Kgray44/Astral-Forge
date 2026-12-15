@@ -25,9 +25,11 @@ Each instrument has a curved insert, a casting, mineral inclusions and a movable
 
 An explicit Windows core index and matching LP key identify the core and logical processor on a channel lens. A processor group number alone cannot establish shared topology. The journal retains access to additional channels and the underlying numeric precision.
 
+Each channel has a different mineral, hinge depth and inclination. A shared leaf profile shapes both the stone and its folded bronze bezel. Four corners of each bezel reach inward to hold the stone. The petal colors identify the settings and have no quality or severity meaning. All four leaves retain the original 28 sectors, three bands and single shared metal casting.
+
 ## Cutting a changed digit
 
-[Inscriptions](../../ui/universes/emberwild/relics-stone.js) use a canvas mask on the instrument surface. Alpha marks the dark wall of the recess. The surface shader combines the mask with mineral grain, a beveled lip and local roughness. The canvas is redrawn when the inscription changes. Hover and focus can change its layout or finish. A changed reading never regenerates the instrument geometry.
+[Inscriptions](../../ui/universes/emberwild/relics-stone.js) use a canvas mask on the instrument surface. The mask stores pigment multiplied by coverage so small mip levels retain fine serifs. The surface shader samples coverage on both sides of each groove along the direction of the inspection lamp. The near lip casts a narrow shadow, the far wall catches a glint and the recessed shape perturbs the surface normal. The same treatment cuts the small split leaves above and below the text. The canvas is redrawn when the inscription changes. Hover and focus can change its layout or finish. A changed reading never regenerates the instrument geometry.
 
 [The cutting shader](../../ui/universes/emberwild/relics-etch.js) shares one 320 × 48 single-channel texture across the primary instruments and channel lenses. It encodes elapsed stroke distance along ten hand-drawn numeral paths at 32 × 48 texels each, using the nearest segment to assign times. At publication the presenter compares the displayed characters from the right and provides the changed digit indices, measured text advance and cap bounds. During the next 340 ms a warm cutting point follows each affected numeral, deepening its groove and lifting a few grains at its edge. The gold settles into the shadow of the cut. The paths approximate the typeface, while the actual glyph mask determines the final shape. This is a lighting approximation, without destructive mesh edits.
 
@@ -36,6 +38,8 @@ The new number is readable from the first frame. Unchanged digits, separators an
 ## Materials and lifetime
 
 The [mesh tools](../../ui/universes/emberwild/relics-mesh.js) build radial profiles as packed triangle arrays. [The seal](../../ui/universes/emberwild/relics-heart.js) and the instruments share a seeded texture for diffuse grain, bump perturbation and roughness. The crystal shader approximates internal light with refracted coordinates, mineral striations, an edge term and a narrow glint. A point light hits nearby surfaces and an additive sprite softens the center.
+
+The opaque instruments pack a smooth layer of the stone into the grain texture's alpha before the fine pores accumulate. A different section through this layer on each insert produces broken dark seams, pale mineral deposits and oxidation. The insert shader reuses the three former bump samples for the two groove edges and this second stone section. Its normal comes from the combined relief. This preserves the texture dimensions, draw count and existing light rig. Shader arithmetic and actual frame time require measurement on the target renderer.
 
 | Resource | Eco | Balanced | Immersive | Showcase |
 |---|---:|---:|---:|---:|

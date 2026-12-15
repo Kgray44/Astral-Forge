@@ -96,10 +96,11 @@ export function add(parent, geometry, material, shadows = false) {
   return mesh;
 }
 
-// Shared, tileable strata in linear light. Separate channels carry pore relief,
-// wetness variation and feldspar mottling. No external texture files.
-export function granite(size) {
+// Keep a smooth section through the rock before the high-frequency pores
+// accumulate. Opaque instrument surfaces use the spare alpha for this field.
+export function granite(size, strata = false) {
   const field = new Float32Array(size * size);
+  const px = new Uint8ClampedArray(field.length * 4);
   const next = random(417);
   for (let k = 4; k <= size; k *= 2) {
     const samples = Float32Array.from({ length: k * k }, () => next() - 0.5);
@@ -117,8 +118,10 @@ export function granite(size) {
         ((1 - dy) * (at(u, v) * (1 - dx) + at(u + 1, v) * dx) +
           dy * (at(u, v + 1) * (1 - dx) + at(u + 1, v + 1) * dx));
     }
+    if (strata && k === 16)
+      for (let i = 0; i < field.length; i++)
+        px[i * 4 + 3] = 128 + 113 * field[i];
   }
-  const px = new Uint8ClampedArray(field.length * 4);
   for (let i = 0; i < field.length; i++) {
     const h = field[i],
       vein = Math.abs(h) < 0.022;
@@ -126,7 +129,7 @@ export function granite(size) {
     px[i * 4] = v;
     px[i * 4 + 1] = v * 1.03;
     px[i * 4 + 2] = v + (vein ? 9 : 0);
-    px[i * 4 + 3] = 255;
+    if (!strata) px[i * 4 + 3] = 255;
   }
   const texture = new T.DataTexture(new Uint8Array(px.buffer), size, size);
   texture.wrapS = texture.wrapT = T.RepeatWrapping;

@@ -118,7 +118,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
   const material = new T.MeshStandardMaterial({
     side: T.DoubleSide,
     vertexColors: true,
-    roughness: plant ? 0.77 : 0.96,
+    roughness: plant ? 0.86 : 0.96,
     map: plant ? null : grain,
     aoMap: contacts?.map ?? null,
     normalMap: scan?.normal ?? null,
@@ -173,13 +173,18 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
         "#include <map_fragment>",
         `
         float midrib = abs(veinUv.x-.5);
-        float veins = abs(fract(veinUv.y*8.0-2.78*midrib)-.5);
         float width = fwidth(midrib);
-        float central = 1.-smoothstep(.006,.018+width,midrib);
-        float thin = (1.-smoothstep(.018,.09+width,veins))*(1.-smoothstep(.014,.12,width));
-        float edge = smoothstep(.31,.48,midrib);
-        diffuseColor.rgb *= .74 + veinUv.y*.51 + .33*central + .29*thin;
-        diffuseColor.rgb += vec3(.023,.019,.001)*edge * day;
+        // Vein contrast falls away when a leaf covers only a few pixels.
+        float visible = 1.-smoothstep(.036,.19,width);
+        float veins = abs(fract(veinUv.y*6.-midrib*(2.1+midrib))-.5);
+        float central = 1.-smoothstep(.009,.024+width,midrib);
+        float thin = 1.-smoothstep(.012,.085+width,veins);
+        float edge = smoothstep(.34,.49,midrib);
+        float slope = veinUv.y*(1.-veinUv.y);
+        diffuseColor.rgb *= .81+.69*slope+.15*veinUv.y;
+        diffuseColor.rgb *= mix(vec3(1.),vec3(1.09,1.,.74),veinUv.y);
+        diffuseColor.rgb += diffuseColor.g * vec3(.48,.33,.085)
+          * (central+.47*thin+.42*edge)*visible;
       `,
       );
     }
@@ -234,13 +239,17 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
                 ? `
                   float grit = texture2D(map,vMapUv*.37+.18).r;
                   float damp = 1.-smoothstep(.24,2.48,grovePos.y);
-                  float moss=smoothstep(.56,.82,.56*grit+.27*spot+.16*up+.13*grainSample.g+.18*damp*fluted);
-                  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.59,1.36,.56),moss*(1.-snow));
+                  float wetBark = fluted*(.33+.67*damp);
+                  float moss=smoothstep(.54,.79,.54*grit+.21*spot+.16*up+.16*grainSample.g+.21*wetBark);
+                  float crevice = fluted*(1.-smoothstep(.28,.51,grainSample.a));
+                  diffuseColor.rgb *= 1.-.28*crevice;
+                  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.63,1.4,.61),moss*(1.-snow));
+                  diffuseColor.rgb += vec3(.029,.052,.011)*moss*wetBark*grit;
                 `
                 : "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.107,0.17,0.067) * grit, smoothstep(0.37,0.8,grit*spot + up*0.27 + 0.14*grainSample.g) * (1.0-autumn*0.57));",
             "diffuseColor.rgb *= 1.0 - 0.31*rain;",
             plant
-              ? "diffuseColor.rgb *= mix(.49,1.37,smoothstep(.26,.74,spot));"
+              ? "diffuseColor.rgb *= mix(vec3(.46,.57,.69),vec3(1.35,1.22,.83),smoothstep(.26,.74,spot)*(.35+.65*day));"
               : `
               vec2 projected = grovePos.xz + vec2(0.72,0.37)*grovePos.y;
               vec2 veil = texture2D(map,projected*0.12+0.26).rg;

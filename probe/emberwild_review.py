@@ -21,6 +21,10 @@ const original=window.__TAURI_INTERNALS__.invoke;
 window.__TAURI_INTERNALS__.invoke=async(method,args)=>{
   const r=await original(method,args);
   if(method==='snapshot'&&r.latest){
+    if (window.steady) {
+      r.latest.metrics.busy.value = window.steady;
+      r.latest.metrics.gpu.value = 100 - window.steady;
+    }
     const add=(id,name,device,unit,value)=>r.latest.metrics[id]={name,device,unit,value,quality:"Measured",source:"Synthetic"};
     add("rx","Receive","link","MiB/s",1.2);
     add("tx","Send","link","MiB/s",.05);
@@ -217,7 +221,12 @@ def review(args):
             button("Details").click()
             assert page.get_by_label("Inspect artifact").input_value() == "busy"
             capture("detail", 1600)
-            button("Details").click()
+            button("Presentation universe").click()
+            page.keyboard.press("Escape")
+            page.locator(".ew-ledger").wait_for()
+            button("All signals").click()
+            page.get_by_role("button", name=re.compile("^Register index")).wait_for()
+            button("Sanctuary").click()
             page.keyboard.press("Escape")
         button("Heart of the Forge").click()
         capture("heart", 1600)
@@ -231,6 +240,16 @@ def review(args):
         capture("waterwheel", 1100)
         button("Unroll register").click()
         capture("river", 1100)
+        clasp = page.get_by_role("button", name=re.compile("^Register index"))
+        clasp.click()
+        if args.hosted:
+            capture("river-index")
+            clasp.press("Escape")
+            assert clasp.get_attribute("aria-expanded") == "false"
+            button("Next · Dashboard").click()
+            page.get_by_label("Chart window", exact=True).wait_for()
+            button("Previous · Catalog").click()
+            clasp.click()
         page.get_by_role("group", name="Telemetry explorer").get_by_role(
             "button", name=re.compile(r"^Dashboard\s*[0-6]$")
         ).click()
@@ -242,6 +261,13 @@ def review(args):
         rendered()
         page.get_by_label("Chart window", exact=True).wait_for()
         capture("dashboard", 1200)
+        if args.hosted:
+            page.get_by_label("Chart window", exact=True).select_option("120")
+            button("Roll up register").click()
+            page.locator(".explorer").wait_for(state="hidden")
+            button("Unroll register").click()
+            page.get_by_label("Chart window", exact=True).wait_for()
+            assert page.get_by_label("Chart window", exact=True).input_value() == "120"
         button("Chronicle").click()
         capture("chronicle", 1000)
         button("Close Chronicle").click()
@@ -255,12 +281,22 @@ def review(args):
                 "percentage points" in page.locator(".ew-reference strong").inner_text()
             )
             capture("reference")
+            scrub = page.get_by_label("Inspect recorded sample")
+            selected = scrub.input_value()
+            assert int(selected) < int(scrub.get_attribute("max"))
+            page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+            page.wait_for_selector('[data-lifecycle="suspended"]')
+            page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+            page.wait_for_selector('[data-lifecycle="running"]')
+            assert scrub.input_value() == selected
+            assert "percentage points" in page.locator(".ew-reference strong").inner_text()
         page.get_by_label("Time range").select_option("120000")
         select("astral")
         assert page.get_by_label("Time range").input_value() == "120000"
         select("emberwild")
         rendered()
         if args.hosted:
+            assert page.get_by_label("Time range").input_value() == "120000"
             button("Clear reference").click()
         button("Workshop").click()
         capture("workshop", 1100)
@@ -304,6 +340,21 @@ def review(args):
         rendered()
         assert page.get_by_label("Quality", exact=True).input_value() == "Gaming"
         if args.hosted:
+            # Keep receiving fresh publications. Only a change to the visible
+            # values should redraw this still, unselected Sanctuary.
+            canvas = page.locator(".ew-canvas canvas")
+            page.evaluate("window.steady = 32")
+            page.wait_for_function("n => window.seq >= n + 3", arg=page.evaluate("window.seq"))
+            page.wait_for_timeout(800)
+            still_frame = canvas.get_attribute("data-frame")
+            page.wait_for_function("n => window.seq >= n + 2", arg=page.evaluate("window.seq"))
+            assert canvas.get_attribute("data-frame") == still_frame
+            page.evaluate("window.steady = 68")
+            page.wait_for_function(
+                "f => document.querySelector('.ew-canvas canvas').dataset.frame !== f",
+                arg=still_frame,
+            )
+            page.evaluate("delete window.steady")
             cdp = ctx.new_cdp_session(page)
             cdp.send(
                 "Emulation.setDeviceMetricsOverride",
@@ -331,15 +382,32 @@ def review(args):
         page.wait_for_selector('[data-lifecycle="suspended"]')
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_selector('[data-lifecycle="on demand"]')
-        for _ in range(3):
+        # Only the disposable browser fixture collects post-GC observations.
+        # Release Playwright handles too, or the test retains the old canvases.
+        profiler = ctx.new_cdp_session(page) if args.hosted else None
+        for cycle in range(1, 4):
             old = page.locator(".ew-canvas canvas").element_handle()
             select("astral")
             assert old.evaluate(
                 "el=>!el.isConnected && el.dataset.lifecycle==='released'"
             )
+            old.dispose()
+            assert page.locator(".ew-canvas canvas").count() == 0
             select("emberwild")
             rendered()
+            assert page.locator(".ew-canvas canvas").count() == 1
             resources()
+            if profiler:
+                profiler.send("HeapProfiler.collectGarbage")
+                counters = profiler.send("Memory.getDOMCounters")
+                heap = profiler.send("Runtime.getHeapUsage")
+                print(
+                    "WOODLAND_RETENTION",
+                    json.dumps(dict(cycle=cycle, **counters, **heap), allow_nan=False),
+                    flush=True,
+                )
+        if profiler:
+            profiler.detach()
         page.locator(".ew-canvas canvas").evaluate(
             "el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
         )

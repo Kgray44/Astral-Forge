@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { sameStill } from "./universes/emberwild/still.ts";
 import {
   atmosphere,
   bufferScale,
@@ -17,6 +18,61 @@ import {
   universes,
 } from "./universes/registry.ts";
 
+test("Reports and duplicate polls leave still scenes alone without hiding data changes", () => {
+  const scene = {
+    preferences: defaults,
+    motion: false,
+    page: 0,
+    selected: "",
+    data: {
+      activity: 0,
+      warnings: [],
+      relics: [
+        {
+          id: "busy",
+          reading: "0%",
+          quality: "Measured",
+          observed: 1,
+          metric: { device: "CPU" },
+          details: [{ key: "core", reading: "1%", metric: { name: "Core" } }],
+        },
+      ],
+    },
+  };
+  const next = {
+    ...structuredClone(scene),
+    preferences: defaults,
+    select() {},
+    trace: [],
+  };
+  const r = next.data.relics[0];
+  r.observed++;
+  assert.equal(sameStill(scene, next), true);
+  for (const patch of [
+    { quality: "Stale" },
+    { reading: "1%" },
+    { warning: "Warm" },
+    { level: 1 },
+    { incoming: 0 },
+    { metric: { device: "Another CPU" } },
+  ]) {
+    assert.equal(
+      sameStill(scene, {
+        ...next,
+        data: { ...next.data, relics: [{ ...r, ...patch }] },
+      }),
+      false,
+    );
+  }
+  assert.equal(sameStill(scene, { ...next, motion: true }), false);
+  assert.equal(sameStill({ ...scene, page: 2 }, { ...next, page: 2 }), false);
+  scene.selected = next.selected = "busy";
+  assert.equal(sameStill(scene, next), false);
+  r.observed--;
+  assert.equal(sameStill(scene, next), true);
+  r.details[0].reading = "2%";
+  assert.equal(sameStill(scene, next), false);
+});
 test("Adaptive scale lowers the bounded buffer even above the pixel ceiling", () => {
   for (const [sw, w, h, limit] of [
     [true, 1440, 800, 390000],
@@ -137,4 +193,21 @@ test("Software 3D preserves the maps and caps workload independently of telemetr
       assert.ok(pixels(true) <= 440001 && pixels(false) > 3000000);
     }
   }
+});
+
+test("Daylight travels across the stream in fixed, local and cycling skies", () => {
+  const expected = [0, 0.5, 1, 0.4];
+  for (const [i, hour] of hours.slice(0, 4).entries()) {
+    const fixed = atmosphere({ ...defaults, hour }, 0, 0);
+    assert.equal(fixed.west, expected[i]);
+    assert.equal(
+      atmosphere({ ...defaults, hour: "Local time" }, (6 + 6 * i) % 24, 0).west,
+      fixed.west,
+    );
+    assert.equal(
+      atmosphere({ ...defaults, hour: "Cycle" }, 0, i * 180).west,
+      fixed.west,
+    );
+  }
+  assert.equal(atmosphere({ ...defaults, hour: "Cycle" }, 0, 90).west, 0.25);
 });

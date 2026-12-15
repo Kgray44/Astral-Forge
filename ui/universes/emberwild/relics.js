@@ -176,7 +176,10 @@ export function createRelics(scene, budget) {
     shrine = new T.Group();
   scene.add(root);
   root.add(shrine);
-  const grain = granite([128, 256, 384, 512][budget.textures]);
+  const grain = granite([128, 256, 384, 512][budget.textures], true);
+  const inspectionLight = new T.PointLight(0xffcd88, 0, 3.8, 2);
+  inspectionLight.position.set(-0.08, 3.45, 3.21);
+  root.add(inspectionLight);
   const fire = new T.MeshStandardMaterial({
     emissive: 0xff942b,
     vertexColors: true,
@@ -184,6 +187,7 @@ export function createRelics(scene, budget) {
   });
   const materials = {
     grain,
+    lamp: inspectionLight.position,
     paths: toolpaths(),
     rock: finish(grain),
     bronze: finish(grain, true),
@@ -192,9 +196,6 @@ export function createRelics(scene, budget) {
   const seal = createHeart(shrine, budget, materials);
   const alcoves = apse(root, materials);
   const feet = stands(root, grove, materials, budget.detail);
-  const inspectionLight = new T.PointLight(0xffcd88, 0, 3.8, 2);
-  inspectionLight.position.set(-0.08, 3.45, 3.21);
-  root.add(inspectionLight);
   const slots = Array.from({ length: 8 }, (_, i) =>
     createTablet(root, budget, materials, i),
   );

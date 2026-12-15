@@ -70,6 +70,7 @@ type Props = {
   title: string;
   study: boolean;
   unfold: (open: boolean) => void;
+  register: () => void;
   change: Change;
   inspect: (key: string) => void;
   observation: () => void;
@@ -81,7 +82,7 @@ type Props = {
 function Ledger({
   r,
   inspect,
-  go,
+  register,
   graphics,
   model,
   observation,
@@ -90,7 +91,7 @@ function Ledger({
   turn,
 }: { detailPage: number; turn: (i: number) => void } & Pick<
   Props,
-  "inspect" | "go" | "graphics" | "model" | "observation" | "powerLane"
+  "inspect" | "register" | "graphics" | "model" | "observation" | "powerLane"
 > & { r: Relic }) {
   const graphicsDevice =
     ["gpu", "igpu", "thermal"].includes(r.family) || r.id === "gpuWatts";
@@ -188,7 +189,7 @@ function Ledger({
           </button>
         </>
       )}
-      <button className="ew-open" onClick={() => go(2)}>
+      <button className="ew-open" onClick={register}>
         All signals <ArrowRight />
       </button>
     </div>
@@ -214,7 +215,11 @@ export function Experience(props: Props) {
   }, [selected, page]);
   useEffect(() => {
     const leave = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !document.querySelector("dialog[open], footer details[open]")
+      ) {
         closeBook(false);
         setPortrait(false);
         expand(false);
@@ -234,6 +239,12 @@ export function Experience(props: Props) {
   const overview = page < 2,
     banner = page === 2 || page === 3;
   const heart = portrait && !device && page === 0 && !folio;
+  const channels =
+    page === 2
+      ? data.relics.filter(
+          (r) => input.trace?.some((f) => r.id in f) || r.id === "busy",
+        )
+      : [];
   const opened = overview && device && (folio || details || page === 1);
   const detailPage = Math.min(
     leaf,
@@ -372,22 +383,22 @@ export function Experience(props: Props) {
         {page === 2 && full && (
           <div className="ew-compass ew-flow">
             <label>
-              Water clock{" "}
+              Live water clock{" "}
               <select
                 aria-label="River channel"
                 value={channel}
                 onChange={(e) => tune(e.target.value)}
               >
-                {data.relics
-                  .filter(
-                    (r) =>
-                      input.trace?.some((f) => r.id in f) || r.id === "busy",
-                  )
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.label} · {r.reading}
-                    </option>
-                  ))}
+                {!channels.some((r) => r.id === channel) && (
+                  <option value={channel} disabled>
+                    {channel} · unavailable
+                  </option>
+                )}
+                {channels.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label} · {r.reading}
+                  </option>
+                ))}
               </select>
             </label>
             <button onClick={() => props.unfold(true)}>

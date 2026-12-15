@@ -198,7 +198,7 @@ export function chisel(material, paths) {
         engraving + "\n#include <lights_physical_fragment>",
       );
   };
-  material.customProgramCacheKey = () => "emberwild-chisel-1";
+  material.customProgramCacheKey = () => "emberwild-chisel-2";
   let last = "",
     identity = "",
     start = -Infinity;

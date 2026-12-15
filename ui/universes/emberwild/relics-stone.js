@@ -23,8 +23,8 @@ function engraved(
   serif = false,
   align = "center",
 ) {
-  // A dark bevel cuts the inside edge of each stem. Keep the baseline and
-  // typographic bounds fixed when the reading goes from one to three digits.
+  // Only the pigment belongs in the mask. A narrow pass of the same metal
+  // keeps thin serifs legible when a distant face uses a smaller mip level.
   ctx.font =
     (serif ? "600 " : "400 ") +
     size +
@@ -32,14 +32,30 @@ function engraved(
     (serif ? "Georgia, serif" : '"IBM Plex Mono", Consolas, monospace');
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#000";
-  ctx.lineWidth = size > 45 ? 9 : 5;
-  ctx.strokeStyle = "#000";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.min(1.5, 0.025 * size);
+  ctx.strokeStyle = ink;
   ctx.strokeText(str, x, y, width);
-  ctx.fillStyle = "#84502c";
-  ctx.fillText(str, x, y + 3, width);
   ctx.fillStyle = ink;
   ctx.fillText(str, x, y, width);
+}
+
+// Split leaves frame the identifying line and the maker's mark. The same
+// cutter shades the ends of these tapered strokes and the walls of the text.
+function sprig(ctx, y, arch, span) {
+  ctx.strokeStyle = "#b48a50";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (const side of [-1, 1]) {
+    const x = (k) => 300 + k * span * side;
+    ctx.moveTo(300, y - arch * 8);
+    ctx.bezierCurveTo(x(0.09), y, x(0.1), y, 300, y + arch * 7);
+    ctx.moveTo(x(0.13), y + arch * 2);
+    ctx.bezierCurveTo(x(0.28), y - arch * 6, x(0.67), y, x(1), y + arch * 12);
+    ctx.moveTo(x(0.24), y);
+    ctx.bezierCurveTo(x(0.39), y + arch * 8, x(0.61), y, x(0.8), y + arch * 6);
+  }
+  ctx.stroke();
 }
 
 // The toolpath atlas follows the actual rendered advance and cap height,
@@ -68,6 +84,8 @@ function inscribe(ctx, data, active, selected, box) {
   const available =
     data.metric.value != null &&
     ["Measured", "Derived", "Estimated"].includes(quality);
+  sprig(ctx, selected ? 72 : 81, 1, 69);
+  sprig(ctx, selected ? 332 : 318, -1, selected ? 51 : 69);
   engraved(
     ctx,
     label,
@@ -107,36 +125,82 @@ function inscribe(ctx, data, active, selected, box) {
   }
 }
 
-function inscription(grain, width, height) {
+function inscription({ grain, lamp }, width, height, index) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   const material = finish(grain);
   const mask = new T.CanvasTexture(canvas);
-  mask.colorSpace = T.SRGBColorSpace;
+  // Filter premultiplied dye and coverage together. Keeping the packed
+  // channels raw avoids a black halo around the text on smaller mip levels.
+  mask.premultiplyAlpha = true;
   material.emissiveMap = mask;
   material.emissive.set(0xffffff);
   material.emissiveIntensity = 0.93;
+  const seam = new T.Vector2(0.381 * index + 0.19, 0.217 * index + 0.41);
   material.onBeforeCompile = (shader) => {
-    // Suppress sun glare under the glyphs without tinting the rest of the face.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <emissivemap_fragment>",
-      `
+    shader.uniforms.readingLamp = { value: lamp };
+    shader.uniforms.stoneOffset = { value: seam };
+    // Use the normal map's former three forward differences for the two
+    // sides of the engraving and a second section through the stone.
+    shader.fragmentShader =
+      `uniform vec3 readingLamp;
+       uniform vec2 stoneOffset;
+      ` +
+      shader.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `
+        vec4 rock = texture2D(map, vMapUv + stoneOffset);
+      `,
+        )
+        .replace("#include <normal_fragment_maps>", "")
+        .replace(
+          "#include <emissivemap_fragment>",
+          `
       #include <emissivemap_fragment>
       float cut = emissiveColor.a;
       vec2 face = vEmissiveMapUv - .5;
-      // Packed mask alpha marks the chiseled recess, including its dark wall.
-      float worn = sampledDiffuseColor.r;
-      float patina = texture2D(map, vMapUv * 2.9 + .37).g;
-      float fleck = (.44 + worn) * (.64 + patina * .63);
-      float bevel = clamp(.95 + .42 * dFdy(cut) - .18 * dFdx(cut),.59,1.12);
-      diffuseColor.rgb *= (1. - cut*.95) * fleck * (.9 + face.y*.5);
-      roughnessFactor = mix(roughnessFactor,.47,cut);
-      totalEmissiveRadiance *= cut * bevel * (.72 + .42*patina);
-      totalEmissiveRadiance += diffuseColor.rgb * .105;
+      // The broad folds and hairline seams cross the smaller grain at an
+      // oblique angle. Alternate pyrite and oxidized patches along a fault.
+      vec4 bed = texture2D(map, mat2(.48, .38, -.16, 1.29) * face + stoneOffset);
+      float pores = texture2D(map, vMapUv * 2.9 - stoneOffset).r;
+      float fault = abs(bed.a - .46 + .09 * (rock.a - .5));
+      float crack = 1. - smoothstep(.002, .027, fault);
+      float quartz = 1. - smoothstep(.003, .013, abs(fault - .037));
+      float boundary = smoothstep(.025, .19, dot(face, face));
+      float ore = quartz * smoothstep(.33, .68, rock.a) * (.25 + .75 * boundary);
+      float wear = .35 * rock.r + .25 * pores + .4 * bed.r;
+      float polish = smoothstep(.26, .76, bed.a);
+      vec3 jade = vec3(.035, .091, .071);
+      diffuseColor.rgb = mix(diffuseColor.rgb, jade, .43 * polish * boundary);
+      diffuseColor.rgb *= (.32 + .66 * wear + .23 * face.y) * (1. - .53 * crack);
+      diffuseColor.rgb += vec3(.137, .073, .024) * ore * wear;
+
+      // Follow the actual rake of the inspection light across this face.
+      // The lamp-side lip casts a thin shadow, the opposite wall catches it.
+      vec2 rake = (viewMatrix * vec4(readingLamp, 1.)).xy + vViewPosition.xy;
+      rake *= inversesqrt(dot(rake, rake) + .05);
+      vec2 reach = dFdx(vEmissiveMapUv) * rake.x + dFdy(vEmissiveMapUv) * rake.y;
+      float nearLip = texture2D(emissiveMap, vEmissiveMapUv + reach).a;
+      float farLip = texture2D(emissiveMap, vEmissiveMapUv - reach).a;
+      float litWall = max(nearLip - farLip, 0.);
+      float shade = max(farLip - nearLip, 0.);
+      float relief = .21 * wear - .15 * crack + .043 * ore - .84 * cut;
+      vec2 slope = vec2(dFdx(relief), dFdy(relief));
+      normal = perturbNormalArb(-vViewPosition, normal, slope, faceDirection);
+      roughnessFactor = mix(clamp(.29 + .32 * roughnessFactor - .07 * polish
+                               + .13 * crack - .11 * ore, .23, .75), .41, cut);
+      diffuseColor.rgb *= (1. - cut * .94) * (1. - .72 * shade);
+      // The premultiplied sample already contributes one factor of coverage.
+      // Approximate linear dye by squaring the unassociated sRGB components.
+      totalEmissiveRadiance *= emissiveColor.rgb / max(cut, .13);
+      totalEmissiveRadiance *= (.76 + .25 * wear - .38 * shade + .24 * litWall);
+      totalEmissiveRadiance += vec3(.23, .131, .043) * litWall * (.94 - .63 * cut);
+      totalEmissiveRadiance += diffuseColor.rgb * .115;
     `,
-    );
+        );
   };
   return {
     material,
@@ -155,9 +219,10 @@ export function createTablet(parent, budget, materials, slot) {
   parent.add(group);
   const width = [384, 512, 640, 768][budget.textures];
   const label = inscription(
-    materials.grain,
+    materials,
     width,
     Math.round((width * 2) / 3),
+    slot,
   );
   const box = new T.Vector4(),
     cut = chisel(label.material, materials.paths);
@@ -274,18 +339,35 @@ export function createTablet(parent, budget, materials, slot) {
 // A fold-out cluster of four mineral lenses grows from a shared spindle.
 // Its open spaces reveal the scene behind. These are summaries, the journal
 // retains the full channel, unit, original precision and history controls.
+// Socket, mineral, two slopes and the stagger of the hinge. Keep the two
+// halves of a leaf in the same local frame so the bezel hugs its shoulder.
 const leaves = [
-  [0, 0.809],
-  [0.727, 0],
-  [0, -0.809],
-  [-0.727, 0],
+  [0, 0.809, 0x385453, 0.038, -0.054, -0.033],
+  [0.727, 0, 0x5f4636, -0.074, 0.037, 0.025],
+  [0, -0.809, 0x424963, -0.037, 0.068, -0.016],
+  [-0.727, 0, 0x4c5140, 0.052, 0.061, 0.035],
 ];
+function leaf(slot, a, r, z) {
+  const [x, y, , pitch, roll, depth] = leaves[slot];
+  const u = Math.sign(x),
+    v = Math.sign(y);
+  const along = u * cos(a) + v * sin(a);
+  const across = v * cos(a) - u * sin(a);
+  // A broad shoulder narrows to the tip. Three shallow scallops from a
+  // hand file break the symmetry without stealing space from long units.
+  const length = along * (1 - 0.13 * across ** 2 + 0.044 * along);
+  const width = across * (1 - 0.21 * along ** 2 + 0.063 * along);
+  const rim = r * (1 + 0.022 * sin(3 * a + slot) + 0.012 * cos(8 * a - slot));
+  const dx = rim * (u * length + v * width);
+  const dy = rim * (v * length - u * width);
+  return vec(0.602 * dx, 0.431 * dy, z + pitch * dx + roll * dy + depth);
+}
 function rosette(parent, materials) {
   const metal = carving();
   const hub = vec(0, 0, -0.085);
   const gold = new T.Color(0xdba663),
     tarnish = new T.Color(0x548478);
-  for (const [x, y] of leaves) {
+  for (const [slot, [x, y]] of leaves.entries()) {
     for (const k of [-1, 1]) {
       const mid = vec(0.56 * x + k * y * 0.38, 0.56 * y - k * x * 0.46, -0.004);
       metal.stem(hub, mid, 0.071, 0.039, gold);
@@ -293,13 +375,20 @@ function rosette(parent, materials) {
     }
     metal.lathe(
       [
-        [0.95, 0.028, 0],
-        [0.967, 0.067, 0xc89449],
-        [1, 0.049, 0xfbdd97],
-        [1.09, -0.057, 0x926130],
+        [0.913, 0.033, 0],
+        [0.953, 0.099, 0x955427],
+        [1.007, 0.068, 0xf5c878],
+        [1.055, -0.08, 0x80633f],
       ],
       28,
-      (a, r, z) => vec(x + 0.602 * r * cos(a), y + 0.431 * r * sin(a), z),
+      (a, r, z, ring, i) => {
+        // Peen four clasps into the lip using its existing corner vertices.
+        const pin = i % 7 === 0 && ring < 2;
+        const p = leaf(slot, a, pin ? r - 0.073 : r, pin ? z + 0.045 : z);
+        p.x += x;
+        p.y += y;
+        return p;
+      },
     );
   }
   metal.lathe(
@@ -316,17 +405,18 @@ function rosette(parent, materials) {
 }
 
 function satellite(parent, materials, slot, size) {
-  const [x, y] = leaves[slot];
+  const [x, y, color] = leaves[slot];
+  const rim = new T.Color(color).multiplyScalar(1.39);
   const jasper = carving();
   jasper.lathe(
     [
-      [0, 0.141, 0],
-      [0.71, 0.108, 0x45453f],
-      [1, 0.04, 0x3b352f],
-      [1.028, -0.12, 0x6f6751],
+      [0, 0.165, 0],
+      [0.79, 0.111, color],
+      [0.972, 0.024, rim],
+      [1.018, -0.12, 0x493d2d],
     ],
     28,
-    (a, r, z) => vec(0.602 * r * cos(a), 0.431 * r * sin(a), z),
+    (a, r, z) => leaf(slot, a, r, z),
   );
   const face = jasper.geometry();
   // Spread the available canvas samples over the miniature instrument.
@@ -334,7 +424,7 @@ function satellite(parent, materials, slot, size) {
     pos = face.attributes.position;
   for (let i = 0; i < uv.count; i++)
     uv.setXY(i, 0.5 + pos.getX(i) / 1.25, 0.5 + pos.getY(i) / 0.9);
-  const ink = inscription(materials.grain, size, Math.round(size * 0.72));
+  const ink = inscription(materials, size, Math.round(size * 0.72), 8 + slot);
   const box = new T.Vector4(),
     cut = chisel(ink.material, materials.paths);
   const stone = add(parent, face, ink.material, true);
@@ -362,6 +452,8 @@ function satellite(parent, materials, slot, size) {
     if (key !== previous) {
       ink.paint((ctx) => {
         ctx.clearRect(0, 0, 600, 400);
+        sprig(ctx, topology ? 44 : 58, 1, 96);
+        sprig(ctx, 352, -1, 90);
         engraved(
           ctx,
           topology ? "Core " + core[1] : m.name,

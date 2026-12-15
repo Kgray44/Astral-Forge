@@ -106,11 +106,14 @@ export function shafts(scene, uniforms, budget, rand, grain) {
     forceSinglePass: true,
     vertexShader: /* glsl */ `
       varying vec2 ray;
+      uniform float west;
       void main(){
         ray=uv;
         vec3 p=position;
         p.x *= 1.0-position.y*0.84;
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.0);
+        vec4 shaft=instanceMatrix*vec4(p,1.0);
+        shaft.x += west*(7.48 + 1.39*(shaft.y - 4.46));
+        gl_Position=projectionMatrix*modelViewMatrix*shaft;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -129,6 +132,8 @@ export function shafts(scene, uniforms, budget, rand, grain) {
     `,
   });
   const beams = new T.InstancedMesh(mesh, light, 4 + budget.detail * 2);
+  // The shader carries the opening across both banks.
+  beams.frustumCulled = false;
   const m = new T.Object3D();
   for (let i = 0; i < beams.count; i++) {
     m.position.set(

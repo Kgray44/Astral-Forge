@@ -55,6 +55,7 @@ export type Budget = {
 export type Weather = {
   sun: number;
   warmth: number;
+  west: number; // canopy light travel, dawn (0) to sunset (1)
   rain: number;
   autumn: number;
   snow: number;

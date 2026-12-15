@@ -82,7 +82,9 @@ export class Session {
         this.live.stamp = t;
         this.live.revision++;
         if (s.paused) this.live.status = "Paused";
-        else if (this.active) void this.pull();
+        // A live overview awaits the same page before it projects the GPU
+        // samples. Never race that await with a fire-and-forget ingest.
+        else if (this.active && !this.overview) void this.pull();
       } else this.live.ingest(s, t);
       if (this.active && this.book.live && prev !== this.live.previous) {
         this.monitor.arrival = t;
@@ -138,7 +140,7 @@ export class Session {
     // Replay is immutable. It needs neither the live update clock nor new samples.
     if (!this.book.live) return () => {};
     this.active = true;
-    void this.pull();
+    if (!this.overview) void this.pull();
     let revision = -1,
       last = 0;
     const publish = () => {

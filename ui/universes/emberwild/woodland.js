@@ -264,8 +264,9 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     // distant trees. Continue the crown above it without lifting the forks
     // along the bank or spending extra triangles on invisible sections.
     const crown = max(0, 3.3 + 0.72 * (10 - z) - y - height);
-    const bend = frame ? 0.18 : 0.48 + random() * 0.53;
+    const bend = frame ? 0.24 : 0.54 + random() * 0.66;
     const phase = index * 2.399;
+    const windward = sin(phase * 2.1);
     if (near) contacts?.stamp(x, z, r * 2, r * 1.89, 0.94);
     const tone = timber.clone().lerp(ash, random() * 0.76);
     const pts = [],
@@ -273,7 +274,8 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     for (let j = 0; j <= layers; j++) {
       const t = j / layers,
         p = t * t * 0.64 + t * 0.36;
-      const drift = bend * sin(t * 8.4 + phase) * sin(t * PI);
+      const drift =
+        bend * sin(t * (6.1 + 1.3 * windward) + phase) * sin(t * PI);
       pts.push([
         x + lean * p + drift + r * sin(t * 12) * 0.13,
         y + p * height + crown * max(0, (t - 0.57) / 0.43) ** 2,
@@ -325,7 +327,7 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
           p[2] += sin(angle) * radius;
           path.push(p);
           if (k > 1 && k < 12 && sin(angle) > 0.02 && (frame || k % 2)) {
-            const size = 0.36 + ivy() * 0.51;
+            const size = 0.47 + ivy() * 0.53;
             sprays.push([
               ...p,
               size,
@@ -350,35 +352,29 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     }
     const count = near ? 3 + budget.plants : 2;
     for (let j = 0; j < count; j++) {
-      const start = near ? (frame ? 6 : 4) + (j % 3) : 1 + ((j + index) % 3);
+      // Offset distant crowns vertically to break up the band of bare
+      // trunks seen behind the arch when inspecting a relic.
+      const start = near ? (frame ? 6 : 4) + (j % 3) : 1 + (index % 2) + j * 2;
       const [sx, sy, sz] = pts[start];
       const dx = (j % 2 ? -1 : 1) * (2.3 + random() * 2.3),
         dz = random() * 3.1 - (index < 2 ? 3.05 : 1.55);
-      const h = 0.71 + random() * 2.04;
+      const h = 0.88 + random() * 1.97;
+      const bow = sin(phase + 2.34 * j) * 0.34;
       const path = [
         [sx, sy, sz],
-        [sx + dx * 0.31, sy + h * 0.49, sz + dz * 0.43],
-        [sx + dx * 0.71, sy + h * 0.62, sz + dz * 0.78],
+        [sx + dx * 0.29, sy + h * 0.42 + bow, sz + dz * 0.39 - bow],
+        [sx + dx * 0.69, sy + h * 0.68 + bow * 0.72, sz + dz * 0.74 + bow],
         [sx + dx, sy + h, sz + dz],
       ];
-      // A near bough bends continuously up from its socket. Keep the
-      // distant silhouette inexpensive with the four guide points alone.
-      const limb = near
-        ? new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
-            .getPoints(6)
-            .map((p) => p.toArray())
-        : path;
-      branch(
-        bark,
-        limb,
-        (near
-          ? [0.39, 0.33, 0.28, 0.21, 0.13, 0.06, 0.009]
-          : [0.34, 0.23, 0.107, 0.013]
-        ).map((v) => v * r),
-        near ? 7 : 4,
-        tone,
-        random,
+      // Wind-shaped shoulders blend into finer, upturned tips.
+      const steps = near ? 7 : 5;
+      const limb = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)))
+        .getPoints(steps)
+        .map((p) => p.toArray());
+      const widths = limb.map(
+        (_, i) => r * (0.009 + (near ? 0.36 : 0.31) * (1 - i / steps) ** 1.26),
       );
+      branch(bark, limb, widths, near ? 6 : 4, tone, random);
       const spraysPerLimb = near
         ? 2 + budget.plants
         : 1 + Number(budget.plants > 0);
@@ -388,7 +384,7 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
         const u = (0.59 + 0.41 * foliage()) * (limb.length - 1);
         const n = Math.floor(u);
         const p = limb[n].map((v, i) => v + (limb[n + 1][i] - v) * (u - n));
-        const size = (near ? 0.95 : 1.48) + foliage() * 1.11;
+        const size = (near ? 0.94 : 1.82) + foliage() * 1.04;
         const tilt =
           (k % 2 ? -1 : 1) * (0.68 + foliage() * (index < 2 ? 0.65 : 1.5));
         const shade = [0x7f9444, 0x3d633a, 0x9aab59, 0x467e53][
@@ -448,6 +444,7 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     [2.7, -6.47, 2.76],
     [5.97, -3.14, 2.34],
     [-0.95, -13.3, 3.8],
+    [-10.1, -2.4, 2.69],
   ]) {
     const ground = terrainHeight(x, z);
     contacts?.stamp(x, z, 0.49, 0.45, 0.63);
@@ -461,10 +458,21 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
         [x + 0.71 * dx + 0.13, ground + rise * 0.63, z + dz * 0.87],
         [x + dx, ground + rise, z + dz],
       ];
-      branch(bark, stem, [0.092, 0.064, 0.032, 0.005], 5, ash, sapling);
+      const rod = new T.CatmullRomCurve3(stem.map((p) => new T.Vector3(...p)))
+        .getPoints(6)
+        .map((p) => p.toArray());
+      branch(
+        bark,
+        rod,
+        [0.092, 0.073, 0.058, 0.042, 0.029, 0.016, 0.005],
+        4,
+        ash,
+        sapling,
+      );
       for (let k = 0; k < 3 + budget.plants; k++) {
-        const u = k / (2 + budget.plants);
-        const p = stem[2].map((v, i) => v + (stem[3][i] - v) * u);
+        const u = 3.6 + (2.4 * k) / (2 + budget.plants);
+        const n = min(5, Math.floor(u));
+        const p = rod[n].map((v, i) => v + (rod[n + 1][i] - v) * (u - n));
         const size = 0.79 + sapling() * 0.84;
         sprays.push([
           ...p,
@@ -659,6 +667,15 @@ function undergrowth(
         plant(sedges, u, v, r * (0.52 + rand() * 0.62));
     }
   }
+  // The reverse slope of the brook is visible from the wheel. Stagger
+  // the ferns across its contours rather than in a row on the waterline.
+  for (const [x, z, r] of [
+    [-8.61, -0.12, 1.29],
+    [-9.34, 0.55, 1.53],
+    [-10.62, -0.87, 1.78],
+  ]) {
+    plant(fernbeds, x, z, r);
+  }
   // Low clumps flank the footpath. Taller wet sedges are on the
   // opposite bank, far enough from the working faces of the relics.
   const bankGrowth = seeded(0x374e);
@@ -676,10 +693,16 @@ function undergrowth(
   // New growth behind the ferns and on damp gravel at the water's edge.
   const buds = seeded(0x40ab);
   for (let i = 0; i < 52 + budget.plants * 28; i++) {
-    const x = buds() * 15 - 7.5;
-    const z = i % 3 ? -2.18 - buds() * 7.7 : brook(x) + bank(x) * 1.07;
+    const west = i % 7 === 0;
+    const x = west ? -8.6 - buds() * 3.9 : buds() * 15 - 7.5;
+    const z = west
+      ? 0.36 - buds() * 2.87
+      : i % 3
+        ? -2.18 - buds() * 7.7
+        : brook(x) + bank(x) * 1.07;
     if (hypot(x, z) < 1.64) continue;
-    const r = (z > 0 ? 0.41 : 0.78 + buds() * 1.39) * (0.73 + buds() * 0.36);
+    const r =
+      (!west && z > 0 ? 0.41 : 0.78 + buds() * 1.39) * (0.73 + buds() * 0.36);
     sprays.push([
       x,
       terrainHeight(x, z) - 0.04,
@@ -725,6 +748,7 @@ export function createWoodland(scene, budget, scans) {
       "breeze",
       "life",
       "warmth",
+      "west",
       "haze",
       "socketShade",
       "heartGlow",
@@ -813,6 +837,7 @@ export function createWoodland(scene, budget, scans) {
       uniforms.breeze.value = (data.wind ?? 0) * intensity;
       uniforms.life.value = (data.activity ?? 0) * intensity;
       uniforms.warmth.value = weather.warmth;
+      uniforms.west.value = weather.west ?? 0;
       uniforms.haze.value = weather.fog;
       active =
         pool.motes +

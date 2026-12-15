@@ -7,13 +7,17 @@ import { createRelics } from "./universes/emberwild/relics.js";
 // Capture drawing commands in place of a DOM. No GPU or font claims here.
 function canvas() {
   const words = [];
+  const outlines = [];
   const noop = () => {};
   const ctx = {
     fillText: (text) => words.push(text),
-    strokeText: noop,
+    strokeText(text) {
+      outlines.push({ text, ink: this.strokeStyle, width: this.lineWidth });
+    },
     fillRect: noop,
     clearRect: () => {
       words.length = 0;
+      outlines.length = 0;
     },
     createRadialGradient: () => ({ addColorStop: noop }),
     setTransform: noop,
@@ -25,7 +29,7 @@ function canvas() {
     restore: noop,
     scale: noop,
   };
-  return { words, getContext: () => ctx };
+  return { words, outlines, getContext: () => ctx };
 }
 const frame = () => ({
   motion: false,
@@ -268,6 +272,89 @@ test("Emberwild relics", async (t) => {
       input.journal = true;
       update();
       assert.ok(petals.every((m) => !m.visible));
+      relics.dispose();
+    },
+  );
+  await t.test(
+    "four carved leaves reuse the primary lamp, grain and cutter on publication",
+    () => {
+      const { scene, relics, input, update } = create(1);
+      const row = input.data.relics[0];
+      input.selected = row.id;
+      row.details = Array.from({ length: 4 }, (_, i) => ({
+        key: "power." + i,
+        metric: { ...row.metric, name: "Power " + i, unit: "W" },
+        reading: "1.0 W",
+      }));
+      update();
+      const primary = scene.getObjectByName("cpu inlay");
+      const leaves = scene
+        .getObjectsByProperty("type", "Mesh")
+        .filter(
+          (m) => m.visible && m.material.emissiveMap && !m.userData.relicId,
+        );
+      assert.equal(leaves.length, 4);
+      const grain = primary.material.map.image;
+      assert.equal(grain.data.byteLength, 256 * 256 * 4);
+      assert.ok(
+        grain.data.some((value, i) => i % 4 === 3 && value !== grain.data[3]),
+      );
+      const lamps = scene.getObjectsByProperty("type", "PointLight");
+      const offsets = new Set();
+      const shaders = [primary, ...leaves].map(({ material }) => {
+        assert.equal(material.map, primary.material.map);
+        assert.equal(material.toolpaths, primary.material.toolpaths);
+        assert.ok(material.emissiveMap.premultiplyAlpha);
+        const { outlines } = material.emissiveMap.image;
+        assert.ok(outlines.length >= 3);
+        assert.ok(outlines.every((o) => o.width <= 1.5 && o.ink !== "#000"));
+        const shader = {
+          fragmentShader: T.ShaderLib.standard.fragmentShader,
+          uniforms: {},
+        };
+        material.onBeforeCompile(shader);
+        assert.match(shader.fragmentShader, /perturbNormalArb/);
+        assert.match(shader.fragmentShader, /float pathTime/);
+        assert.ok(
+          lamps.some(
+            (lamp) => lamp.position === shader.uniforms.readingLamp.value,
+          ),
+        );
+        offsets.add(shader.uniforms.stoneOffset.value.toArray().join());
+        return shader;
+      });
+      assert.equal(offsets.size, 5);
+      assert.equal(
+        new Set(shaders.map((s) => s.uniforms.readingLamp.value)).size,
+        1,
+      );
+      for (const leaf of leaves) {
+        const { position } = leaf.geometry.attributes;
+        assert.equal(position.count, 28 * 3 * 6);
+        assert.ok(position.array.every(Number.isFinite));
+        if (leaf !== leaves[0])
+          assert.notDeepEqual(
+            position.array,
+            leaves[0].geometry.attributes.position.array,
+          );
+      }
+      const masks = leaves.map((leaf) => leaf.material.emissiveMap);
+      const versions = masks.map((mask) => mask.version);
+      input.motion = true;
+      input.time = 1;
+      row.details[0].reading = "1.4 W";
+      row.details[0].metric.value = 1.4;
+      update();
+      assert.ok(masks[0].image.words.includes("1.4 W"));
+      assert.equal(shaders[1].uniforms.digits.value[2], 4);
+      assert.equal(shaders[1].uniforms.chiselTime.value, 0);
+      input.time += 0.35;
+      update();
+      assert.equal(shaders[1].uniforms.chiselTime.value, 1);
+      assert.deepEqual(
+        masks.map((mask) => mask.version),
+        [versions[0] + 1, ...versions.slice(1)],
+      );
       relics.dispose();
     },
   );

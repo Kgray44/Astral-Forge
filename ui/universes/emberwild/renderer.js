@@ -12,6 +12,7 @@ import { createRelics } from "./relics.js";
 import { createLandmarks } from "./landmarks.js";
 import { manuscript } from "./manuscript.js";
 import { smooth } from "./bindings.ts";
+import { sameStill } from "./still.ts";
 
 // Low-resolution, analytic sky probe. The open canopy gives copper a broken rim.
 function probe(renderer, sky) {
@@ -181,6 +182,7 @@ export function mount(canvas, input, budget, report, fail) {
     selectionMs = null,
     selectionAt = 0,
     reported = 0,
+    paintedMinute = -1,
     adapt = 1,
     levelTicks = 0,
     weather,
@@ -260,6 +262,15 @@ export function mount(canvas, input, budget, report, fail) {
       input.selected !== value.selected ||
       input.heart !== value.heart;
     const returning = !input.visible && value.visible;
+    // Moving scenes already have a loop. A report or a poll of the same
+    // scene must never restart a still renderer. Keep callbacks fresh either way.
+    const p = value.preferences;
+    const redraw =
+      returning ||
+      (value.motion && p.animation && cadence(p) > 0) ||
+      (p.hour === "Local time" &&
+        Math.floor(Date.now() / 60000) !== paintedMinute) ||
+      !sameStill(input, value);
     input = value;
     if (!value.visible) {
       cancelAnimationFrame(request);
@@ -272,7 +283,7 @@ export function mount(canvas, input, budget, report, fail) {
         data = undefined;
         intervals.length = 0;
       }
-      invalidate();
+      if (redraw) invalidate();
     }
   }
 
@@ -400,11 +411,12 @@ export function mount(canvas, input, budget, report, fail) {
     const p = input.preferences;
     const now = new Date(),
       goal = atmosphere(p, now.getHours() + now.getMinutes() / 60, elapsed);
+    paintedMinute = Math.floor(now.getTime() / 60000);
     if (!weather || !motion) weather = goal;
     else
       for (const k in goal)
         weather[k] += (goal[k] - weather[k]) * (1 - Math.exp(-dt * 2));
-    const { sun: day, warmth: w, rain, snow, light, fog } = weather;
+    const { sun: day, warmth: w, west, rain, snow, light, fog } = weather;
     scene.background
       .set(0x101f3b)
       .lerp(tint.set(0xc3e3ea), day)
@@ -422,7 +434,9 @@ export function mount(canvas, input, budget, report, fail) {
       .lerp(tint.set(0xfff8df), Math.min(1, day * 2))
       .lerp(tint.set(0xffae58), w * 0.75);
     sun.intensity = (0.48 + day * 3.3 + w * 0.88) * (1 - rain * 0.73) * light;
-    sun.position.set(-6 - w * 4, 5 + day * 8, -4 + day * 2);
+    // Move the key light with the break in the canopy. Sunset throws
+    // longer shadows across the stream from the opposite bank.
+    sun.position.set((west - 0.5) * 18, 4 + day * 9, -4 + day * 2);
     const r = p.shadowRange;
     if (sun.shadow.camera.right !== r) {
       Object.assign(sun.shadow.camera, {

@@ -57,6 +57,7 @@ import { useParallax } from "./parallax";
 import { Gallery, usePresentation } from "./universes/Gallery";
 import { Diagnostics } from "./universes/Diagnostics";
 import { Windrose } from "./universes/emberwild/Windrose";
+import { RiverIndex } from "./universes/emberwild/RiverIndex";
 import { Experience } from "./universes/emberwild/Experience";
 import { initial } from "./universes/emberwild/Stage";
 import { bind, identity } from "./universes/emberwild/bindings";
@@ -143,10 +144,15 @@ function useFeed(session: Session) {
         // The projection is view-only. Keep the original snapshot and its
         // History keys intact, including the inactive NVML metrics.
         let view: GraphicsView | undefined;
-        if (session.overview && next.observation && !next.paused) {
+        if (
+          session.overview &&
+          session.book.live &&
+          next.observation &&
+          !next.paused
+        ) {
           await session.pull();
           if (!active || suspended || minimized || document.hidden) return;
-          if (session.overview && !session.pending)
+          if (session.overview && session.book.live && !session.pending)
             view = graphicsView(
               session.live,
               session.stream,
@@ -422,6 +428,12 @@ function App() {
     openSettings((v) => v + 1);
     go(2);
   }
+  function register() {
+    openSettings(0);
+    setPowerLane(undefined);
+    unfold(true);
+    go(2);
+  }
   const capabilities = useSource(s, state, error);
   const film = useIgnition(
     capabilities,
@@ -446,7 +458,7 @@ function App() {
   const overview =
     visible &&
     !film.opening &&
-    page !== 2 &&
+    (page !== 2 || wild) &&
     (graphicsMode ||
       gpuFocus ||
       (wild &&
@@ -460,7 +472,7 @@ function App() {
   const [, refresh] = useState(0);
   const now = performance.now();
   const gpu =
-    overview && live && graphics
+    overview && live && session.book.live && graphics
       ? now < graphics.expires
         ? graphics
         : graphicsView(session.live, session.stream, now)
@@ -570,6 +582,7 @@ function App() {
     const back = (e: KeyboardEvent) => {
       if (
         e.key === "Escape" &&
+        !e.defaultPrevented &&
         !film.opening &&
         !document.querySelector("dialog[open]")
       ) {
@@ -785,6 +798,7 @@ function App() {
               {...{ stage, notify, change, title, go, inspect, observation }}
               study={study}
               unfold={unfold}
+              register={register}
               graphics={gpu}
               model={selected === focus ? model : undefined}
               powerLane={(key) => {
@@ -844,9 +858,13 @@ function App() {
             />
           ) : page === 2 ? (
             <Explorer
+              navigation={wild ? RiverIndex : undefined}
               powerLane={powerLane}
               observationRequest={request}
-              {...{ session, visible, animate, inspect }}
+              visible={
+                visible && (!wild || study || p.folio || !!stage.failure)
+              }
+              {...{ session, animate, inspect }}
             />
           ) : wild ? null : (
             <div className="camera">

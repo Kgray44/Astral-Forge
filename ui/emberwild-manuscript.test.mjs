@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PerspectiveCamera, Vector3, Euler } from "three";
-import { projection } from "./universes/emberwild/manuscript.js";
+import {
+  bookmark,
+  ferrules,
+  projection,
+} from "./universes/emberwild/manuscript.js";
 
 test("Ink on a lifted object shares the projection of the model at all window sizes", () => {
   for (const [width, height] of [
@@ -46,4 +50,23 @@ test("Ink on a lifted object shares the projection of the model at all window si
       }
     }
   }
+});
+
+test("Rolled corners and split cloth form finite relief inside the binding", () => {
+  const plates = ferrules(),
+    tail = bookmark();
+  for (const g of [plates, tail]) {
+    g.computeBoundingBox();
+    assert.ok(g.boundingBox.min.z < -0.03);
+    assert.ok(g.boundingBox.max.z - g.boundingBox.min.z > 0.045);
+    assert.ok(g.attributes.position.array.every(Number.isFinite));
+    assert.ok(g.attributes.normal.array.every(Number.isFinite));
+    assert.ok((g.index?.count ?? g.attributes.position.count) / 3 < 1700);
+  }
+  assert.ok(plates.boundingBox.max.z > 0);
+  assert.ok(
+    plates.boundingBox.min.x < -0.52 && plates.boundingBox.max.x > 0.52,
+  );
+  assert.ok(tail.boundingBox.min.y < -0.62);
+  assert.equal(tail.attributes.color.count, tail.attributes.position.count);
 });

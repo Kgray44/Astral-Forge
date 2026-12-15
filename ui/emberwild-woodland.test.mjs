@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { Batch, branch, seeded } from "./universes/emberwild/woodlandForms.js";
+import {
+  Batch,
+  branch,
+  seeded,
+  shoot,
+  fern,
+  tussock,
+} from "./universes/emberwild/woodlandForms.js";
 import { createWoodland, level } from "./universes/emberwild/woodland.js";
 import { grove, shelf } from "./universes/emberwild/relics.js";
 
@@ -36,6 +43,35 @@ test("Footings stay on the dry apron and the stream clears the workbench", () =>
 test("Distant slopes stay below the middle canopy at coarse spacing", () => {
   for (let z = -40; z <= -8; z += 2)
     for (let x = -26; x <= 26; x += 2) assert.ok(level(x, z) < 3.3);
+});
+
+test("Leaf strips keep nonzero area and bounded instance costs", () => {
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3();
+  for (const tier of [0, 1, 2, 3]) {
+    const rand = seeded(780 + tier);
+    for (const [geometry, limit] of [
+      [shoot(tier, rand), 12 * (tier + 3)],
+      [fern(tier, rand), 10 * (tier + 5) * (tier + 4)],
+      [tussock(rand), 30],
+    ]) {
+      try {
+        const { position, uv } = geometry.attributes;
+        const index = geometry.index.array;
+        assert.ok(index.length > 0 && index.length <= limit * 3);
+        assert.ok(uv.array.every((v) => v >= 0 && v <= 1));
+        for (let i = 0; i < index.length; i += 3) {
+          a.fromBufferAttribute(position, index[i]);
+          b.fromBufferAttribute(position, index[i + 1]).sub(a);
+          c.fromBufferAttribute(position, index[i + 2]).sub(a);
+          assert.ok(b.cross(c).lengthSq() > 1e-14);
+        }
+      } finally {
+        geometry.dispose();
+      }
+    }
+  }
 });
 
 test("Bark wraps with continuous lighting normals", () => {

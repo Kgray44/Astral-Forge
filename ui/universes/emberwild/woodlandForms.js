@@ -59,6 +59,8 @@ export function branch(batch, path, radii, sides, color, rand) {
     axis = new T.Vector3(),
     other = new T.Vector3();
   const flutes = Array.from({ length: sides }, () => 0.77 + 0.34 * rand());
+  const trunk = radii[0] > 0.47;
+  const grainPhase = flutes[0] * 13;
   let distance = 0;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
@@ -73,12 +75,19 @@ export function branch(batch, path, radii, sides, color, rand) {
     const start = batch.xyz.length / 3;
     batch.seams.push([start, start + sides]);
     for (let j = 0; j <= sides; j++) {
-      const a = (2 * PI * j) / sides + 0.078 * i;
-      const f = flutes[j % sides];
+      const angle = (2 * PI * j) / sides;
+      const a = angle + 0.047 * i + 0.093 * sin(i * 0.82 + grainPhase);
+      // Long ridges fork and drift with the trunk. Preserve the seam
+      // position through the full turn and soften narrow branch joints.
+      const ridge = sin(3 * a + 0.64 * i + grainPhase) * cos(2 * a - 0.33 * i);
+      const f =
+        0.95 +
+        (flutes[j % sides] - 0.94) * (trunk ? 0.63 : 0.4) +
+        (trunk ? 0.113 : 0.047) * ridge;
       const r =
         radii[i] *
         f *
-        (0.955 + (j === 0 || j === sides ? seam : rand()) * 0.09);
+        (0.977 + (j === 0 || j === sides ? seam : rand()) * 0.046);
       const dx = r * cos(a),
         dz = r * sin(a);
       const idx = batch.vertex(
@@ -86,10 +95,10 @@ export function branch(batch, path, radii, sides, color, rand) {
         p.y + axis.y * dx + other.y * dz,
         p.z + axis.z * dx + other.z * dz,
         color,
-        (0.66 + 1.11 * (f - 0.77)) * (i === 0 ? 0.48 : 1),
+        (0.87 + 0.94 * (f - 0.95)) * (i === 0 ? 0.48 : 1),
         (j / sides) * Math.max(1, Math.round(radii[0] * 3.3)) +
-          0.025 * sin(i * 0.79),
-        distance * 0.69 + 0.022 * cos(a * 2),
+          0.037 * sin(i * 0.84 + angle + grainPhase),
+        distance * 0.76 + 0.053 * cos(a * 2 + grainPhase),
       );
       if (i && j) batch.quad(idx - sides - 2, idx - 1, idx, idx - sides - 1);
     }
@@ -210,61 +219,73 @@ export function boulder(detail, random) {
   return geo;
 }
 
-// Two branching stems with folded, individually angled blades. The two
-// faces meet at the midrib, so leaves still have depth at a grazing angle.
+// Each leaf is a bent strip. Offset shoulders, a raised back and a
+// curling point give it a silhouette even when viewed from the side.
+// u is the distance across the blade, v follows the midrib.
+function blade(batch, color, light, root, reach, width, curl, twist) {
+  const [x, y, z] = root;
+  const [dx, dy, dz] = reach;
+  const span = Math.hypot(dx, dz);
+  const wx = (-dz * width) / span,
+    wz = (dx * width) / span;
+  const foot = batch.vertex(x, y, z, color, light * 0.53, 0.5, 0);
+  for (const t of [0.28, 0.64]) {
+    for (const sign of [-1, 1]) {
+      const s = t + sign * (t < 0.5 ? 0.043 : -0.024);
+      const edge = sign * (t < 0.5 ? 0.95 : 0.79);
+      batch.vertex(
+        x + dx * s + wx * edge,
+        y + dy * s + curl * 4 * s * (1 - s) + edge * twist,
+        z + dz * s + wz * edge,
+        color,
+        light * (0.85 + 0.34 * s + 0.086 * sign),
+        0.5 + edge * 0.5,
+        s,
+      );
+    }
+  }
+  const tip = batch.vertex(x + dx, y + dy, z + dz, color, light * 1.14, 0.5, 1);
+  batch.indices.push(foot, foot + 2, foot + 1);
+  batch.quad(foot + 1, foot + 2, foot + 4, foot + 3);
+  batch.indices.push(foot + 3, foot + 4, tip);
+}
+
+// Alternate leaves around two asymmetrical twigs. Spending four faces
+// on one leaf keeps the old cost of two diamond-shaped leaves per node.
 export function shoot(tier, rand) {
   const batch = new Batch();
-  const twig = new T.Color(0x786441);
-  const blade = new T.Color(0xffffff);
+  const twig = new T.Color(0x796341);
+  const color = new T.Color(0xffffff);
   const nodes = 3 + tier;
   for (const fork of [-1, 1]) {
     let previous;
+    const phase = rand() * PI;
     for (let j = 0; j <= nodes; j++) {
-      const s = j / nodes;
-      const x = fork * 0.19 * s * s;
-      const y = s * (fork < 0 ? 0.81 : 0.7);
-      const z = fork * 0.073 * sin(s * 4.2);
-      const radius = 0.008 - 0.005 * s;
+      const t = j / nodes;
+      const x = fork * (0.235 * t * t + 0.038 * sin(t * 5.2));
+      const y = t * (fork < 0 ? 0.77 : 0.67);
+      const z = fork * 0.113 * sin(t * 3.76);
+      const radius = 0.008 - 0.006 * t;
       const stem = batch.vertex(x - radius, y, z, twig, 0.56, 0, 0);
       batch.vertex(x + radius, y, z, twig, 0.79, 1, 0);
-      if (!j) {
-        previous = stem;
-        continue;
-      }
-      batch.quad(previous, previous + 1, stem + 1, stem);
-      previous = stem;
-      for (const side of [-1, 1]) {
-        const a = fork * 1.17 + j * 1.46 + rand() * 0.43;
-        const dx = side * cos(a),
-          dz = side * sin(a);
-        const len = 0.12 + rand() * 0.105;
-        const height = 0.055 + 0.094 * rand();
-        const c = (0.4 + 0.52 * s) * (0.78 + 0.66 * rand());
-        const base = batch.vertex(x, y, z, blade, c * 0.74, 0.5, 0);
-        batch.vertex(
-          x + dx * len,
-          y + height,
-          z + dz * len,
-          blade,
-          c * 1.52,
-          0.5,
-          1,
+      if (j) {
+        batch.quad(previous, previous + 1, stem + 1, stem);
+        const angle = phase + j * 2.4 + rand() * 0.31;
+        const length = (0.19 + rand() * 0.103) * (1.12 - 0.28 * t);
+        const lift = 0.012 + rand() * 0.093 + 0.038 * t;
+        const gain = (0.47 + 0.42 * t) * (0.81 + 0.39 * rand());
+        blade(
+          batch,
+          color,
+          gain,
+          [x, y, z],
+          [cos(angle) * length, lift, sin(angle) * length],
+          length * (0.278 + 0.085 * rand()),
+          length * (0.092 + 0.16 * rand()),
+          length * (rand() - 0.5) * 0.27,
         );
-        for (const k of [-1, 1]) {
-          const half = len * (0.48 + 0.08 * k);
-          const width = len * k * 0.225;
-          batch.vertex(
-            x + dx * half - dz * width,
-            y + height * 0.45 - 0.023 + k * len * 0.062,
-            z + dz * half + dx * width,
-            blade,
-            c * (1.04 + k * 0.18),
-            0.5 + 0.5 * k,
-            0.45,
-          );
-        }
-        batch.indices.push(base, base + 3, base + 1, base, base + 1, base + 2);
       }
+      previous = stem;
     }
   }
   return batch.geometry();
@@ -273,107 +294,109 @@ export function shoot(tier, rand) {
 export function fern(detail, rand) {
   const batch = new Batch();
   const fronds = 5 + detail;
-  const teeth = 6 + detail * 2;
-  const stem = new T.Color(0x99ae54);
+  const teeth = 4 + detail;
+  const stem = new T.Color(0x72853d);
   const color = new T.Color();
   for (let j = 0; j < fronds; j++) {
-    const a = (TAU * j) / fronds + rand() * 0.39;
-    const dx = cos(a),
-      dz = sin(a);
-    const reach = 0.52 + rand() * 0.48;
-    const rise = 0.48 + rand() * 0.33;
+    const angle = (TAU * j) / fronds + rand() * 0.47;
+    const reach = 0.52 + rand() * 0.43;
+    const rise = 0.42 + rand() * 0.31;
+    const curve = (rand() - 0.5) * 0.54;
     color.setHSL(
-      0.219 + rand() * 0.079,
+      0.215 + rand() * 0.076,
       0.32 + rand() * 0.16,
-      0.224 + rand() * 0.093,
+      0.217 + rand() * 0.079,
       T.SRGBColorSpace,
     );
+    let previous;
     for (let k = 0; k <= teeth; k++) {
       const t = k / teeth;
-      const x = reach * dx * t,
-        z = reach * dz * t,
-        y = rise * sin(t * (2.11 + 0.49 * reach));
-      const r = 0.014 - 0.011 * t;
-      const light = 0.24 + 1.21 * t;
-      const i = batch.vertex(x - dz * r, y, z + dx * r, stem, light, 0, t);
+      const dx = cos(angle + curve * t),
+        dz = sin(angle + curve * t);
+      const x = dx * reach * t,
+        z = dz * reach * t;
+      const y = rise * sin(t * (2.03 + 0.64 * reach));
+      const r = 0.013 - 0.01 * t;
+      const light = 0.26 + 1.02 * t;
+      const start = batch.vertex(x - dz * r, y, z + dx * r, stem, light, 0, t);
       batch.vertex(x + dz * r, y, z - dx * r, stem, light, 1, t);
-      if (!k) continue;
-      batch.quad(i - 2, i, i + 1, i - 1);
-      for (const sign of [-1, 1]) {
-        const len =
-          sign * (0.035 + 0.175 * sin(PI * t)) * (0.84 + rand() * 0.27);
-        const mid = k === teeth ? 0.135 : 0.085;
-        const fall = (rand() - 0.61) * 0.077;
-        const width = (0.016 + 0.032 * sin(t * PI)) * (1 - detail * 0.076);
-        const tip = batch.vertex(
-          x + dz * len + dx * mid,
-          y + fall,
-          z - dx * len + dz * mid,
-          color,
-          light * 1.37,
-          0.5,
-          1,
-        );
-        for (const side of [-1, 1]) {
-          const m = mid * 0.5 + side * width;
-          batch.vertex(
-            x + dz * len * 0.43 + dx * m,
-            y + 0.028 + fall * 0.42,
-            z - dx * len * 0.43 + dz * m,
+      if (k) {
+        batch.quad(previous, start, start + 1, previous + 1);
+        for (const sign of [-1, 1]) {
+          const len =
+            sign * (0.041 + 0.184 * sin(PI * t)) * (0.84 + rand() * 0.27);
+          const run = k === teeth ? 0.113 : 0.086;
+          const width = (0.023 + 0.047 * sin(t * PI)) * (1 - detail * 0.094);
+          blade(
+            batch,
             color,
             light,
-            0.5 + side * 0.5,
-            0.5,
+            [x, y, z],
+            [
+              dz * len + dx * run,
+              (rand() - 0.64) * 0.082,
+              dx * -len + dz * run,
+            ],
+            width,
+            0.016 + rand() * 0.018,
+            sign * 0.015,
           );
         }
-        if (sign > 0) batch.quad(i, tip + 1, tip, tip + 2);
-        else batch.quad(i, tip + 2, tip, tip + 1);
       }
+      previous = start;
     }
   }
   return batch.geometry();
 }
 
+// Taper from an upright base into an outward arch at the tip.
 export function tussock(rand) {
   const batch = new Batch();
-  const c = new T.Color();
-  for (let j = 0; j < 10; j++) {
-    const a = rand() * TAU,
-      dx = cos(a),
-      dz = sin(a);
-    const x = dx * rand() * 0.21,
-      z = dz * rand() * 0.21;
-    const h = 0.2 + rand() * 0.61,
-      r = 0.008 + rand() * 0.019;
-    c.setHSL(
-      0.17 + rand() * 0.11,
-      0.38,
-      0.19 + rand() * 0.14,
+  const color = new T.Color();
+  for (let j = 0; j < 6; j++) {
+    const angle = j * 2.4 + rand() * 0.39;
+    const dx = cos(angle),
+      dz = sin(angle);
+    const base = rand() * 0.14;
+    const height = 0.23 + rand() * 0.45;
+    const reach = 0.19 + rand() * 0.29;
+    const width = 0.014 + rand() * 0.024;
+    color.setHSL(
+      0.188 + rand() * 0.094,
+      0.36,
+      0.225 + rand() * 0.112,
       T.SRGBColorSpace,
     );
-    const p = batch.vertex(x - dz * r, 0, z + dx * r, c, 0.17, 0, 0);
-    batch.vertex(x + dz * r, 0, z - dx * r, c, 0.17, 1, 0);
-    batch.vertex(
-      x + dx * 0.09 + dz * r * 0.63,
-      h * 0.71,
-      z + dz * 0.09 - dx * r * 0.63,
-      c,
-      0.9,
-      1,
-      0.5,
-    );
-    batch.vertex(
-      x + dx * 0.09 - dz * r * 0.63,
-      h * 0.71,
-      z + dz * 0.09 + dx * r * 0.63,
-      c,
-      0.9,
-      0,
-      0.5,
-    );
-    batch.vertex(x + dx * 0.28, h, z + dz * 0.28, c, 1.5, 0.5, 1);
-    batch.quad(p, p + 1, p + 2, p + 3);
-    batch.indices.push(p + 2, p + 4, p + 3);
+    let previous;
+    for (const t of [0, 0.36, 0.71, 1]) {
+      const r = width * (1 - t * t);
+      const d = base + reach * t * t;
+      const y = height * sin(t * 2.13);
+      const i = batch.vertex(
+        dx * d - dz * r,
+        y,
+        dz * d + dx * r,
+        color,
+        0.19 + t,
+        0.5 - 0.5 * (1 - t * t),
+        t,
+      );
+      if (t === 1) {
+        batch.indices.push(previous, previous + 1, i);
+      } else {
+        batch.vertex(
+          dx * d + dz * r,
+          y,
+          dz * d - dx * r,
+          color,
+          0.21 + 1.08 * t,
+          0.5 + 0.5 * (1 - t * t),
+          t,
+        );
+        if (t) batch.quad(previous, previous + 1, i + 1, i);
+      }
+      previous = i;
+    }
   }
   return batch.geometry();
 }

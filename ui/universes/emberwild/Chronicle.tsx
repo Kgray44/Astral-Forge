@@ -10,6 +10,7 @@ import "./chronicle.css";
 
 type Book = {
   id: string;
+  referenceKey: string;
   controls: ReactNode;
   graphics: boolean;
   message?: string;
@@ -307,6 +308,7 @@ export function Chronicle(book: Book) {
     index,
     scrub,
     reference,
+    referenceKey,
     pin,
     end,
     metric,
@@ -318,7 +320,8 @@ export function Chronicle(book: Book) {
   );
   const current = points[index];
   const warning = recordedWarning(id, current?.metric);
-  const delta = reference && current && comparePoint(reference, id, current);
+  const delta =
+    reference && current && comparePoint(reference, referenceKey, current);
   const gaps = points.flatMap((p, i) => (p.gap ? [i] : []));
   const nextGap = gaps.find((i) => i > index) ?? gaps[0];
   return (
@@ -380,9 +383,13 @@ export function Chronicle(book: Book) {
             <div className="ew-bookmarks">
               <button
                 disabled={
-                  comparePoint({ key: id, point: current }, id, current) == null
+                  comparePoint(
+                    { key: referenceKey, point: current },
+                    referenceKey,
+                    current,
+                  ) == null
                 }
-                onClick={() => pin({ key: id, point: current })}
+                onClick={() => pin({ key: referenceKey, point: current })}
               >
                 <svg viewBox="0 0 26 37" aria-hidden="true">
                   <path d="M1 1H25L24 36 13 28 2 36Z" fill="currentColor" />

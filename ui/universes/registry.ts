@@ -242,10 +242,10 @@ export function atmosphere(
   seconds: number,
 ): Weather {
   const presets = [
-    [0.62, 0.86],
-    [1, 0.12],
-    [0.41, 1],
-    [0, 0],
+    [0.62, 0.86, 0],
+    [1, 0.12, 0.5],
+    [0.41, 1, 1],
+    [0, 0, 0.4],
   ] as const;
   const phase =
     p.hour === "Local time"
@@ -255,11 +255,12 @@ export function atmosphere(
         : hours.indexOf(p.hour);
   const at = Math.floor(phase),
     f = phase - at;
-  const blend = (i: 0 | 1) =>
+  const blend = (i: 0 | 1 | 2) =>
     presets[at][i] + (presets[(at + 1) % 4][i] - presets[at][i]) * f;
   return {
     sun: blend(0),
     warmth: blend(1),
+    west: blend(2),
     rain: +p.rain,
     autumn: +(p.season === "Autumn"),
     snow: +(p.season === "Winter"),

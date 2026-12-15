@@ -803,7 +803,6 @@
 }
 .ew-line,
 .ew-pages,
-.ew-rubrics,
 .ew-pair {
   display: flex;
   align-items: center;
@@ -819,16 +818,6 @@
 .ew-line :is(b, button) {
   flex-shrink: 0;
   max-width: 46%;
-}
-.ew-rubrics {
-  border-block: 1px solid var(--line);
-  margin-bottom: 0.65em;
-}
-.ew-rubrics button + button:before {
-  content: "✦";
-  color: #9c5a2b;
-  font-size: 0.65em;
-  margin-right: 0.5em;
 }
 .ew-day {
   display: block;
@@ -991,30 +980,13 @@
   background: linear-gradient(90deg, #ae562321, transparent);
   color: #872f13;
 }
-.app.native.emberwild .explorer .workspace {
-  justify-content: center;
-  margin: 0 auto 0.4em;
-  border: 0;
-  gap: 0.24em;
-}
-.app.native.emberwild .explorer .workspace button {
-  font: italic 1.18em var(--leaf);
-  padding: 0.3em 0.62em;
-  border: none;
-}
 .app.native.emberwild .explorer button[aria-pressed="true"] {
   color: #842809;
   text-decoration: underline;
   text-underline-offset: 5px;
   background: none;
 }
-.app.native.emberwild .explorer .workspace button[aria-pressed="true"]:before {
-  content: "";
-  width: 0.45em;
-  height: 0.45em;
-  transform: rotate(45deg);
-  background: #903716;
-}
+
 .app.native.emberwild .explorer :is(.catalog-body, .split) {
   display: block;
   height: auto;
@@ -1094,6 +1066,12 @@
   text-decoration: underline;
   text-underline-offset: 0.3em;
 }
+.app.native.emberwild.ew-contrast[data-manuscript]
+  .ew-view:not(.ew-folio)
+  :is(.ew-shop, .ew-ledger),
+.app.native.emberwild.ew-contrast[data-manuscript]
+  .ew-view:not(.ew-folio)
+  ~ :is(.explorer, .ew-codex),
 .app.native.emberwild.ew-contrast
   :is(.ew-ledger, .ew-shop, .ew-index, .explorer, .ew-codex) {
   background: #fff1cb;

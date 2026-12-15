@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Reference } from "./universes/emberwild/chapters";
 import { Chronicle } from "./universes/emberwild/Chronicle";
-import { graphicsQuery } from "./graphicsHistory";
+import { graphicsQuery, retainedWindow, type CommittedWindow } from "./graphicsHistory";
 import type { GraphicsLane } from "./graphics";
 import type { EpochPage } from "./explorer/stream";
 import { invoke } from "@tauri-apps/api/core";
@@ -36,7 +36,7 @@ export function Archive({
 }) {
   const [end, seek] = useState(Date.now);
   const [span, setSpan] = useState(60000);
-  const [data, set] = useState<History & { message?: string }>();
+  const [saved, set] = useState<CommittedWindow>();
   const query = graphicsMode
     ? graphicsQuery(lanes?.[id], activeRun)
     : undefined;
@@ -53,14 +53,32 @@ export function Archive({
   }
   if (lanes?.gpuWatts) options.gpuWatts = lanes.gpuWatts.metric;
   const [error, fail] = useState("");
-  const [index, scrub] = useState(0);
   const [reference, pin] = useState<Reference>();
   const start = end - span;
+  const run = graphics ? activeRun : undefined;
+  const target = { id, start, end, run, key: query?.key };
+  const result = retainedWindow(saved, target);
+  const data = result?.data;
+  const index = result?.index ?? 0;
+  const scrub = (index: number) => {
+    if (result) set({ ...result, index });
+  };
+  const waiting = graphics && !query;
+  const retained = waiting && !!data;
+  const recorded = data?.points[index]?.metric;
+  if (retained && recorded) options[id] = recorded;
+  const message = [
+    retained && "Recorded Graphics window only. The live reading is unavailable.",
+    data?.message,
+  ].filter(Boolean).join(" ");
   useEffect(() => {
-    let valid = true;
-    set(undefined);
+    if (result) return;
     fail("");
-    if (graphics && !query) return;
+    // Never restore an older adapter after observing a replacement, even
+    // if the new projection disappears before its Echo request completes.
+    if (run !== "") set(undefined);
+    if (waiting) return;
+    let valid = true;
     const request = query
       ? invoke<EpochPage>("echo_series", {
           provider: query.provider,
@@ -72,8 +90,7 @@ export function Archive({
     request.then(
       (h) => {
         if (valid) {
-          set(h);
-          scrub(Math.max(0, h.points.length - 1));
+          set({ ...target, data: h, index: Math.max(0, h.points.length - 1) });
         }
       },
       (e) => {
@@ -83,7 +100,7 @@ export function Archive({
     return () => {
       valid = false;
     };
-  }, [start, end, id, graphics, query?.key]);
+  }, [start, end, id, run, query?.key, waiting, !!result]);
   const points = data?.points ?? [];
   const current = points[index];
   useEffect(() => {
@@ -169,9 +186,9 @@ export function Archive({
     </>
   );
   const empty =
-    graphics && !query ? (
+    waiting && !data ? (
       <p>Waiting for a current Graphics reading to identify the device.</p>
-    ) : error ? (
+    ) : !data && error ? (
       <p role="alert">{error}</p>
     ) : !data ? (
       <p>Reading local history…</p>
@@ -196,6 +213,7 @@ export function Archive({
             empty,
             partial,
             id,
+            referenceKey: result?.key ? JSON.stringify([id, result.key]) : id,
             graphics,
             start,
             end,
@@ -211,7 +229,7 @@ export function Archive({
             low,
             high,
           }}
-          message={data?.message}
+          message={message}
         />
       </div>
     );
@@ -226,7 +244,7 @@ export function Archive({
       <h2>
         {metric?.name} <small>{metric?.unit}</small>
       </h2>
-      {data?.message && <p role="status">{data.message}</p>}
+      {message && <p role="status">{message}</p>}
       {empty ?? (
         <>
           <div className="graph">
