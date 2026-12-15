@@ -57,7 +57,35 @@ window.addEventListener("DOMContentLoaded", async () => {
     choices[1].click();
     choices[3].click();
     await wait("depth", () => el(".spatial-ui .sun.shell .equator"));
+    // Pointer travel should move the raised instruments without tilting the
+    // engraved rings. Exercise both centerpieces in the actual WebView.
+    async function checkDeck() {
+      const deck = el(".platform");
+      const plane = deck.closest(".space");
+      const projector = deck.querySelector(".projector");
+      if (deck.querySelector("linearGradient,radialGradient,filter,[fill^='url'],[stroke^='url']") ||
+          getComputedStyle(deck).maskImage !== "none" ||
+          getComputedStyle(projector).filter !== "none" ||
+          getComputedStyle(el(".equator")).filter !== "none" ||
+          getComputedStyle(el(".sun .ring.far")).maskImage !== "none")
+        throw Error("unstable platform paint");
+      // Ignore the one-time camera move on entering Spatial.
+      await Promise.allSettled(plane.getAnimations().filter(a => a.transitionProperty === 'transform').map(a => a.finished));
+      const fixed = getComputedStyle(plane).transform;
+      for (const x of [.12, .88, .5]) {
+        window.dispatchEvent(new PointerEvent("pointermove", {
+          pointerType: "mouse", clientX: innerWidth*x, clientY: innerHeight*(1-x)
+        }));
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (fixed !== getComputedStyle(plane).transform ||
+            deck !== el(".platform") || projector !== el(".projector"))
+          throw Error("ring plane shifted during parallax");
+      }
+    }
+    await checkDeck();
     choices[0].click();
+    await wait("spatial-starforge", () => !el(".sun.shell") && el(".projector"));
+    await checkDeck();
     choices[2].click();
     click('[aria-label="Close settings"]');
     await wait("starforge", () => !el(".spatial-ui,.shell") && el(".arrival"));

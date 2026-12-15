@@ -6,7 +6,7 @@ export function useParallax(active: boolean) {
   useEffect(() => {
     if (!active) return;
     const targets = document.querySelectorAll<HTMLElement>(
-      ".spatial-ui .space, .spatial-ui aside, .spatial-ui .strip, .spatial-ui nav"
+      ".spatial-ui .sun, .spatial-ui .node, .spatial-ui aside, .spatial-ui .strip, .spatial-ui nav"
     );
     let raf = 0, x = 0, y = 0;
     function update() {

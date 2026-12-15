@@ -432,7 +432,7 @@ function App() {
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
   }, [!!film.opening]);
-  useParallax(film.depth && animate && page < 2);
+  useParallax(film.depth && animate && !flat && page < 2);
   function explore(node: Node) {
     choose(node);
     focusDrive("");

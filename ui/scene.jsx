@@ -464,11 +464,11 @@ function Topology({
             {depth && (
               <svg viewBox="-80 -80 160 160" className="equator" aria-hidden="true">
                 <g transform="rotate(-19)" fill="none" stroke="#8bddff">
+                  <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth="4" opacity=".12" />
                   <path d="M-67 0a67 17 0 0 0 134 0" strokeWidth="1.15" />
-                  <path d="M-69 0a69 19 0 0 0 138 0" strokeWidth=".6" opacity=".72" />
-                  <path d="M-72 0a72 22 0 0 0 144 0" strokeDasharray=".45 3" />
-                  <circle cx="-43" cy="13" r="1.1" fill="white" />
-                  <circle cx="58" cy="8.6" r=".65" fill="white" />
+                  <path d="M-70 0a70 20 0 0 0 140 0" strokeWidth=".8" opacity=".56" />
+                  <circle cx="-43" cy="13" r="1.1" fill="#acf1ff" />
+                  <circle cx="58" cy="8.6" r=".8" fill="#acf1ff" />
                 </g>
               </svg>
             )}

@@ -164,18 +164,20 @@
 .spatial-ui .camera { perspective: 1350px; }
 .spatial-ui .space:not(.flat) {
   perspective: 1130px;
-  transform: rotateX(calc(7deg - var(--lift,0) * 6deg)) rotateY(calc(var(--pan,0) * 7deg)) scale(.95);
+  /* Keep the engraved plane still. Moving its perspective on every pointer
+     event resamples hundreds of tick marks, especially at fractional DPI. */
+  transform: rotateX(7deg) scale(.95);
   transition: transform .45s ease-out;
 }
 .spatial-ui .space.focus:not(.flat) {
-  transform: rotateX(calc(4deg - var(--lift,0) * 4deg)) rotateY(calc(var(--pan,0) * 5deg)) scale(.978);
+  transform: rotateX(4deg) scale(.978);
 }
-.spatial-ui .platform {
+.native.spatial-ui .platform {
   stroke: none;
-  mask-image: linear-gradient(transparent, black 16%, black 97%, transparent);
+  isolation: isolate;
 }
+.spatial-ui .channelCable { transition: opacity .4s ease; }
 .spatial-ui .space:not(.flat) .node > * { pointer-events: none; }
-.spatial-ui .projector { filter: drop-shadow(0 0 6px #35c3ff); }
 .spatial-ui .spark { top: 58.3333%; }
 .spatial-ui .space:not(.flat) .sun {
   top: 33%;
@@ -209,7 +211,8 @@
   gap: 13px;
   text-shadow: 0 2px 3px black, 0 0 8px #010514;
   transform-style: preserve-3d;
-  transition: transform .36s var(--ease);
+  translate: calc(var(--pan,0) * var(--size) * -7px) calc(var(--lift,0) * var(--size) * -5px);
+  transition: transform .36s var(--ease), translate .42s ease-out;
 }
 .spatial-ui .space:not(.flat) .node:is(:hover,:focus-visible,[aria-pressed=true]) {
   transform: translate(-50%, -50%) scale(var(--size)) perspective(400px) rotateY(calc(var(--yaw) * .4)) translateZ(26px);
@@ -223,16 +226,28 @@
 }
 .spatial-ui .space:not(.flat) .node span { transform: translateZ(8px); }
 .spatial-ui .space:not(.flat) .node b { font-size: 21px; }
-.spatial-ui .sun {
-  translate: calc(var(--pan,0) * -12px) calc(var(--lift,0) * -9px);
-  transition: translate .48s ease-out;
+.native.spatial-ui .space:not(.flat) .sun {
+  /* The independent translate property still belongs to GlobeGrip. */
+  transform: translate(calc(-50% - var(--pan,0) * 13px), calc(-50% - var(--lift,0) * 9px));
+  transition: transform .48s ease-out, translate .55s cubic-bezier(.2,1.5,.36,1), scale .7s var(--ease);
+}
+.native.spatial-ui .space:not(.flat) .sun[data-grabbed] {
+  transition: translate 58ms ease-out;
+}
+.native.spatial-ui .space .sun .ring {
+  mask-image: none;
+  border: 1px solid #73d4fc36;
+}
+.native.spatial-ui .space .sun .ring.far {
+  border-color: #ffc47829;
+  transform: none;
 }
 .equator {
   width: 160%;
   height: 160%;
   position: absolute;
   inset: -30%;
-  filter: drop-shadow(0 0 3px #47cfff);
+  pointer-events: none;
 }
 .native.spatial-ui .space .arrival {
   inset: 9% 26% 39%;

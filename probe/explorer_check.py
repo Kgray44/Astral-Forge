@@ -127,6 +127,53 @@ def catalog_file(provider, count, generation=1):
     )
 
 
+def verify_ring_lighting(browser, index):
+    # Headless fixture only. Remove the independently moving fog and raised
+    # UI from the comparison without changing the deck's paint or transform.
+    for center, scale in [("starforge", 1), ("globe", 1.25)]:
+        with browser.new_context(
+            offline=True, viewport={"width": 1192, "height": 768},
+            device_scale_factor=scale, reduced_motion="no-preference",
+        ) as ctx:
+            page = ctx.new_page()
+            page.set_default_timeout(7000)
+            page.add_init_script(transport + f"""
+              localStorage.setItem('ignition.preference','Instant');
+              localStorage.setItem('ignition.centerpiece','{center}');
+              localStorage.setItem('ignition.depth','spatial');
+            """)
+            page.goto(index)
+            page.wait_for_selector('.native[data-render="spatial"] .platform')
+            assert bool(page.locator(".sun.shell").count()) == (center == "globe")
+            page.evaluate("document.fonts.ready")
+            page.add_style_tag(content="""
+                body * { visibility: hidden !important; }
+                .platform, .platform * { visibility: visible !important; }
+            """)
+            deck = page.locator(".platform")
+            page.wait_for_timeout(1000)
+            # A screenshot of an empty or clipped element is not evidence.
+            bounds = deck.bounding_box()
+            assert bounds["width"] > 500 and bounds["height"] > 300
+            assert deck.locator(".uplight").count() == 8
+            assert deck.locator(".projector").is_visible()
+            ref = deck.screenshot()
+            assert len(ref) > 20000
+            seq = page.evaluate("window.seq")
+            for x, y in [(80, 130), (1100, 640), (590, 400)]:
+                page.mouse.move(x, y, steps=4)
+                page.wait_for_function(
+                    """x => Math.abs(parseFloat(document.querySelector('.sun')
+                        .style.getPropertyValue('--pan')) - (2*x/innerWidth-1)) < .002""",
+                    arg=x,
+                )
+                for delay in (55, 450):
+                    page.wait_for_timeout(delay)
+                    assert deck.screenshot() == ref, (center, scale, x, y, delay)
+            assert page.evaluate("window.seq") > seq
+            print("Stable ring pixels across six pointer frames", center, scale, flush=True)
+
+
 def run(args):
     out = Path("output/playwright") / ("t9-" + str(time.time_ns()))
     out.mkdir(parents=True)
@@ -143,6 +190,8 @@ def run(args):
             },
             args=["--disk-cache-size=8388608"],
         )
+        if args.hosted:
+            verify_ring_lighting(browser, Path("dist/native/index.html").resolve().as_uri())
         viewport = {"width": 1440, "height": 900}
         video = (
             dict(record_video_dir=str(out), record_video_size=viewport)
