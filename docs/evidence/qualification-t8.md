@@ -15,13 +15,21 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T1 | #12 draft | Windows registration, replay and hosted display snapshot. Confirm real host limits. |
 | T2 | #7 draft | SM2 exit and restart, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
-| T4 | #11 open, #19 draft on #16 | Two completed AERO functional captures. No presentation or performance pass. |
-| T5 | #10 and #14 merged to main, #17 and #20 merged to T10 only, #22 draft | Memory events and [access review](etw-access-t5.md). Lifecycle observed. Other profiles require separate evidence. |
+| T4 | #11 open, #19 draft conflicts with #16 | Two completed AERO functional captures. No presentation or performance pass. |
+| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle observed. Other profiles require separate evidence. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
-| T9 | #9 draft, conflict on Phase 1 | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
-| T10 | #16 draft, #21 draft on #16 | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Two interrupted Standard development attempts. Packaged desktop gate open. |
+| T9 | #9 draft on Phase 1, earlier conflict resolved | Recording, hosted WebView2 subscription and directory checks. Physical display review open. |
+| T10 | #16 draft, #21 and #23 drafts on #16 | Combined hosted Windows at 5e141f6, independent disk replay at 232e516. Two interrupted Standard development attempts. Packaged desktop gate open. |
+
+### Dispatch and history at the December 15 snapshot
+
+At 03:18:35 UTC main remained `04ecb5c`. Explorer `bec1a0a` merged cleanly in a local merge-tree check against `7770d5c`. The earlier conflict below is historical. [#22](https://github.com/Kgray44/Astral-Forge/pull/22) landed on #16 at `61553b5`. [#23](https://github.com/Kgray44/Astral-Forge/pull/23) includes #21 and targets #16. Its checked dispatch at `1886817` is the lab input. The `1f60f74` follow-up leaves the Sentinel and native Fusion dispatcher trees unchanged. The separate frozen AERO package `90be3f7` predates this path.
+
+At T8 `516f55c`, [Windows](https://github.com/Kgray44/Astral-Forge/actions/runs/49452760101/job/152230065737) and [Linux](https://github.com/Kgray44/Astral-Forge/actions/runs/49452760101/job/152230066296) reproduced the [original fanout counts](qualification-t8-fanout.json) across 45 subscription trials and eight pressure controls per platform. The pressure controls ask for 192 observations on 64 active IDs. In order of increasing catalog size, the live reader saw 192, 192, 160, 96 and 58. At 100,000 the scheduler dropped 49 before dispatch and the live ring evicted another 85 before read.
+
+The new [pressure test](../../qualification/stack/examples/discovery.rs) checks #23 against that same schedule. It requires every dispatched observation to survive an in-memory Echo round trip, including those missing from the live page. It reports `T8_COMMITTED` alongside `T8_PRESSURE` for each case. A scheduler drop still counts as missing. A successful Echo comparison leaves live gaps visible. This isolates the dispatch interface from desktop queue saturation, durable writes and actual UI sampling, which need separate evidence.
 
 ### December 14 evening handoffs
 

@@ -198,14 +198,14 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "3f661f080c3eef4bc96bd4ddeefdb10bca67c092",
+      "revision": "516f55c62f896f342eddaead3161b69560d5580e",
       "base": "main",
       "merge": null,
       "state": "draft",
       "evidence": "docs/evidence/qualification-t8.md",
       "implemented": "Independent lab, pinned readers, cross-process exclusion and matched-window review",
       "contract_verified": "Registry, evidence, SDK, paired trials",
-      "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier. 3f661f0 reproduced all pressure and retention counts on both hosted platforms.",
+      "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier. 3f661f0 and 516f55c reproduced all pressure and retention counts on both hosted platforms.",
       "recorded_data_verified": "Native, SDK, T3 receipts, interrupted and completed T4, battery and both SM2 tapes. Eight independent private history checks. Original interruptions remain excluded. Cumulative checkpoints audited for both Standard desktop attempts and the licensed walkthrough.",
       "physically_verified": "Read-only Windows OS comparison only",
       "production_integrated": null,
@@ -218,11 +218,11 @@
     {
       "stream": "T9",
       "pr": 9,
-      "revision": "51210355eda2da2c7de4bce0c820397fa33d28d1",
+      "revision": "bec1a0a2955c27cbeec61d09f1a9f65d9f12cf69",
       "base": "codex/ignite-the-core",
       "merge": null,
       "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/51210355eda2da2c7de4bce0c820397fa33d28d1/docs/evidence/telemetry-explorer.md",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/bec1a0a2955c27cbeec61d09f1a9f65d9f12cf69/docs/evidence/telemetry-explorer.md",
       "implemented": "Explorer, recording UI and incremental directory",
       "contract_verified": "Sentinel envelopes, native and First Light reader",
       "synthetic_verified": "WebView2 directory and selected subscription at 61ec4d1 up to 100000 descriptors. T8 Node model tested separately.",
@@ -232,13 +232,13 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Whole-catalog recording view above 8192. Directory path assessed separately",
-      "blocked": "Merge-tree conflict in ui/native.tsx against 7770d5c. Separate #21 integration. Physical walkthrough, presented frames and owner UX remain open.",
-      "conflict": true
+      "blocked": "The earlier Phase 1 conflict cleared at bec1a0a against 7770d5c. Physical walkthrough, presented frames and owner UX remain open.",
+      "conflict": false
     },
     {
       "stream": "T10",
       "pr": 16,
-      "revision": "66ed60000def88b554b26aa96d61f0c92420769a",
+      "revision": "61553b50e00ff562b6eef513567c937a1265ec27",
       "base": "main",
       "merge": null,
       "state": "draft",
@@ -252,11 +252,11 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "Prior storage denial cleared. Exclude controller 4e214ce. The second 7cbce2f journey timed out on the Dashboard selector before Echo comparison. Four full synthetic catalogs can lose committed cursors before read. Durable desktop, safety, cross-login and physical performance remain open. Separate 90be3f7 candidate hash-verified only on AERO.",
+      "blocked": "Prior storage denial cleared. Exclude controller 4e214ce. The second 7cbce2f journey timed out on the Dashboard selector before Echo comparison. Four full synthetic catalogs can evict live cursors in one tick. Track writer delivery separately in #23. Durable desktop, safety, cross-login and physical performance remain open. Separate 90be3f7 candidate hash-verified only on AERO.",
       "conflict": false
     }
   ],
-  "checkedUtc": "2026-12-15T03:07:13Z",
+  "checkedUtc": "2026-12-15T03:18:35Z",
   "followups": [
     {
       "stream": "T5",
@@ -309,7 +309,7 @@
       "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
-      "conflict": false,
+      "conflict": true,
       "scope": "Ordered paired reader and exporter on Fusion. Synthetic replay and historical recordings only. Separate from active desktop integration.",
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/e9b9297b26f9c86ca3f9f5d5e32a41f2de739c98/docs/evidence/graphics-t4.md"
     },
@@ -340,10 +340,21 @@
       "pr": 22,
       "revision": "952e4753a0311f55b2573c923ddcef6d267a2931",
       "base": "codex/fusion-t10",
+      "merge": "61553b50e00ff562b6eef513567c937a1265ec27",
+      "state": "merged",
+      "conflict": null,
+      "scope": "Supervised admission before explicit active periods. Keep the Lifecycle receipt at 30cbaf3 separate from later ordered subset tests.",
+      "evidence": "docs/evidence/qualification-t8.md"
+    },
+    {
+      "stream": "T10",
+      "pr": 23,
+      "revision": "1f60f7418d65168e545148235213e9a1ef2b826f",
+      "base": "codex/fusion-t10",
       "merge": null,
       "state": "draft",
       "conflict": false,
-      "scope": "Supervised admission before explicit active periods. Keep the Lifecycle receipt at 30cbaf3 separate from later ordered subset tests.",
+      "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence.",
       "evidence": "docs/evidence/qualification-t8.md"
     }
   ]
