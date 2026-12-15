@@ -2,6 +2,8 @@
 
 T8 independently exercises [Sentinel v1](../docs/design/sentinel-v1.md). [Results and blockers](../docs/evidence/qualification-t8.md) · [Acceptance matrix](acceptance.json) · [License review](LICENSES.md). The tools never launch benchmark workloads, elevate, configure hardware, install software, start traces or upload evidence.
 
+See the [cost and admission update](../docs/evidence/qualification-t8-cost.md) for the state-checked [process tree observer and offline comparison](cost_windows.py), source reconciliation and excluded service trials.
+
 ## Reproduce from the repository root
 
 Use Python 3.12+, Node 24 for Explorer, Rust MSVC on Windows and already provisioned locked dependencies. The portable checks also run on Linux. On AERO, check free bytes on C and D before writers. This example budgets 2 GiB on C for clean local debug builds including separately staged provider tests with cached dependencies and no D writes. Adjust for placement, reject unknown costs and recheck before each build and at least every five minutes during longer writes. Stop on denial. Keep private inputs in ignored storage.

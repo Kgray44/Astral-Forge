@@ -178,6 +178,11 @@ class Lab(unittest.TestCase):
             invalid["records"][0][key] = value
             with self.assertRaises(ValueError):
                 consolidated(invalid)
+        closed = next(r for r in data["records"] if r["state"] == "closed")
+        closed["merge"] = data["main"]
+        with self.assertRaises(ValueError):
+            consolidated(data)
+        closed["merge"] = None
         del data["records"][1]["unsupported"]
         with self.assertRaises(ValueError):
             consolidated(data)
