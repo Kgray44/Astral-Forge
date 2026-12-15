@@ -1,6 +1,8 @@
 """Hosted Windows only. Compare tray sampling with Pause in the same closed UI."""
 
+import hashlib
 import json
+import shutil
 import os
 from pathlib import Path
 import re
@@ -42,10 +44,19 @@ def checkpoint(process, mode):
             kind = win32gui.GetClassName(hwnd)
             require(bool(kind), "missing WebView class")
             win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+            # A WebView child may outlive its parent. Require two matching
+            # job and process-tree censuses before starting the clock.
+            baseline = None
             while time.monotonic() < until:
-                if not has_window(process, kind) and not has_webview(process):
-                    return kind, counters
-                time.sleep(0.1)
+                a = members(process)
+                if (a[0] == 1 and not has_window(process, kind)
+                        and not process.children(recursive=True) and members(process) == a):
+                    if a == baseline:
+                        return kind, counters
+                    baseline = a
+                else:
+                    baseline = None
+                time.sleep(0.15)
             break
         time.sleep(0.05)
     raise InterruptedError("missing checkpoint or WebView teardown")
@@ -81,12 +92,16 @@ def measure(process, mode, kind, deadline):
     rows, warm = [], []
     begin = previous = None
     membership = members(process)
+    require(membership[0] == 1, 'expected only the desktop')
+    start = time.monotonic()
 
     def check(count):
         require(time.monotonic() < deadline and process.poll() is None, "lost desktop")
         require(not has_window(process, kind) and not has_webview(process), "UI returned")
-        require(members(process) == membership and count == membership[0],
-                "job membership changed")
+        observed = members(process)
+        require(observed == membership and count == 1,
+                f"job membership changed {membership} to {observed}, tree {count}, "
+                f"at {time.monotonic() - start:.3f}s")
 
     for _ in range(160):
         check(membership[0])
@@ -162,7 +177,19 @@ def run():
     env = environment()
     env.update(AF_SMOKE_MEMORY="1", AF_COST_OUTPUT="1",
                WEBVIEW2_USER_DATA_FOLDER=str(prefix / "webview"))
-    exe = Path("native/target/debug/astral-forge.exe")
+    # Isolate the embedded Standard core. The full hosted package exercises
+    # optional providers separately. Do not discount transient worker costs
+    # in a full-package run or attribute this result to that configuration.
+    source = Path("native/target/debug/astral-forge.exe")
+    folder = prefix / "core"
+    folder.mkdir()
+    exe = folder / source.name
+    shutil.copyfile(source, exe)
+    require(list(folder.iterdir()) == [exe] and
+            hashlib.sha256(source.read_bytes()).digest() == hashlib.sha256(exe.read_bytes()).digest(),
+            "core copy mismatch")
+    print("Hosted Standard core only, optional PnP worker absent. "
+          "Closed UI, root-only job from warmup through final measurement.", flush=True)
     with qualification_lease():
         process = enrolled_process([exe, "--background"], env)
         try:
