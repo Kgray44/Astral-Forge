@@ -59,7 +59,7 @@ unsafe extern "system" fn dialog(hwnd: HWND, msg: u32, w: WPARAM, _: LPARAM) -> 
 
 // Standard DLGTEMPLATE followed by DWORD-aligned DLGITEMTEMPLATEs. Coordinates
 // are font-relative dialog units. Cancel is the first tab stop and default.
-fn template(profile: Profile) -> Vec<u32> {
+fn template(profile: Profile, review: Option<&[Profile]>) -> Vec<u32> {
     let style =
         WS_POPUP | WS_CAPTION | WS_SYSMENU | (DS_CENTER | DS_MODALFRAME | DS_SETFONT) as u32;
     let mut words = vec![
@@ -90,6 +90,10 @@ fn template(profile: Profile) -> Vec<u32> {
         words.push(0);
     };
     let prompt = format!("Allow one {profile:?} trace for up to 2 seconds?\r\n\r\nWindows will request administrator access for a separate process. Only counts and diagnostic status return. No permanent settings change.\r\n\r\nContinue only in a cleared testing window.");
+    let prompt=match review {
+        None=>prompt,
+        Some(list)=>format!("Run these diagnostics once?\r\n{list:?}\r\n\r\nThe installed Astral Forge service runs each for up to 2 seconds and exits. Only counts and status return. Stop cancels the remaining requests."),
+    };
     item(0, [12, 9, 260, 82], 0xffff, 0x82, &prompt);
     item(
         WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
@@ -103,7 +107,11 @@ fn template(profile: Profile) -> Vec<u32> {
         [110, 98, 93, 17],
         IDYES as u16,
         0x80,
-        "Continue to Windows",
+        if review.is_some() {
+            "Run diagnostics"
+        } else {
+            "Continue to Windows"
+        },
     );
     words
         .chunks(2)
@@ -116,7 +124,12 @@ pub(super) fn confirm(profile: Profile, cancel: &Cancellation) -> Result<(), Att
 }
 
 fn show(profile: Profile, cancel: &Cancellation, limit: Duration) -> Result<(), AttemptFailure> {
-    let data = template(profile);
+    display(template(profile, None), cancel, limit)
+}
+pub(super) fn review(profiles: &[Profile], cancel: &Cancellation) -> Result<(), AttemptFailure> {
+    display(template(profiles[0], Some(profiles)), cancel, MAX_WAIT)
+}
+fn display(data: Vec<u32>, cancel: &Cancellation, limit: Duration) -> Result<(), AttemptFailure> {
     PENDING.with(|slot| {
         if slot.borrow().is_some() {
             return Err(at("confirmation")(Fault::Conflict));

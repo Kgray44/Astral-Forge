@@ -39,13 +39,14 @@ fn diagnostics_plan(
     profiles: &[Profile],
     verification: bool,
     supervised: bool,
+    installed: bool,
 ) -> Result<(), Fault> {
     let cancel = Cancellation::default();
     ctrl_c(&cancel)?;
     if supervised {
         verify::barrier(0, &cancel, 128)?;
     }
-    let result = run_plan(profiles, verification, supervised, &cancel);
+    let result = run_plan(profiles, verification, supervised, installed, &cancel);
     if supervised {
         // Keep the outer guard until the observer has closed its reader.
         verify::barrier(255, &Cancellation::default(), 5)?;
@@ -58,11 +59,17 @@ fn run_plan(
     profiles: &[Profile],
     verification: bool,
     supervised: bool,
+    installed: bool,
     cancel: &Cancellation,
 ) -> Result<(), Fault> {
     let mut governor = Governor::default();
     let origin = Instant::now();
     let mut complete = true;
+    let mut batch = if installed {
+        Some(diagnostic::ServiceBatch::review(profiles, cancel)?)
+    } else {
+        None
+    };
     for (i, &profile) in profiles.iter().enumerate() {
         let index = (i + 1) as u8;
         cancel.check()?;
@@ -88,39 +95,36 @@ fn run_plan(
             );
         }
         let attempted_at = Instant::now();
-        let result = diagnostic::request_with_signal(
-            profile,
-            cancel,
-            |config| {
+        let admit = |config: Config| {
+            if supervised {
+                verify::barrier(index, cancel, 3)?;
+            }
+            let mut budget = config.budget()?;
+            if origin.elapsed() > std::time::Duration::from_secs(180) {
+                return Err(Fault::Timeout);
+            }
+            if verification {
+                verify::budget(profile, &mut budget, &mut conditions)?;
+            }
+            lease =
+                Some(governor.admit(origin.elapsed().as_micros() as u64, budget, &conditions)?);
+            Ok(())
+        };
+        let ready = || {
+            if verification {
                 if supervised {
-                    verify::barrier(index, cancel, 3)?;
+                    eprintln!("T5 active {index}");
                 }
-                let mut budget = config.budget()?;
-                if origin.elapsed() > std::time::Duration::from_secs(180) {
-                    return Err(Fault::Timeout);
-                }
-                if verification {
-                    verify::budget(profile, &mut budget, &mut conditions)?;
-                }
-                lease = Some(governor.admit(
-                    origin.elapsed().as_micros() as u64,
-                    budget,
-                    &conditions,
-                )?);
-                Ok(())
-            },
-            || {
-                if verification {
-                    if supervised {
-                        eprintln!("T5 active {index}");
-                    }
-                    let result = verify::trigger(profile, cancel);
-                    stimulus = Some(result.is_ok());
-                    result?;
-                }
-                Ok(())
-            },
-        );
+                let result = verify::trigger(profile, cancel);
+                stimulus = Some(result.is_ok());
+                result?;
+            }
+            Ok(())
+        };
+        let result = match &mut batch {
+            Some(b) => b.request(profile, cancel, admit, ready),
+            None => diagnostic::request_with_signal(profile, cancel, admit, ready),
+        };
         if supervised {
             eprintln!("T5 end {index}");
         }
@@ -173,19 +177,21 @@ fn run() -> Result<(), Fault> {
             Some("--supervised") => true,
             _ => return Err(Fault::Invalid),
         };
+        let mut args = args.peekable();
+        let installed = supervised && args.next_if(|a| a == "--service").is_some();
         let profiles = match args.next().as_deref() {
             None => diagnostic::PROFILES.to_vec(),
             Some("--only") if supervised => verify::subset(args)?,
             _ => return Err(Fault::Invalid),
         };
-        return diagnostics_plan(&profiles, true, supervised);
+        return diagnostics_plan(&profiles, true, supervised, installed);
     }
     if verb == "--idle" && args.next().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--only PROFILE ...]] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--service] [--only PROFILE ...]] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -212,7 +218,7 @@ fn run() -> Result<(), Fault> {
     }
     #[cfg(windows)]
     if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
-        return diagnostics_plan(&[profile], verb == "verify", false);
+        return diagnostics_plan(&[profile], verb == "verify", false, false);
     }
     if verb != "capture" {
         return Err(Fault::Invalid);

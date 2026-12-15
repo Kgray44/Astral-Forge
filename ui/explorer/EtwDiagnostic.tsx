@@ -89,9 +89,10 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
   const report = result?.report;
   return (
     <section className="etw-review" aria-label="Windows event tracing">
-      <h3><ShieldCheck size={18} /> Temporary administrator diagnostic</h3>
-      <p>One ETW capture of up to two seconds in a separate Windows process. Review the
-        request before approving UAC. Only counts and status codes return here.</p>
+      <h3><ShieldCheck size={18} /> Windows diagnostic</h3>
+      <p>Review one ETW capture of up to two seconds. Astral Forge uses its installed
+        diagnostics service when available. Otherwise Windows requests administrator
+        approval. Only counts and status codes return here.</p>
       <div className="row">
         <select aria-label="ETW profile" disabled={running || disabled}
           value={profile} onChange={(e) => {
@@ -123,7 +124,10 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
             .reduce((a, n) => a + n, 0).toLocaleString()} {
             report.diagnostics["aggregate.decoded"] != null ? "decoded events counted" : "retained events"}</p>
           {report.diagnostics["aggregate.target_stop"] === 1 && (
-            <p>Capture ended early after all requested event families reached the diagnostic target.</p>
+            <p>Capture ended early after 2,048 decoded events and delivery of all requested families.</p>
+          )}
+          {(report.diagnostics["duration.overrun_us"] ?? 0) > 0 && (
+            <p>Active time exceeded the request by {report.diagnostics["duration.overrun_us"]} µs.</p>
           )}
           <p>{report.session_clear ? "Session check clear" : "Session check unresolved"} · {
             !report.restored ? "Privilege restoration unconfirmed" :
