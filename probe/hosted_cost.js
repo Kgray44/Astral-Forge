@@ -32,7 +32,10 @@
       } while (performance.now() - start < 8000);
       if (
         state.observation?.profile !== "Standard" || !state.latest ||
-        state.dropped || state.faults || (!state.paused && state.age >= 3100)
+        typeof state.paused !== "boolean" || state.dropped !== 0 || state.faults !== 0 ||
+        ![state.latest.run, state.latest.seq, state.latest.mono, state.saved, state.age].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        ) || (!state.paused && state.age >= 3100)
       ) throw Error("invalid tray checkpoint");
       const { run, seq, mono } = state.latest;
       show(["tick", Number(state.paused), run, seq, mono, state.saved].join(" "));

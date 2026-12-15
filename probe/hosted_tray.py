@@ -7,6 +7,7 @@ import re
 import statistics
 import sys
 import time
+import win32job
 
 from machine_lease import qualification_lease
 from native_check import (
@@ -38,14 +39,35 @@ def checkpoint(process, mode):
         if hits:
             (hwnd, (paused, *counters)), = hits
             require(paused == (mode == "paused"), "wrong sampling state")
+            kind = win32gui.GetClassName(hwnd)
+            require(bool(kind), "missing WebView class")
             win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
             while time.monotonic() < until:
-                if not win32gui.IsWindow(hwnd) and not has_webview(process):
-                    return hwnd, counters
+                if not has_window(process, kind) and not has_webview(process):
+                    return kind, counters
                 time.sleep(0.1)
             break
         time.sleep(0.05)
     raise InterruptedError("missing checkpoint or WebView teardown")
+
+
+def has_window(process, kind):
+    matching = []
+
+    def check(hwnd, _):
+        if (win32process.GetWindowThreadProcessId(hwnd)[1] == process.pid
+                and win32gui.GetClassName(hwnd) == kind):
+            matching.append(hwnd)
+
+    win32gui.EnumWindows(check, None)
+    return bool(matching)
+
+
+def members(process):
+    info = win32job.QueryInformationJobObject(
+        process.controller_job, win32job.JobObjectBasicAccountingInformation
+    )
+    return info["ActiveProcesses"], info["TotalProcesses"]
 
 
 def has_webview(process):
@@ -53,15 +75,23 @@ def has_webview(process):
                for p in process.children(recursive=True))
 
 
-def measure(process, mode, hwnd, deadline):
+def measure(process, mode, kind, deadline):
     # This is a disposable-host comparison. Pause is attested at endpoints
     # only. Do not construct an AERO admission or paired-session receipt.
     rows, warm = [], []
     begin = previous = None
-    for _ in range(160):
+    membership = members(process)
+
+    def check(count):
         require(time.monotonic() < deadline and process.poll() is None, "lost desktop")
-        require(not win32gui.IsWindow(hwnd) and not has_webview(process), "UI returned")
+        require(not has_window(process, kind) and not has_webview(process), "UI returned")
+        require(members(process) == membership and count == membership[0],
+                "job membership changed")
+
+    for _ in range(160):
+        check(membership[0])
         tree = snapshot(process)
+        check(len(tree))
         now = clock_us()
         if previous is None:
             ready = now
@@ -99,20 +129,24 @@ def compare(process):
         if current != mode:
             tray(process, "Pause Sentinel" if mode == "paused" else "Resume Sentinel")
             time.sleep(3)
-        hwnd, before = checkpoint(process, mode)
+        kind, before = checkpoint(process, mode)
         if last:
-            if current == mode:
-                require(before[0] == last[0], "epoch changed")
-            elif mode == "tray":
-                require(before[0] != last[0], "stale resume")
-        stats = measure(process, mode, hwnd, deadline)
+            if mode == current == "paused":
+                require(before == last, "pause changed between arms")
+            elif current == "paused":
+                require(before[0] > last[0] and before[2] > last[2]
+                        and before[3] >= last[3], "stale resume")
+            else:
+                require(before[0] == last[0] and all(x >= y for x, y in zip(before, last)),
+                        "epoch changed or counter reset")
+        stats = measure(process, mode, kind, deadline)
         _, after = checkpoint(process, mode)
         if mode == "paused":
             require(after == before, "counters advanced while paused")
         else:
             require(after[0] == before[0] and after[1] - before[1] >= 10
                     and after[2] - before[2] >= 20_000 and after[3] > before[3],
-                    "no continuous sampling")
+                    "insufficient progress")
         rows.append(dict(mode=mode, **stats))
         current, last = mode, after
     require(time.monotonic() < deadline, "comparison timeout")
