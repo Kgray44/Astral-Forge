@@ -117,6 +117,34 @@ def review(args):
             }"""):
                 errors.append(name + " obstructed instruments")
 
+        def resources():
+            # The public fixture only. Do not export the native inventory,
+            # provider labels, or the rest of the diagnostics drawer.
+            if not args.hosted:
+                return
+            page.wait_for_function("""() =>
+                document.querySelector('.ew-report')?.textContent.includes('draw calls')
+            """)
+            row = page.evaluate("""() => {
+                const c = document.querySelector('.ew-canvas canvas');
+                const stats = document.querySelector('.ew-report').cloneNode(true);
+                // The drawer's heap reading belongs to its last toggle.
+                // Query a separate current estimate at each checkpoint.
+                stats.querySelector('p').remove();
+                stats.querySelectorAll('br,p').forEach(e=>e.before(' | '));
+                return {
+                    profile: document.querySelector('.native').dataset.profile,
+                    estimated_heap_bytes: performance.memory?.usedJSHeapSize ?? null,
+                    renderer: c.dataset.acceleration ?? 'unclassified',
+                    mode: c.dataset.lifecycle,
+                    size: [c.width, c.height],
+                    diagnostics: stats.textContent
+                };
+            }""")
+            assert row["profile"] in row["diagnostics"] and min(row["size"]) > 0
+            with (out / "synthetic-resources.jsonl").open("a", encoding="utf8") as log:
+                print(json.dumps(row, allow_nan=False), file=log)
+
         def button(name):
             return page.get_by_role("button", name=name, exact=True)
 
@@ -144,6 +172,13 @@ def review(args):
         page.locator('[data-universe-option="emberwild"]').click()
         rendered()
         capture("sanctuary", 860)
+        if args.hosted:
+            toggle = page.locator("footer > details > summary")
+            toggle.click()
+            page.locator(".ew-report").wait_for()
+            capture("diagnostics")
+            resources()
+            toggle.click()
         if args.quick:
             ctx.close()
             browser.close()
@@ -242,6 +277,7 @@ def review(args):
             )
             rendered()
             capture(quality.lower())
+            resources()
         page.reload()
         rendered()
         assert page.get_by_label("Quality", exact=True).input_value() == "Gaming"
@@ -281,6 +317,7 @@ def review(args):
             )
             select("emberwild")
             rendered()
+            resources()
         page.locator(".ew-canvas canvas").evaluate(
             "el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
         )

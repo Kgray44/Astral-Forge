@@ -85,6 +85,12 @@ The following gates are proposed for repeated, matched accelerated runs. The ini
 
 [Follow-up browser run 49604588362](https://github.com/Kgray44/Astral-Forge/actions/runs/49604588362) at 4caab37 passed all 30 screenshot checkpoints and saved the runtime film. The desktop tray test also progressed through both window cycles. Inspection confirmed that the book and clock carried text, the chart was clear of the book and the 680 px controls cleared the footer. The automatic Folio image still showed a light abandoned canvas, and Workshop displayed the requested FPS limit while software rendering was active. The follow-up hides the released surface, distinguishes the active limit and adds narrow high-contrast and large-type checks.
 
+### Live Windows capture and restart
+
+At 35888cf the [Windows journey](https://github.com/Kgray44/Astral-Forge/actions/runs/49608961201) produced four canvas captures. The Sanctuary and Archive showed live CPU, memory, disk and network readings. This worker had no usable GPU temperature or pack reading. The focused Heart and Workshop were checked separately. The memory inspection matched the host value, unit and UTC sample, and a new desktop process restored Emberwild with explicit Folio. This checks presentation persistence with a disposable WebView profile and memory-only Echo. It cannot establish disk history recovery.
+
+The [browser walkthrough](https://github.com/Kgray44/Astral-Forge/actions/runs/49608961213) at that revision saved 34 labeled synthetic checkpoints and 91.8 seconds of silent WebM video. The recording is 1440 × 900 at 25 FPS. Its encoding rate does not describe presentation performance. Later runs also sample the public diagnostic panel at each quality level and after three Gaming remounts. The Windows cost probe reports the worker's Windows build, processor count, memory, logical display dimensions, client area and plug state if a battery interface exists. These measurements never identify the physical laptop. See the [PR](https://github.com/Kgray44/Astral-Forge/pull/36) for the tested revision of each follow-up.
+
 ## Local boundary
 
 Read-only inventory showed a Ryzen AI 7 350, 31.1 GiB reported memory, a GeForce RTX 5070 Laptop GPU with 2560 × 1600 at 165 Hz and AMD Radeon Graphics with 2560 × 1440 at 240 Hz. AC was reported with 98% charge. This inventory establishes neither render-adapter choice nor display technology. No GPU wake, panel, cooling-tray, battery or thermal result follows from it.

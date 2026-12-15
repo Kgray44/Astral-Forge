@@ -3,8 +3,11 @@
 import json
 import os
 from pathlib import Path
+import sys
 import time
 
+import psutil
+import win32api
 import win32con
 import win32gui
 import win32process
@@ -20,6 +23,16 @@ def run():
         or os.environ.get("ASTRAL_RUNNER_KIND") != "github-hosted"
     ):
         raise RuntimeError("Requires a disposable hosted Windows runner")
+    battery = psutil.sensors_battery()
+    hardware = dict(
+        windows_build=sys.getwindowsversion().build,
+        python=sys.version.split()[0],
+        logical_processors=psutil.cpu_count(),
+        ram_mib=psutil.virtual_memory().total // 1048576,
+        primary_logical_px=[win32api.GetSystemMetrics(i) for i in (0, 1)],
+        plugged_in=battery.power_plugged if battery else None,
+    )
+    print("Hosted environment", json.dumps(hardware, allow_nan=False), flush=True)
     folder = Path(os.environ["RUNNER_TEMP"]) / "af-emberwild"
     folder.mkdir()
     env = environment()
@@ -67,6 +80,9 @@ def run():
 
         time.sleep(1)
         row = observe_cost(name, 6, verify, app)
+        if not minimized:
+            _, _, width, height = win32gui.GetClientRect(hwnd)
+            row["client_px"] = [width, height]
         if row["cpu"] is None:
             print("CPU unavailable for changing process tree", name, flush=True)
         return row
