@@ -238,7 +238,12 @@ struct Owned<'a> {
 }
 
 impl<'a> Owned<'a> {
-    fn start(c: Config, lease: Option<&lease::Lease>, codes: &'a mut Codes) -> Result<Self, Fault> {
+    fn start(
+        c: Config,
+        lease: Option<&lease::Lease>,
+        codes: &'a mut Codes,
+        aggregate: bool,
+    ) -> Result<Self, Fault> {
         let mut props = Properties::new();
         let p = &mut props.prop;
         if let Some(l) = lease {
@@ -266,7 +271,7 @@ impl<'a> Owned<'a> {
                             | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS
                             | EVENT_TRACE_FLAG_VIRTUAL_ALLOC
                     }
-                    Source::Image => EVENT_TRACE_FLAG_IMAGE_LOAD,
+                    Source::Image if !aggregate => EVENT_TRACE_FLAG_IMAGE_LOAD,
                     _ => 0,
                 };
             }
@@ -306,9 +311,9 @@ impl<'a> Owned<'a> {
         }
         Ok(props.prop)
     }
-    fn enable(&mut self, source: Source) -> Result<(), Fault> {
+    fn enable(&mut self, source: Source, aggregate: bool) -> Result<(), Fault> {
         self.query()?;
-        let (mask, ids) = source.filter();
+        let (mask, ids) = aggregate::filter(source, aggregate);
         // EVENT_FILTER_EVENT_ID followed by the exact number of USHORTs.
         let mut filter = [0u16; 34];
         filter[0] = 1;
@@ -339,6 +344,36 @@ impl<'a> Owned<'a> {
             )
         })
     }
+    fn early_flush(
+        &mut self,
+        cancel: &Cancellation,
+        deadline: Instant,
+        since: Instant,
+    ) -> Result<(), Fault> {
+        self.query()?;
+        cancel.check()?;
+        if Instant::now() >= deadline {
+            return Err(Fault::Timeout);
+        }
+        let mut props = Properties::new();
+        self.codes.insert(
+            "aggregate.flush_at_us".into(),
+            since.elapsed().as_micros() as u32,
+        );
+        status(self.codes, "ControlTraceW.flush", unsafe {
+            ControlTraceW(
+                self.handle,
+                null(),
+                std::ptr::addr_of_mut!(props).cast(),
+                EVENT_TRACE_CONTROL_FLUSH,
+            )
+        })?;
+        cancel.check()?;
+        if Instant::now() >= deadline {
+            return Err(Fault::Timeout);
+        }
+        Ok(())
+    }
     fn stop(&mut self) -> Result<EVENT_TRACE_PROPERTIES, Fault> {
         self.query()?;
         let mut props = Properties::new();
@@ -363,6 +398,7 @@ impl Drop for Owned<'_> {
 }
 
 struct Consumer {
+    aggregate: Option<(Arc<aggregate::Interval>, aggregate::Counts)>,
     ring: Ring,
     clock: Clock,
     full: Arc<AtomicBool>,
@@ -387,7 +423,10 @@ impl Consumer {
         } else {
             d.Id
         };
-        if !source.filter().1.contains(&id) {
+        if !aggregate::filter(source, self.aggregate.is_some())
+            .1
+            .contains(&id)
+        {
             return;
         }
         if ring.full() {
@@ -424,7 +463,12 @@ impl Consumer {
         let bytes = unsafe {
             std::slice::from_raw_parts(r.UserData.cast::<u8>(), usize::from(r.UserDataLength))
         };
-        if let Some(e) = header.decode(bytes) {
+        if let Some((span, counts)) = &mut self.aggregate {
+            counts.record(header, bytes, ring, span);
+            if counts.target {
+                self.full.store(true, Ordering::Release);
+            }
+        } else if let Some(e) = header.decode(bytes) {
             ring.push(e, self.clock)
         } else {
             ring.loss.rejected += 1
@@ -522,13 +566,19 @@ fn record_with_lease(
     if let Some(worker) = lease.as_deref_mut() {
         worker.check_start()?;
     }
-    let mut owned = Owned::start(c, lease.as_deref(), codes)?;
+    // Only the internal elevated worker supplies a ready signal. Ordinary
+    // Sentinel subscriptions, rolling capture and CLI replay stay unchanged.
+    let aggregate = signal.is_some() && aggregate::enabled(c.profile);
+    let interval = aggregate.then(|| Arc::new(aggregate::Interval::default()));
+    let reader_interval = interval.clone();
+    let mut owned = Owned::start(c, lease.as_deref(), codes, aggregate)?;
     // The controller keeps the consumer handle. Even on a failed stop we
     // close our own handle. Only the reader ever touches the event buffer.
     let reader = thread::Builder::new()
         .name("T5 ETW reader".into())
         .spawn(move || {
             let mut ctx = Consumer {
+                aggregate: reader_interval.map(|span| (span, aggregate::Counts::default())),
                 clock,
                 ring: Ring::new(c),
                 full: saturation,
@@ -554,7 +604,7 @@ fn record_with_lease(
                 return Err(Fault::Cancelled);
             }
             let processed = unsafe { ProcessTrace(&handle, 1, null(), null()) };
-            Ok((ctx.ring, processed))
+            Ok((ctx.ring, processed, ctx.aggregate))
         })
         .map_err(|_| Fault::Exhausted)?;
     let opened = recv
@@ -572,7 +622,7 @@ fn record_with_lease(
             if Instant::now() >= deadline {
                 return Err(Fault::Timeout);
             }
-            owned.enable(s)?;
+            owned.enable(s, aggregate)?;
         }
         cancel.check()?;
         if let Some(notify) = signal {
@@ -581,6 +631,11 @@ fn record_with_lease(
         Ok(())
     })();
     let active = qpc();
+    let since = Instant::now();
+    if let (Some(span), Ok(t)) = (&interval, active) {
+        span.begin.store(t, Ordering::Release);
+    }
+    let mut flushed = false;
     while setup.is_ok()
         && active.is_ok()
         && Instant::now() < deadline
@@ -594,9 +649,24 @@ fn record_with_lease(
                 break;
             }
         }
+        if aggregate
+            && !flushed
+            && since.elapsed() >= Duration::from_millis(250)
+            && !full.load(Ordering::Acquire)
+        {
+            flushed = true;
+            if let Err(e) = owned.early_flush(cancel, deadline, since) {
+                setup = Err(e);
+                break;
+            }
+        }
         thread::sleep(Duration::from_millis(5));
     }
     let ended = qpc();
+    let early_target = full.load(Ordering::Acquire) && Instant::now() < deadline;
+    if let (Some(span), Ok(t)) = (&interval, ended) {
+        span.end.store(t, Ordering::Release);
+    }
     let early = reader.is_finished();
     let stopped = owned.stop();
     // Normal stop flushes partial buffers. CloseTrace before that drain
@@ -612,7 +682,7 @@ fn record_with_lease(
     if timed_out {
         return Err(Fault::Timeout);
     }
-    let (mut ring, processed) = reader.join().map_err(|_| Fault::Failed)??;
+    let (mut ring, processed, counts) = reader.join().map_err(|_| Fault::Failed)??;
     let processed = status(owned.codes, "ProcessTrace", processed);
     closed?;
     setup?;
@@ -630,6 +700,17 @@ fn record_with_lease(
         > 5_000;
     let active = active?;
     let end = ended?;
+    if let Some((span, counts)) = counts {
+        owned.codes.insert(
+            "aggregate.target_stop".into(),
+            u32::from(early_target && counts.target && !ring.full()),
+        );
+        return Ok(timeline::Capture {
+            start: stamp,
+            rows: VecDeque::new(),
+            summary: counts.finish(ring, &span, clock, owned.codes)?,
+        });
+    }
     let mut identities = timeline::Identities::default();
     if !ring.loss.incomplete() {
         // Resolve only observed IDs, never enumerate the machine. A lookup
@@ -653,9 +734,9 @@ mod tests {
             ..Config::default()
         };
         let mut codes = Codes::new();
-        let mut owner = Owned::start(config, None, &mut codes).unwrap();
+        let mut owner = Owned::start(config, None, &mut codes, false).unwrap();
         assert!(matches!(
-            Owned::start(config, None, &mut Codes::new()),
+            Owned::start(config, None, &mut Codes::new(), false),
             Err(Fault::Conflict)
         ));
         lease::recover(owner.guid ^ 1).unwrap();
@@ -685,7 +766,7 @@ mod tests {
         );
         cancel.join().unwrap();
         assert!(matches!(result, Err(Fault::Cancelled)));
-        Owned::start(config, None, &mut Codes::new())
+        Owned::start(config, None, &mut Codes::new(), false)
             .unwrap()
             .stop()
             .unwrap();

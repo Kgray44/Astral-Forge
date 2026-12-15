@@ -81,7 +81,7 @@ fn run_plan(
         let mut lease = None;
         let mut conditions = Conditions::default();
         diagnostic::authorize(&mut conditions);
-        eprintln!("Requesting a single 2 s {profile:?} trace. Ctrl+C cancels.");
+        eprintln!("Requesting a single {profile:?} trace of up to 2 s. Ctrl+C cancels.");
         if verification {
             eprintln!(
                 "Verification enabled. A single local functional probe will run after activation."

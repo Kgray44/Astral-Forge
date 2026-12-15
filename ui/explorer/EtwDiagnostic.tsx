@@ -73,7 +73,7 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
     active.current = true;
     setRunning(true);
     setResult(undefined);
-    setStatus("Waiting for approval or a two-second capture…");
+    setStatus("Waiting for approval or a capture of up to two seconds…");
     try {
       const data = await invoke<Result>("etw_once", { profile });
       setResult(data);
@@ -90,7 +90,7 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
   return (
     <section className="etw-review" aria-label="Windows event tracing">
       <h3><ShieldCheck size={18} /> Temporary administrator diagnostic</h3>
-      <p>One two-second ETW capture in a separate Windows process. Review the
+      <p>One ETW capture of up to two seconds in a separate Windows process. Review the
         request before approving UAC. Only counts and status codes return here.</p>
       <div className="row">
         <select aria-label="ETW profile" disabled={running || disabled}
@@ -120,7 +120,11 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
         <div>
           <p>{report.profile} · {report.active_us == null ? "No active interval" :
             Math.round(report.active_us / 1000) + " ms active"} · {Object.values(report.counts)
-            .reduce((a, n) => a + n, 0).toLocaleString()} retained events</p>
+            .reduce((a, n) => a + n, 0).toLocaleString()} {
+            report.diagnostics["aggregate.decoded"] != null ? "decoded events counted" : "retained events"}</p>
+          {report.diagnostics["aggregate.target_stop"] === 1 && (
+            <p>Capture ended early after all requested event families reached the diagnostic target.</p>
+          )}
           <p>{report.session_clear ? "Session check clear" : "Session check unresolved"} · {
             !report.restored ? "Privilege restoration unconfirmed" :
             report.temporary_enable ? "Profiling privilege restored" : "No privilege adjustment"}</p>
