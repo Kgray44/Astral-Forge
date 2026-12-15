@@ -157,13 +157,6 @@
 .native .space:not(.flat) {
   inset: 10% 0 2%;
 }
-.native .space.focus:not(.flat) {
-  transform: translate(
-      calc((50% - var(--x)) * 0.045),
-      calc((50% - var(--y)) * 0.03)
-    )
-    scale(1.022);
-}
 .native .strip button:focus-visible,
 .native .signal:focus-visible {
   outline-offset: -3px;

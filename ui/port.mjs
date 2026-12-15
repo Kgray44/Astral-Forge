@@ -9,7 +9,7 @@ const inputs = {
   npu: ["npu"],
   storage: ["read", "write"],
   memory: ["memory"],
-  thermal: ["zone"],
+  thermal: ["temp"],
   cooling: ["fan"],
   power: ["ac", "charge"],
   network: ["rx", "tx"],

@@ -97,7 +97,7 @@ class Sentinel:
             net.bytes_sent,
         ]
 
-    def sample(self):
+    def sample(self, *, identify_gpu=False):
         start = time.monotonic()
         pdh.CollectQueryData(self.query)
         d = {
@@ -110,6 +110,10 @@ class Sentinel:
             d["zone"] = round(d["zone"] / 10 - 273.15, 2)
         h = self.gpu
         if h:
+            if identify_gpu:
+                # Same handle, same freshness budget as the temperature.
+                # A failed query or unexpected model stops the UI trial.
+                d["nvml_device"] = nv.nvmlDeviceGetName(h)
             d.update(
                 gpu=optional(lambda: nv.nvmlDeviceGetUtilizationRates(h).gpu),
                 temp=optional(lambda: nv.nvmlDeviceGetTemperature(h, 0)),

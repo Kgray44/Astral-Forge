@@ -155,6 +155,13 @@ const nodes = [
     metric,
   }),
 );
+// Keep First Light's original layout and metric identity for reference replay.
+const nativeNodes = nodes.map((node) =>
+  node.key === "zone"
+    ? { ...node, key: "temp", label: "GPU temp", title: "GPU temperature",
+        source: nv, model: "", metric: "GPU temperature" }
+    : node,
+);
 const fmt = (v, u) =>
   v == null
     ? "—"
@@ -326,6 +333,7 @@ function Topology({
   children = null,
 }) {
   const d = live ? samples.at(-1) || empty : empty;
+  const layout = native ? nativeNodes : nodes;
   return (
     <div
       className={"space " + (flat ? "flat " : "") + (atlas ? "focus" : "")}
@@ -357,7 +365,7 @@ function Topology({
                 strokeDasharray={["", "", "", "1 6", "2 16"][i]}
               />
             ))}
-            {nodes.map((m) => {
+            {layout.map((m) => {
               const x = m.x * 8,
                 y = m.y * 6;
               const path =
@@ -387,7 +395,7 @@ function Topology({
             })}
           </svg>
           {animate &&
-            nodes.map((m) =>
+            layout.map((m) =>
               !native
                 ? d[m.key] > 0 && <Pulse key={m.key} m={m} value={d[m.key]} />
                 : ["read", "rx"].includes(m.key) && (
@@ -424,7 +432,7 @@ function Topology({
           </div>
         </>
       )}
-      {nodes.map((m) => (
+      {layout.map((m) => (
         <button
           key={m.key}
           aria-label={m.label}
@@ -439,7 +447,7 @@ function Topology({
                     busy: "cpu",
                     read: "storage",
                     rx: "network",
-                    zone: "thermal",
+                    temp: "thermal",
                     npuW: "npu",
                   }[m.key] ?? m.key
                 ]?.status
@@ -458,9 +466,7 @@ function Topology({
           <span>
             {native && m.key === "npuW"
               ? "NPU meter"
-              : native && m.key === "zone"
-                ? "Thermal zone"
-                : m.label}
+              : m.label}
             <b>
               {fmt(d[m.key], m.unit)}{" "}
               <small>
@@ -488,4 +494,4 @@ function Flows({ m, d }) {
     </>
   );
 }
-export { nodes, Topology, Trace, fmt };
+export { nodes, nativeNodes, Topology, Trace, fmt };

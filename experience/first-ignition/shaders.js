@@ -43,6 +43,14 @@ varying vec2 v;uniform sampler2D gas;uniform float time,aspect,flash,core,forge;
 void main(){
  vec2 p=(v-.5)*vec2(aspect,1.);
  vec2 coord=.5+(v-.5)*(.95-.078*smoothstep(0.,5.,time))+.016*vec2(sin(time*.4),cos(time*.6));
+ #ifdef NATIVE_SKY
+ // Gently curl the original gas around two off-axis centres. Keep the
+ // engraved mark, stars, camera, master film and title pass untouched.
+ vec2 a=p-vec2(-.38,-.08), b=p-vec2(.43,.15);
+ vec2 flow=vec2(-a.y,a.x)*exp(-9.*dot(a,a))*sin(.35*time)
+          -vec2(-b.y,b.x)*exp(-10.*dot(b,b))*sin(.29*time+.7);
+ coord+=.095*flow/vec2(aspect,1.);
+ #endif
  vec3 color=texture2D(gas,coord).rgb;
  color*=vec3(.48,.72,.68)*(1.-.22*smoothstep(8.6,10.4,time))+flash*.48;
  color+=vec3(.008,.036,.058)*exp(-4.*length(p));

@@ -15,7 +15,7 @@ import tempfile
 import time
 import threading
 import shutil
-from lab import Sentinel, psutil, watch, guard, stop
+from lab import Sentinel, psutil, watch, guard, stop, check_host
 from machine_lease import low_level_lease, qualification_lease
 from native_pairs import summarize
 from sensor_owners import SENSOR_TOOLS
@@ -61,10 +61,36 @@ def open_reference():
     return Sentinel()
 
 
+class DesignMonitor:
+    """Offline, CPU-capped replay only. Never creates a live telemetry engine."""
+
+    def __init__(self):
+        self.power = None
+
+    def verify(self):
+        check_host()
+        if competing():
+            raise InterruptedError("overlapping work")
+        battery = psutil.sensors_battery()
+        if battery is None or battery.power_plugged is None:
+            raise InterruptedError("power unavailable")
+        if self.power is not None and self.power != battery.power_plugged:
+            raise InterruptedError("power transition")
+        self.power = battery.power_plugged
+        if not self.power and not 30 < battery.percent <= 100:
+            raise InterruptedError("low battery")
+        if psutil.virtual_memory().available < 6144 * 1024**2:
+            raise InterruptedError("memory pressure")
+
+    def own(self, child):
+        self.verify()
+
+
 class Monitor:
     """Apply First Light admission to the entire session, including transitions."""
 
-    def __init__(self):
+    def __init__(self, *, walkthrough=False):
+        self.walkthrough = walkthrough
         self.done = threading.Event()
         self.failure = None
         self.p = None
@@ -109,8 +135,10 @@ class Monitor:
             time.sleep(1)
             check_sensor_owner()
             started = clock()
-            d = self.sensor.sample()
-            reason = watch(d, False) or ("overlapping work" if competing() else None)
+            d = self.sensor.sample(identify_gpu=self.walkthrough)
+            reason = watch(d, False, walkthrough=self.walkthrough) or (
+                "overlapping work" if competing() else None
+            )
             # The AERO lost 520 MiB during WebView startup. Reserve 768 MiB
             # before launch and keep First Light's full running floor.
             if desktop and not reason and d["free"] < 6144 + 768:
@@ -119,7 +147,8 @@ class Monitor:
             reasons[reason or "ready"] += 1
             longest = max(longest, quiet)
             for key, values in ranges.items():
-                values.append(d[key])
+                if d.get(key) is not None:
+                    values.append(d[key])
             if prefix is not None and (quiet >= 4 or sum(reasons.values()) % 30 == 0):
                 summary = {
                     "checks": sum(reasons.values()),
@@ -127,7 +156,7 @@ class Monitor:
                     "longest_ready": longest,
                     "min_median_max": {
                         k: [min(v), statistics.median(v), max(v)]
-                        for k, v in ranges.items()
+                        for k, v in ranges.items() if v
                     },
                 }
                 with (prefix / "admission.jsonl").open("a", encoding="ascii") as log:
@@ -159,9 +188,9 @@ class Monitor:
                 if competing():
                     raise InterruptedError("overlapping work")
                 started = clock()
-                d = self.sensor.sample()
+                d = self.sensor.sample(identify_gpu=self.walkthrough)
                 try:
-                    watch(d, True)
+                    watch(d, True, walkthrough=self.walkthrough)
                     self.publish(started, d)
                 except InterruptedError:
                     print(
@@ -830,14 +859,20 @@ def supervised(args, run):
             prefix = Path(tempfile.mkdtemp(prefix=label, dir=out))
             print(prefix, flush=True)
             ready()
-            with low_level_lease():
-                monitor = Monitor()
-                try:
-                    run(args, prefix, monitor)
-                finally:
-                    monitor.sensor.close()
-                # Check the last watchdog interval before releasing either lease.
-                check_sensor_owner()
+            if args.mode == "design":
+                monitor = DesignMonitor()
+                monitor.verify()
+                run(args, prefix, monitor)
+                monitor.verify()
+            else:
+                with low_level_lease():
+                    monitor = Monitor(walkthrough=args.mode == "journey")
+                    try:
+                        run(args, prefix, monitor)
+                    finally:
+                        monitor.sensor.close()
+                    # Check the last watchdog interval before releasing either lease.
+                    check_sensor_owner()
             pending = prefix / "pending.txt"
             pending.write_text(args.mode, encoding="ascii")
         # A failed mutex release or crash must never leave an eligible attempt.

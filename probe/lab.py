@@ -36,9 +36,27 @@ guard = Path(os.environ["LOCALAPPDATA"]) / "AeroStorageWatch/ReserveGuard.ps1"
 
 
 def admission(d, running=False):
+    # Preserve the original First Light environment for comparisons and
+    # workloads. A zone is not a processor or GPU measurement.
+    if d.get("zone") is None or not math.isfinite(d["zone"]):
+        return "sensor loss"
+    reason = device_conditions(d, running)
+    if reason:
+        return reason
+    if not 5 < d["zone"] < (88 if running else 83):
+        return "thermal hold"
+
+
+def walkthrough_admission(d, running=False):
+    """Only the job-capped AERO UI check. Never authorizes a benchmark."""
+    if d.get("nvml_device") != "NVIDIA GeForce RTX 5070 Laptop GPU":
+        return "GPU identity unavailable"
+    return device_conditions(d, running)
+
+
+def device_conditions(d, running):
     required = (
         "temp",
-        "zone",
         "power",
         "apuW",
         "ceiling",
@@ -51,17 +69,15 @@ def admission(d, running=False):
         "age",
     )
     if (
-        any(not math.isfinite(d.get(k) or 0) or d.get(k) is None for k in required)
-        or d["age"] > 0.6
+        any(type(d.get(k)) not in (int, float) or not math.isfinite(d[k]) for k in required)
+        or not 0 <= d["age"] <= 0.6
     ):
         return "sensor loss"
     if d.get("ac") is not True:
         return "power transition"
     if d["limit"] < 100 or d["throttle"] or int(d["reasons"]) & 0xEC:
         return "hardware limit"
-    if not 5 < d["zone"] < (88 if running else 83) or not 5 < d["temp"] < min(
-        74 if running else 69, d["ceiling"] - 14
-    ):
+    if not 5 < d["temp"] < min(74 if running else 69, d["ceiling"] - 14):
         return "thermal hold"
     if not 0 < d["apuW"] < 43 or not 0 < d["power"] < 40:
         return "power hold"
@@ -73,7 +89,7 @@ def admission(d, running=False):
         return "contention"
 
 
-def watch(d, running):
+def check_host():
     if stop.exists():
         raise InterruptedError("manual stop")
     if any(
@@ -83,7 +99,11 @@ def watch(d, running):
     path = "*[System[(Provider[@Name='Microsoft-Windows-WHEA-Logger'] or (Provider[@Name='Display'] and EventID=4101)) and TimeCreated[timediff(@SystemTime)<=60000]]]"
     if evt.EvtNext(evt.EvtQuery("System", evt.EvtQueryChannelPath, path), 1, 0):
         raise InterruptedError("hardware event")
-    reason = admission(d, running)
+
+
+def watch(d, running, *, walkthrough=False):
+    check_host()
+    reason = walkthrough_admission(d, running) if walkthrough else admission(d, running)
     if reason and (
         running or reason not in ("thermal hold", "contention", "power hold")
     ):

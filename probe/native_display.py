@@ -4,6 +4,8 @@ from pathlib import Path
 import argparse
 import json
 import sys
+import subprocess
+import time
 
 from native_check import button, enrolled_collector, supervised, sync_playwright, stop
 from observe import launch
@@ -36,15 +38,18 @@ def exercise(args, prefix, monitor):
         str(int(args.film)),
         str(prefix),
     ]
-    monitor.begin(prefix, desktop=True)
-    try:
-        with enrolled_collector(
-            command, monitor, walkthrough=True, stderr=None
-        ) as child:
-            if child.wait(timeout=155) != 0:
+    deadline = time.monotonic() + 155
+    with enrolled_collector(command, monitor, walkthrough=True, stderr=None) as child:
+        while time.monotonic() < deadline:
+            monitor.verify()
+            try:
+                result = child.wait(timeout=0.7)
+            except subprocess.TimeoutExpired:
+                continue
+            if result != 0:
                 raise InterruptedError("Design replay did not finish")
-    finally:
-        monitor.end()
+            return
+        raise InterruptedError("Design replay timed out")
 
 
 def review(source, film, prefix):

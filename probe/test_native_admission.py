@@ -257,7 +257,9 @@ class Admission(unittest.TestCase):
                 patch.object(native, "reserve_receipt"),
                 patch.object(native, "ready"),
                 patch.object(native, "check_sensor_owner"),
-                patch.object(native, "Monitor") as monitor,
+                patch.object(native, "Monitor") as live,
+                patch.object(native, "low_level_lease") as sensor_slot,
+                patch.object(native, "DesignMonitor") as monitor,
                 patch.object(native_display, "enrolled_collector") as enroll,
                 patch("sys.argv", ["native_display.py", str(source), "--film"]),
                 patch("os.getcwd", return_value=tmp),
@@ -271,8 +273,10 @@ class Admission(unittest.TestCase):
                 attempt = Path(command[-1])
                 self.assertTrue(attempt.name.startswith("design-"))
                 self.assertEqual((attempt / "complete.txt").read_text(), "design")
-                child.wait.assert_called_once_with(timeout=155)
-                monitor.return_value.end.assert_called_once()
+                child.wait.assert_called_once_with(timeout=0.7)
+                live.assert_not_called()
+                sensor_slot.assert_not_called()
+                self.assertGreaterEqual(monitor.return_value.verify.call_count, 3)
                 child.wait.return_value = 1
                 with self.assertRaisesRegex(InterruptedError, "did not finish"):
                     native_display.main()
@@ -280,6 +284,33 @@ class Admission(unittest.TestCase):
                 self.assertEqual(
                     len(list(captures.glob("design-*/interrupted.txt"))), 1
                 )
+
+    def test_design_monitor_uses_system_protections_without_thermal_zone(self):
+        with (
+            patch.object(native, "check_host") as host,
+            patch.object(native, "competing", return_value=False),
+            patch.object(native.psutil, "sensors_battery") as battery,
+            patch.object(native.psutil, "virtual_memory") as ram,
+            patch.object(native, "Sentinel") as sensors,
+        ):
+            monitor = native.DesignMonitor()
+            ram.return_value.available = 8192 << 20
+            battery.return_value.power_plugged = True
+            monitor.verify()
+            battery.return_value.power_plugged = False
+            with self.assertRaisesRegex(InterruptedError, "power"):
+                monitor.verify()
+            battery.return_value.percent = 20
+            with self.assertRaisesRegex(InterruptedError, "battery"):
+                native.DesignMonitor().verify()
+            battery.return_value.power_plugged = True
+            ram.return_value.available = 6143 << 20
+            with self.assertRaisesRegex(InterruptedError, "memory"):
+                monitor.verify()
+            host.side_effect = InterruptedError("hardware event")
+            with self.assertRaisesRegex(InterruptedError, "hardware event"):
+                monitor.verify()
+            sensors.assert_not_called()
 
     def test_webview_waits_for_page_and_committed_navigation(self):
         context, page = Mock(), Mock(url="about:blank")

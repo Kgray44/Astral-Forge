@@ -21,6 +21,21 @@ base = dict(
 
 
 class Safety(unittest.TestCase):
+    def test_walkthrough_uses_device_temperature_and_preserves_interlocks(self):
+        row = dict(base, nvml_device="NVIDIA GeForce RTX 5070 Laptop GPU")
+        for zone in (None, 45, 89.05):
+            self.assertIsNone(lab.walkthrough_admission(dict(row, zone=zone)))
+        self.assertEqual(lab.admission(dict(row, zone=89.05)), "thermal hold")
+        self.assertTrue(lab.walkthrough_admission(dict(row, temp=69)))
+        for key, value in dict(
+            nvml_device="unknown", temp=74, ceiling=76, age=0.61, limit=99,
+            throttle=1, reasons=32, power=41, apuW=44, ac=False, free=6000,
+            busy=56, gpu=51,
+        ).items():
+            with self.subTest(key=key):
+                self.assertTrue(lab.walkthrough_admission(dict(row, **{key:value}), True))
+                self.assertTrue(lab.walkthrough_admission(dict(row, **{key:None}), True))
+
     def test_admission(self):
         self.assertIsNone(lab.admission(base))
         self.assertTrue(lab.admission(dict(base, zone=84)))

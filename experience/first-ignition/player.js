@@ -1,4 +1,5 @@
 import { studio } from "./renderer";
+import { presentationCadence } from "./cadence.mjs";
 import cloudMap from "./gas.png";
 let baked;
 import { modes, arrival, reveal } from "./choreography.mjs";
@@ -15,6 +16,7 @@ export function play({
   native = false,
 }) {
   const duration = modes[mode];
+  const due = presentationCadence();
   let begun = false,
     elapsed = 0,
     previous = 0,
@@ -137,15 +139,17 @@ export function play({
     const delta = previous ? now - previous : 0;
     previous = now;
     elapsed = Math.min(duration, elapsed + delta / 1000);
-    if (engine && delta > 22 && frame > 4 && ++slow >= 10 && limit > 960) {
+    if (engine && frame > 4 && limit > 960) {
+      slow = delta > 22 ? slow + 1 : Math.max(0, slow - 1);
+    }
+    if (slow >= 10) {
       limit = Math.max(960, Math.floor(limit * 0.76));
       slow = 0;
       resize();
       stats.limit = limit;
     }
-    // At 165 Hz this settles near 82 Hz. Avoid back-to-back work on high refresh devices.
-    const gap = engine ? (native ? 15 : 10) : 32;
-    if (now - lastPaint >= gap || elapsed >= duration) {
+    const draw = native && engine ? due(delta) : now - lastPaint >= (engine ? 10 : 32);
+    if (draw || elapsed >= duration) {
       paint();
       lastPaint = now;
     }
@@ -174,7 +178,7 @@ export function play({
     begun = true;
     if (full || wake) {
       try {
-        engine = studio(canvas, ...size(), false, baked, wake);
+        engine = studio(canvas, ...size(), false, baked, wake, native);
         stats.renderer = engine.stats;
       } catch {
         stats.fallback = true;
