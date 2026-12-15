@@ -260,6 +260,10 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     const layers = near ? 11 : 7;
     const sides = near ? 11 + budget.detail * 3 : 5 + budget.detail;
     const height = (near ? 9.6 : 11.3) + random() * 5.4;
+    // The taller field of view in narrow windows exposes the tops of
+    // distant trees. Continue the crown above it without lifting the forks
+    // along the bank or spending extra triangles on invisible sections.
+    const crown = max(0, 3.3 + 0.72 * (10 - z) - y - height);
     const bend = frame ? 0.18 : 0.48 + random() * 0.53;
     const phase = index * 2.399;
     if (near) contacts?.stamp(x, z, r * 2, r * 1.89, 0.94);
@@ -272,7 +276,7 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
       const drift = bend * sin(t * 8.4 + phase) * sin(t * PI);
       pts.push([
         x + lean * p + drift + r * sin(t * 12) * 0.13,
-        y + p * height,
+        y + p * height + crown * max(0, (t - 0.57) / 0.43) ** 2,
         z + bend * sin(phase + 5 * t) * sin(t * PI) + sin(index) * p,
       ]);
       radii.push(r * (0.94 - t * 0.68 + 0.46 * Math.exp(-t * 16)));
@@ -415,10 +419,25 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
   ];
   old.forEach((tree, i) => oak(...tree, i, true));
   const rand = seeded(0xb38f);
+  // The river camera looks across the western bank. Place three trunks
+  // along that bank instead of scattering every distant tree behind the gate.
+  const west = [
+    [-11.8, -1.64],
+    [-14.1, -4.8],
+    [-18.9, -6.3],
+  ];
   for (let i = 0; i < 22 + budget.detail * 12; i++) {
     const z = -8.3 - rand() * 32;
     const x = (rand() - 0.5) * (12 - z * 1.31);
-    oak(x, z, 0.1 + rand() * 0.36, rand() * 6.5 - 3.25, i + 10, false);
+    const side = west[i];
+    oak(
+      side?.[0] ?? x,
+      side?.[1] ?? z,
+      (side ? 0.36 : 0.1) + rand() * 0.36,
+      rand() * 6.5 - 3.25,
+      i + 10,
+      false,
+    );
   }
   // Coppiced hazel occupies the open band below the high canopy.
   // Thin, leaning forks keep gaps for the distant shafts of daylight.

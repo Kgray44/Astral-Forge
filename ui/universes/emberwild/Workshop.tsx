@@ -5,6 +5,7 @@ import {
   seasons,
   limits,
   cadence,
+  softwareCap,
   type Change,
   type Preferences,
 } from "../registry";
@@ -186,7 +187,7 @@ export function Workshop({
                 : !motion || !p.animation || !cadence(p)
                   ? "Updates on demand"
                   : software
-                    ? "2 FPS · software"
+                    ? softwareCap(p) + " FPS · software"
                     : cadence(p) + " FPS ceiling"}
             </span>
           </div>
@@ -197,6 +198,8 @@ export function Workshop({
             <summary>Rendering limits</summary>
             <p>
               Quality sets the upper limits. Gaming stops continuous animation.
+              {software &&
+                " Software 3D also limits vegetation, geometry and particles."}
               Detail levels run from 0 to 3.
             </p>
             {range("cap", "Frame cap", " FPS", 5)}

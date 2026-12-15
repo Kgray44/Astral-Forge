@@ -8,6 +8,8 @@ import {
   defaults,
   hours,
   minimumInterval,
+  softwareBudget,
+  softwareCap,
   parsePreferences,
   profiles,
   routes,
@@ -66,7 +68,11 @@ test("Profile and operator limits can only lower the effective ceiling", () => {
   }));
   assert.deepEqual(chosen.map(cadence), [15, 30, 60, 120, 0]);
   assert.equal(minimumInterval(chosen.at(-1), false), 100);
-  for (const p of chosen) assert.equal(minimumInterval(p, true), 500);
+  assert.deepEqual(chosen.map(softwareCap), [2, 2, 1, 1, 2]);
+  assert.deepEqual(
+    chosen.map((p) => minimumInterval(p, true)),
+    [500, 500, 1000, 1000, 500],
+  );
   assert.deepEqual(
     chosen.map((p) => budget(p).tier),
     [0, 1, 2, 3, 0],
@@ -99,4 +105,36 @@ test("Local light is continuous at midnight and compatible with simulated season
   );
   assert.ok(atmosphere(p, 23.999, 0).sun < 0.001);
   assert.equal(atmosphere(p, 12, 0).sun, 1);
+});
+
+test("Software 3D preserves the maps and caps workload independently of telemetry", () => {
+  for (const profile of profiles) {
+    const settings = {
+      ...defaults,
+      profile,
+      detail: 3,
+      plants: 3,
+      particles: 3,
+      textures: 3,
+    };
+    const high = budget(settings);
+    const soft = softwareBudget(high);
+    assert.deepEqual(high, budget(settings));
+    assert.equal(soft.textures, high.textures);
+    assert.equal(soft.shadows || soft.reflections, false);
+    assert.equal(soft.detail, Math.min(high.detail, high.tier === 3 ? 2 : 1));
+    for (const k of ["plants", "particles"])
+      assert.equal(soft[k], Math.min(high[k], 1));
+    const disabled = softwareBudget(
+      budget({ ...settings, detail: 0, plants: 0, particles: 0 }),
+    );
+    assert.equal(disabled.detail + disabled.plants + disabled.particles, 0);
+    if (high.tier >= 2) {
+      const pixels = (sw) =>
+        bufferScale(settings, high.tier, sw, 3840, 2160, 2, 1) ** 2 *
+        3840 *
+        2160;
+      assert.ok(pixels(true) <= 440001 && pixels(false) > 3000000);
+    }
+  }
 });

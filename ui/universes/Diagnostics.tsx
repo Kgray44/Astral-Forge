@@ -1,4 +1,4 @@
-import type { Preferences } from "./registry";
+import { softwareCap, type Preferences } from "./registry";
 import type { StageState } from "./emberwild/Stage";
 import { useEffect, useState } from "react";
 
@@ -48,7 +48,8 @@ export function Diagnostics({
         <p>
           {s.software && (
             <>
-              Software rendering · 2 FPS limit · no sky probe or shadow pass
+              Software rendering · {softwareCap(p)} FPS limit · reduced scene
+              detail · no sky probe or shadow pass
               <br />
             </>
           )}

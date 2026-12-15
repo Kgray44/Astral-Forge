@@ -189,10 +189,26 @@ export function budget(p: Preferences): Budget {
 export function cadence(p: Preferences) {
   return Math.min(p.cap, [15, 30, 60, 120, 0][profiles.indexOf(p.profile)]);
 }
+// Software 3D is a session opt-in. On the heavier profiles, retain the
+// inscription resolution and surface maps, but bound scene assembly and
+// leave CPU time for fresh IPC and the collector between submissions.
+export function softwareBudget(b: Budget): Budget {
+  return {
+    ...b,
+    detail: Math.min(b.detail, b.tier === 3 ? 2 : 1),
+    plants: Math.min(b.plants, 1),
+    particles: Math.min(b.particles, 1),
+    shadows: false,
+    reflections: false,
+  };
+}
+export function softwareCap(p: Preferences) {
+  return p.profile === "Immersive" || p.profile === "Showcase" ? 1 : 2;
+}
 // Gaming schedules no autonomous frames. Its input and sample redraws
 // still respect the same hardware ceiling as the continuous profiles.
 export function minimumInterval(p: Preferences, software: boolean) {
-  return 1000 / Math.min(cadence(p) || 10, software ? 2 : 120);
+  return 1000 / Math.min(cadence(p) || 10, software ? softwareCap(p) : 120);
 }
 export function bufferScale(
   p: Preferences,
@@ -204,7 +220,7 @@ export function bufferScale(
   adapt: number,
 ) {
   const pixels = software
-    ? [270000, 390000, 480000, 580000][tier]
+    ? [270000, 390000, 405000, 440000][tier]
     : [850000, 1700000, 3200000, 5300000][tier];
   const requested =
     (Math.min(

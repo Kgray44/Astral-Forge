@@ -42,7 +42,11 @@ export async function prepareScans(budget, isCurrent) {
       }),
   );
   if (!isCurrent()) return null;
-  const data = Uint8Array.from(atob(base.sky), (c) => c.charCodeAt(0));
+  // Write the decoded bytes directly. Array.from with a mapping callback
+  // builds a temporary element list for the entire HDR during each switch.
+  const raw = atob(base.sky);
+  const data = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
   const hdr = new HDRLoader().parse(data.buffer);
   const sky = new T.DataTexture(
     hdr.data,

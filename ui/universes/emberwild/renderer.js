@@ -4,6 +4,7 @@ import {
   bufferScale,
   cadence,
   minimumInterval,
+  softwareBudget,
 } from "../registry.ts";
 import { prepareScans } from "./fieldLight.js";
 import { createWoodland } from "./woodland.js";
@@ -313,7 +314,7 @@ export function mount(canvas, input, budget, report, fail) {
         abort("Software rendering can use substantial CPU");
         return;
       }
-      budget = { ...budget, shadows: false, reflections: false };
+      budget = softwareBudget(budget);
       canvas.dataset.acceleration = "software";
     }
     renderer = new T.WebGLRenderer({
