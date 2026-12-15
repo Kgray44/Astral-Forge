@@ -35,13 +35,36 @@ fn ctrl_c(cancel: &Cancellation) -> Result<(), Fault> {
     Ok(())
 }
 #[cfg(windows)]
-fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Fault> {
+fn diagnostics_plan(
+    profiles: &[Profile],
+    verification: bool,
+    supervised: bool,
+) -> Result<(), Fault> {
     let cancel = Cancellation::default();
     ctrl_c(&cancel)?;
+    if supervised {
+        verify::barrier(0, &cancel, 128)?;
+    }
+    let result = run_plan(profiles, verification, supervised, &cancel);
+    if supervised {
+        // Keep the outer guard until the observer has closed its reader.
+        verify::barrier(255, &Cancellation::default(), 5)?;
+    }
+    result
+}
+
+#[cfg(windows)]
+fn run_plan(
+    profiles: &[Profile],
+    verification: bool,
+    supervised: bool,
+    cancel: &Cancellation,
+) -> Result<(), Fault> {
     let mut governor = Governor::default();
     let origin = Instant::now();
     let mut complete = true;
-    for &profile in profiles {
+    for (i, &profile) in profiles.iter().enumerate() {
+        let index = (i + 1) as u8;
         cancel.check()?;
         if origin.elapsed() > std::time::Duration::from_secs(180) {
             return Err(Fault::Timeout);
@@ -62,8 +85,11 @@ fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Faul
         let attempted_at = Instant::now();
         let result = diagnostic::request_with_signal(
             profile,
-            &cancel,
+            cancel,
             |config| {
+                if supervised {
+                    verify::barrier(index, cancel, 3)?;
+                }
                 let mut budget = config.budget()?;
                 if origin.elapsed() > std::time::Duration::from_secs(180) {
                     return Err(Fault::Timeout);
@@ -80,13 +106,19 @@ fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Faul
             },
             || {
                 if verification {
-                    let result = verify::trigger(profile, &cancel);
+                    if supervised {
+                        eprintln!("T5 active {index}");
+                    }
+                    let result = verify::trigger(profile, cancel);
                     stimulus = Some(result.is_ok());
                     result?;
                 }
                 Ok(())
             },
         );
+        if supervised {
+            eprintln!("T5 end {index}");
+        }
         if let Some(id) = lease {
             governor.release(id);
         }
@@ -107,10 +139,8 @@ fn diagnostics_plan(profiles: &[Profile], verification: bool) -> Result<(), Faul
             complete = false;
         }
         eprintln!("{profile:?} · {outcome}");
-        if !matches!(
-            outcome,
-            "Observed" | "MissingEvents" | "Incomplete" | "Denied"
-        ) || stimulus == Some(false)
+        if !matches!(outcome, "Observed" | "MissingEvents" | "Incomplete")
+            || stimulus == Some(false)
         {
             return Err(report.fault.unwrap_or(Fault::Failed));
         }
@@ -133,17 +163,22 @@ fn run() -> Result<(), Fault> {
     .transpose()?;
     #[cfg(windows)]
     if verb == "verify-nine" {
+        let supervised = match args.next().as_deref() {
+            None => false,
+            Some("--supervised") => true,
+            _ => return Err(Fault::Invalid),
+        };
         if args.next().is_some() {
             return Err(Fault::Invalid);
         }
-        return diagnostics_plan(&diagnostic::PROFILES, true);
+        return diagnostics_plan(&diagnostic::PROFILES, true, supervised);
     }
     if verb == "--idle" && args.next().is_none() {
         std::thread::sleep(std::time::Duration::from_millis(1200));
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised] | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args
@@ -170,7 +205,7 @@ fn run() -> Result<(), Fault> {
     }
     #[cfg(windows)]
     if matches!(verb.as_str(), "elevated" | "verify") && args.next().is_none() {
-        return diagnostics_plan(&[profile], verb == "verify");
+        return diagnostics_plan(&[profile], verb == "verify", false);
     }
     if verb != "capture" {
         return Err(Fault::Invalid);

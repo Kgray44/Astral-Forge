@@ -158,3 +158,47 @@ pub fn trigger(profile: Profile, cancel: &Cancellation) -> Result<(), Fault> {
     }
     cancel.check()
 }
+
+/// Additional veto in the attended CLI. A supervisor cannot bypass user
+/// consent, the machine gate, or T0. No command or profile is read from stdin.
+pub fn barrier(index: u8, cancel: &Cancellation, seconds: u64) -> Result<(), Fault> {
+    use std::{ptr::null_mut, time::Instant};
+    use windows_sys::Win32::System::{
+        Console::{GetStdHandle, STD_INPUT_HANDLE},
+        Pipes::PeekNamedPipe,
+    };
+    let pipe = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+    let pending = || {
+        let mut n = 0;
+        if unsafe { PeekNamedPipe(pipe, null_mut(), 0, null_mut(), &mut n, null_mut()) } == 0 {
+            return Err(Fault::Disconnected);
+        }
+        Ok(n)
+    };
+    if pending()? != 0 {
+        return Err(Fault::Invalid);
+    }
+    eprintln!("T5 check {index}");
+    let began = Instant::now();
+    loop {
+        cancel.check()?;
+        if began.elapsed() >= Duration::from_secs(seconds) {
+            return Err(Fault::Timeout);
+        }
+        match pending()? {
+            0 => std::thread::sleep(Duration::from_millis(10)),
+            1 => {
+                let mut answer = 0u8;
+                let mut n = 0;
+                if unsafe { ReadFile(pipe, &mut answer, 1, &mut n, null_mut()) } == 0 || n != 1 {
+                    return Err(Fault::Disconnected);
+                }
+                if answer != index || pending()? != 0 {
+                    return Err(Fault::Denied);
+                }
+                return cancel.check();
+            }
+            _ => return Err(Fault::Invalid),
+        }
+    }
+}
