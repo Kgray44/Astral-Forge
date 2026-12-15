@@ -97,6 +97,14 @@ jobs:
       - run: Copy-Item -LiteralPath native/target/debug/examples/hosted_collector.exe -Destination native/target/debug/hosted_collector.exe
       - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
         id: instrument
+      - name: Measure the synthetic provider directory in WebView2
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/directory_ci.py
+        timeout-minutes: 4
+      - name: Exercise WebView2 and tray with public assets
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/native_ci.py
+        timeout-minutes: 4
       - name: Capture the hosted WebView2 woodland and verify restart
         if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
         env:
@@ -110,14 +118,6 @@ jobs:
           path: captures/desktop/native*.jpg
           if-no-files-found: ignore
           retention-days: 5
-      - name: Measure the synthetic provider directory in WebView2
-        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
-        run: python probe/directory_ci.py
-        timeout-minutes: 4
-      - name: Exercise WebView2 and tray with public assets
-        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
-        run: python probe/native_ci.py
-        timeout-minutes: 4
       - name: Exercise Emberwild profiles, switching and suspension in WebView2
         if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
         run: python probe/emberwild_hosted.py
