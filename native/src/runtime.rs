@@ -19,16 +19,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+const HISTORY_WAIT: Duration = Duration::from_secs(3);
 type Reply = Result<History, String>;
 enum Event {
     Sample(Record, u64),
-    Query(Request, SyncSender<Reply>),
+    Query(Request, SyncSender<Reply>, Instant),
     Series(
         String,
         String,
         u64,
         u64,
         SyncSender<Result<SeriesPage, Fault>>,
+        Instant,
     ),
     Flush,
     Drain(SyncSender<()>),
@@ -126,16 +128,25 @@ fn enqueue(
             }
         })
 }
+// A ready channel can satisfy recv_timeout even when the duration is zero.
+// Service an elapsed flush deadline before taking more work from the queue.
+fn next_writer_event(rx: &Receiver<Event>, due: Instant) -> Event {
+    let wait = due.saturating_duration_since(Instant::now());
+    if wait.is_zero() {
+        return Event::Flush;
+    }
+    match rx.recv_timeout(wait) {
+        Ok(event) => event,
+        Err(mpsc::RecvTimeoutError::Disconnected) => Event::Stop,
+        Err(mpsc::RecvTimeoutError::Timeout) => Event::Flush,
+    }
+}
 fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, permit: Permit) {
     let mut db = Archive::new(path, limits, permit.clone());
     let mut pending: Vec<Record> = vec![];
     let mut due = Instant::now() + Duration::from_secs(10);
     loop {
-        let event = match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
-            Ok(e) => e,
-            Err(mpsc::RecvTimeoutError::Disconnected) => Event::Stop,
-            Err(_) => Event::Flush,
-        };
+        let event = next_writer_event(&rx, due);
         let stop = matches!(event, Event::Stop);
         let mut drain = None;
         match event {
@@ -152,12 +163,20 @@ fn writer(path: PathBuf, limits: Limits, state: State, rx: Receiver<Event>, perm
                     continue;
                 }
             }
-            Event::Query(q, tx) => {
-                let _ = tx.try_send(db.history(&q));
+            Event::Query(q, tx, deadline) => {
+                let _ = tx.try_send(if Instant::now() >= deadline {
+                    Err("Query timed out".into())
+                } else {
+                    db.history(&q)
+                });
                 continue;
             }
-            Event::Series(p, id, start, end, tx) => {
-                let _ = tx.try_send(db.series(&p, &id, start, end));
+            Event::Series(p, id, start, end, tx, deadline) => {
+                let _ = tx.try_send(if Instant::now() >= deadline {
+                    Err(Fault::Timeout)
+                } else {
+                    db.series(&p, &id, start, end)
+                });
                 continue;
             }
             Event::Drain(tx) => drain = Some(tx),
@@ -500,10 +519,11 @@ impl Engine {
     pub fn history(&self, q: Request) -> Reply {
         q.validate()?;
         let (tx, rx) = mpsc::sync_channel(1);
+        let deadline = Instant::now() + HISTORY_WAIT;
         self.events
-            .try_send(Event::Query(q, tx))
+            .try_send(Event::Query(q, tx, deadline))
             .map_err(|_| "Busy · try again")?;
-        rx.recv_timeout(Duration::from_secs(3))
+        rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .map_err(|_| "Query timed out".to_owned())?
     }
     pub fn series(&self, p: String, id: String, start: u64, end: u64) -> Result<SeriesPage, Fault> {
@@ -511,10 +531,11 @@ impl Engine {
             return Err(Fault::Invalid);
         }
         let (tx, rx) = mpsc::sync_channel(1);
+        let deadline = Instant::now() + HISTORY_WAIT;
         self.events
-            .try_send(Event::Series(p, id, start, end, tx))
+            .try_send(Event::Series(p, id, start, end, tx, deadline))
             .map_err(|_| Fault::Exhausted)?;
-        rx.recv_timeout(Duration::from_secs(3))
+        rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .map_err(|_| Fault::Timeout)?
     }
     pub fn sample_once(&self, source: Source) -> Result<usize, Fault> {

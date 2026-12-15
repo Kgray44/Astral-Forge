@@ -3,6 +3,48 @@ use crate::{directory::Directory, observation::Profile, store};
 use astral_sentinel::phase1;
 
 #[test]
+fn elapsed_flush_precedes_queued_reads_and_expired_requests_skip_storage() {
+    let (tx, rx) = mpsc::sync_channel(3);
+    let (legacy, first) = mpsc::sync_channel(1);
+    let (series, second) = mpsc::sync_channel(1);
+    let expired = Instant::now();
+    let request = Request {
+        id: "busy".into(),
+        start: 1,
+        end: 2,
+    };
+    tx.send(Event::Query(request, legacy, expired)).unwrap();
+    tx.send(Event::Series(
+        crate::observation::CORE.into(),
+        "busy".into(),
+        1000,
+        2000,
+        series,
+        expired,
+    ))
+    .unwrap();
+    tx.send(Event::Stop).unwrap();
+
+    // No sleeps. Both reads are already available at the elapsed deadline.
+    assert!(matches!(next_writer_event(&rx, expired), Event::Flush));
+    let state = State::new(Mutex::new(Snapshot::default()));
+    writer(
+        PathBuf::new(),
+        Limits::configured(),
+        state.clone(),
+        rx,
+        Permit::default(),
+    );
+    assert_eq!(
+        first.recv().unwrap().err().as_deref(),
+        Some("Query timed out")
+    );
+    assert!(matches!(second.recv().unwrap(), Err(Fault::Timeout)));
+    let s = state.lock().unwrap();
+    assert_eq!((s.saved, s.dropped, s.faults), (0, 0, 0));
+}
+
+#[test]
 fn pressure_counts_whole_and_partial_chunks() {
     let state = State::new(Mutex::new(Snapshot::default()));
     let (tx, rx) = mpsc::sync_channel(10);
@@ -276,6 +318,7 @@ impl ReplayQueue {
                 start,
                 end,
                 tx,
+                Instant::now() + HISTORY_WAIT,
             ))
             .unwrap();
         rx.recv_timeout(Duration::from_secs(3)).unwrap().unwrap()
