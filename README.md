@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Kgray44/Astral-Forge/50238140961d43bb3d7f6f1bb777a551bb3ee45e/branding/wordmark/horizontal-dark.svg">
-    <img src="https://raw.githubusercontent.com/Kgray44/Astral-Forge/50238140961d43bb3d7f6f1bb777a551bb3ee45e/branding/wordmark/horizontal-light.svg" width="540" alt="Astral Forge">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Kgray44/Astral-Forge/c85ca8d81c96ded9fa40eb33ab175146d8598d3b/branding/wordmark/horizontal-dark.svg">
+    <img src="https://raw.githubusercontent.com/Kgray44/Astral-Forge/c85ca8d81c96ded9fa40eb33ab175146d8598d3b/branding/wordmark/horizontal-light.svg" width="540" alt="Astral Forge">
   </picture>
 </h1>
 
@@ -9,9 +9,9 @@
 
 **Astral Forge is a local-first system monitor for Windows.** Watch your PC respond as you work, play or render. Select a component, trace a reading back to its source and rewind to the moment something changed.
 
-**[Windows preview source](https://github.com/Kgray44/Astral-Forge/tree/50238140961d43bb3d7f6f1bb777a551bb3ee45e)** · [Get started](#get-started) · [What’s ready](#whats-ready) · [Roadmap](docs/roadmap/phase-plan.md)
+**[Windows preview source](https://github.com/Kgray44/Astral-Forge/tree/c85ca8d81c96ded9fa40eb33ab175146d8598d3b)** · [Get started](#get-started) · [What’s ready](#whats-ready) · [Roadmap](docs/roadmap/phase-plan.md)
 
-> **Phase 1 · Ignite the Core** is in development. This tour covers the [native desktop preview](https://github.com/Kgray44/Astral-Forge/pull/28). The default branch includes **First Light**, the original browser-based observatory, and the telemetry and history libraries.
+> **Phase 1 · Ignite the Core** is in development. The Windows desktop is now on `main`. You can build the public preview from source and explore live signals and saved sessions. The licensed presentation stays private.
 
 ## A tour of your machine
 
@@ -56,23 +56,23 @@ Your readings stay on your PC. **[Sentinel](docs/design/sentinel-v1.md)** collec
 
 - **Close the window** to leave the native collector running in the system tray, including any active Graphics or Windows profile.
 - **Pause Sentinel** in the tray to stop sampling temporarily. Choose **Exit Astral Forge** to shut down fully.
-- **Manage history** locally. The default limits are seven days and 128 MiB for the database. Windows observations can include process and device metadata. See [storage and deletion](https://github.com/Kgray44/Astral-Forge/blob/50238140961d43bb3d7f6f1bb777a551bb3ee45e/docs/operations/ignite-the-core.md#storage-and-recovery) before sharing records or clearing history.
+- **Manage history** locally. The default limits are seven days and 128 MiB for the database. Windows observations can include process and device metadata. See [storage and deletion](docs/operations/ignite-the-core.md#storage-and-recovery) before sharing records or clearing history.
 
 ## What's ready
 
 | Stage | Progress |
 |---|---|
-| **Completed on main** | First Light, the Sentinel telemetry contract, Echo replay and retention, opt-in Windows tracing, and on-demand profiling tools. |
-| **Built in the Windows preview** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. |
-| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and sleep recovery, verifying readings across restarts, and reducing sample loss in very large inventories. Packaging and final desktop approval are open. |
+| **Foundations on main** | First Light, the Sentinel telemetry contract, Echo replay and retention, opt-in Windows tracing, and on-demand profiling tools. |
+| **Desktop on main** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. |
+| **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and sleep recovery, verifying readings across restarts, and reducing sample loss in very large inventories. The visual design is accepted. Hardware checks and installer distribution remain open. |
 | **Next · Phase 2** | Crucible will add repeatable workload recipes and controlled performance comparisons. Automatic tuning is a later goal. Observation profiles leave hardware settings unchanged. |
 
 ## Get started
 
-**Windows desktop preview** · [Download the source](https://github.com/Kgray44/Astral-Forge/archive/50238140961d43bb3d7f6f1bb777a551bb3ee45e.zip) or browse [the preview revision](https://github.com/Kgray44/Astral-Forge/tree/50238140961d43bb3d7f6f1bb777a551bb3ee45e). This is a source build for Windows x64. Follow the [Windows prerequisites](https://github.com/Kgray44/Astral-Forge/blob/50238140961d43bb3d7f6f1bb777a551bb3ee45e/docs/operations/ignite-the-core.md) and [desktop and worker setup](https://github.com/Kgray44/Astral-Forge/blob/50238140961d43bb3d7f6f1bb777a551bb3ee45e/docs/operations/fusion-t10.md#build-and-reproduce). The public version builds without a React Bits Pro license.
+**Windows desktop preview** · [Download the source](https://github.com/Kgray44/Astral-Forge/archive/c85ca8d81c96ded9fa40eb33ab175146d8598d3b.zip) or browse [the preview revision](https://github.com/Kgray44/Astral-Forge/tree/c85ca8d81c96ded9fa40eb33ab175146d8598d3b). This is a source build for Windows x64. Follow the [Windows prerequisites](docs/operations/ignite-the-core.md) and [desktop and worker setup](docs/operations/fusion-t10.md#build-and-reproduce). The public version builds without a React Bits Pro license.
 
-**First Light** · For the original prototype on `main`, see [Windows setup](https://github.com/Kgray44/Astral-Forge/blob/99ff7261b51874260c725463cab2943710f06f1b/README.md#run-first-light). Close its dedicated browser to end collection.
+**First Light** · For the original browser prototype, see [Windows setup](https://github.com/Kgray44/Astral-Forge/blob/99ff7261b51874260c725463cab2943710f06f1b/README.md#run-first-light). Close its dedicated browser to end collection.
 
-[Documentation](docs/README.md) · [Safety and privacy](docs/governance/safety.md) · [Desktop progress](https://github.com/Kgray44/Astral-Forge/pull/28) · [Independent evaluation](https://github.com/Kgray44/Astral-Forge/pull/13)
+[Documentation](docs/README.md) · [Safety and privacy](docs/governance/safety.md) · [Desktop progress](https://github.com/Kgray44/Astral-Forge/pull/32) · [Independent evaluation](https://github.com/Kgray44/Astral-Forge/pull/13)
 
 Private recordings, credentials, licensed components and production media stay outside Git. Public access to this repository does not grant redistribution rights.

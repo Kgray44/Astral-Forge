@@ -317,6 +317,57 @@ window.addEventListener("DOMContentLoaded", async () => {
         () => el(".observation h2").textContent === name,
       );
     };
+    // Capture only in this WebView. The hosted collector uses in-memory Echo.
+    // Switching policy must change the run without losing the recorded point.
+    const available = () =>
+      [...document.querySelectorAll(".comparison .lane")].find(
+        (lane) => lane.querySelector("strong")?.textContent === "Available",
+      );
+    const readPoint = async (label) => {
+      await wait(label, () => available()?.querySelector("details summary"));
+      const lane = available();
+      lane.scrollIntoView({ block: "center" });
+      const details = lane.querySelector("details");
+      if (!details.open) details.querySelector("summary").click();
+      await wait(label, () => details.querySelector("pre"));
+      const point = JSON.parse(details.querySelector("pre").textContent);
+      const { sample, stamp } = point;
+      const row = lane.querySelector(":scope > small");
+      const measured = stamp.utc_us - sample.age_us;
+      row.scrollIntoView({ block: "center" });
+      const rect = row.getBoundingClientRect();
+      if (
+        !lane.isConnected || lane.querySelector('[role="alert"]') ||
+        rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= innerHeight ||
+        point.provider !== "phase1.sentinel" || point.descriptor.id !== "free" ||
+        point.descriptor.source !== "GlobalMemoryStatusEx" ||
+        sample.id !== "free" || sample.quality !== "Good" ||
+        !Number.isFinite(sample.value?.Gauge) ||
+        !row.textContent.includes(
+          " · " + (measured % 1000000) + " µs · Good · " + sample.value.Gauge + " MiB",
+        )
+      ) throw Error("Dashboard point mismatch");
+      return point;
+    };
+    const activeRun = async () =>
+      (await invoke("telemetry", { run: "", after: 0, known: {} })).body.run;
+    tab("Catalog");
+    await wait("available-search", () => el(".filter input"));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(
+      el(".filter input"), "GlobalMemoryStatusEx",
+    );
+    el(".filter input").dispatchEvent(new Event("input", { bubbles: true }));
+    const pin = '[aria-label="Pin Available"]';
+    await wait("available-pin", () => el(pin));
+    if (el(pin).ariaPressed !== "true") click(pin);
+    await wait("available-pinned", () => el(pin)?.ariaPressed === "true");
+    tab("Dashboard");
+    await wait("live-lane", () => el(".comparison h2")?.textContent === "Live comparison");
+    const livePoint = await readPoint("live-available");
+    const { boot, run, utc_us } = livePoint.stamp;
+    if (!run || run !== await activeRun()) throw Error("wrong live session");
+    tab("Observation");
+    await wait("settings", () => el(form));
     const prior = (await invoke("snapshot")).latest.run;
     await apply("Dormant");
     await wait(
@@ -392,6 +443,49 @@ window.addEventListener("DOMContentLoaded", async () => {
       )
         throw Error("display persistence");
     }
+    const nextRun = await activeRun();
+    if (!nextRun || nextRun === run) throw Error("session unchanged");
+    const stored = await invoke("echo_series", {
+      provider: livePoint.provider, id: "free", start: utc_us - 1, end: utc_us,
+    });
+    const rows = stored.epochs.flatMap((e) => e.batches);
+    const saved = rows[0];
+    if (
+      stored.truncated !== false || rows.length !== 1 ||
+      saved.sequence !== livePoint.sequence || saved.generation !== livePoint.generation ||
+      saved.provider_version !== livePoint.provider_version || saved.gap !== livePoint.gap ||
+      JSON.stringify(saved.stamp) !== JSON.stringify(livePoint.stamp) ||
+      saved.samples.length !== 1 ||
+      JSON.stringify(saved.samples[0]) !== JSON.stringify(livePoint.sample)
+    ) throw Error("live Echo mismatch");
+    tab("Dashboard");
+    const priorButton = () => [...document.querySelectorAll(".comparison button")]
+      .find((b) => b.textContent.trim() === "Prior session");
+    await wait("prior-button", priorButton);
+    priorButton().click();
+    await wait("prior-form", () => el('input[name="until"]'));
+    const until = el('input[name="until"]');
+    until.valueAsNumber = Math.ceil(utc_us / 1000);
+    if (!until.validity.valid) throw Error("invalid replay UTC");
+    until.form.requestSubmit();
+    const key = JSON.stringify([boot, run]);
+    const sessions = () => el('[aria-label="Prior Echo session"]');
+    await wait("prior-window", () =>
+      !until.isConnected &&
+      [...sessions().options].filter((o) => o.value === key).length === 1,
+    );
+    sessions().value = key;
+    sessions().dispatchEvent(new Event("change", { bubbles: true }));
+    const replay = await readPoint("recorded-available");
+    if (
+      sessions().value !== key ||
+      el(".comparison h2").textContent !== "Prior session replay" ||
+      !available().textContent.includes("Recorded identity") ||
+      JSON.stringify(replay) !== JSON.stringify(livePoint) ||
+      nextRun !== await activeRun()
+    ) throw Error("prior session mismatch");
+    step("prior-matched");
+    await new Promise((resolve) => setTimeout(resolve, 350));
     step(await checkpoint("done"));
   } catch (e) {
     step("failed " + e.message.slice(0, 30));
