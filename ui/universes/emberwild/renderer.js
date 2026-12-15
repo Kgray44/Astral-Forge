@@ -1,5 +1,10 @@
 import * as T from "three";
-import { atmosphere, cadence } from "../registry.ts";
+import {
+  atmosphere,
+  bufferScale,
+  cadence,
+  minimumInterval,
+} from "../registry.ts";
 import { createWoodland } from "./woodland.js";
 import { createRelics } from "./relics.js";
 import { createLandmarks } from "./landmarks.js";
@@ -156,6 +161,8 @@ export function mount(canvas, input, budget, report, fail) {
     elapsed = 0,
     frames = 0,
     initMs = 0,
+    selectionMs = null,
+    selectionAt = 0,
     reported = 0,
     adapt = 1,
     levelTicks = 0,
@@ -213,6 +220,15 @@ export function mount(canvas, input, budget, report, fail) {
   }
   function update(value) {
     if (stopped) return;
+    if (!value.visible || !value.selected || input.page !== value.page) {
+      selectionAt = 0;
+    } else if (
+      input.visible &&
+      input.selected !== value.selected &&
+      input.selectedAt !== value.selectedAt
+    ) {
+      selectionAt = value.selectedAt ?? 0;
+    }
     changed ||=
       input.page !== value.page ||
       input.selected !== value.selected ||
@@ -257,7 +273,7 @@ export function mount(canvas, input, budget, report, fail) {
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
     software =
       !!debug &&
-      /swiftshader|llvmpipe|basic render driver|software adapter|\bwarp\b/i.test(
+      /swiftshader|llvmpipe|lavapipe|softpipe|basic render driver|software adapter|\bwarp\b/i.test(
         gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
       );
     if (software) {
@@ -391,9 +407,12 @@ export function mount(canvas, input, budget, report, fail) {
       return;
     }
     try {
+      if (gl.isContextLost()) {
+        abort("Graphics context lost");
+        return;
+      }
       const p = input.preferences,
-        cap = Math.min(cadence(p), software ? 2 : 120),
-        motion = input.motion && p.animation && cap > 0;
+        motion = input.motion && p.animation && cadence(p) > 0;
       if (!motion && !dirty) return;
       // Only one outstanding draw. Skip work before updating uniforms and
       // textures while the previous frame is still on the GPU.
@@ -415,29 +434,24 @@ export function mount(canvas, input, budget, report, fail) {
       const start = clock(),
         delta = last ? t - last : 0,
         dt = Math.min(0.35, delta / 1000);
-      const period = 1000 / (cap || 10);
-      next = Math.max(t + 0.55 * period, Math.min(t, next || t) + period);
+      const period = minimumInterval(p, software);
+      next = software
+        ? t + period
+        : Math.max(t + 0.55 * period, Math.min(t, next || t) + period);
       last = t;
       if (motion) elapsed += dt;
       if (delta > 0 && motion && !changed) {
         intervals.push(delta);
         if (intervals.length > 90) intervals.shift();
       }
-      const scale = Math.min(
-        ((Math.min(
-          Math.max(devicePixelRatio, [1, 1, 1.12, 1.35][budget.tier]),
-          [1, 1.25, 1.6, 2][budget.tier],
-        ) *
-          p.resolution) /
-          100) *
-          (p.dynamic ? adapt : 1),
-        Math.sqrt(
-          (software
-            ? [270000, 390000, 480000, 580000][budget.tier]
-            : [850000, 1700000, 3200000, 5300000][budget.tier]) /
-            (width * height),
-        ),
-        4096 / Math.max(width, height),
+      const scale = bufferScale(
+        p,
+        budget.tier,
+        software,
+        width,
+        height,
+        devicePixelRatio,
+        adapt,
       );
       if (
         canvas.width !== Math.floor(width * scale) ||
@@ -512,6 +526,11 @@ export function mount(canvas, input, budget, report, fail) {
       canvas.dataset.lifecycle = motion ? "running" : "on demand";
       canvas.dataset.frame = String(frames);
       const end = clock();
+      if (selectionAt) {
+        selectionMs = end - selectionAt;
+        canvas.dataset.selectionMs = selectionMs.toFixed(1);
+        selectionAt = 0;
+      }
       if (frames === 1) initMs = end - started;
       else {
         costs.push(end - start);
@@ -535,6 +554,7 @@ export function mount(canvas, input, budget, report, fail) {
           ...memory(scene),
           scale,
           initMs,
+          selectionMs,
           gpuMs,
         });
         if (motion && p.dynamic && intervals.length >= 15) {

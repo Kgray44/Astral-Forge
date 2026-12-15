@@ -26,7 +26,21 @@
 }
 .ew-chapters label {
   flex-wrap: wrap;
+  min-width: 0;
   max-width: 100%;
+}
+.ew-reference {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.ew-reference span {
+  flex-basis: 100%;
 }
 .ew-chapters :is(select, button) {
   max-width: 100%;
@@ -369,7 +383,19 @@
   height: clamp(174px, 23vh, 280px);
 }
 .ew-view.ew-banner.ew-folio {
-  height: 98px;
+  height: auto;
+}
+.ew-view.ew-folio .ew-canvas {
+  visibility: hidden;
+}
+.ew-view.ew-folio .ew-failure {
+  background: #25261a;
+  color: #eddaac;
+  border-bottom: 1px solid #c1995159;
+  flex-wrap: wrap;
+}
+.ew-folio .ew-rim {
+  flex-wrap: wrap;
 }
 .ew-land {
   position: relative;
@@ -602,10 +628,62 @@
 }
 .ew-index {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 10px;
-  padding: 0 3vw 116px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(16px, 4vw, 64px);
+  margin-inline: auto;
+  width: min(94%, 1380px);
+  padding: 0 0 126px;
   align-content: start;
+}
+.ew-folio .ew-index button {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(0, auto);
+  border: none;
+  border-radius: 0;
+  border-block-start: 1px solid #d4ac606e;
+  background: linear-gradient(100deg, #13251d77, transparent 95%);
+  padding: clamp(12px, 2.6vh, 28px) 1vw;
+}
+.ew-folio .ew-index button:is(:hover, [aria-pressed="true"]) {
+  background: #403b23;
+  box-shadow: inset 3px 0 #e0b775;
+}
+.ew-index i {
+  width: 42px;
+  height: 42px;
+  border: 3px double #b2986377;
+  border-radius: 50% 50% 50% 0;
+  display: grid;
+  place-items: center;
+  color: #ebce8b;
+  background: radial-gradient(ellipse at top right, #79623580, #16241d);
+}
+.ew-index i svg {
+  width: 21px;
+  height: 21px;
+}
+.ew-index b {
+  font:
+    1.35em Georgia,
+    serif;
+  line-height: 1.48;
+}
+.ew-index span:last-child b {
+  font: 1.14em var(--mono);
+  line-height: 1.78;
+}
+.ew-contrast .ew-index button {
+  background: #080b08;
+}
+@media (max-width: 1120px) {
+  .ew-with-book .ew-index {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 850px) {
+  .ew-index {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .ew-index button,
 .ew-line {
@@ -935,9 +1013,6 @@
   }
   .ew-rim h1 {
     font-size: 22px;
-  }
-  .ew-view.ew-banner.ew-folio {
-    height: 146px;
   }
   .ew-rim .ew-choices {
     font-size: 12px;

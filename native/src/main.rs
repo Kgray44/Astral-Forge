@@ -211,7 +211,10 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                     view.is_minimized().unwrap_or(true) || !view.is_visible().unwrap_or(false);
                 let _ = view.eval(if hidden {
                     "window.dispatchEvent(new Event('forge-suspend'))"
-                } else if matches!(event, tauri::WindowEvent::Focused(false)) {
+                } else if matches!(event, tauri::WindowEvent::Focused(false))
+                    || (matches!(event, tauri::WindowEvent::Resized(_))
+                        && !view.is_focused().unwrap_or(false))
+                {
                     "window.dispatchEvent(new Event('forge-blur'))"
                 } else {
                     "window.dispatchEvent(new Event('forge-restore'))"

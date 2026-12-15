@@ -150,6 +150,11 @@ def review(args):
             assert not errors, errors
             return
         if args.hosted:
+            page.evaluate("window.dispatchEvent(new Event('forge-blur'))")
+            page.wait_for_selector('[data-lifecycle="on demand"]')
+            assert page.locator('.native[data-visible="true"] .status .on').count()
+            page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+            page.wait_for_selector('[data-lifecycle="running"]')
             # Center of the first carved plaque, in the fixed fixture's opening view.
             canvas = page.locator(".ew-canvas canvas").bounding_box()
             page.mouse.click(
@@ -190,11 +195,21 @@ def review(args):
         button("Expand scene").click()
         capture("book", 900)
         button("Show instruments").click()
+        if args.hosted:
+            button("Pin reference").click()
+            page.get_by_label("Inspect recorded sample").press("Home")
+            page.locator(".ew-reference strong").wait_for()
+            assert (
+                "percentage points" in page.locator(".ew-reference strong").inner_text()
+            )
+            capture("reference")
         page.get_by_label("Time range").select_option("120000")
         select("astral")
         assert page.get_by_label("Time range").input_value() == "120000"
         select("emberwild")
         rendered()
+        if args.hosted:
+            button("Clear reference").click()
         button("Workshop").click()
         capture("workshop", 1100)
         if args.hosted:
@@ -266,6 +281,17 @@ def review(args):
         page.wait_for_selector(".ew-canvas canvas[data-frame]")
         button("Folio").click()
         capture("folio")
+        assert not page.locator(".ew-canvas").count()
+        button("Workshop").click()
+        page.get_by_role("slider", name=re.compile("^Text scale")).press("End")
+        page.get_by_label("High contrast").check()
+        button("Sanctuary").click()
+        page.set_viewport_size({"width": 640, "height": 600})
+        capture("contrast")
+        assert page.locator(".ew-contrast .ew-index button").count()
+        page.locator(".ew-index button").first.click()
+        page.locator(".ew-ledger").scroll_into_view_if_needed()
+        capture("large-type")
         ctx.close()
         browser.close()
         assert not errors, errors

@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   atmosphere,
+  bufferScale,
   budget,
   cadence,
   defaults,
   hours,
+  minimumInterval,
   parsePreferences,
   profiles,
   routes,
@@ -13,6 +15,19 @@ import {
   universes,
 } from "./universes/registry.ts";
 
+test("Adaptive scale lowers the bounded buffer even above the pixel ceiling", () => {
+  for (const [sw, w, h, limit] of [
+    [true, 1440, 800, 390000],
+    [false, 3840, 2160, 1700000],
+  ]) {
+    const scale = (a, dynamic = true) =>
+      bufferScale({ ...defaults, dynamic }, 1, sw, w, h, 2, a);
+    assert.ok(Math.abs(scale(1) ** 2 * w * h - limit) < 1);
+    assert.equal(scale(0.6), scale(1) * 0.6);
+    assert.equal(scale(0), scale(0.6));
+    assert.equal(scale(0.6, false), scale(1));
+  }
+});
 test("Both universes expose all routes and an accessible non-spatial mode", () => {
   for (const manifest of Object.values(universes)) {
     assert.deepEqual(Object.keys(manifest.pages), routes);
@@ -50,6 +65,8 @@ test("Profile and operator limits can only lower the effective ceiling", () => {
     cap: 120,
   }));
   assert.deepEqual(chosen.map(cadence), [15, 30, 60, 120, 0]);
+  assert.equal(minimumInterval(chosen.at(-1), false), 100);
+  for (const p of chosen) assert.equal(minimumInterval(p, true), 500);
   assert.deepEqual(
     chosen.map((p) => budget(p).tier),
     [0, 1, 2, 3, 0],

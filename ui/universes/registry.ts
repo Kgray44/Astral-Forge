@@ -189,6 +189,37 @@ export function budget(p: Preferences): Budget {
 export function cadence(p: Preferences) {
   return Math.min(p.cap, [15, 30, 60, 120, 0][profiles.indexOf(p.profile)]);
 }
+// Gaming schedules no autonomous frames. Its input and sample redraws
+// still respect the same hardware ceiling as the continuous profiles.
+export function minimumInterval(p: Preferences, software: boolean) {
+  return 1000 / Math.min(cadence(p) || 10, software ? 2 : 120);
+}
+export function bufferScale(
+  p: Preferences,
+  tier: number,
+  software: boolean,
+  width: number,
+  height: number,
+  dpr: number,
+  adapt: number,
+) {
+  const pixels = software
+    ? [270000, 390000, 480000, 580000][tier]
+    : [850000, 1700000, 3200000, 5300000][tier];
+  const requested =
+    (Math.min(
+      Math.max(dpr, [1, 1, 1.12, 1.35][tier]),
+      [1, 1.25, 1.6, 2][tier],
+    ) *
+      p.resolution) /
+    100;
+  const base = Math.min(
+    requested,
+    Math.sqrt(pixels / (width * height)),
+    4096 / Math.max(width, height),
+  );
+  return base * (p.dynamic ? Math.max(0.6, Math.min(1, adapt)) : 1);
+}
 export function atmosphere(
   p: Preferences,
   localHour: number,
@@ -226,6 +257,7 @@ export type SceneInput = {
   page: number;
   data: Binding;
   selected: string;
+  selectedAt?: number;
   preferences: Preferences;
   visible: boolean;
   motion: boolean;
@@ -248,6 +280,7 @@ export type SceneStats = {
   geometryMiB: number;
   scale: number;
   initMs: number;
+  selectionMs: number | null;
   gpuMs: number | null;
 };
 export type SceneHandle = {

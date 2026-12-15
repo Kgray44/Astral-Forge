@@ -8,6 +8,18 @@ import {
   BookOpen,
   ArrowRight,
   Settings2,
+  BatteryCharging,
+  Cpu,
+  HardDrive,
+  Network,
+  MemoryStick,
+  Fan,
+  Thermometer,
+  CircuitBoard,
+  Microchip,
+  Zap,
+  Monitor,
+  Gem,
 } from "lucide-react";
 import { Title } from "motion-kit";
 import type { GraphicsView } from "../../graphics";
@@ -16,6 +28,41 @@ import { hasHistory } from "./bindings";
 import { Stage, Sound, type StageState } from "./Stage";
 import { Quality, Workshop } from "./Workshop";
 import type { Relic } from "./types";
+
+const emblems = {
+  cpu: Cpu,
+  gpu: Monitor,
+  igpu: CircuitBoard,
+  memory: MemoryStick,
+  storage: HardDrive,
+  network: Network,
+  npu: Microchip,
+  thermal: Thermometer,
+  battery: BatteryCharging,
+  cooling: Fan,
+  power: Zap,
+  other: Gem,
+};
+function Entry({ r }: { r: Relic }) {
+  const Icon = emblems[r.family];
+  return (
+    <>
+      <i aria-hidden="true">
+        <Icon />
+      </i>
+      <span>
+        <b>{r.label}</b>
+        <small>
+          {r.metric.name} · {r.metric.device}
+        </small>
+      </span>
+      <span>
+        <b>{r.reading}</b>
+        <small>{r.quality}</small>
+      </span>
+    </>
+  );
+}
 
 type Props = {
   input: SceneInput;
@@ -240,16 +287,7 @@ export function Experience(props: Props) {
                     aria-pressed={r.id === selected}
                     onClick={() => select(r.id)}
                   >
-                    <span>
-                      {r.label}
-                      <small>
-                        {r.metric.name} · {r.metric.device}
-                      </small>
-                    </span>
-                    <span>
-                      {r.reading}
-                      <small>{r.quality}</small>
-                    </span>
+                    <Entry r={r} />
                   </button>
                 ))}
               </div>
@@ -346,7 +384,16 @@ export function Experience(props: Props) {
         )}
       </div>
       {page === 4 ? (
-        <Workshop {...{ p, change, observation: props.observation }} />
+        <Workshop
+          {...{
+            p,
+            change,
+            observation: props.observation,
+            folio,
+            motion: input.motion,
+            software: !!stage.stats?.software,
+          }}
+        />
       ) : (
         opened && <Ledger {...props} r={device} />
       )}

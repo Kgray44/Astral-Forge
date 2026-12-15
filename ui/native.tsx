@@ -208,17 +208,22 @@ function useFeed(session: Session) {
       suspended = true;
       visibility();
     }
-    function restore() {
-      blur(false);
+    function resumeView(unfocused: boolean) {
+      blur(unfocused);
+      // Ordinary resizes also deliver a native visibility update. They
+      // must never accelerate the shared snapshot or projection cadence.
+      if (!suspended && !minimized) return;
       suspended = false;
       minimized = false;
       visibility();
     }
+    function restore() {
+      resumeView(false);
+    }
     function loseFocus() {
       // A visible second monitor and the open tray menu still need
       // live numbers and control state, even with ambient motion stopped.
-      blur(true);
-      void poll();
+      resumeView(true);
     }
     function documentVisibility() {
       // Showing a hidden HWND can restore WebView visibility without a
@@ -380,11 +385,12 @@ function App() {
     flat = !wild && p.flat;
   const toggle = (flat: boolean) => change({ flat });
   const [stage, notify] = useState(initial);
-  const [selection, remember] = useState({ id: "", identity: "" });
+  const [selection, remember] = useState({ id: "", identity: "", at: 0 });
   const [astralPick, pickAstral] = useState(false);
   function focusRelic(id: string, metric?: Metric) {
     remember({
       id,
+      at: performance.now(),
       identity: metric ? identity(metric) : "",
     });
   }
@@ -730,6 +736,7 @@ function App() {
                 blurred,
                 motion,
                 selected: sameDevice ? selected : "",
+                selectedAt: selection.at,
                 select: selectArtifact,
                 preferences: p,
                 chapter,

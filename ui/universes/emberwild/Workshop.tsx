@@ -32,7 +32,15 @@ export function Workshop({
   p,
   change,
   observation,
-}: { observation: () => void } & Props) {
+  software,
+  motion,
+  folio,
+}: {
+  observation: () => void;
+  software: boolean;
+  motion: boolean;
+  folio: boolean;
+} & Props) {
   function range(key: keyof typeof limits, name: string, unit = "", step = 1) {
     const [min, max] = limits[key];
     return (
@@ -110,7 +118,13 @@ export function Workshop({
       <div className="ew-pair">
         <Quality {...{ p, change }} />
         <span>
-          {cadence(p) ? cadence(p) + " FPS ceiling" : "Updates on demand"}
+          {folio
+            ? "3D off · Folio"
+            : !motion || !p.animation || !cadence(p)
+              ? "Updates on demand"
+              : software
+                ? "2 FPS · software"
+                : cadence(p) + " FPS ceiling"}
         </span>
       </div>
       {toggle("animation", "Environmental motion")}

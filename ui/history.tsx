@@ -1,4 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  chapterIndex,
+  comparePoint,
+  recordedWarning,
+  type Reference,
+} from "./universes/emberwild/chapters";
 import { graphicsQuery } from "./graphicsHistory";
 import type { GraphicsLane } from "./graphics";
 import type { EpochPage } from "./explorer/stream";
@@ -52,6 +58,7 @@ export function Archive({
   if (lanes?.gpuWatts) options.gpuWatts = lanes.gpuWatts.metric;
   const [error, fail] = useState("");
   const [index, scrub] = useState(0);
+  const [reference, pin] = useState<Reference>();
   const start = end - span;
   useEffect(() => {
     let valid = true;
@@ -214,7 +221,7 @@ export function Archive({
                   x1={x(current)}
                   x2={x(current)}
                   y2={220}
-                  stroke="#bca5ff"
+                  stroke={chronicle ? "#ffbb57" : "#bca5ff"}
                   strokeWidth={2}
                 />
               )}
@@ -241,7 +248,9 @@ export function Archive({
             value={index}
             onChange={(e) => scrub(+e.target.value)}
           />
-          {chronicle && current && <Chapters {...{ points, index, scrub }} />}
+          {chronicle && current && (
+            <Chapters {...{ id, points, index, scrub, reference, pin }} />
+          )}
           {current && (
             <div className="stat">
               <span>
@@ -279,18 +288,27 @@ export function Archive({
 // Each jump uses an actual committed point in the active Echo window.
 // Keep the complete time axis and the gap boundaries in the shared chart.
 function Chapters({
+  id,
+  reference,
+  pin,
   points,
   index,
   scrub,
 }: {
+  id: string;
+  reference?: Reference;
+  pin: (ref?: Reference) => void;
   points: Point[];
   index: number;
   scrub: (i: number) => void;
 }) {
   const current = points[index];
-  const starts = new Map<Point["run"], number>();
-  for (const [i, p] of points.entries())
-    if (!starts.has(p.run)) starts.set(p.run, i);
+  const { starts, events } = useMemo(
+    () => chapterIndex(points, id),
+    [points, id],
+  );
+  const warning = recordedWarning(id, current.metric);
+  const delta = reference && comparePoint(reference, id, current);
   const ordered = [...starts.entries()];
   const start = starts.get(current.run)!;
   const gaps = points.flatMap((p, i) => (p.gap ? [i] : []));
@@ -320,6 +338,53 @@ function Chapters({
         </button>
       )}
       {current.gap && <span role="status">Gap before this sample</span>}
+      {events.length > 0 && (
+        <label>
+          Events
+          <select
+            aria-label="Recorded changes in this window"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) scrub(+e.target.value);
+            }}
+          >
+            <option disabled value="">
+              Jump to a change ({events.length})
+            </option>
+            {events.map(({ index: i, description }) => (
+              <option key={i} value={i}>
+                {time(points[i].utc)} · {description}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {warning && <span role="status">Recorded warning · {warning}</span>}
+      <button
+        disabled={
+          comparePoint({ key: id, point: current }, id, current) == null
+        }
+        onClick={() => pin({ key: id, point: current })}
+      >
+        {reference ? "Replace reference" : "Pin reference"}
+      </button>
+      {reference && (
+        <div className="ew-reference">
+          <span>
+            Reference · {reference.point.metric?.name} ·{" "}
+            {reference.point.metric?.device} · {reference.point.metric?.source}{" "}
+            · {reference.point.metric?.quality} · Run {reference.point.run} ·{" "}
+            {new Date(reference.point.utc).toISOString()} ·{" "}
+            {reference.point.metric?.value} {reference.point.metric?.unit}
+          </span>
+          <strong role="status">
+            {delta == null
+              ? "Choose a matching signal, device and quality to compare"
+              : "Change from reference · " + delta}
+          </strong>
+          <button onClick={() => pin()}>Clear reference</button>
+        </div>
+      )}
     </div>
   );
 }

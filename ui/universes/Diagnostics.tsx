@@ -55,6 +55,8 @@ export function Diagnostics({
           First woodland draw {duration(s.initMs)} · {s.frames} frames ·{" "}
           {s.scale.toFixed(2)}×
           <br />
+          Last selection to draw submission {duration(s.selectionMs)}
+          <br />
           Draw interval median {duration(s.frameMs)} · p95 {duration(s.p95)}
           <br />
           Main thread median {duration(s.submitMs)} · GPU timer{" "}
@@ -72,7 +74,8 @@ export function Diagnostics({
       )}
       <p>
         Process CPU, GPU load, resident RAM and VRAM unavailable here. Open
-        Signals → Overhead for UI timing.
+        {p.universe === "emberwild" ? "River" : "Signals"} → Overhead for UI
+        timing.
       </p>
     </div>
   );
