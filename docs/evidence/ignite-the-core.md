@@ -2,6 +2,31 @@
 
 **IN_PROGRESS** · 2026-12-14 · [draft PR 3](https://github.com/Kgray44/Astral-Forge/pull/3). Base main `5b12fe8` retains the Phase 0 implementation, probe, captures and [evidence](first-light.md). Owner approval to develop the initial visual direction is separate from acceptance of this revision. No Phase 2 implementation or tuning.
 
+## Integrated desktop review · 2026-12-15
+
+**IN_PROGRESS** · Desktop source [5023814](https://github.com/Kgray44/Astral-Forge/commit/50238140961d43bb3d7f6f1bb777a551bb3ee45e) combines #16, #23, #28 and the #30 offline frame reducer. The integrated review keeps the published #31 product guide. The source preview and the private licensed Windows package have separate receipts. No restricted adapters, binaries, owner samples or access tokens belong in this review.
+
+### Graphics, layout and persistence
+
+* The last closed licensed Graphics session at `df16807` added one run to Echo. An offline read of immutable copies verified 81 PnP batches, 62 engine summaries, 22 successful NVIDIA driver power reports, and one 42-field DXGI batch with two Windows node temperatures. That first DXGI batch arrived about 69 seconds after PnP started. These are persisted observations. They cannot demonstrate that the exact point rendered in a live Dashboard and survived a later restart.
+* The replacement uses one existing, PCI-bound NVIDIA visit for power and GPU temperature. Each has its own query receipt. An unsupported temperature leaves watts available. Windows KMT keeps its own adapter identity. Driver-reported temperatures have no safety authority. The five-field recordings do not acquire additional fields on replay.
+* The History tab keeps the separate live inspector subscribed. Its GPU plots use the original provider, descriptor, boot and active run in Echo. One-shot reports appear as points. A new run needs explicit prior-session selection in the Dashboard.
+* The licensed source export passed type checking and 60 frontend tests. The [hosted Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49577373154/job/152659016731) exercised a synthetic Graphics session, including eight viewport transitions between 640 × 600 and 1920 × 1080 at 125% scaling. The fixture checked inspector and document overflow, live updates during History, and recorded watts, temperature and memory conversions. These observations are separate from calibration on a physical GPU.
+
+### Packaging and license review
+
+The private preview uses the Pro entitlement, with the [React Bits Pro agreement](https://pro.reactbits.dev/license) reviewed for the application and the restriction on sharing component sources. The public build retains plain adapters. The [First Ignition production record](../design/first-ignition.md) documents the custom artwork, scene and score. The private web payload contains the HTML, CSS, JavaScript, three sky layers, two score cues and an approach still. It does not ship the registry or standalone source components.
+
+The [T8 inventory](https://github.com/Kgray44/Astral-Forge/blob/ef7d7aa/qualification/LICENSES.md) covered the preceding desktop's declared dependency identities, including 431 Cargo, 76 npm and five direct Python identities. The new GPU implementation adds no dependency. This is a source and private-use review. Before public binary distribution, freeze the actual installer and linked components, collect required notices and source offers, verify font and media rights, and check [WebView2 loader and Runtime handling](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Keep vendor DLLs external. The preview has no approved redistribution package.
+
+### Open acceptance checks
+
+1. Compare an exact on-screen Live Available point against the closed store and an explicit prior-session render in a different process and run. Keep the recorded identity and both clocks. Verify interrupted recovery independently.
+2. Eight of nine event profiles have functional observations. Faults overflowed the callback budget. Subsequent preflight holds provided no trace. Require a clean isolated observation before accepting that profile.
+3. Measure paired overhead, delivered frames and background behavior against the reference under independently admitted conditions. The T4 reducer is offline. Synthetic frame sequences and browser callback times cannot prove physical presentation.
+4. Check battery impact with a separate discharge procedure. Natural GPU sleep and wake need independent non-waking evidence. Real-device accuracy, thermal margins and fault-to-stop response remain unqualified.
+5. Keep the published high-cardinality skipped and evicted counts in [T8 evidence](https://github.com/Kgray44/Astral-Forge/blob/ef7d7aa/docs/evidence/qualification-t8.md). A full catalog does not imply full-rate live delivery.
+
 ## Licensed integration review · 2026-12-15
 
 **OWNER_ACCEPTED** for the visual direction and presentation reviewed in the licensed desktop through `6f6e58c`. The owner explicitly closed visual review. Keep technical accessibility, presentation timing and physical qualification separate. The current [integration PR](https://github.com/Kgray44/Astral-Forge/pull/28) builds on #23 and #16. See the [operating guide](../operations/fusion-t10.md) for the additional profiles.
