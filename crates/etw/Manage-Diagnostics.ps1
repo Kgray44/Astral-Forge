@@ -26,14 +26,17 @@ function Assert-LocalObject([string]$PathName) {
 function Assert-ProtectedObject([string]$PathName) {
     Assert-LocalObject $PathName
     $acl=Get-Acl -LiteralPath $PathName
-    $privileged=@('S-1-5-18','S-1-5-32-544')
-    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $privileged) {throw 'Object is not administrator owned'}
+    if (-not $acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne 'S-1-5-32-544') {throw 'Object owner or DACL not protected'}
+    $expected=@{'S-1-5-18'=0x1f01ff;'S-1-5-32-544'=0x1f01ff;$Owner=0x1200a9}
+    $inherit=if ($PathName -eq $folder) {3} else {0}
     foreach ($ace in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
-        if ($ace.IdentityReference.Value -notin $privileged -and
-            ($ace.IdentityReference.Value -ne $Owner -or ([long]$ace.FileSystemRights -band (-bnot 0x1200a9)))) {
-            throw 'Unexpected file permissions'
-        }
+        $id=$ace.IdentityReference.Value
+        if (-not $expected.ContainsKey($id) -or [int]$ace.FileSystemRights -ne $expected[$id] -or
+            $ace.AccessControlType -ne 'Allow' -or $ace.IsInherited -or [int]$ace.InheritanceFlags -ne $inherit -or
+            [int]$ace.PropagationFlags -ne 0) {throw 'Unexpected file permissions'}
+        $expected.Remove($id)
     }
+    if ($expected.Count -ne 0) {throw 'Incomplete object ACL'}
 }
 function Get-DiagnosticService {
     Get-CimInstance Win32_Service -Filter "Name='AstralForgeDiagnostics'" -ErrorAction Stop
@@ -46,10 +49,15 @@ function Assert-Registration {
     $sd=& $sc sdshow $name
     if ($LASTEXITCODE -ne 0) {throw 'Unable to read back service security'}
     $descriptor=[Security.AccessControl.RawSecurityDescriptor]::new(($sd -join '').Trim())
-    $rules=@($descriptor.DiscretionaryAcl)
-    $matching=@($rules | Where-Object {$_.SecurityIdentifier.Value -eq $Owner -and $_.AccessMask -eq 20 -and $_.AceType -eq 'AccessAllowed'})
-    if ($rules.Count -ne 3 -or $matching.Count -ne 1 -or
-        @($rules | Where-Object {$_.SecurityIdentifier.Value -notin @('S-1-5-18','S-1-5-32-544',$Owner)}).Count) {throw 'Start/query permission not confirmed'}
+    if (-not ($descriptor.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected)) {throw 'Unprotected service DACL'}
+    $expected=@{'S-1-5-18'=0xf01ff;'S-1-5-32-544'=0xf01ff;$Owner=20}
+    foreach ($rule in $descriptor.DiscretionaryAcl) {
+        $id=$rule.SecurityIdentifier.Value
+        if (-not $expected.ContainsKey($id) -or $rule.AccessMask -ne $expected[$id] -or
+            $rule.AceType -ne 'AccessAllowed' -or [int]$rule.AceFlags -ne 0) {throw 'Unexpected service principal or access'}
+        $expected.Remove($id)
+    }
+    if ($expected.Count -ne 0) {throw 'Incomplete service ACL'}
 }
 function Copy-VerifiedBinary([string]$To) {
     $from=Join-Path $PSScriptRoot 'target\release\astral-etw.exe'
@@ -81,8 +89,8 @@ switch ($Action) {
         $registered=$false
         try {
             [IO.Directory]::CreateDirectory($folder,$sec) | Out-Null
-            Assert-ProtectedObject $folder
             $owned=$true
+            Assert-ProtectedObject $folder
             Copy-VerifiedBinary $binary
             $resource=New-Service -Name $name -DisplayName 'Astral Forge Diagnostics' -BinaryPathName $path -StartupType Manual -Description 'Runs one bounded local Astral Forge event count on demand and exits.'
             $registered=$true
@@ -93,41 +101,67 @@ switch ($Action) {
             if ($LASTEXITCODE -ne 0) {throw 'Service ACL setup failed'}
             Assert-Registration
         } catch {
-            if ($registered) {
-                & $sc delete $name
-                if ($LASTEXITCODE -ne 0 -or (Get-DiagnosticService)) {throw 'Service rollback incomplete. Check registration before further use.'}
-            }
-            if ($owned) {
-                if ([IO.File]::Exists($binary)) {[IO.File]::Delete($binary)}
-                [IO.Directory]::Delete($folder,$false)
-            }
-            throw
+            $reason=$_
+            try {
+                $existing=Get-DiagnosticService
+                if ($existing) {
+                    if (-not $registered -or $existing.PathName -cne $path -or $existing.State -ne 'Stopped') {
+                        throw 'Unexpected or active registration'
+                    }
+                    & $sc delete $name
+                    if ($LASTEXITCODE -ne 0) {throw 'Registration rollback failed'}
+                }
+                if ((Get-DiagnosticService) -or (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$name")) {
+                    throw 'Registration rollback is pending'
+                }
+                if ($owned) {
+                    Assert-LocalObject $folder
+                    if ([IO.File]::Exists($binary)) {
+                        Assert-LocalObject $binary
+                        [IO.File]::Delete($binary)
+                    }
+                    [IO.Directory]::Delete($folder,$false)
+                    if (Test-Path -LiteralPath $folder) {throw 'Directory cleanup failed'}
+                }
+            } catch {throw "RECOVERY REQUIRED. Preserve remaining files and inspect the registration. $_"}
+            throw "Install rolled back. $reason"
         }
     }
     'Update' {
         $pending=Join-Path $folder 'pending.exe'
         $backup=Join-Path $folder 'previous.exe'
+        $prior=(Get-FileHash -LiteralPath $binary).Hash
+        $replaced=$false
         try {
             Copy-VerifiedBinary $pending
             Assert-Registration
             [IO.File]::Replace($pending,$binary,$backup)
-            try {
-                Assert-ProtectedObject $binary
-                Assert-Registration
-                if ((Get-FileHash -LiteralPath $binary).Hash -ne $Sha256) {throw 'Update digest mismatch'}
-            } catch {
-                [IO.File]::Replace($backup,$binary,$null)
-                throw
-            }
+            $replaced=$true
+            Assert-ProtectedObject $binary
+            Assert-Registration
+            if ((Get-FileHash -LiteralPath $binary).Hash -ne $Sha256) {throw 'Update digest mismatch'}
             [IO.File]::Delete($backup)
-        } finally {
-            if ([IO.File]::Exists($pending)) {[IO.File]::Delete($pending)}
+        } catch {
+            $reason=$_
+            try {
+                Assert-Registration
+                if ($replaced) {
+                    Assert-ProtectedObject $backup
+                    if ((Get-FileHash -LiteralPath $backup).Hash -ne $prior) {throw 'Previous file changed'}
+                    [IO.File]::Replace($backup,$binary,$pending)
+                }
+                Assert-ProtectedObject $binary
+                if ((Get-FileHash -LiteralPath $binary).Hash -ne $prior -or [IO.File]::Exists($backup)) {throw 'Prior image unconfirmed'}
+                Assert-Registration
+                if ([IO.File]::Exists($pending)) {Assert-LocalObject $pending; [IO.File]::Delete($pending)}
+            } catch {throw "RECOVERY REQUIRED. Preserve the package and inspect the registration. $_"}
+            throw "Update rolled back. $reason"
         }
     }
     'Remove' {
         if ((Get-FileHash -LiteralPath $binary).Hash -ne $Sha256) {throw 'Removal digest mismatch'}
         & $sc delete $name
-        if ($LASTEXITCODE -ne 0 -or (Get-DiagnosticService)) {throw 'Removal pending. Files preserved.'}
+        if ($LASTEXITCODE -ne 0 -or (Get-DiagnosticService) -or (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$name")) {throw 'RECOVERY REQUIRED. Removal pending. Files preserved.'}
         [IO.File]::Delete($binary)
         [IO.Directory]::Delete($folder,$false)
     }
