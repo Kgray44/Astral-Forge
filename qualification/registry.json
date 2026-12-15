@@ -820,7 +820,7 @@
       ],
       "criterion": "Test each profile against known event versions and loss, bound buffers, preserve others' sessions and prove abort cleanup.",
       "state": "recorded-data verification passed",
-      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Separate attended functional receipts retained 259 Lifecycle and 296 Disk events. Seven other restricted profile outcomes remain open.",
+      "method": "T5 four-event tape, double replay and eleven profile configuration checks. Separate attended reports retained 259 Lifecycle, 296 Disk and 29 Network events. File and Scheduling lost data, Interrupts was cancelled and three profiles were not dispatched.",
       "date": "2026-12-15",
       "evidence": [
         "docs/evidence/qualification-t8.md"

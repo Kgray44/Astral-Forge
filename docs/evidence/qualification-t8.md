@@ -16,7 +16,7 @@ The [governing matrix](../../qualification/acceptance.json) separates implementa
 | T2 | #7 draft | SM2 exit and restart, battery and storage observations. No thermal clearance. |
 | T3 | #8 draft | Six completed read-only diagnostics and three exclusions. Wake risk unresolved. |
 | T4 | #11 open, #19 draft targeting #16 | Two completed AERO functional captures. No presentation or performance pass. |
-| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle and Disk observed. Seven other restricted outcomes remain open. |
+| T5 | #10 and #14 merged to main, #17, #20 and #22 merged to T10 only | Memory events and [access review](etw-access-t5.md). Lifecycle, Disk and Network observed. Six other restricted outcomes remain open. |
 | T6 | #5 merged | Task cycles and imports only. |
 | T7 | #6, #15 and #18 merged | Schema 3 retention and recovery checked. Desktop queue and physical writes remain open. |
 | T8 | #13 draft | Independent lab, bounded comparisons and cooperative admission. |
@@ -43,6 +43,20 @@ At 03:49:09 UTC on December 15, main was still `04ecb5c`. The draft [T4 bridge](
 Mean ± sample SD across three windows per mode, with public assets and emulated motion on a disposable runner. The closed CPU SD rounds to zero. All six visible windows reported 64 callbacks/s and 15.7 ms p95. Browser callback timing and DOM state do not verify presented frames, GPU sleep, energy or AERO performance. Do not pool earlier windows with these results.
 
 **Additional attended ETW check.** In a fresh session at 22:51 Eastern on December 14, T8 independently read the closed `1c1d290` receipt. The Disk probe completed in a 2,001,778 µs window. The report recorded four reads and 292 writes, 296 retained events, no reported loss or clock step, successful stop and close, watchdog confirmation, restored state and a cleared session. The next pre-prompt check (102) lost its session inventory. No File activation followed. The controller exited with status 1 and released its gate. The supervisor confirmed cleanup and T8 found no remaining T5 or conflicting trace. The individual Disk result stands. The sequence is interrupted and excluded from completed performance comparisons. The private result and status SHA-256 values are `905abecd3a45a2578b5def496bc59d461d13d8925350a262e2efb283fcc94e8a` and `e1cfe4c3fe33ea01fae67842129dcde5a6736a49068152a8f23ff87a2d5df9d5`.
+
+**Seven-profile follow-up.** One earlier offline inventory mismatch was excluded. The later rehearsal matched 37 names. At 22:59 Eastern on December 14 the fresh `1c1d290` preflight matched 36 session names between the two native inventories and the intervening successful logman query. The supervisor required a standard token with Performance Log Users enabled, checked every sample with native enumeration and retained separate process and machine exclusions. [QueryAllTracesW](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-queryalltracesw) omits private sessions. This result covers only the observed scope.
+
+T8 verified SHA-256 `c9b58345773662a80e2db0cd26d882101d337cf6516dc06b0b6960bbd48227a9` for the four reports and `095e89ed2c3f4497d887b7997726c2315b2eb755e0985d0381f9f03a0fcd063b` for the supervisor log. The private controller digest began `46c88452`. Counts below are as reported. Dropped and rejected counts are distinct and are not added together. A missing count is unknown.
+
+| Profile | Active µs | Retained | Dropped | Rejected | Decision |
+|---|---:|---:|---:|---:|---|
+| File | 1,013,255 | 16,384 | 168,716 | 0 | Incomplete at the retention limit |
+| Network | 1,999,554 | 29 | 0 | 0 | Observed 9 TCP receives, 3 TCP sends, 8 UDP receives and 9 UDP sends |
+| Scheduling | 1,020,834 | 16,370 | 44,122 | 31,608 | Incomplete, no switch count in retained output |
+| Interrupts | — | — | — | — | Cancelled on a session conflict following approval and before an indexed active signal |
+| Faults, FrameContext, DiskRequests | — | — | — | — | No dispatch |
+
+All four reports showed successful stop and close, watchdog confirmation, restoration and session clearance. Interrupts also reported successful trace start. The conflict's identity is unresolved. Never infer a foreign session or assume an owned session from timing alone. The controller exited 1 after the cancellation and released its gate. Supervision reported clean and T8 rechecked the machine objects, workers and trace inventory at 23:00:24 Eastern. No competing session was visible. Across the nine originally restricted profiles, three have individually observed results (Lifecycle, Disk, Network). The other six require fresh evidence. No completed multi-profile plan, performance comparison or unrestricted-access claim.
 
 **Queued restart.** T8 independently repeated the [38569f4 child and parent tests](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/fusion/tests.rs) with test binary SHA-256 `9ac31fb9678b258fb39122f8bd2384ec060f3f72f65272fc9a40367a0ac10962`. For each of the first three [private receipt inputs](qualification-t8-restart.json), a child submitted batches through the [bounded native writer](https://github.com/Kgray44/Astral-Forge/blob/38569f4/native/src/runtime/tests.rs). A zero permit refused a write. A query saw no uncommitted sample, then returned it after flush. Drain revoked the permit. After successful child exit the parent reopened history through the series channel and checked Explorer. All 20 batches and 1,080 readings including 155 nulls matched. Original hashes remained unchanged and scratch closed empty. This covers orderly process exit with those three inputs. It leaves sustained contention, abnormal exit and a full desktop journey open. Original interruptions remain excluded.
 

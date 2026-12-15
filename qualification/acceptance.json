@@ -147,12 +147,12 @@
       "contract_verified": "Eleven profiles, T0 lease and event schema",
       "synthetic_verified": "Trace conflicts and scheduling fixtures",
       "recorded_data_verified": "MemoryInfo tape only",
-      "physically_verified": "Owner memory and MemoryInfo traces and watchdog restart. Later attended Lifecycle activated with 462eb6c but was cancelled, with restoration and session cleanup confirmed. At 30cbaf3 Lifecycle active for 2004098 us, 259 events and no reported losses. At 1c1d290 the Disk profile retained 296 events over 2001778 us, no reported loss, stop and cleanup confirmed.",
+      "physically_verified": "Owner memory and MemoryInfo traces and watchdog restart. Later attended Lifecycle activated with 462eb6c but was cancelled, with restoration and session cleanup confirmed. At 30cbaf3 Lifecycle active for 2004098 us, 259 events and no reported losses. At 1c1d290 the Disk profile retained 296 events over 2001778 us, no reported loss, stop and cleanup confirmed. Separate 1c1d290 follow-up. Network retained 29 events over 1999554 us without reported loss. Cleanup confirmed on all four reports.",
       "production_integrated": null,
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Several kernel profiles were denied under the ordinary token. Attended one-shot results do not grant ordinary access.",
-      "blocked": "The next inventory failed before File. Seven outcomes remain open. Exclude interrupted plans and earlier refusals from benchmark comparisons.",
+      "blocked": "File and Scheduling incomplete with losses. Interrupts cancelled before the indexed active signal. Faults, FrameContext and DiskRequests did not start. Keep all interrupted sequences out of completed comparisons.",
       "conflict": null
     },
     {
