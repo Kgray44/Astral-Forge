@@ -3,6 +3,8 @@ use crate::archive::{echo_path, policy, Archive};
 use crate::store::{erase, Limits};
 use astral_sentinel::admission::RESERVE;
 
+mod profiling;
+
 fn fixture() -> (Fusion, Conditions) {
     let mut f = Fusion::new(
         Directory::default(),
