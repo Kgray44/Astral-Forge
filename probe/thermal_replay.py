@@ -5,7 +5,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from thermal_freshness import CPU, GPU, PROVIDER, SECOND, Publisher
+from thermal_freshness import CPU, GPU, PROVIDER, SECOND, CpuContinuity, Publisher
 
 
 def binding(catalog, key, boot):
@@ -43,10 +43,12 @@ def review(batches, catalog=None):
     ages = []
     max_between = 0
     generation = None
+    timing = CpuContinuity()
     for b in batches:
         if b is None:
             counts["unavailable"] += 1
             feeds.clear()
+            timing.invalidate()
             continue
         if b["generation"] != generation or not feeds:
             if not b["gap"] or (generation is not None and b["generation"] <= generation):
@@ -75,7 +77,14 @@ def review(batches, catalog=None):
                 max_between = max(max_between, before - feed.tick)
                 if feed.read(before) is None:
                     counts["silent_expiries"] += 1
-            value = feed.update(b)
+            if key == CPU:
+                # The tapes record the batch stamp, not an independent delivery
+                # timestamp. These counts are optimistic offline bounds only.
+                status = timing.update(feed, b, b["stamp"]["mono_us"])
+                counts["nominal_" + status] += 1
+                value = feed.value
+            else:
+                value = feed.update(b)
             if value is None:
                 counts["cleared"] += 1
             else:

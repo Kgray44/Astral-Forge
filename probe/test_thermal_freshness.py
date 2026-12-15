@@ -1,13 +1,14 @@
 import unittest
 
-from thermal_freshness import CPU, GPU, PROVIDER, SECOND, Publisher
+from thermal_freshness import CPU, GPU, PROVIDER, SECOND, CpuContinuity, Publisher
 from thermal_replay import binding, review
 
 
 def packet(n, age, *, generation=1, quality="Good", value=72, gap=False):
     mono = (100 + 2 * n) * SECOND
     return dict(
-        provider=PROVIDER, sequence=n, generation=generation, gap=gap or n == 1,
+        provider=PROVIDER, provider_version="0.1.0/SM2.1",
+        sequence=n, generation=generation, gap=gap or n == 1,
         stamp=dict(mono_us=mono, utc_us=mono + 50 * SECOND, boot="b", run="r"),
         samples=[dict(id=CPU, age_us=age, quality=quality,
                       value=None if value is None else {"Gauge": value})],
@@ -97,3 +98,62 @@ class ThermalFreshness(unittest.TestCase):
         metric["original_unit"] = "°F"
         with self.assertRaises(ValueError):
             binding(catalog, GPU, "b")
+
+
+class TimingVeto(unittest.TestCase):
+    def setUp(self):
+        self.feed = Publisher(CPU, 2 * SECOND, 10 * SECOND)
+        self.clock = CpuContinuity()
+
+    def send(self, i, age=SECOND, delay=0, **kw):
+        b = packet(i, age, **kw)
+        return self.clock.update(self.feed, b, b["stamp"]["mono_us"] + delay)
+
+    def test_distinct_ticks_then_independent_silence(self):
+        for i in range(1, 5):
+            self.assertEqual(self.send(i), "warming")
+        self.assertEqual(self.send(5), "tracking")
+        self.assertEqual(self.send(6, 3 * SECOND), "tracking")
+        deadline = self.feed.tick + 5 * SECOND
+        self.assertEqual(self.clock.inspect(deadline - 1), "tracking")
+        self.assertEqual(self.clock.inspect(deadline), "hold")
+        self.assertEqual(self.send(7, 5 * SECOND), "hold")
+        self.assertEqual(self.send(8), "warming")
+
+    def test_delivery_cost_and_direct_read_of_old_data(self):
+        self.assertEqual(self.send(1, 2 * SECOND, SECOND - 1), "warming")
+        self.assertEqual(self.send(2, 2 * SECOND, SECOND), "hold")
+        self.assertEqual(self.send(3, 3 * SECOND), "hold")
+        self.assertEqual(self.feed.value, 72)
+        self.assertEqual(self.send(4), "warming")
+        self.assertEqual(self.clock.advances, 0)
+
+    def test_gap_duplicate_and_loss_cannot_advance(self):
+        self.send(1)
+        self.send(2, 3 * SECOND)
+        self.assertEqual(self.clock.advances, 0)
+        self.send(3)
+        self.assertEqual(self.clock.advances, 0)
+        self.send(4)
+        self.assertEqual(self.clock.advances, 1)
+        self.send(5, gap=True)
+        self.assertEqual(self.clock.advances, 0)
+        self.assertEqual(self.send(6, quality="Gone", value=None), "hold")
+        self.feed = Publisher(CPU, 2 * SECOND, 10 * SECOND)
+        self.assertEqual(self.send(7, 5 * SECOND, generation=2, gap=True), "hold")
+        self.assertEqual(self.send(8, generation=2), "warming")
+
+    def test_reject_rollback_and_replayed_poll_on_rebind(self):
+        self.send(1, 0)
+        self.feed = Publisher(CPU, 2 * SECOND, 10 * SECOND)
+        self.assertEqual(self.send(2, 2 * SECOND, gap=True, generation=2), "hold")
+        self.assertEqual(self.send(3, generation=2), "warming")
+        with self.assertRaises(ValueError):
+            self.clock.inspect(1)
+        self.assertEqual(self.clock.inspect(107 * SECOND), "hold")
+
+    def test_invalid_packet_revokes_prior_status(self):
+        self.send(1)
+        with self.assertRaises(ValueError):
+            self.send(2, value=float("inf"))
+        self.assertEqual(self.clock.inspect(105 * SECOND), "hold")

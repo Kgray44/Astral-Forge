@@ -27,7 +27,9 @@ Replayed four private [T2](https://github.com/Kgray44/Astral-Forge/pull/7) recor
 | Watch 20:55 | 96 | No GPU sample | 2.404 s | 4.404 s |
 | Exit and restart 21:59 | 12 | No GPU sample | 1.865 s | 3.865 s |
 
-The first two tapes have full catalogs. The early GPU field retained its generic vendor classification. The two abbreviated logs establish timing only. All 12 Good CPU packets across restart were current, including the eight before exit and four after rediscovery. The Gone packet immediately cleared the value. Preserved three gap markers, 65 unavailable replies and two generations. No interpolation across loss. All 37 local Python checks passed. No new physical trial, live SM2 desktop connection or change to workload limits.
+The first two tapes have full catalogs. The early GPU field retained its generic vendor classification. The two abbreviated logs establish timing only. All 12 Good CPU packets across restart were current, including the eight before exit and four after rediscovery. The Gone packet immediately cleared the value. Preserved three gap markers, 65 unavailable replies and two generations. No interpolation across loss.
+
+**CPU continuity review.** The timing check accepts a new two-second poll only below three seconds of age at delivery. It checks silence independently at five seconds. A new sequence starts with one seed followed by four distinct forward ticks. A four-second jump resets that sequence. The replay has batch timestamps but lacks an independent arrival timestamp. Evaluating at the batch stamp therefore gives optimistic results for continuity. Of 120 Good reports, 94 reached tracking and 26 were warming up. The four reports after restart provided only three advances. They stayed in warmup. The Gone packet gave one immediate hold. Separate deterministic tests injected delivery delay, checked equality at both deadlines, repeated ticks, clock rollback, non-finite values and retired polls on rebind. All 42 local Python checks passed. No new physical trial, live SM2 desktop connection or change to workload limits.
 
 ## Native coverage
 

@@ -21,6 +21,7 @@ class Publisher:
         ):
             raise ValueError("Invalid SM2 binding")
         self.metric = metric
+        self.period_us = period_us
         # Allow one missed period plus the whole-second clock granularity.
         # Never extend a shorter upstream expiry.
         self.expiry_us = min(2 * period_us + SECOND, stale_us)
@@ -70,3 +71,73 @@ class Publisher:
         else:
             self.tick, self.value = tick, value
         return self.read(mono)
+
+
+class CpuContinuity:
+    """Timing-only veto for an already bound Tctl/Tdie stream. Never authorizes work."""
+
+    def __init__(self):
+        self.last_now = self.poll = self.anchor = self.sequence = None
+        self.epoch = None
+        self.invalidate()
+
+    def invalidate(self):
+        # Keep the high-water marks across loss and catalog replacement.
+        self.deadline = None
+        self.advances = 0
+
+    def inspect(self, now_us):
+        """Check even when the publisher is silent. Use the T0 monotonic domain."""
+        if type(now_us) is not int or now_us < (self.last_now or 0):
+            self.invalidate()
+            raise ValueError("Invalid delivery clock")
+        self.last_now = now_us
+        if self.deadline is None or now_us >= self.deadline:
+            self.invalidate()
+            return "hold"
+        return "tracking" if self.advances >= 4 else "warming"
+
+    def update(self, feed, batch, now_us):
+        self.inspect(now_us)
+        try:
+            value = feed.update(batch)
+            mono, utc, seq = feed.last
+            if (feed.metric != CPU or now_us < mono
+                    or batch["provider_version"] != "0.1.0/SM2.1"):
+                raise ValueError("Unexpected CPU feed or delivery time")
+        except Exception:
+            self.invalidate()
+            raise
+        if self.epoch != feed.epoch:
+            self.invalidate()
+            if (not batch["gap"] or (self.epoch and (
+                    feed.epoch[:2] != self.epoch[:2] or feed.epoch[2] <= self.epoch[2]))):
+                raise ValueError("Expected a new catalog in the same clock domain")
+            self.epoch = feed.epoch
+        if batch["gap"] or self.sequence is None or seq != self.sequence + 1:
+            self.invalidate()
+        self.sequence = seq
+        if value is None:
+            self.invalidate()
+            return "hold"
+        anchor = feed.tick
+        poll = utc - (mono - anchor)
+        if self.anchor == anchor:
+            # The UTC projection can jitter slightly for an identical poll.
+            return self.inspect(now_us)
+        if (poll % SECOND or (self.anchor is not None
+                              and (anchor < self.anchor or poll <= self.poll))):
+            self.invalidate()
+            return "hold"
+        if self.poll is not None and poll - self.poll > feed.period_us + SECOND:
+            self.invalidate()
+        self.anchor, self.poll = anchor, poll
+        # A prompt read of an old poll still fails. A repeated poll above
+        # keeps its original silence deadline without counting as an advance.
+        if now_us - anchor >= min(feed.period_us + SECOND, feed.expiry_us):
+            self.invalidate()
+            return "hold"
+        if self.deadline is not None:
+            self.advances += 1
+        self.deadline = anchor + feed.expiry_us
+        return self.inspect(now_us)
