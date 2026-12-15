@@ -4,6 +4,8 @@ use serde::Serialize;
 use std::collections::VecDeque;
 
 mod access;
+#[cfg(any(windows, test))]
+mod aggregate;
 pub mod diagnostic;
 pub use access::*;
 mod decode;
