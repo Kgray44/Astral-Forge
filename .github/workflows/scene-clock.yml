@@ -1,0 +1,31 @@
+name: Compositor source
+on:
+  pull_request:
+    paths: ['probe/scene_clock.py', '.github/workflows/scene-clock.yml']
+permissions:
+  contents: read
+concurrency:
+  group: scene-clock-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  hosted-renderer:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts
+      - run: node build.mjs --plain
+      - run: node build.mjs --native --plain
+      - run: python -m pip install ((Get-Content requirements.txt) -match '^playwright==')
+      - run: python -B -u probe/scene_clock.py
+        timeout-minutes: 2
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}

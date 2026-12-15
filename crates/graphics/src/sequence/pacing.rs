@@ -198,6 +198,9 @@ impl StudyState {
         let raw = read(&dir.join("complete.json"), MAX_RECORD)?;
         require(sha(&raw) == a.manifest_sha256)?;
         let meta: Json = parse(&raw)?;
+        // Neither the admission flag nor the AF-only conflict check proves these.
+        require(meta["environment"]["ac"].as_bool() == Some(true))?;
+        require(meta["sessionObservation"]["otherPresentMon"].as_bool() == Some(false))?;
         let config = &meta["conditions"];
         require(
             meta["readerSha256"].as_str().is_some_and(digest_id)
