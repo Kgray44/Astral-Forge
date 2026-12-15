@@ -47,6 +47,7 @@ dependencies = [
  "astral-sentinel",
  "serde",
  "serde_json",
+ "sha2",
  "windows-sys",
 ]
 
