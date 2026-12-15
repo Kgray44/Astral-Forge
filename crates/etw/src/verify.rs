@@ -203,6 +203,65 @@ pub fn barrier(index: u8, cancel: &Cancellation, seconds: u64) -> Result<(), Fau
     }
 }
 
+/// Only the exact supervised singleton has a one-time Windows route.
+/// The presence of an installed service never changes an explicit choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Standard,
+    Supervised,
+    Service,
+    FaultsOnce,
+}
+
+impl Mode {
+    pub fn supervised(self) -> bool {
+        self != Self::Standard
+    }
+
+    pub fn route(
+        self,
+        profiles: &[Profile],
+        verification: bool,
+    ) -> Result<Option<astral_etw::diagnostic::ApprovalRoute>, Fault> {
+        use astral_etw::diagnostic::ApprovalRoute;
+        match self {
+            Self::Standard | Self::Supervised => Ok(Some(ApprovalRoute::Auto)),
+            Self::Service if verification => Ok(None),
+            Self::FaultsOnce if verification && profiles == [Profile::Faults] => {
+                Ok(Some(ApprovalRoute::WindowsOnce))
+            }
+            _ => Err(Fault::Denied),
+        }
+    }
+}
+
+pub fn plan(mut args: impl Iterator<Item = String>) -> Result<(Mode, Vec<Profile>), Fault> {
+    use astral_etw::diagnostic::PROFILES;
+    match args.next().as_deref() {
+        None => return Ok((Mode::Standard, PROFILES.to_vec())),
+        Some("--supervised") => (),
+        _ => return Err(Fault::Invalid),
+    }
+    let mut args = args.peekable();
+    if args.next_if(|a| a == "--windows-once").is_some() {
+        if !args.eq(["--only", "Faults"]) {
+            return Err(Fault::Invalid);
+        }
+        return Ok((Mode::FaultsOnce, vec![Profile::Faults]));
+    }
+    let mode = if args.next_if(|a| a == "--service").is_some() {
+        Mode::Service
+    } else {
+        Mode::Supervised
+    };
+    let profiles = match args.next().as_deref() {
+        None => PROFILES.to_vec(),
+        Some("--only") => subset(args)?,
+        _ => return Err(Fault::Invalid),
+    };
+    Ok((mode, profiles))
+}
+
 /// An explicit ordered subset can omit completed profiles. No repeats and no
 /// automatic selection from prior receipts.
 pub fn subset(names: impl IntoIterator<Item = String>) -> Result<Vec<Profile>, Fault> {
@@ -223,6 +282,64 @@ pub fn subset(names: impl IntoIterator<Item = String>) -> Result<Vec<Profile>, F
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(args: &[&str]) -> Result<(Mode, Vec<Profile>), Fault> {
+        plan(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn once_requires_exact_supervision_scope_and_verification() {
+        use astral_etw::diagnostic::ApprovalRoute;
+        let (mode, profiles) =
+            parse(&["--supervised", "--windows-once", "--only", "Faults"]).unwrap();
+        assert!(mode.supervised());
+        assert_eq!(profiles, [Profile::Faults]);
+        assert_eq!(
+            mode.route(&profiles, true),
+            Ok(Some(ApprovalRoute::WindowsOnce))
+        );
+        assert_eq!(mode.route(&profiles, false), Err(Fault::Denied));
+        for bad in [&[][..], &[Profile::Disk], &[Profile::Faults, Profile::Disk]] {
+            assert_eq!(mode.route(bad, true), Err(Fault::Denied));
+        }
+        let s = "--supervised";
+        let w = "--windows-once";
+        let b = "--service";
+        for invalid in [
+            &[w, "--only", "Faults"][..],
+            &[s, w],
+            &[s, w, "Faults"],
+            &[s, w, "--only"],
+            &[s, w, "--only", "faults"],
+            &[s, w, "--only", "Disk"],
+            &[s, w, "--only", "Faults", "Faults"],
+            &[s, w, "--only", "Faults", "FrameContext"],
+            &[s, w, "--only", "Faults", b],
+            &[s, b, w, "--only", "Faults"],
+            &[s, w, b, "--only", "Faults"],
+            &[s, w, w, "--only", "Faults"],
+            &[s, "--only", "Faults", w],
+        ] {
+            assert_eq!(parse(invalid), Err(Fault::Invalid));
+        }
+    }
+
+    #[test]
+    fn ordinary_and_enrolled_modes_stay_distinct() {
+        use astral_etw::diagnostic::{ApprovalRoute, PROFILES};
+        let (plain, all) = parse(&[]).unwrap();
+        assert_eq!(all, PROFILES);
+        assert!(!plain.supervised());
+        assert_eq!(plain.route(&all, true), Ok(Some(ApprovalRoute::Auto)));
+        let (auto, one) = parse(&["--supervised", "--only", "Faults"]).unwrap();
+        assert!(auto.supervised());
+        assert_eq!(auto.route(&one, true), Ok(Some(ApprovalRoute::Auto)));
+        let (service, list) = parse(&["--supervised", "--service", "--only", "Faults"]).unwrap();
+        assert!(service.supervised());
+        assert_eq!(list, one);
+        assert_eq!(service.route(&list, true), Ok(None));
+        assert_eq!(service.route(&list, false), Err(Fault::Denied));
+    }
 
     #[test]
     fn a_fresh_selection_can_only_narrow_the_original_sequence() {
