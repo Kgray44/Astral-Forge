@@ -6,6 +6,7 @@ import uuid
 import ctypes
 import importlib.util
 import json
+import math
 import subprocess
 import sys
 import time
@@ -15,11 +16,14 @@ from probe import BRIDGE, EXE, ROOT, SOURCES, Governor, Worker
 
 STAGES = ("nvml-load", "nvml-init", "nvml-count", "nvml-handle")
 
-BUSY = ("cargo", "rustc", "cl.exe", "link.exe", "msbuild", "ninja", "cmake", "esbuild",
-        "occt", "hwinfo", "sentinel-check", "astral", "msiafterburner", "mythcool",
-        "librehardware", "openhardware", "hardware-", "presentmon", "gpu-",
-        "nvidia-smi", "prime95", "furmark", "xrt-smi", "wpr.exe", "xperf", "gpu-z",
-        "3dmark", "cinebench", "perfmon", "rtss", "hwmonitor", "framemon")
+SENSOR_CONFLICTS = ("hwinfo", "hardware-", "hwmonitor", "mythcool", "msiafterburner",
+                    "librehardware", "openhardware", "presentmon", "rzpresentmon",
+                    "nvidia-smi", "gpu-z", "xrt-smi", "rtss", "framemon")
+BUSY = SENSOR_CONFLICTS + (
+    "cargo", "rustc", "cl.exe", "link.exe", "msbuild", "ninja", "cmake", "esbuild",
+    "occt", "sentinel-check", "astral", "gpu-", "prime95", "furmark",
+    "wpr.exe", "xperf", "3dmark", "cinebench", "perfmon",
+)
 POWER = "SPDRP_DEVICE_POWER_DATA.PD_MostRecentPowerState"
 
 
@@ -55,7 +59,9 @@ def t8_module(root):
     spec = importlib.util.spec_from_file_location("machine_lease", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if module.NAME != r"Global\AstralForge.Qualification.v1":
+    if (module.NAME != r"Global\AstralForge.Qualification.v1"
+            or getattr(module, "LOW_LEVEL_NAME", None) != r"Global\AstralForge.LowLevel.v1"
+            or not callable(getattr(module, "low_level_lease", None))):
         raise RuntimeError("incompatible T8 slot")
     return module
 
@@ -66,6 +72,7 @@ def machine_lease(root):
 
 # This child is always awaited before entering the next provider. Its NVML
 # handles are private to the short-lived process. It never runs lab.run().
+SAFETY_FIELDS = ("ac", "age", "zone", "limit", "throttle", "temp", "ceiling", "power", "apuW", "gpu", "reasons", "busy", "free")
 FIRST_LIGHT = r"""
 import json, pathlib, sys, time
 root = pathlib.Path.cwd()
@@ -75,8 +82,11 @@ if lab.stop.exists() or time.perf_counter_ns() - int(sys.argv[1]) >= 2_000_000_0
     raise RuntimeError("expired admission")
 if not lab.psutil.sensors_battery().power_plugged:
     raise RuntimeError("AC required")
-if any((p.info["name"] or "").lower().startswith(("hwinfo", "librehardware", "hardware-"))
-       for p in lab.psutil.process_iter(["name"])):
+conflicts = tuple(json.loads(sys.argv[2]))
+def contended():
+    return any((p.info["name"] or "").lower().startswith(conflicts)
+               for p in lab.psutil.process_iter(["name"]))
+if contended():
     raise RuntimeError("sensor contention")
 if time.perf_counter_ns() - int(sys.argv[1]) >= 2_000_000_000:
     raise RuntimeError("stale state")
@@ -84,9 +94,15 @@ if (lab.win32api.GetTickCount()-lab.win32api.GetLastInputInfo()) % 2**32 < 5000:
     raise RuntimeError("user return")
 sensor = lab.Sentinel()
 time.sleep(.55)
+if contended():
+    raise RuntimeError("sensor contention")
+if time.perf_counter_ns() - int(sys.argv[1]) >= 2_000_000_000:
+    raise RuntimeError("stale state")
 d = sensor.sample()
 reason = lab.watch(d, False)
-fields = ("ac","age","zone","limit","throttle","temp","ceiling","power","apuW","gpu","reasons","busy","free")
+if contended():
+    raise RuntimeError("sensor contention")
+fields = json.loads(sys.argv[3])
 print(json.dumps(dict(reason=reason, values={k:d.get(k) for k in fields}),allow_nan=False))
 """
 
@@ -106,17 +122,26 @@ def reject_shared_producer():
 
 def first_light(root, t8_root, when, last_power):
     # Reserve T2's low-level slot inside the existing outer qualification lease.
-    with t8_module(t8_root)._acquire(r"Global\AstralForge.LowLevel.v1"):
+    with t8_module(t8_root).low_level_lease():
         reject_shared_producer()
-        run = subprocess.run([sys.executable, "-I", "-B", "-c", FIRST_LIGHT, str(last_power)],
+        run = subprocess.run([sys.executable, "-I", "-B", "-c", FIRST_LIGHT, str(last_power),
+                              json.dumps(SENSOR_CONFLICTS), json.dumps(SAFETY_FIELDS)],
                              cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, timeout=4, check=False)
+        reject_shared_producer()
     if run.returncode or len(run.stdout) > 4096:
         raise RuntimeError("First Light check failed")
     receipt = json.loads(run.stdout)
-    record("first-light", phase=when, **receipt)
     if receipt["reason"] is not None:
+        record("first-light", phase=when, **receipt)
         raise RuntimeError("First Light held " + receipt["reason"])
+    values = receipt["values"]
+    if (values.get("ac") is not True
+            or any(type(values.get(k)) not in (int, float) or not math.isfinite(values[k])
+                   for k in SAFETY_FIELDS if k != "ac")
+            or not 0 <= values["age"] <= 0.6):
+        raise RuntimeError("incomplete First Light evidence")
+    record("first-light", phase=when, **receipt)
 
 
 def active_only(source, target, before):
@@ -149,12 +174,25 @@ def admission(owned, deadline):
 
 
 def states(catalog, batch):
-    rows = {m["id"]: m["device"] for m in catalog["metrics"] if m["original_id"] == POWER}
-    values = {rows[s["id"]]: s["value"]["Enumeration"] for s in batch["samples"]
-              if s["id"] in rows and s["quality"] == "Good"}
     devices = {d["local_id"] for d in catalog["devices"]}
-    if (not devices or set(values) != devices or len(rows) != len(devices)
-            or not set(values.values()) <= {"D0", "D1", "D2", "D3"}):
+    metrics = [m for m in catalog["metrics"] if m["original_id"] == POWER]
+    rows = {m["id"]: m["device"] for m in metrics}
+    if (not devices or len(devices) != len(catalog["devices"]) or len(rows) != len(metrics)
+            or len(rows) != len(devices) or set(rows.values()) != devices):
+        raise RuntimeError("ambiguous power inventory")
+    values = {}
+    for sample in batch["samples"]:
+        if sample["id"] not in rows:
+            continue
+        device = rows[sample["id"]]
+        age = sample.get("age_us")
+        value = sample.get("value")
+        if (device in values or sample["quality"] != "Good" or type(age) is not int or age != 0
+                or not isinstance(value, dict) or set(value) != {"Enumeration"}
+                or value["Enumeration"] not in ("D0", "D1", "D2", "D3")):
+            raise RuntimeError("invalid or stale power observation")
+        values[device] = value["Enumeration"]
+    if set(values) != devices:
         raise RuntimeError("incomplete power inventory")
     return values
 

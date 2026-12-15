@@ -48,6 +48,12 @@ This table describes the earlier baseline. See the [new read-only windows](#aero
 
 Each worker reports separate `discover` and `sample` diagnostics with `.attempts`, `.last_us`, `.peak_us` and `.faults` on acquisition errors. Counts saturate at u32 max. Times cover the native snapshot, row conversion and cleanup. They exclude launch, IPC, catalog validation, hub processing and UI. Missing diagnostics mean no observation. Timeouts or worker loss may preclude a receipt. Keep the host round trip separately.
 
+### NVIDIA initialization boundary
+
+NVIDIA documents [lazy library initialization](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlInitializationAndCleanup.html) for `nvmlInit_v2`. It defers device enumeration. NVIDIA separately documents that [`nvmlDeviceGetHandleByIndex_v2`](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html) initializes the selected GPU and can involve another board in an SLI configuration. The [native worker](../../crates/gpu/native/nvidia.cpp) requests a handle for each visible index before reading PCI identity. A PCI filter applied after that call would be too late to protect a sleeping adapter. Keep the all-display D0 gate before discovery, including on hybrid systems.
+
+Device initialization is a documented activation risk. Whether a particular Windows driver actually moves a board from D3 to D0 is a physical question. Library load, initialization, count and indexed handle acquisition remain separate experimental boundaries. Neither lazy initialization nor a successful count certifies the preceding calls as wake-free. First Light itself needs a handle, so its windows cannot resolve that question.
+
 ## T2 recording review
 
 On 2026-12-14 the existing T2 HWiNFO SM2 recordings at 20:49 and 20:54 UTC each delivered six observations of 91 current accelerator fields. The Radeon 860M supplied 13, the RTX 5070 Laptop GPU 72 and the AMD NPU 4x8 six. Offline checks verified sequences, version, generation, quality and age. All 1,092 current observations carried Good quality. Four GPU temperature and limit definitions changed taxonomy and semantics between the two catalogs. Keep the catalog epochs separate. The first recording advanced every two seconds. The second had a four-second publisher interval between observations three and four with consecutive T0 batch numbers. Do not interpolate across that interval.
@@ -97,6 +103,10 @@ nvml    01933e165d4b18cd299ed1ae3b36e5aa99930b4f92bacd8f94f28f3862c55db8
 nvapi   4614aacedd7541a4c18fff7d80be268272c17d472298a7798424fc2ae0d72040
 adl     d118b8e3343c2cbfa3e37844d1e3db21ed79f179d7046daccce8d28ef3514c17
 ```
+
+### Admission changes after the physical captures
+
+The launcher now requires T8's public low-level lease and checks the same sensor exclusions in the controller and First Light child. It rejects duplicate or aged PnP samples and incomplete safety evidence. The Windows offline lock check verified that an occupied low-level slot prevented child submission and the slot was reusable after release. The six physical results above remain tied to their original hashes. No later launcher revision inherits those hardware observations as its own.
 
 ### Remaining qualification
 
