@@ -114,6 +114,38 @@ fn rolling_preserves_anomaly_and_tail() {
 }
 
 #[test]
+fn regular_timeline_preserves_v5_switch_identity_and_order() {
+    let header = |version| Header {
+        source: Source::Thread,
+        id: 36,
+        opcode: 36,
+        version,
+        qpc: 1100,
+        cpu: 1,
+        pid: 0,
+        tid: 0,
+        width: 8,
+    };
+    let mut bytes = [0; 32];
+    bytes[..4].copy_from_slice(&17u32.to_le_bytes());
+    bytes[4..8].copy_from_slice(&9u32.to_le_bytes());
+    assert!(header(5).decode(&bytes[..23]).is_none());
+    assert!(header(6).decode(&bytes).is_none());
+    for version in 2..=5 {
+        let switched = header(version).decode(&bytes).unwrap();
+        let result = replay(vec![switched, event(20, Data::Ready)], Loss::default());
+        let fields = &result.rows[1].fields;
+        assert_eq!(fields["kind"], "cpu.switch");
+        assert_eq!(fields["version"], version.to_string());
+        assert_eq!(fields["tid"], "17");
+        assert_eq!(fields["old_tid"], "9");
+        assert_eq!(fields["derived_ready_delay_us"], "8");
+        assert!(!fields.contains_key("pid"));
+        assert_eq!(result.summary.counts["cpu.switch"], 1);
+    }
+}
+
+#[test]
 fn scheduling_order_migration_and_id_reuse() {
     let first = event(100, Data::Switch { old: 0 });
     let mut second = event(150, Data::Switch { old: 17 });
