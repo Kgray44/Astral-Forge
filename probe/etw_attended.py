@@ -40,10 +40,14 @@ class CaptureWindow:
             "thermal hold", "power hold", "contention"
         )
 
-    def observe(self, lab, data, now):
+    def observe(self, lab, data, now, *, profiles=()):
         # Always run the shared manual stop, WHEA, reserve, power, hardware
         # and stale-input checks. Interactive approval is expected here.
         watch = lab.watch(data, False)
         if watch not in (None, "interactive", "thermal hold", "power hold", "contention"):
             raise InterruptedError(watch)
+        # Bind to the entire fixed request. A batch containing Faults keeps
+        # the ordinary start policy. Never alter the observation passed to watch.
+        if profiles == ("Faults",):
+            return lab.faults_admission(data, self.running(now))
         return lab.admission(data, self.running(now))
