@@ -1,0 +1,134 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  budget,
+  type SceneHandle,
+  type SceneInput,
+  type SceneStats,
+} from "../registry";
+import { startSound } from "./audio";
+
+export type StageState = {
+  stats?: SceneStats;
+  failure?: string;
+  mounted: boolean;
+  released: number;
+};
+export const initial: StageState = { mounted: false, released: 0 };
+export function Stage({
+  input,
+  status,
+  notify,
+}: {
+  input: SceneInput;
+  status: StageState;
+  notify: (fn: (prev: StageState) => StageState) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const handle = useRef<SceneHandle | null>(null);
+  const latest = useRef(input);
+  const b = JSON.stringify(budget(input.preferences));
+  const [attempt, retry] = useState(0);
+  useLayoutEffect(() => {
+    latest.current = input;
+    handle.current?.update(input);
+  }, [input]);
+  useEffect(() => {
+    let alive = true;
+    const canvas = document.createElement("canvas");
+    const fail = (reason: string) => {
+      if (alive)
+        notify((prev) => ({
+          ...prev,
+          stats: undefined,
+          mounted: false,
+          failure: reason,
+        }));
+    };
+    notify((prev) => ({ released: prev.released, mounted: true }));
+    host.current?.append(canvas);
+    import("./renderer.js")
+      .then(({ mount }) => {
+        if (alive)
+          handle.current = mount(
+            canvas,
+            latest.current,
+            JSON.parse(b),
+            (stats) => {
+              if (alive) notify((prev) => ({ ...prev, stats }));
+            },
+            fail,
+          );
+      })
+      .catch(() => fail("Woodland assets failed to load"));
+    return () => {
+      alive = false;
+      handle.current?.dispose();
+      handle.current = null;
+      canvas.remove();
+      notify((prev) => ({ mounted: false, released: prev.released + 1 }));
+    };
+  }, [b, attempt, notify]);
+  return (
+    <>
+      <div ref={host} aria-hidden="true" className="ew-canvas" />
+      {status.failure ? (
+        <div className="ew-failure" role="status">
+          {status.failure}. Folio available.
+          <button onClick={() => retry((n) => n + 1)}>Retry woodland</button>
+        </div>
+      ) : (
+        !status.stats && (
+          <span className="ew-load" role="status">
+            Opening the grove…
+          </span>
+        )
+      )}
+    </>
+  );
+}
+export function Sound({ input }: { input: SceneInput }) {
+  const sound = useRef<ReturnType<typeof startSound> | null>(null);
+  const [blocked, set] = useState(false);
+  const active = input.visible && input.preferences.sound;
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    try {
+      const source = startSound();
+      sound.current = source;
+      const resume = () =>
+        source
+          .resume()
+          .then(() => {
+            if (alive) set(false);
+          })
+          .catch(() => {
+            if (alive) set(true);
+          });
+      set(true);
+      void resume();
+      window.addEventListener("pointerdown", resume, { once: true });
+      window.addEventListener("keydown", resume, { once: true });
+      return () => {
+        alive = false;
+        window.removeEventListener("pointerdown", resume);
+        window.removeEventListener("keydown", resume);
+        source.close();
+        sound.current = null;
+      };
+    } catch {
+      set(true);
+    }
+  }, [active]);
+  useEffect(() => {
+    sound.current?.update(
+      input.preferences,
+      input.page,
+      input.selected,
+      input.data.activity,
+    );
+  }, [input]);
+  return active && blocked ? (
+    <small role="status">Audio unavailable or waiting for interaction</small>
+  ) : null;
+}

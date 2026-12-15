@@ -1,0 +1,501 @@
+import * as T from "three";
+import { atmosphere, cadence } from "../registry.ts";
+import { createWoodland } from "./woodland.js";
+import { createRelics } from "./relics.js";
+import { createLandmarks } from "./landmarks.js";
+import { smooth } from "./bindings.ts";
+
+// Low-resolution, analytic sky probe. The open canopy gives copper a broken rim.
+function probe(renderer) {
+  const width = 256,
+    height = 128,
+    pixels = new Uint8Array(width * height * 4);
+  for (let j = 0; j < height; j++)
+    for (let i = 0; i < width; i++) {
+      const h = j / height,
+        k = 4 * (j * width + i);
+      const opening = Math.max(
+        0,
+        1 - Math.hypot(i / width - 0.29, h - 0.76) * 6,
+      );
+      const sky = h > 0.79 + 0.025 * Math.sin(i * 19) || opening > 0.08;
+      const v = sky
+        ? 0.48 + opening
+        : h < 0.46
+          ? 0.07
+          : 0.16 + 0.09 * Math.sin(i * 15);
+      pixels[k] = Math.min(255, 206 * v + opening * 150);
+      pixels[k + 1] = Math.min(255, 240 * v);
+      pixels[k + 2] = Math.min(255, sky ? 255 * v : 135 * v);
+      pixels[k + 3] = 255;
+    }
+  const tex = new T.DataTexture(pixels, width, height);
+  tex.mapping = T.EquirectangularReflectionMapping;
+  tex.needsUpdate = true;
+  const pmrem = new T.PMREMGenerator(renderer);
+  try {
+    return pmrem.fromEquirectangular(tex);
+  } finally {
+    pmrem.dispose();
+    tex.dispose();
+  }
+}
+
+function resources(scene) {
+  const geometry = new Set(),
+    materials = new Set(),
+    textures = new Set(),
+    instances = [];
+  scene.traverse((obj) => {
+    if (obj.geometry) geometry.add(obj.geometry);
+    if (obj.isInstancedMesh) instances.push(obj);
+    if (obj.material) for (const m of [obj.material].flat()) materials.add(m);
+  });
+  for (const mat of materials) {
+    for (const t of Object.values(mat)) if (t?.isTexture) textures.add(t);
+    for (const u of Object.values(mat.uniforms ?? {}))
+      if (u?.value?.isTexture) textures.add(u.value);
+  }
+  return { geometry, materials, textures, instances };
+}
+function memory(scene) {
+  const { geometry, textures, instances } = resources(scene);
+  let images = 0,
+    arrays = 0;
+  const bytes = (a) => a?.array?.byteLength ?? 0;
+  for (const g of geometry) {
+    arrays += bytes(g.index);
+    for (const a of Object.values(g.attributes)) arrays += bytes(a);
+  }
+  for (const mesh of instances)
+    arrays += bytes(mesh.instanceMatrix) + bytes(mesh.instanceColor);
+  for (const t of textures) {
+    if (t.image?.width)
+      images +=
+        t.image.width * t.image.height * 4 * (t.generateMipmaps ? 4 / 3 : 1);
+  }
+  return { geometryMiB: arrays / 1048576, textureMiB: images / 1048576 };
+}
+
+// One asynchronous timer at a time. Always discard disjoint results.
+function gpuTimer(gl) {
+  const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  let q = null,
+    last = null;
+  return {
+    sample(fn, ask) {
+      if (q) {
+        if (gl.getParameter(ext.GPU_DISJOINT_EXT)) {
+          gl.deleteQuery(q);
+          q = null;
+          last = null;
+        } else if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
+          last = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+          gl.deleteQuery(q);
+          q = null;
+        }
+      }
+      if (!ext || !ask || q) {
+        fn();
+        return last;
+      }
+      q = gl.createQuery();
+      if (!q) {
+        fn();
+        return last;
+      }
+      gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+      try {
+        fn();
+      } finally {
+        gl.endQuery(ext.TIME_ELAPSED_EXT);
+      }
+      return last;
+    },
+    dispose() {
+      if (q) gl.deleteQuery(q);
+    },
+  };
+}
+
+const quantile = (a, p) =>
+  a.length ? [...a].sort((a, b) => a - b)[Math.floor((a.length - 1) * p)] : 0;
+const clock = () => performance.now();
+/** @type {import("../registry.ts").Mount} */
+export function mount(canvas, input, budget, report, fail) {
+  const started = clock(),
+    scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(42, 1, 0.12, 95);
+  const sun = new T.DirectionalLight(),
+    hemisphere = new T.HemisphereLight(),
+    fill = new T.DirectionalLight(0xffe4bf, 0.75);
+  const ray = new T.Raycaster(),
+    pointer = new T.Vector2();
+  const aim = new T.Vector3(),
+    target = new T.Vector3(),
+    eye = new T.Vector3(),
+    tint = new T.Color();
+  const intervals = [],
+    costs = [];
+  let renderer, environment, forest, relics, landmarks, timer, observer;
+  let stopped = false,
+    badShader = false,
+    request = 0,
+    wakeup = 0,
+    next = 0,
+    last = 0,
+    elapsed = 0,
+    frames = 0,
+    initMs = 0,
+    reported = 0,
+    adapt = 1,
+    levelTicks = 0,
+    weather,
+    data,
+    drag,
+    dirty = true,
+    changed = true;
+  const listen = new AbortController();
+  function dispose() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(wakeup);
+    cancelAnimationFrame(request);
+    observer?.disconnect();
+    listen.abort();
+    try {
+      timer?.dispose();
+      const { geometry, materials, textures, instances } = resources(scene);
+      for (const child of [forest, relics, landmarks]) child?.dispose();
+      for (const obj of [...instances, ...geometry, ...materials, ...textures])
+        obj.dispose();
+      sun.shadow.dispose();
+      environment?.dispose();
+      scene.clear();
+    } finally {
+      renderer?.dispose();
+      if (renderer && !renderer.getContext().isContextLost())
+        renderer.forceContextLoss();
+      canvas.dataset.lifecycle = "released";
+    }
+  }
+  function abort(reason) {
+    try {
+      dispose();
+    } finally {
+      fail(reason);
+    }
+  }
+  function schedule() {
+    if (!stopped && input.visible && !request && !wakeup && !document.hidden) {
+      const delay = next - clock() - 12;
+      if (delay > 10)
+        wakeup = setTimeout(() => {
+          wakeup = 0;
+          schedule();
+        }, delay);
+      else request = requestAnimationFrame(draw);
+    }
+  }
+  function invalidate() {
+    dirty = true;
+    schedule();
+  }
+  function update(value) {
+    changed ||= input.page !== value.page || input.selected !== value.selected;
+    const returning = !input.visible && value.visible;
+    input = value;
+    if (!value.visible) {
+      cancelAnimationFrame(request);
+      clearTimeout(wakeup);
+      request = wakeup = last = next = 0;
+      canvas.dataset.lifecycle = "suspended";
+    } else {
+      if (returning) {
+        last = next = 0;
+        intervals.length = 0;
+      }
+      invalidate();
+    }
+  }
+
+  function hit(e) {
+    const r = canvas.getBoundingClientRect();
+    pointer.set(
+      ((e.clientX - r.left) * 2) / r.width - 1,
+      1 - ((e.clientY - r.top) * 2) / r.height,
+    );
+    ray.setFromCamera(pointer, camera);
+    return input.page < 2 ? relics.pick(ray) : null;
+  }
+
+  function setup() {
+    renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: budget.tier > 0,
+      alpha: false,
+      powerPreference: "low-power",
+    });
+    renderer.debug.onShaderError = () => {
+      badShader = true;
+    };
+    timer = gpuTimer(renderer.getContext());
+    const on = (type, fn) =>
+      canvas.addEventListener(type, fn, { signal: listen.signal });
+    on("webglcontextlost", () => abort("Graphics context lost"));
+    on("pointermove", (e) => {
+      const id = hit(e);
+      canvas.style.cursor = id ? "pointer" : "default";
+      if (
+        canvas.dataset.lifecycle === "on demand" &&
+        (id ?? "") !== canvas.dataset.hover
+      )
+        invalidate();
+      canvas.dataset.hover = id ?? "";
+    });
+    on("pointerleave", () => {
+      drag = null;
+      relics.pick(null);
+      canvas.dataset.hover = "";
+      invalidate();
+    });
+    on("pointerdown", (e) => {
+      drag = e.button === 0 ? [e.clientX, e.clientY, hit(e)] : null;
+    });
+    on("pointercancel", () => {
+      drag = null;
+    });
+    on("pointerup", (e) => {
+      if (drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 7) {
+        const id = hit(e);
+        if (id && id === drag[2]) input.select(id);
+      }
+      drag = null;
+    });
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = budget.shadows;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    sun.castShadow = budget.shadows;
+    const resolution = [512, 1024, 1536, 2048][budget.tier];
+    sun.shadow.mapSize.set(resolution, resolution);
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.00025;
+    sun.shadow.radius = 1.6;
+    fill.position.set(2, 5, 6);
+    scene.background = new T.Color();
+    scene.fog = new T.FogExp2();
+    scene.add(sun, hemisphere, fill);
+    if (budget.reflections) {
+      environment = probe(renderer);
+      scene.environment = environment.texture;
+    }
+    forest = createWoodland(scene, budget);
+    relics = createRelics(scene, budget);
+    landmarks = createLandmarks(scene);
+    observer = new ResizeObserver(invalidate);
+    observer.observe(canvas);
+    schedule();
+  }
+
+  function lighting(dt, motion) {
+    const p = input.preferences;
+    const now = new Date(),
+      goal = atmosphere(p, now.getHours() + now.getMinutes() / 60, elapsed);
+    if (!weather || !motion) weather = goal;
+    else
+      for (const k in goal)
+        weather[k] += (goal[k] - weather[k]) * (1 - Math.exp(-dt * 2));
+    const { sun: day, warmth: w, rain, snow, light, fog } = weather;
+    scene.background
+      .set(0x101f3b)
+      .lerp(tint.set(0xc3e3ea), day)
+      .lerp(tint.set(0xffce8e), w * 0.6)
+      .lerp(tint.set(0x8898a0), rain * 0.52);
+    scene.fog.color.copy(scene.background);
+    scene.fog.density = 0.009 + fog * 0.036 + 0.012 * rain + 0.01 * snow;
+    hemisphere.color.set(0x789cfc).lerp(tint.set(0xdcefff), day);
+    hemisphere.groundColor.set(0x67553b).lerp(tint.set(0xd3e8fe), snow * 0.55);
+    hemisphere.intensity = (0.42 + day * 1.08) * light;
+    fill.intensity = (0.24 + day * 0.62) * light;
+    scene.environmentIntensity = (0.12 + 0.52 * day) * light;
+    sun.color
+      .set(0x89baff)
+      .lerp(tint.set(0xfff8df), Math.min(1, day * 2))
+      .lerp(tint.set(0xffae58), w * 0.75);
+    sun.intensity = (0.48 + day * 3.3 + w * 0.88) * (1 - rain * 0.73) * light;
+    sun.position.set(-6 - w * 4, 5 + day * 8, -4 + day * 2);
+    const r = p.shadowRange;
+    if (sun.shadow.camera.right !== r) {
+      Object.assign(sun.shadow.camera, {
+        left: -r,
+        right: r,
+        top: r,
+        bottom: -r,
+        near: 0.2,
+        far: 55,
+      });
+      sun.shadow.camera.updateProjectionMatrix();
+      changed = true;
+    }
+    renderer.shadowMap.needsUpdate =
+      budget.shadows &&
+      (changed || frames % [8, 6, 4, 2][budget.tier] === 0 || !motion);
+    return weather;
+  }
+
+  function draw(t) {
+    request = 0;
+    if (stopped || !input.visible || document.hidden) return;
+    if (t < next - 1) {
+      schedule();
+      return;
+    }
+    try {
+      const p = input.preferences,
+        cap = cadence(p),
+        motion = input.motion && p.animation && cap > 0;
+      if (!motion && !dirty) return;
+      const width = canvas.clientWidth,
+        height = canvas.clientHeight;
+      if (!width || !height) return;
+      const start = clock(),
+        delta = last ? t - last : 0,
+        dt = Math.min(0.1, delta / 1000);
+      const period = 1000 / (cap || 10);
+      next = Math.max(t + 0.55 * period, Math.min(t, next || t) + period);
+      last = t;
+      if (motion) elapsed += dt;
+      if (delta > 0 && motion && !changed) {
+        intervals.push(delta);
+        if (intervals.length > 90) intervals.shift();
+      }
+      const scale = Math.min(
+        ((Math.min(devicePixelRatio, [1, 1.25, 1.6, 2][budget.tier]) *
+          p.resolution) /
+          100) *
+          (p.dynamic ? adapt : 1),
+        Math.sqrt(
+          [850000, 1700000, 3200000, 5300000][budget.tier] / (width * height),
+        ),
+        4096 / Math.max(width, height),
+      );
+      if (
+        canvas.width !== Math.floor(width * scale) ||
+        canvas.height !== Math.floor(height * scale)
+      )
+        renderer.setSize(
+          Math.max(1, Math.floor(width * scale)),
+          Math.max(1, Math.floor(height * scale)),
+          false,
+        );
+      camera.aspect = width / height;
+      camera.fov = Math.max(
+        42,
+        (Math.atan(6.35 / (10 * camera.aspect)) * 360) / Math.PI,
+      );
+      camera.updateProjectionMatrix();
+      data = motion ? smooth(data, input.data, dt) : input.data;
+      const frame = {
+        page: input.page,
+        selected: input.selected,
+        aspect: camera.aspect,
+        weather: lighting(dt, motion),
+        motion,
+        time: elapsed,
+        dt,
+        data,
+        intensity: p.strength / 100,
+        chapter: input.chapter,
+      };
+      forest.update(frame);
+      relics.update(frame);
+      landmarks.update(frame);
+      const focus =
+        input.page < 2 && input.selected ? relics.focus(input.selected) : null;
+      if (focus) {
+        target.copy(focus);
+        target.x -= Math.sign(focus.x) * 1.2;
+        eye.copy(target);
+        eye.z += 5;
+      } else if (input.page >= 2) {
+        target.set(input.page === 2 ? -1 : 0, 1.7, 0);
+        eye.set(input.page === 2 ? 1.6 : 0, 3.1, 6.4);
+      } else {
+        target.set(0, 2.45, 0);
+        eye.set(0, 3.25, 10);
+      }
+      const ease = motion && frames ? 1 - Math.exp(-dt * 6.8) : 1;
+      camera.position.lerp(eye, ease);
+      aim.lerp(target, ease);
+      camera.lookAt(aim);
+      const gpuMs = timer.sample(
+        () => renderer.render(scene, camera),
+        frames % 12 === 0,
+      );
+      if (badShader) {
+        abort("A woodland shader failed to compile");
+        return;
+      }
+      if (
+        (frames === 0 || changed) &&
+        renderer.getContext().getError() === renderer.getContext().OUT_OF_MEMORY
+      ) {
+        abort("Graphics memory exhausted");
+        return;
+      }
+      frames++;
+      canvas.dataset.lifecycle = motion ? "running" : "on demand";
+      canvas.dataset.frame = String(frames);
+      const end = clock();
+      if (frames === 1) initMs = end - started;
+      else {
+        costs.push(end - start);
+        if (costs.length > 90) costs.shift();
+      }
+      if (!reported || end - reported > 1300 || changed) {
+        const info = renderer.info,
+          frameMs = quantile(intervals, 0.5);
+        report({
+          frames,
+          frameMs,
+          p95: quantile(intervals, 0.95),
+          submitMs: quantile(costs, 0.5),
+          calls: info.render.calls,
+          triangles: info.render.triangles,
+          geometries: info.memory.geometries,
+          textures: info.memory.textures,
+          programs: info.programs?.length ?? 0,
+          particles: forest.particles + relics.particles,
+          ...memory(scene),
+          scale,
+          initMs,
+          gpuMs,
+        });
+        if (motion && p.dynamic && intervals.length >= 15) {
+          if (frameMs > period * 1.28) {
+            adapt = Math.max(0.6, adapt - 0.1);
+            levelTicks = 0;
+            intervals.length = 0;
+          } else if (frameMs <= period * 1.05 && ++levelTicks >= 5) {
+            adapt = Math.min(1, adapt + 0.05);
+            levelTicks = 0;
+          }
+        }
+        reported = end;
+      }
+      dirty = changed = false;
+      if (motion) schedule();
+    } catch (err) {
+      console.error("Woodland frame failed", err);
+      abort("Woodland rendering interrupted");
+    }
+  }
+  try {
+    setup();
+  } catch (err) {
+    console.error("Woodland unavailable", err);
+    abort("WebGL 2 or scene resources unavailable");
+  }
+  return { dispose, update };
+}

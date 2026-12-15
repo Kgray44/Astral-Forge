@@ -53,6 +53,13 @@ import {
 import "./starforge.css";
 import "./appearance.css";
 import { useParallax } from "./parallax";
+import {Gallery,usePresentation} from "./universes/Gallery";
+import {Diagnostics} from "./universes/Diagnostics";
+import {Experience} from "./universes/emberwild/Experience";
+import {initial} from "./universes/emberwild/Stage";
+import {bind} from "./universes/emberwild/bindings";
+import {universes, routes, type Universe, type SceneInput} from "./universes/registry";
+import "./universes/worlds.css";
 
 type Node = {
   key: string;
@@ -82,7 +89,7 @@ const Topology = Scene as ComponentType<{
   capabilities: Record<string, { status: string; activity?: number }>;
   children: React.ReactNode;
 }>;
-const pages = ["System Core", "Hardware Atlas", "Signals", "History"];
+const pages = routes.slice(0,4).map(key=>universes.astral.pages[key]);
 const icons = [Orbit, Layers, Activity, History];
 const notes: Record<string, string> = {
   busy: "Reported frequency is a Windows counter. Effective clocks and die temperature are unavailable.",
@@ -308,9 +315,15 @@ function App() {
     useFeed(session);
   const [page, go] = useState(0),
     [n, choose] = useState(nodes[1]),
-    [flat, toggle] = useState(false),
     [still, pause] = useState(false),
     [compact, lower] = useState(false);
+  const {p,change,failure}=usePresentation();
+  const wild=p.universe==="emberwild", flat=!wild&&p.flat;
+  const toggle=(flat:boolean)=>change({flat});
+  const [stage,notify]=useState(initial);
+  const [selected,focusRelic]=useState("");
+  const [transition,recordTransition]=useState<number|null>(null);
+  const [chapter,annotate]=useState<SceneInput["chapter"]>();
   const [id, select] = useState("busy");
   const [drive, focusDrive] = useState("");
   const [request, openSettings] = useState(0);
@@ -323,7 +336,7 @@ function App() {
   const capabilities = useSource(s, state, error);
   const film = useIgnition(capabilities, visible, reduce, () => {
     go(0);
-    toggle(false);
+    if (!wild) toggle(false);
     pause(false);
   }, observation);
   const live = state === "Live",
@@ -334,7 +347,7 @@ function App() {
       moving(visible, reduce, still || film.quiet, flat);
   const gpuFocus = ["gpu", "igpu", "temp"].includes(n.key);
   const graphicsMode = s?.observation?.profile === "Graphics";
-  const overview = visible && !film.opening && page !== 2 && (graphicsMode || gpuFocus);
+  const overview = visible && !film.opening && page !== 2 && (graphicsMode || gpuFocus || (wild && ["Engineering","Forensic","Custom"].includes(s?.observation?.profile ?? "")));
   useEffect(() => overview ? session.watchOverview() : undefined, [overview, session]);
   const [, refresh] = useState(0);
   const now = performance.now();
@@ -409,7 +422,7 @@ function App() {
     go(3);
   }, []);
   useEffect(() => {
-    if (!animate || page >= 2 || compact) return;
+    if (wild || !animate || page >= 2 || compact) return;
     let id = 0,
       count = 0,
       start = performance.now();
@@ -420,27 +433,47 @@ function App() {
     }
     id = requestAnimationFrame(check);
     return () => cancelAnimationFrame(id);
-  }, [animate, page, compact]);
+  }, [animate, page, compact, wild]);
   useEffect(() => {
     const back = (e: KeyboardEvent) => {
       if (
         e.key === "Escape" &&
         !film.opening &&
         !document.querySelector("dialog[open]")
-      )
-        go(0);
+      ) {
+        if (wild && selected && page<2) focusRelic("");
+        else go(0);
+      }
     };
     window.addEventListener("keydown", back);
     return () => window.removeEventListener("keydown", back);
-  }, [!!film.opening]);
-  useParallax(film.depth && animate && !flat && page < 2);
+  }, [!!film.opening,wild,selected,page]);
+  useParallax(!wild && film.depth && animate && !flat && page < 2);
   function explore(node: Node) {
     choose(node);
     focusDrive("");
     go(1);
   }
   if (film.opening) return <>{film.opening}<WindowControls opening /></>;
-  const style = { "--c": n.color } as CSSProperties;
+  const style = { "--c": wild?"#f7cc85":n.color } as CSSProperties;
+  const manifest=universes[p.universe];
+  function switchTo(universe:Universe){
+    if(universe===p.universe)return;
+    const at=performance.now();
+    if(page===4)go(0);
+    if(universe==="emberwild" && page===1)focusRelic(focus);
+    change({universe});
+    requestAnimationFrame(()=>recordTransition(performance.now()-at));
+  }
+  function selectArtifact(key:string){
+    focusRelic(key);
+    const disk=key.startsWith("disk.");
+    const node=nodes.find(node=>node.key===(disk?"read":key==="gpuWatts"?"gpu":key));
+    if(node){choose(node);focusDrive(disk?key:"")}
+  }
+  const data=wild?bind(metrics,state,b?.utc??null,gpu,session,b):null;
+  const motion=visible&&!reduce&&!still&&!film.quiet;
+  const title=manifest.pages[routes[page]];
   const observed = frames.flatMap((f) =>
     typeof f[focus] === "number" ? [f[focus] as number] : [],
   );
@@ -448,14 +481,16 @@ function App() {
     <div
       className={
         "app native " +
-        (film.depth ? "spatial-ui " : "") +
+        (wild ? "emberwild "+(p.contrast?"ew-contrast ":"") : film.depth ? "spatial-ui " : "") +
         (page === 2 ? "explorer-page " : "") +
         (compact ? "compact " : "") +
         (animate ? "" : "still")
       }
-      data-render={animate && page < 2 ? "spatial" : "suspended"}
+      data-render={wild ? (visible && stage.stats ? "woodland":"suspended") : animate && page < 2 ? "spatial" : "suspended"}
+      data-universe={p.universe}
+      data-profile={p.profile}
       data-visible={visible}
-      style={atmosphere as CSSProperties}
+      style={{...atmosphere,"--ew-scale":p.scale/100} as CSSProperties}
       data-release={film.report?.renderer?.residual?.geometries}
       data-textures={film.report?.renderer?.residual?.textures}
     >
@@ -464,6 +499,7 @@ function App() {
           <img draggable={false} className="symbol" alt="Astral Forge" src={emblem} />
           <img draggable={false} className="wordmark" alt="Astral Forge" src={logo} />
         </div>
+        <Gallery p={p} choose={switchTo} saveError={failure}/>
         <nav aria-label="Observatory">
           {pages.map((name, i) => {
             const Icon = icons[i];
@@ -474,11 +510,13 @@ function App() {
                 onClick={() => { openSettings(0); setPowerLane(undefined); if (i === 3 && graphicsMode && gpuFocus) select(n.key); go(i); }}
               >
                 <Icon />
-                {name}
+                {wild ? ["Sanctuary","Archive","River","Chronicle"][i] : name}
               </button>
             );
           })}
         </nav>
+        {wild&&!reduce&&!film.quiet&&<button className="ew-pause" aria-label={still?"Resume motion":"Pause motion"} onClick={()=>pause(!still)}>{still?<Play/>:<Pause/>}</button>}
+        {wild&&<button className="ew-workshop" aria-pressed={page===4} onClick={()=>go(4)}>Workshop</button>}
         {film.settings}
         <div className="status">
           <strong role="status" className={live ? "on" : ""}>
@@ -489,16 +527,22 @@ function App() {
         </div>
         <WindowControls />
       </header>
-      {film.depth && <div aria-hidden="true" className="canopy"><Sky /></div>}
+      {!wild && film.depth && <div aria-hidden="true" className="canopy"><Sky /></div>}
       <main className={page === 2 ? "exploring" : undefined}>
         <article style={style}>
-          {!film.depth && <Sky />}
-          <div className="tools">
+          {!wild && !film.depth && <Sky />}
+          {data&&<Experience
+            input={{page,data,visible,motion,selected,select:selectArtifact,preferences:p,chapter}}
+            {...{stage,notify,change,title,go,inspect,observation}} graphics={gpu}
+            model={selected===focus?model:undefined}
+            powerLane={key=>{openSettings(0);setPowerLane(key);go(2)}}/>}
+          {data&&data.warnings.length>0&&<div className="ew-alert" role="alert">{data.warnings.join(" · ")}</div>}
+          <div className="tools" hidden={wild}>
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
               <h1>{page === 2 ? "Telemetry Explorer" : pages[page]}</h1>
             </div>
-            {page < 2 && (
+            {!wild && page < 2 && (
               <div className="switch">
                 {["Spatial", "Flat"].map((l, i) => (
                   <button
@@ -513,7 +557,7 @@ function App() {
                 ))}
               </div>
             )}
-            {!reduce && !film.quiet && (
+            {!wild && !reduce && !film.quiet && (
               <button
                 className="motion"
                 onClick={() => pause(!still)}
@@ -526,10 +570,10 @@ function App() {
           </div>
           {page === 3 ? (
             <Archive metrics={metrics} id={id} select={select} graphicsMode={graphicsMode}
-              lanes={gpu?.archive} activeRun={session.stream.run} />
+              lanes={gpu?.archive} activeRun={session.stream.run} annotate={annotate}/>
           ) : page === 2 ? (
             <Explorer powerLane={powerLane} observationRequest={request} {...{ session, visible, animate, inspect }} />
-          ) : (
+          ) : wild ? null : (
             <div className="camera">
               <Topology
                 native
@@ -553,7 +597,7 @@ function App() {
             </div>
           )}
         </article>
-        {page!==2&&(<aside style={style}>
+        {(!wild || page===3)&&page!==2&&(<aside style={style}>
           <div className="kicker">
             <ScanLine />
             {atlas ? "Hardware Atlas" : "Live inspector"}
@@ -683,7 +727,7 @@ function App() {
           </button>
         </aside>)}
       </main>
-      {page!==2&&(<div className="strip">
+      {!wild&&page!==2&&(<div className="strip">
         {atlas ? (
           <Atlas n={n} metrics={metrics} live={live} inspect={inspect} />
         ) : (
@@ -734,6 +778,7 @@ function App() {
         <details>
           <summary>Diagnostics</summary>
           <div className="diagnosticSheet">
+            <Diagnostics {...{stage,p,transition}}/>
             <Inventory data={capabilities} />
             <p>
               Schema {b?.version} · run {b?.run} · sample {b?.seq} · interval{" "}

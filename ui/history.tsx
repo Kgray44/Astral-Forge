@@ -16,8 +16,9 @@ const time = (t: number) => new Date(t).toLocaleTimeString();
 export function Archive({
   metrics,
   id,
-  select, graphicsMode, lanes, activeRun,
+  select, graphicsMode, lanes, activeRun, annotate,
 }: {
+  annotate?:(entry?:{name:string;line:string;stamp:string})=>void;
   graphicsMode: boolean;
   lanes?: Record<string, GraphicsLane>;
   activeRun: string;
@@ -65,6 +66,14 @@ export function Archive({
   }, [start, end, id, graphics, query?.key]);
   const points = data?.points ?? [];
   const current = points[index];
+  useEffect(()=>{
+    annotate?.(current?{
+      name:current.metric?.name??id,
+      line:current.metric?.value!=null?current.metric.value+" "+current.metric.unit:current.metric?.quality??"Missing",
+      stamp:new Date(current.utc).toISOString()
+    }:undefined);
+    return ()=>annotate?.();
+  },[annotate,current]);
   const { lane, metric, excluded } = historyLane(points, index, options[id]);
   const values = lane.flatMap((p) =>
     p.metric?.value == null ? [] : [p.metric.value],
