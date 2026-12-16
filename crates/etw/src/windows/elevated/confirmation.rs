@@ -156,7 +156,11 @@ fn show(profile: Profile, cancel: &Cancellation, limit: Duration) -> Result<(), 
     display(template(profile, None, false), cancel, limit)
 }
 pub(super) fn review(profiles: &[Profile], cancel: &Cancellation) -> Result<(), AttemptFailure> {
-    display(template(profiles[0], Some(profiles), false), cancel, MAX_WAIT)
+    display(
+        template(profiles[0], Some(profiles), false),
+        cancel,
+        MAX_WAIT,
+    )
 }
 fn display(data: Vec<u32>, cancel: &Cancellation, limit: Duration) -> Result<(), AttemptFailure> {
     PENDING.with(|slot| {

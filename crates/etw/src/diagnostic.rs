@@ -16,6 +16,7 @@ pub const PROFILES: [Profile; 9] = [
     Profile::DiskRequests,
 ];
 pub const DURATION_MS: u32 = 2000;
+pub(crate) const AGGREGATE_TARGET: u32 = 2048;
 pub(crate) const FAULTS_WINDOW_US: u32 = 100_000;
 // Qualify the existing ceiling key rather than adding a 65th field. This
 // describes the requested scope even on denial. active_us remains separate.
@@ -63,7 +64,10 @@ fn unique_counts<'de, D: serde::Deserializer<'de>>(
             fmt.write_str("up to 64 distinct counters")
         }
 
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
             let mut out = BTreeMap::new();
             while let Some((key, value)) = map.next_entry()? {
                 if out.len() == 64 || out.insert(key, value).is_some() {
@@ -250,6 +254,40 @@ impl Report {
                 .all(|(key, &n)| n > 0 && expected.get(key.as_str()) == Some(&u64::from(n)))
     }
 
+    fn full_consistent(&self) -> bool {
+        let d = &self.diagnostics;
+        let privilege = (
+            self.privilege_before,
+            self.temporary_enable,
+            d.get("AdjustTokenPrivileges"),
+        );
+        let Some(&decoded) = d.get("aggregate.decoded") else {
+            return false;
+        };
+        let met = decoded >= AGGREGATE_TARGET
+            && delivered(
+                self.profile,
+                self.counts.iter().map(|(k, n)| (k.as_str(), *n)),
+            );
+        matches!(
+            privilege,
+            (Some(Privilege::Disabled), true, Some(&0)) | (Some(Privilege::Enabled), false, None)
+        ) && d.get("aggregate.target_met") == Some(&u32::from(met))
+            && d.keys().filter(|k| k.starts_with("header.")).count() <= 24
+            && [
+                "ControlTraceW.query",
+                "retained",
+                "events_lost",
+                "buffers_lost",
+                "dropped",
+                "rejected",
+                "rotated",
+                "clock_step",
+            ]
+            .iter()
+            .all(|key| d.get(*key) == Some(&0))
+    }
+
     fn complete_faults_window(&self) -> bool {
         let d = &self.diagnostics;
         let (Some(&setup), Some(&elapsed), Some(&raw), Some(&excluded)) = (
@@ -280,7 +318,7 @@ impl Report {
             (Some(&FAULTS_WINDOW_US), None, None, None) => true,
             (None, Some(&FAULTS_WINDOW_US), None, None) => false,
             (None, None, Some(&FAULTS_WINDOW_US), Some(proof)) => {
-                if !proof.complete() || d.get("ControlTraceW.query") != Some(&0) {
+                if !proof.complete() || !self.full_consistent() {
                     return false;
                 }
                 true
@@ -297,12 +335,6 @@ impl Report {
         ]);
         // Arrival phase can overlap selection. Only sum disjoint classes.
         let bounded = |n: u64| n <= u64::from(raw);
-        if full
-            && (d.keys().filter(|k| k.starts_with("header.")).count() > 24
-                || d.get("aggregate.target_met").is_none_or(|n| *n > 1))
-        {
-            return false;
-        }
         let Some(active) = self.active_us else {
             return false;
         };
@@ -560,7 +592,21 @@ mod tests {
         let mut r = scoped_faults();
         r.diagnostics.remove(PAGE_FAULTS_WINDOW);
         r.diagnostics.insert(FULL_WINDOW.into(), FAULTS_WINDOW_US);
-        r.diagnostics.insert("ControlTraceW.query".into(), 0);
+        r.privilege_before = Some(Privilege::Disabled);
+        r.temporary_enable = true;
+        for key in [
+            "AdjustTokenPrivileges",
+            "ControlTraceW.query",
+            "retained",
+            "events_lost",
+            "buffers_lost",
+            "dropped",
+            "rejected",
+            "rotated",
+            "clock_step",
+        ] {
+            r.diagnostics.insert(key.into(), 0);
+        }
         r.full_faults_v1 = Some(FullFaults {
             baseline: Some(BASE_MASK),
             enable_status: Some(0),
@@ -586,13 +632,19 @@ mod tests {
             r.diagnostics.insert(key.into(), 1024);
             r.counts.insert(family.into(), 1024);
         }
+        r.diagnostics.insert("aggregate.target_met".into(), 0);
         assert_eq!(r.outcome(), "MissingEvents");
+        r.diagnostics.insert("aggregate.target_met".into(), 1);
         r.diagnostics.insert("header.Fault.99.v3".into(), 1023);
         r.diagnostics.insert("header.Fault.14.v2".into(), 1);
         r.counts.insert("memory.virtual_free".into(), 1023);
         r.counts.insert("fault.hard".into(), 1);
         assert_eq!(r.outcome(), "Observed");
-        for key in ["header.Fault.99.v4", "header.Fault.098.v2", "header.Fault.98.v3"] {
+        for key in [
+            "header.Fault.99.v4",
+            "header.Fault.098.v2",
+            "header.Fault.98.v3",
+        ] {
             let mut bad = r.clone();
             bad.diagnostics.remove("header.Fault.99.v3");
             bad.diagnostics.insert(key.into(), 1023);
@@ -634,6 +686,10 @@ mod tests {
         assert_eq!(r.outcome(), "Incomplete");
         for (key, n) in [
             ("ControlTraceW.query", 1),
+            ("AdjustTokenPrivileges", 5),
+            ("events_lost", 1),
+            ("retained", 1),
+            ("aggregate.target_met", 0),
             ("aggregate.callbacks", 131072),
             ("faults.filtered.page_other", 1),
             ("faults.overrun_us", 1),
@@ -644,6 +700,12 @@ mod tests {
             bad.diagnostics.insert(key.into(), n);
             assert_eq!(bad.outcome(), "Incomplete");
         }
+        let mut privileged = full_report();
+        privileged.privilege_before = Some(Privilege::Enabled);
+        privileged.temporary_enable = false;
+        assert_eq!(privileged.outcome(), "Incomplete");
+        privileged.diagnostics.remove("AdjustTokenPrivileges");
+        assert_eq!(privileged.outcome(), "Observed");
         let mut loss = full_report();
         loss.loss.as_mut().unwrap().dropped = 1;
         assert_eq!(loss.outcome(), "Incomplete");

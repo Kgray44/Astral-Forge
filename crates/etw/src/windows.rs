@@ -649,7 +649,8 @@ fn record_with_lease(
         .spawn(move || {
             let mut ctx = Consumer {
                 traffic: short.then(faults::Traffic::default),
-                aggregate: reader_interval.map(|span| (span, aggregate::Counts::for_scope(expanded))),
+                aggregate: reader_interval
+                    .map(|span| (span, aggregate::Counts::for_scope(expanded))),
                 clock,
                 ring: Ring::new(c),
                 full: saturation,
@@ -1178,8 +1179,16 @@ mod tests {
 
     #[test]
     fn idle_inventory_accepts_only_complete_distinct_nonconflicting_names() {
-        for name in ["af-example", NAME, " RzPrEsEnTmOn.Helper", "AstralForge.Sentinel.T5-x"] {
-            assert_eq!(inventory_names(&[inventory_slot(name)]), Err(Fault::Conflict));
+        for name in [
+            "af-example",
+            NAME,
+            " RzPrEsEnTmOn.Helper",
+            "AstralForge.Sentinel.T5-x",
+        ] {
+            assert_eq!(
+                inventory_names(&[inventory_slot(name)]),
+                Err(Fault::Conflict)
+            );
         }
         let a = inventory_slot("one");
         let b = inventory_slot(" ONE ");

@@ -344,7 +344,10 @@ mod tests {
         assert_eq!(mode.route(&p, true), Ok(Some(ApprovalRoute::WindowsOnce)));
         assert_eq!(mode.route(&p, false), Err(Fault::Denied));
         assert_eq!(mode.route(&[Profile::Disk], true), Err(Fault::Denied));
-        assert_eq!(parse(&[s, w, "--only", "Faults"]).unwrap().0, Mode::FaultsOnce);
+        assert_eq!(
+            parse(&[s, w, "--only", "Faults"]).unwrap().0,
+            Mode::FaultsOnce
+        );
         for invalid in [
             &[w, f, "--only", "Faults"][..],
             &[s, f, "--only", "Faults"],

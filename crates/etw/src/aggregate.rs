@@ -60,7 +60,7 @@ pub(super) fn family(source: Source, id: u16, full: bool) -> Option<&'static str
 }
 
 pub(super) const MAX_HEADERS: usize = 24;
-const TARGET: u32 = 2048;
+const TARGET: u32 = diagnostic::AGGREGATE_TARGET;
 
 #[derive(Default)]
 pub(crate) struct Counts {

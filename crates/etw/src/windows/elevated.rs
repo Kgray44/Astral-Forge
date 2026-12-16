@@ -502,7 +502,13 @@ pub fn request_full_faults<A>(
     admit: impl FnOnce(Config) -> Result<A, Fault>,
     ready: impl FnOnce() -> Result<(), Fault>,
 ) -> Result<Report, AttemptFailure> {
-    request_inner(Profile::Faults, cancel, admit, ready, WorkerRoute::FullFaults)
+    request_inner(
+        Profile::Faults,
+        cancel,
+        admit,
+        ready,
+        WorkerRoute::FullFaults,
+    )
 }
 
 const FULL_REQUEST: &[u8] = b"AF-FULL-FAULTS-1";
@@ -1029,7 +1035,8 @@ mod tests {
         assert_eq!(parsed.counts, r.counts);
 
         r.diagnostics.remove(diagnostic::PAGE_FAULTS_WINDOW);
-        r.diagnostics.insert(diagnostic::FULL_WINDOW.into(), u32::MAX);
+        r.diagnostics
+            .insert(diagnostic::FULL_WINDOW.into(), u32::MAX);
         r.full_faults_v1 = Some(diagnostic::FullFaults {
             baseline: Some(u32::MAX),
             enable_status: Some(u32::MAX),
@@ -1062,7 +1069,10 @@ mod tests {
             }
         }
         assert_eq!(decode_request(FULL_REQUEST, false), Err(Fault::Denied));
-        assert_eq!(decode_request(FULL_REQUEST, true), Ok((Profile::Faults, true)));
+        assert_eq!(
+            decode_request(FULL_REQUEST, true),
+            Ok((Profile::Faults, true))
+        );
         let c = Cancellation::default();
         c.cancel();
         let denied = request_full_faults(&c, |_| panic!(), || panic!()).unwrap_err();
