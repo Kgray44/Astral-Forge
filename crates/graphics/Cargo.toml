@@ -1,0 +1,18 @@
+[package]
+name = "astral-graphics"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+sha2 = "0.10"
+astral-sentinel = { path = "../sentinel", version = "1" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Performance"] }
+
+[profile.dev]
+debug = 0
+incremental = false

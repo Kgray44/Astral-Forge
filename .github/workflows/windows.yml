@@ -1,0 +1,124 @@
+name: Windows observatory
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-shell:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: node build.mjs --plain
+      - run: node build.mjs --native --plain
+      - name: Verify the native sky assets and preload links
+        shell: pwsh
+        run: |
+          $html = Get-Content -Raw -LiteralPath dist/native/index.html
+          $css = Get-Content -Raw -LiteralPath dist/native/core.css
+          foreach ($asset in 'stars.png', 'ion.png', 'veil.png') {
+            $source = Get-FileHash -Algorithm SHA256 -LiteralPath "ui/sky/$asset"
+            $output = Get-FileHash -Algorithm SHA256 -LiteralPath "dist/native/$asset"
+            if ($source.Hash -ne $output.Hash -or !$css.Contains($asset) -or
+                !$html.Contains('<link rel="preload" as="image" href="' + $asset + '">')) {
+              throw "Native sky asset missing or mismatched $asset"
+            }
+            Write-Host "Verified native sky asset $asset $($output.Hash)"
+          }
+      - run: cargo fmt --manifest-path native/Cargo.toml --check
+      - run: cargo test --locked --manifest-path native/Cargo.toml
+      - name: Verify paired frame recordings through the native importer and Explorer
+        shell: pwsh
+        run: |
+          # Use the same absolute runner directory in Win32 and PowerShell.
+          # The fixture refuses to create anything outside its temp parent.
+          $env:TMP = $env:RUNNER_TEMP
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:AF_T4_SYNTHETIC_DIR = Join-Path $env:RUNNER_TEMP ("af-pair-" + [guid]::NewGuid().ToString("N"))
+          cargo test --locked --manifest-path crates/graphics/Cargo.toml --target-dir native/target --test sequence write_synthetic_pair -- --ignored --exact
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path native/Cargo.toml --bin astral-forge graphics_import::tests::replay_sequence_in_explorer -- --ignored --exact --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Replay closed public Sentinel tapes through Echo and Explorer
+        run: cargo test --locked --manifest-path native/Cargo.toml --lib public_recordings -- --ignored --nocapture
+      - run: cargo build --locked --manifest-path native/Cargo.toml
+      - name: Build fixed optional workers beside the native desktop
+        shell: pwsh
+        run: |
+          foreach ($crate in "windows-native","hardware","gpu") {
+            cargo build --locked --manifest-path "crates/$crate/Cargo.toml" --bins --target-dir native/target
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($group in "audio","events","display","process","thread") {
+            New-Item -ItemType HardLink -Path "native/target/debug/astral-windows-$group.exe" -Target (Resolve-Path "native/target/debug/astral-windows.exe") -ErrorAction Stop
+          }
+      - name: Verify two rotating Windows task pages through the staged desktop workers
+        timeout-minutes: 4
+        env:
+          AF_SMOKE_MEMORY: '1'
+          AF_HOSTED_WINDOWS_ROTATION: '1'
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: cargo test --locked --manifest-path native/Cargo.toml --lib --features smoke fusion::windows::hosted::installed_rotation -- --ignored --exact --nocapture
+      - run: npm run check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - name: Exercise the offline Explorer and report synthetic UI timings
+        run: python probe/explorer_check.py --hosted
+        timeout-minutes: 2
+      - run: python -m unittest discover -s probe
+      - name: Ensure the hosted worker has WebView2
+        shell: pwsh
+        run: |
+          $runtime = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"
+          if (-not (Test-Path $runtime)) {
+            $bootstrap = Join-Path $env:RUNNER_TEMP 'WebView2Bootstrap.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrap
+            $signature = Get-AuthenticodeSignature -FilePath $bootstrap
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+              throw 'Cannot verify Microsoft bootstrapper'
+            }
+            $setup = Start-Process -FilePath $bootstrap -ArgumentList '/silent','/install' -Wait -WindowStyle Hidden -PassThru
+            if ($setup.ExitCode -ne 0) { throw "WebView2 setup failed with $($setup.ExitCode)" }
+          }
+      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --example hosted_collector
+      - run: Copy-Item -LiteralPath native/target/debug/examples/hosted_collector.exe -Destination native/target/debug/hosted_collector.exe
+      - run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
+        id: instrument
+      - name: Check Echo capacity and attempt a cold Dashboard restart
+        run: python probe/hosted_restart.py
+        timeout-minutes: 3
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+      - name: Measure the synthetic provider directory in WebView2
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/directory_ci.py
+        timeout-minutes: 4
+      - name: Exercise WebView2 and tray with public assets
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/native_ci.py
+        timeout-minutes: 4
+      - name: Compare public Windows modes on a disposable worker
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/hosted_cost.py
+        timeout-minutes: 4
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}
+      - name: Compare active and paused collection with the window closed
+        if: ${{ !cancelled() && steps.instrument.outcome == 'success' }}
+        run: python probe/hosted_tray.py
+        timeout-minutes: 7
+        env:
+          ASTRAL_RUNNER_KIND: ${{ runner.environment }}

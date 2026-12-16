@@ -1,0 +1,26 @@
+[package]
+name = "astral-echo"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Bounded Sentinel v1 history and evidence analysis"
+
+[dependencies]
+astral-sentinel = { path = "../sentinel", version = "1" }
+flate2 = "1"
+rusqlite = { version = "0.37", features = ["bundled", "limits"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[target.'cfg(target_os="linux")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_ProcessStatus"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+codegen-units = 4

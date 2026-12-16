@@ -1,0 +1,26 @@
+name: T6 profiling
+on:
+  pull_request:
+    paths: ['crates/profiling/**', 'crates/sentinel/**', '.github/workflows/profiling-t6.yml']
+  push:
+    branches: [main]
+    paths: ['crates/profiling/**', 'crates/sentinel/**', '.github/workflows/profiling-t6.yml']
+permissions:
+  contents: read
+jobs:
+  profiling:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: crates/profiling
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets

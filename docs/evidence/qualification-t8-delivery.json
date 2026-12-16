@@ -1,0 +1,1792 @@
+{
+  "scope": "Hosted synthetic runs. No physical pass.",
+  "revision": "f95996fbd2d0523da253252f398ec880df45fc23",
+  "run": 49454171898,
+  "jobs": {
+    "windows": 152234861397,
+    "linux": 152234860932
+  },
+  "dispatch": "188681782934e64ccfed1c2ef06701fa805ff39e",
+  "preceding_receipt": "qualification-t8-fanout.json",
+  "matched_preceding_counts": true,
+  "pressure_per_platform": [
+    {
+      "name": "fusion",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 4,
+      "complete_ids": 64,
+      "delivered_ids": 64,
+      "history": {
+        "batches": 3,
+        "charged_bytes": 9982743,
+        "first_us": 500000,
+        "last_us": 1500000,
+        "lost": 1,
+        "samples": 128,
+        "span_us": 1000000
+      },
+      "jobs": 8,
+      "mib": 12,
+      "series": 8192,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 64,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 64,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "fusion",
+        "series": 8192,
+        "batches": 4,
+        "complete_ids": 64,
+        "ids": 64,
+        "samples": 192
+      }
+    },
+    {
+      "name": "fusion",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 10,
+      "complete_ids": 64,
+      "delivered_ids": 64,
+      "history": {
+        "batches": 4,
+        "charged_bytes": 11442326,
+        "first_us": 1000000,
+        "last_us": 1500000,
+        "lost": 6,
+        "samples": 74,
+        "span_us": 500000
+      },
+      "jobs": 8,
+      "mib": 12,
+      "series": 20000,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 64,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 64,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "fusion",
+        "series": 20000,
+        "batches": 10,
+        "complete_ids": 64,
+        "ids": 64,
+        "samples": 192
+      }
+    },
+    {
+      "name": "fusion",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 12,
+      "complete_ids": 48,
+      "delivered_ids": 64,
+      "history": {
+        "batches": 3,
+        "charged_bytes": 9974349,
+        "first_us": 1000000,
+        "last_us": 1500000,
+        "lost": 9,
+        "samples": 48,
+        "span_us": 500000
+      },
+      "jobs": 8,
+      "mib": 12,
+      "series": 32768,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 0,
+          "evicted_batches": 1,
+          "evicted_ids": 16,
+          "read": 48,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 0,
+          "evicted_batches": 1,
+          "evicted_ids": 16,
+          "read": 48,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "fusion",
+        "series": 32768,
+        "batches": 12,
+        "complete_ids": 64,
+        "ids": 64,
+        "samples": 192
+      }
+    },
+    {
+      "name": "fusion",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 24,
+      "complete_ids": 24,
+      "delivered_ids": 48,
+      "history": {
+        "batches": 3,
+        "charged_bytes": 9971829,
+        "first_us": 1500000,
+        "last_us": 1500000,
+        "lost": 21,
+        "samples": 24,
+        "span_us": 0
+      },
+      "jobs": 8,
+      "mib": 12,
+      "series": 65536,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 0,
+          "evicted_batches": 5,
+          "evicted_ids": 40,
+          "read": 24,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 1,
+          "evicted_ids": 8,
+          "read": 24,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 0,
+          "evicted_batches": 5,
+          "evicted_ids": 40,
+          "read": 24,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 1,
+          "evicted_ids": 8,
+          "read": 24,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "fusion",
+        "series": 65536,
+        "batches": 24,
+        "complete_ids": 64,
+        "ids": 64,
+        "samples": 192
+      }
+    },
+    {
+      "name": "fusion",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 30,
+      "complete_ids": 0,
+      "delivered_ids": 41,
+      "history": {
+        "batches": 3,
+        "charged_bytes": 9970567,
+        "first_us": 1500000,
+        "last_us": 1500000,
+        "lost": 27,
+        "samples": 12,
+        "span_us": 0
+      },
+      "jobs": 8,
+      "mib": 12,
+      "series": 100000,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 24,
+          "evicted_batches": 5,
+          "evicted_ids": 25,
+          "read": 15,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 4,
+          "evicted_ids": 20,
+          "read": 12,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 25,
+          "evicted_batches": 4,
+          "evicted_ids": 20,
+          "read": 19,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 4,
+          "evicted_ids": 20,
+          "read": 12,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "fusion",
+        "series": 100000,
+        "batches": 30,
+        "complete_ids": 15,
+        "ids": 64,
+        "samples": 143
+      }
+    },
+    {
+      "name": "control",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 40,
+      "complete_ids": 64,
+      "delivered_ids": 64,
+      "history": {
+        "batches": 20,
+        "charged_bytes": 63834770,
+        "first_us": 1000000,
+        "last_us": 1500000,
+        "lost": 20,
+        "samples": 96,
+        "span_us": 500000
+      },
+      "jobs": 32,
+      "mib": 64,
+      "series": 100000,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 64,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 64,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "control",
+        "series": 100000,
+        "batches": 40,
+        "complete_ids": 64,
+        "ids": 64,
+        "samples": 192
+      }
+    },
+    {
+      "name": "jobs",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 30,
+      "complete_ids": 15,
+      "delivered_ids": 64,
+      "history": {
+        "batches": 20,
+        "charged_bytes": 63834420,
+        "first_us": 500000,
+        "last_us": 1500000,
+        "lost": 10,
+        "samples": 93,
+        "span_us": 1000000
+      },
+      "jobs": 8,
+      "mib": 64,
+      "series": 100000,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 24,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 40,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 25,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 39,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 0,
+          "evicted_ids": 0,
+          "read": 32,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "jobs",
+        "series": 100000,
+        "batches": 30,
+        "complete_ids": 15,
+        "ids": 64,
+        "samples": 143
+      }
+    },
+    {
+      "name": "bytes",
+      "active": 64,
+      "capacity": 96,
+      "committed_batches": 40,
+      "complete_ids": 15,
+      "delivered_ids": 27,
+      "history": {
+        "batches": 3,
+        "charged_bytes": 9970569,
+        "first_us": 1500000,
+        "last_us": 1500000,
+        "lost": 37,
+        "samples": 12,
+        "span_us": 0
+      },
+      "jobs": 32,
+      "mib": 12,
+      "series": 100000,
+      "ticks": [
+        {
+          "at_us": 0,
+          "dropped": 0,
+          "evicted_batches": 10,
+          "evicted_ids": 49,
+          "read": 15,
+          "requested": 64
+        },
+        {
+          "at_us": 500000,
+          "dropped": 0,
+          "evicted_batches": 4,
+          "evicted_ids": 20,
+          "read": 12,
+          "requested": 32
+        },
+        {
+          "at_us": 1000000,
+          "dropped": 0,
+          "evicted_batches": 10,
+          "evicted_ids": 49,
+          "read": 15,
+          "requested": 64
+        },
+        {
+          "at_us": 1500000,
+          "dropped": 0,
+          "evicted_batches": 4,
+          "evicted_ids": 20,
+          "read": 12,
+          "requested": 32
+        }
+      ],
+      "echo": {
+        "name": "bytes",
+        "series": 100000,
+        "batches": 40,
+        "complete_ids": 64,
+        "ids": 64,
+        "samples": 192
+      }
+    }
+  ],
+  "widths_per_platform": {
+    "conditions": "32 jobs, 64 MiB, 64 batches. Three iterations in order for each platform. Half of active IDs scheduled at each virtual rate. Frontend cost covers Node DirectoryIndex.load only.",
+    "timing_order_us": [
+      "discovery",
+      "collector",
+      "subscriber",
+      "append",
+      "query",
+      "catalog_pipe",
+      "page_pipe",
+      "directory_load"
+    ],
+    "rows": [
+      {
+        "series": 8192,
+        "active": 16,
+        "hz1": 8,
+        "hz2": 8,
+        "samples": 48,
+        "batches": 4,
+        "catalog_bytes": 3322944,
+        "page_bytes": 5966,
+        "history": {
+          "batches": 4,
+          "charged_bytes": 13297430,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 48,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            35623,
+            219,
+            11,
+            26636,
+            18421,
+            6768,
+            473,
+            25176
+          ],
+          [
+            34742,
+            225,
+            11,
+            26188,
+            17943,
+            4147,
+            317,
+            17672
+          ],
+          [
+            34909,
+            218,
+            11,
+            26486,
+            17927,
+            4084,
+            385,
+            18860
+          ]
+        ],
+        "linux": [
+          [
+            24485,
+            200,
+            8,
+            17423,
+            10489,
+            6804,
+            2577,
+            23062
+          ],
+          [
+            23022,
+            197,
+            8,
+            17269,
+            10515,
+            5424,
+            2514,
+            17614
+          ],
+          [
+            23147,
+            136,
+            7,
+            17724,
+            10488,
+            5249,
+            418,
+            18628
+          ]
+        ]
+      },
+      {
+        "series": 8192,
+        "active": 64,
+        "hz1": 32,
+        "hz2": 32,
+        "samples": 192,
+        "batches": 4,
+        "catalog_bytes": 3322944,
+        "page_bytes": 21086,
+        "history": {
+          "batches": 4,
+          "charged_bytes": 13312550,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 192,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            42454,
+            465,
+            26,
+            24184,
+            18422,
+            8489,
+            470,
+            151371
+          ],
+          [
+            34612,
+            587,
+            36,
+            28110,
+            21156,
+            4080,
+            1081,
+            19207
+          ],
+          [
+            35306,
+            609,
+            35,
+            33868,
+            18329,
+            4066,
+            350,
+            18199
+          ]
+        ],
+        "linux": [
+          [
+            34975,
+            335,
+            18,
+            16605,
+            12059,
+            7615,
+            395,
+            30569
+          ],
+          [
+            23435,
+            425,
+            26,
+            17819,
+            10686,
+            5350,
+            1894,
+            17508
+          ],
+          [
+            23195,
+            382,
+            25,
+            17997,
+            10732,
+            5820,
+            1382,
+            18794
+          ]
+        ]
+      },
+      {
+        "series": 8192,
+        "active": 256,
+        "hz1": 128,
+        "hz2": 128,
+        "samples": 768,
+        "batches": 4,
+        "catalog_bytes": 3322944,
+        "page_bytes": 81512,
+        "history": {
+          "batches": 4,
+          "charged_bytes": 13372976,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 768,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            35521,
+            2299,
+            128,
+            24734,
+            18587,
+            5781,
+            662,
+            30897
+          ],
+          [
+            35593,
+            2181,
+            121,
+            24591,
+            18563,
+            4123,
+            520,
+            19882
+          ],
+          [
+            35265,
+            2072,
+            116,
+            23905,
+            18359,
+            4005,
+            516,
+            19272
+          ]
+        ],
+        "linux": [
+          [
+            24621,
+            1524,
+            98,
+            18697,
+            12107,
+            5551,
+            1372,
+            24121
+          ],
+          [
+            23149,
+            1414,
+            85,
+            16498,
+            11963,
+            5963,
+            7275,
+            20685
+          ],
+          [
+            23248,
+            1432,
+            88,
+            16381,
+            11937,
+            5848,
+            6354,
+            20333
+          ]
+        ]
+      },
+      {
+        "series": 20000,
+        "active": 16,
+        "hz1": 8,
+        "hz2": 8,
+        "samples": 48,
+        "batches": 10,
+        "catalog_bytes": 8110976,
+        "page_bytes": 7041,
+        "history": {
+          "batches": 10,
+          "charged_bytes": 29520318,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 48,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            88598,
+            1289,
+            11,
+            57262,
+            47042,
+            14964,
+            354,
+            57415
+          ],
+          [
+            87139,
+            1349,
+            11,
+            55043,
+            43550,
+            11311,
+            278,
+            52693
+          ],
+          [
+            93530,
+            1345,
+            15,
+            55465,
+            44250,
+            11036,
+            320,
+            47301
+          ]
+        ],
+        "linux": [
+          [
+            61805,
+            594,
+            7,
+            41033,
+            27412,
+            13721,
+            276,
+            53061
+          ],
+          [
+            57398,
+            553,
+            7,
+            41540,
+            27110,
+            13125,
+            223,
+            53275
+          ],
+          [
+            58963,
+            540,
+            8,
+            41247,
+            27132,
+            12895,
+            245,
+            46122
+          ]
+        ]
+      },
+      {
+        "series": 20000,
+        "active": 64,
+        "hz1": 32,
+        "hz2": 32,
+        "samples": 192,
+        "batches": 10,
+        "catalog_bytes": 8110976,
+        "page_bytes": 22150,
+        "history": {
+          "batches": 10,
+          "charged_bytes": 29535427,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 192,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            94788,
+            6727,
+            31,
+            56949,
+            44090,
+            14102,
+            4223,
+            58321
+          ],
+          [
+            91923,
+            1546,
+            32,
+            54931,
+            43579,
+            11039,
+            301,
+            45540
+          ],
+          [
+            104943,
+            1460,
+            32,
+            56193,
+            43928,
+            10521,
+            401,
+            45809
+          ]
+        ],
+        "linux": [
+          [
+            60093,
+            673,
+            23,
+            41165,
+            27508,
+            12536,
+            296,
+            56653
+          ],
+          [
+            57368,
+            788,
+            22,
+            40838,
+            27471,
+            12657,
+            262,
+            50328
+          ],
+          [
+            58272,
+            697,
+            23,
+            41011,
+            27222,
+            13508,
+            246,
+            48992
+          ]
+        ]
+      },
+      {
+        "series": 20000,
+        "active": 256,
+        "hz1": 128,
+        "hz2": 128,
+        "samples": 768,
+        "batches": 10,
+        "catalog_bytes": 8110976,
+        "page_bytes": 82612,
+        "history": {
+          "batches": 10,
+          "charged_bytes": 29595889,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 768,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            93686,
+            2202,
+            109,
+            57247,
+            44996,
+            14152,
+            427,
+            47381
+          ],
+          [
+            90886,
+            2263,
+            110,
+            57893,
+            44630,
+            10766,
+            374,
+            45877
+          ],
+          [
+            96020,
+            2204,
+            107,
+            55936,
+            44672,
+            11114,
+            360,
+            47259
+          ]
+        ],
+        "linux": [
+          [
+            60845,
+            1288,
+            75,
+            41510,
+            27557,
+            13568,
+            320,
+            47795
+          ],
+          [
+            59240,
+            1321,
+            76,
+            41867,
+            27447,
+            12278,
+            292,
+            46043
+          ],
+          [
+            60462,
+            1280,
+            74,
+            41185,
+            27960,
+            11967,
+            307,
+            50042
+          ]
+        ]
+      },
+      {
+        "series": 32768,
+        "active": 16,
+        "hz1": 8,
+        "hz2": 8,
+        "samples": 48,
+        "batches": 12,
+        "catalog_bytes": 13291776,
+        "page_bytes": 7396,
+        "history": {
+          "batches": 12,
+          "charged_bytes": 39882226,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 48,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            148495,
+            7531,
+            18,
+            92372,
+            71144,
+            22291,
+            3502,
+            101358
+          ],
+          [
+            156119,
+            7821,
+            14,
+            93085,
+            73366,
+            18290,
+            3065,
+            86878
+          ],
+          [
+            141742,
+            7521,
+            15,
+            97796,
+            72903,
+            18522,
+            3205,
+            81847
+          ]
+        ],
+        "linux": [
+          [
+            95745,
+            9412,
+            13,
+            67331,
+            44995,
+            21993,
+            3113,
+            82557
+          ],
+          [
+            91967,
+            5142,
+            10,
+            66663,
+            45118,
+            20358,
+            7675,
+            77937
+          ],
+          [
+            96785,
+            7148,
+            13,
+            66486,
+            45474,
+            19174,
+            4928,
+            79169
+          ]
+        ]
+      },
+      {
+        "series": 32768,
+        "active": 64,
+        "hz1": 32,
+        "hz2": 32,
+        "samples": 192,
+        "batches": 12,
+        "catalog_bytes": 13291776,
+        "page_bytes": 22490,
+        "history": {
+          "batches": 12,
+          "charged_bytes": 39897320,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 192,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            157976,
+            7620,
+            42,
+            91418,
+            72760,
+            20510,
+            2981,
+            79570
+          ],
+          [
+            142845,
+            8023,
+            45,
+            91167,
+            70818,
+            16341,
+            3156,
+            81565
+          ],
+          [
+            142270,
+            7949,
+            45,
+            89987,
+            72128,
+            18711,
+            2951,
+            80174
+          ]
+        ],
+        "linux": [
+          [
+            93550,
+            769,
+            21,
+            67176,
+            45402,
+            32320,
+            283,
+            77377
+          ],
+          [
+            91892,
+            4012,
+            31,
+            67597,
+            45066,
+            21083,
+            346,
+            79417
+          ],
+          [
+            92848,
+            6421,
+            31,
+            66570,
+            44780,
+            21144,
+            5045,
+            79155
+          ]
+        ]
+      },
+      {
+        "series": 32768,
+        "active": 256,
+        "hz1": 128,
+        "hz2": 128,
+        "samples": 768,
+        "batches": 12,
+        "catalog_bytes": 13291776,
+        "page_bytes": 82970,
+        "history": {
+          "batches": 12,
+          "charged_bytes": 39957800,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 0,
+          "samples": 768,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            145106,
+            8895,
+            143,
+            97083,
+            75333,
+            20914,
+            3011,
+            88380
+          ],
+          [
+            175289,
+            8317,
+            137,
+            93644,
+            72986,
+            18285,
+            3123,
+            95905
+          ],
+          [
+            147487,
+            8574,
+            141,
+            91882,
+            82456,
+            18289,
+            3199,
+            75274
+          ]
+        ],
+        "linux": [
+          [
+            94131,
+            2105,
+            104,
+            71330,
+            47255,
+            21545,
+            523,
+            82253
+          ],
+          [
+            96274,
+            6385,
+            106,
+            67426,
+            45446,
+            22548,
+            4223,
+            78693
+          ],
+          [
+            94169,
+            6821,
+            101,
+            68319,
+            45696,
+            20867,
+            2771,
+            80863
+          ]
+        ]
+      },
+      {
+        "series": 65536,
+        "active": 16,
+        "hz1": 8,
+        "hz2": 8,
+        "samples": 48,
+        "batches": 24,
+        "catalog_bytes": 26583552,
+        "page_bytes": 9555,
+        "history": {
+          "batches": 20,
+          "charged_bytes": 66466216,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 4,
+          "samples": 40,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            303056,
+            12714,
+            21,
+            184094,
+            150679,
+            41129,
+            2986,
+            179307
+          ],
+          [
+            293505,
+            12890,
+            20,
+            176656,
+            144762,
+            35723,
+            2886,
+            159854
+          ],
+          [
+            295923,
+            12322,
+            16,
+            182482,
+            148040,
+            34624,
+            2840,
+            164262
+          ]
+        ],
+        "linux": [
+          [
+            189072,
+            10992,
+            17,
+            131919,
+            94977,
+            38043,
+            5269,
+            156975
+          ],
+          [
+            194485,
+            925,
+            14,
+            131828,
+            96756,
+            39322,
+            176,
+            155191
+          ],
+          [
+            188270,
+            7249,
+            16,
+            135087,
+            95124,
+            40605,
+            360,
+            158715
+          ]
+        ]
+      },
+      {
+        "series": 65536,
+        "active": 64,
+        "hz1": 32,
+        "hz2": 32,
+        "samples": 192,
+        "batches": 24,
+        "catalog_bytes": 26583552,
+        "page_bytes": 24615,
+        "history": {
+          "batches": 20,
+          "charged_bytes": 66478780,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 4,
+          "samples": 160,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            299007,
+            12601,
+            37,
+            189045,
+            149847,
+            41921,
+            3770,
+            171306
+          ],
+          [
+            289702,
+            12414,
+            41,
+            177621,
+            144566,
+            35513,
+            2765,
+            161634
+          ],
+          [
+            287709,
+            12775,
+            38,
+            179263,
+            146572,
+            37143,
+            2866,
+            160032
+          ]
+        ],
+        "linux": [
+          [
+            185762,
+            9063,
+            36,
+            134213,
+            95418,
+            44609,
+            873,
+            157747
+          ],
+          [
+            191171,
+            9206,
+            36,
+            134532,
+            95236,
+            36203,
+            343,
+            153633
+          ],
+          [
+            188257,
+            9679,
+            35,
+            131378,
+            96235,
+            39560,
+            4905,
+            156959
+          ]
+        ]
+      },
+      {
+        "series": 65536,
+        "active": 256,
+        "hz1": 128,
+        "hz2": 128,
+        "samples": 768,
+        "batches": 24,
+        "catalog_bytes": 26583552,
+        "page_bytes": 85079,
+        "history": {
+          "batches": 20,
+          "charged_bytes": 66529172,
+          "first_us": 0,
+          "last_us": 1500000,
+          "lost": 4,
+          "samples": 640,
+          "span_us": 1500000
+        },
+        "windows": [
+          [
+            300165,
+            13642,
+            129,
+            188542,
+            149692,
+            41264,
+            2571,
+            168728
+          ],
+          [
+            291989,
+            13108,
+            132,
+            177044,
+            152311,
+            34535,
+            2543,
+            162835
+          ],
+          [
+            290383,
+            13077,
+            127,
+            181646,
+            147097,
+            34598,
+            2634,
+            162858
+          ]
+        ],
+        "linux": [
+          [
+            190318,
+            12610,
+            101,
+            131919,
+            95576,
+            39066,
+            4149,
+            157875
+          ],
+          [
+            195635,
+            11001,
+            110,
+            134605,
+            95646,
+            37760,
+            4752,
+            152244
+          ],
+          [
+            186412,
+            11906,
+            99,
+            131796,
+            96187,
+            39957,
+            3985,
+            159721
+          ]
+        ]
+      },
+      {
+        "series": 100000,
+        "active": 16,
+        "hz1": 8,
+        "hz2": 8,
+        "samples": 48,
+        "batches": 36,
+        "catalog_bytes": 40560899,
+        "page_bytes": 11706,
+        "history": {
+          "batches": 20,
+          "charged_bytes": 63827407,
+          "first_us": 500000,
+          "last_us": 1500000,
+          "lost": 16,
+          "samples": 26,
+          "span_us": 1000000
+        },
+        "windows": [
+          [
+            473271,
+            2824,
+            20,
+            265823,
+            224317,
+            62613,
+            288,
+            255789
+          ],
+          [
+            453721,
+            2772,
+            20,
+            266206,
+            225774,
+            59831,
+            286,
+            242003
+          ],
+          [
+            467825,
+            4249,
+            21,
+            281709,
+            231818,
+            60401,
+            326,
+            249280
+          ]
+        ],
+        "linux": [
+          [
+            325597,
+            1073,
+            15,
+            196361,
+            150440,
+            56964,
+            181,
+            241759
+          ],
+          [
+            343739,
+            4869,
+            18,
+            195839,
+            148680,
+            57700,
+            3604,
+            244248
+          ],
+          [
+            303313,
+            5188,
+            19,
+            195883,
+            149504,
+            60163,
+            3158,
+            237420
+          ]
+        ]
+      },
+      {
+        "series": 100000,
+        "active": 64,
+        "hz1": 32,
+        "hz2": 32,
+        "samples": 192,
+        "batches": 40,
+        "catalog_bytes": 40560899,
+        "page_bytes": 27492,
+        "history": {
+          "batches": 20,
+          "charged_bytes": 63834770,
+          "first_us": 1000000,
+          "last_us": 1500000,
+          "lost": 20,
+          "samples": 96,
+          "span_us": 500000
+        },
+        "windows": [
+          [
+            500097,
+            5711,
+            56,
+            295311,
+            242515,
+            61920,
+            472,
+            276704
+          ],
+          [
+            451758,
+            3335,
+            48,
+            268723,
+            232523,
+            54526,
+            379,
+            244929
+          ],
+          [
+            460749,
+            3379,
+            45,
+            276803,
+            226927,
+            53648,
+            330,
+            247384
+          ]
+        ],
+        "linux": [
+          [
+            295737,
+            1358,
+            31,
+            200353,
+            152316,
+            67232,
+            332,
+            242804
+          ],
+          [
+            302418,
+            6307,
+            29,
+            196651,
+            149098,
+            64539,
+            2434,
+            239751
+          ],
+          [
+            295571,
+            1287,
+            29,
+            198585,
+            152372,
+            60068,
+            245,
+            237950
+          ]
+        ]
+      },
+      {
+        "series": 100000,
+        "active": 256,
+        "hz1": 128,
+        "hz2": 128,
+        "samples": 768,
+        "batches": 40,
+        "catalog_bytes": 40560899,
+        "page_bytes": 87909,
+        "history": {
+          "batches": 20,
+          "charged_bytes": 63865010,
+          "first_us": 1000000,
+          "last_us": 1500000,
+          "lost": 20,
+          "samples": 384,
+          "span_us": 500000
+        },
+        "windows": [
+          [
+            458942,
+            4398,
+            125,
+            266282,
+            225661,
+            66142,
+            427,
+            247926
+          ],
+          [
+            466259,
+            5556,
+            122,
+            271430,
+            233527,
+            55059,
+            438,
+            247422
+          ],
+          [
+            465987,
+            5287,
+            152,
+            271632,
+            228755,
+            53958,
+            442,
+            253164
+          ]
+        ],
+        "linux": [
+          [
+            343014,
+            2902,
+            87,
+            199054,
+            151318,
+            52977,
+            320,
+            243930
+          ],
+          [
+            289638,
+            1941,
+            87,
+            196721,
+            151180,
+            58726,
+            260,
+            234257
+          ],
+          [
+            294472,
+            5459,
+            100,
+            196906,
+            150727,
+            56675,
+            5635,
+            236964
+          ]
+        ]
+      }
+    ]
+  },
+  "offline": {
+    "revision": "1f60f7418d65168e545148235213e9a1ef2b826f",
+    "manifest_sha256": "3211747c15a7fba244f6390ab69f5cd79ce4e4a1eceedf0a44d790df6b3cfee1",
+    "desktop_sha256": "4fe2cbd5771a8395e5e987b414156d77321e8046d7c75532f62cee439d151161",
+    "lib_test_sha256": "aa2328a468040e9c863afae990ddaa6b2740bf5351edc70a0fdc545293816623",
+    "binaries_matched": 7,
+    "inputs_matched": 17,
+    "dispatch_cases": 8,
+    "public_tapes": 3,
+    "private_input_receipt": "qualification-t8-restart.json",
+    "private_totals": {
+      "files": 8,
+      "batches": 141,
+      "samples": 10502,
+      "nulls": 590,
+      "cached": 3020,
+      "newly_hidden": 905
+    },
+    "digests_preserved": true,
+    "scratch_empty": true,
+    "desktop_launched": false
+  }
+}

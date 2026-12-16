@@ -4,6 +4,12 @@
 A premium spacecraft engineering station meets astrophysical observatory and gamer hardware interface. Ethereal, spatial, technical, precise and calm. Not Task Manager with rounded cards. Not a generic admin template plus a decorative background. Visual design and motion are product requirements from the first vertical slice.
 
 ## Visual system
+The owner selected [First Ignition](first-ignition.md) and [The Starforge](brand-identity.md) as the application reference. **Observe. Understand. Refine. Transcend.** Use the [production palette](../../branding/color/tokens.json), the engraved wordmark, optical icon variants and the original four-point crossing. Keep the horn, open arch, gold lip and broken orbit intact. Celestial cyan signifies observation and understanding. Molten gold marks transformation, the forge and deliberate movement through a recorded sequence. A gold highlight alone never signifies a successful optimization. Keep white highlights narrow, preserve obsidian negative space and reserve individual subsystem colors for the readings they identify.
+
+Carry the same projection from the camera approach into the instrument plane. Stop the expensive scene when the handoff settles. Keep the sky and composition, then move focus, routes and the corresponding inspector together. A position in the composition is a navigation aid. Only measured transfers may drive directional pulses. The opening runs on a presentation clock and can never claim that discovery is complete. Replay has no authority over acquisition.
+
+Reuse these primitives in later instruments when their capabilities are implemented. Crucible inherits the forge and timeline. Spectrum inherits weighted paths. Helios inherits local thermal illumination. Nexus inherits constellations with confirmed state changes. Echo inherits the recorded-time cursor. Oracle inherits source and evidence detail. Horizon inherits the trend and gap language. Do not surface inactive workspaces as usable controls.
+
 Near-black space, graphite and translucent dark glass, indigo/violet depth, electric cyan and luminous white, controlled emerald GPU accents, blue CPU, violet memory, turquoise storage, amber/red thermal states. Use readable technical typography, numeric alignment, restrained luminous accents, layered depth and substantial negative space. Color never the only status signal. Avoid permanent bright OLED elements where possible; burn-in cannot be eliminated by decorative motion.
 
 ## Signature System Core

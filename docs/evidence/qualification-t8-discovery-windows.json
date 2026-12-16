@@ -1,0 +1,773 @@
+{
+  "platform": "windows",
+  "synthetic": true,
+  "revision": "5a8890a852a41f7e19aa90ec466e76f47056eb43",
+  "source": "https://github.com/Kgray44/Astral-Forge/actions/runs/49385288516/job/151994576323",
+  "rows": [
+    {
+      "rep": 1,
+      "active": 64,
+      "append_us": 17615,
+      "batches": 4,
+      "catalog_ipc": {
+        "bytes": 3322944,
+        "encode_us": 4215,
+        "frames": 1,
+        "pipe_ack_us": 8334
+      },
+      "collector_us": 580,
+      "configuration_us": 73,
+      "db_bytes": 188416,
+      "discovery_us": 34677,
+      "hot_batches": 4,
+      "hot_bytes": 13312550,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 21086,
+        "encode_us": 55,
+        "frames": 4,
+        "pipe_ack_us": 464
+      },
+      "peak_rss": 30310400,
+      "providers": 1,
+      "query_us": 22323,
+      "rss": 22151168,
+      "samples": 192,
+      "series": 8192,
+      "subscription_us": 33,
+      "frontend": {
+        "directory": {
+          "load_us": 43457,
+          "browse_us": 2231,
+          "search_us": 2024,
+          "apply_us": 494,
+          "pages": 64,
+          "total": 8192,
+          "selectedSamples": 4
+        },
+        "installed": 8192,
+        "rejected_catalogs": 0,
+        "decode_us": 8992,
+        "install_attempt_us": 15550,
+        "page_apply_us": 1212,
+        "complete": true
+      }
+    },
+    {
+      "rep": 1,
+      "active": 64,
+      "append_us": 42973,
+      "batches": 10,
+      "catalog_ipc": {
+        "bytes": 8110976,
+        "encode_us": 10551,
+        "frames": 3,
+        "pipe_ack_us": 17237
+      },
+      "collector_us": 1658,
+      "configuration_us": 102,
+      "db_bytes": 258048,
+      "discovery_us": 91492,
+      "hot_batches": 10,
+      "hot_bytes": 29535427,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 22150,
+        "encode_us": 60,
+        "frames": 4,
+        "pipe_ack_us": 457
+      },
+      "peak_rss": 51937280,
+      "providers": 3,
+      "query_us": 53149,
+      "rss": 44892160,
+      "samples": 192,
+      "series": 20000,
+      "subscription_us": 36,
+      "frontend": {
+        "directory": {
+          "load_us": 59240,
+          "browse_us": 1473,
+          "search_us": 1550,
+          "apply_us": 97,
+          "pages": 157,
+          "total": 20000,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 2,
+        "decode_us": 22034,
+        "install_attempt_us": 29478,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 1,
+      "active": 64,
+      "append_us": 67396,
+      "batches": 12,
+      "catalog_ipc": {
+        "bytes": 13291776,
+        "encode_us": 17185,
+        "frames": 4,
+        "pipe_ack_us": 23070
+      },
+      "collector_us": 8067,
+      "configuration_us": 133,
+      "db_bytes": 405504,
+      "discovery_us": 144544,
+      "hot_batches": 12,
+      "hot_bytes": 39897320,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 22490,
+        "encode_us": 58,
+        "frames": 4,
+        "pipe_ack_us": 3983
+      },
+      "peak_rss": 75108352,
+      "providers": 4,
+      "query_us": 84462,
+      "rss": 69120000,
+      "samples": 192,
+      "series": 32768,
+      "subscription_us": 35,
+      "frontend": {
+        "directory": {
+          "load_us": 80441,
+          "browse_us": 4077,
+          "search_us": 1647,
+          "apply_us": 104,
+          "pages": 256,
+          "total": 32768,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 3,
+        "decode_us": 30085,
+        "install_attempt_us": 43715,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 1,
+      "active": 64,
+      "append_us": 137998,
+      "batches": 24,
+      "catalog_ipc": {
+        "bytes": 26583552,
+        "encode_us": 33661,
+        "frames": 8,
+        "pipe_ack_us": 44102
+      },
+      "collector_us": 13088,
+      "configuration_us": 217,
+      "db_bytes": 700416,
+      "discovery_us": 286219,
+      "hot_batches": 20,
+      "hot_bytes": 66478780,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 4,
+      "page_ipc": {
+        "bytes": 24615,
+        "encode_us": 67,
+        "frames": 4,
+        "pipe_ack_us": 2935
+      },
+      "peak_rss": 134832128,
+      "providers": 8,
+      "query_us": 167404,
+      "rss": 128237568,
+      "samples": 192,
+      "series": 65536,
+      "subscription_us": 43,
+      "frontend": {
+        "directory": {
+          "load_us": 159692,
+          "browse_us": 5054,
+          "search_us": 1673,
+          "apply_us": 121,
+          "pages": 512,
+          "total": 65536,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 7,
+        "decode_us": 59724,
+        "install_attempt_us": 80455,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 1,
+      "active": 64,
+      "append_us": 211338,
+      "batches": 40,
+      "catalog_ipc": {
+        "bytes": 40560899,
+        "encode_us": 52510,
+        "frames": 13,
+        "pipe_ack_us": 63103
+      },
+      "collector_us": 5343,
+      "configuration_us": 300,
+      "db_bytes": 1007616,
+      "discovery_us": 453700,
+      "hot_batches": 20,
+      "hot_bytes": 63834770,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 20,
+      "page_ipc": {
+        "bytes": 27492,
+        "encode_us": 77,
+        "frames": 4,
+        "pipe_ack_us": 4054
+      },
+      "peak_rss": 198078464,
+      "providers": 13,
+      "query_us": 265918,
+      "rss": 191516672,
+      "samples": 192,
+      "series": 100000,
+      "subscription_us": 53,
+      "frontend": {
+        "directory": {
+          "load_us": 236754,
+          "browse_us": 2858,
+          "search_us": 486,
+          "apply_us": 173,
+          "pages": 782,
+          "total": 100000,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 12,
+        "decode_us": 92886,
+        "install_attempt_us": 116064,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 2,
+      "active": 64,
+      "append_us": 211604,
+      "batches": 40,
+      "catalog_ipc": {
+        "bytes": 40560899,
+        "encode_us": 52779,
+        "frames": 13,
+        "pipe_ack_us": 64792
+      },
+      "collector_us": 3102,
+      "configuration_us": 288,
+      "db_bytes": 1007616,
+      "discovery_us": 463028,
+      "hot_batches": 20,
+      "hot_bytes": 63834770,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 20,
+      "page_ipc": {
+        "bytes": 27492,
+        "encode_us": 108,
+        "frames": 4,
+        "pipe_ack_us": 339
+      },
+      "peak_rss": 198209536,
+      "providers": 13,
+      "query_us": 262410,
+      "rss": 191741952,
+      "samples": 192,
+      "series": 100000,
+      "subscription_us": 55,
+      "frontend": {
+        "directory": {
+          "load_us": 242673,
+          "browse_us": 1609,
+          "search_us": 289,
+          "apply_us": 86,
+          "pages": 782,
+          "total": 100000,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 12,
+        "decode_us": 92148,
+        "install_attempt_us": 114022,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 2,
+      "active": 64,
+      "append_us": 137196,
+      "batches": 24,
+      "catalog_ipc": {
+        "bytes": 26583552,
+        "encode_us": 33652,
+        "frames": 8,
+        "pipe_ack_us": 40386
+      },
+      "collector_us": 13368,
+      "configuration_us": 209,
+      "db_bytes": 700416,
+      "discovery_us": 296807,
+      "hot_batches": 20,
+      "hot_bytes": 66478780,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 4,
+      "page_ipc": {
+        "bytes": 24615,
+        "encode_us": 72,
+        "frames": 4,
+        "pipe_ack_us": 2676
+      },
+      "peak_rss": 135307264,
+      "providers": 8,
+      "query_us": 246152,
+      "rss": 128712704,
+      "samples": 192,
+      "series": 65536,
+      "subscription_us": 49,
+      "frontend": {
+        "directory": {
+          "load_us": 140538,
+          "browse_us": 3517,
+          "search_us": 1077,
+          "apply_us": 117,
+          "pages": 512,
+          "total": 65536,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 7,
+        "decode_us": 59091,
+        "install_attempt_us": 70480,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 2,
+      "active": 64,
+      "append_us": 67647,
+      "batches": 12,
+      "catalog_ipc": {
+        "bytes": 13291776,
+        "encode_us": 17165,
+        "frames": 4,
+        "pipe_ack_us": 21239
+      },
+      "collector_us": 11342,
+      "configuration_us": 140,
+      "db_bytes": 405504,
+      "discovery_us": 140054,
+      "hot_batches": 12,
+      "hot_bytes": 39897320,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 22490,
+        "encode_us": 61,
+        "frames": 4,
+        "pipe_ack_us": 3035
+      },
+      "peak_rss": 74846208,
+      "providers": 4,
+      "query_us": 84847,
+      "rss": 68546560,
+      "samples": 192,
+      "series": 32768,
+      "subscription_us": 37,
+      "frontend": {
+        "directory": {
+          "load_us": 83341,
+          "browse_us": 3731,
+          "search_us": 1244,
+          "apply_us": 113,
+          "pages": 256,
+          "total": 32768,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 3,
+        "decode_us": 30333,
+        "install_attempt_us": 39237,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 2,
+      "active": 64,
+      "append_us": 41738,
+      "batches": 10,
+      "catalog_ipc": {
+        "bytes": 8110976,
+        "encode_us": 10886,
+        "frames": 3,
+        "pipe_ack_us": 13347
+      },
+      "collector_us": 1510,
+      "configuration_us": 102,
+      "db_bytes": 258048,
+      "discovery_us": 89038,
+      "hot_batches": 10,
+      "hot_bytes": 29535427,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 22150,
+        "encode_us": 48,
+        "frames": 4,
+        "pipe_ack_us": 320
+      },
+      "peak_rss": 51736576,
+      "providers": 3,
+      "query_us": 51866,
+      "rss": 45088768,
+      "samples": 192,
+      "series": 20000,
+      "subscription_us": 32,
+      "frontend": {
+        "directory": {
+          "load_us": 53307,
+          "browse_us": 321,
+          "search_us": 566,
+          "apply_us": 83,
+          "pages": 157,
+          "total": 20000,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 2,
+        "decode_us": 18489,
+        "install_attempt_us": 25494,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 2,
+      "active": 64,
+      "append_us": 21951,
+      "batches": 4,
+      "catalog_ipc": {
+        "bytes": 3322944,
+        "encode_us": 4394,
+        "frames": 1,
+        "pipe_ack_us": 5331
+      },
+      "collector_us": 597,
+      "configuration_us": 66,
+      "db_bytes": 188416,
+      "discovery_us": 36960,
+      "hot_batches": 4,
+      "hot_bytes": 13312550,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 21086,
+        "encode_us": 53,
+        "frames": 4,
+        "pipe_ack_us": 424
+      },
+      "peak_rss": 29868032,
+      "providers": 1,
+      "query_us": 22792,
+      "rss": 21770240,
+      "samples": 192,
+      "series": 8192,
+      "subscription_us": 38,
+      "frontend": {
+        "directory": {
+          "load_us": 17584,
+          "browse_us": 155,
+          "search_us": 1201,
+          "apply_us": 77,
+          "pages": 64,
+          "total": 8192,
+          "selectedSamples": 4
+        },
+        "installed": 8192,
+        "rejected_catalogs": 0,
+        "decode_us": 7555,
+        "install_attempt_us": 10642,
+        "page_apply_us": 793,
+        "complete": true
+      }
+    },
+    {
+      "rep": 3,
+      "active": 64,
+      "append_us": 22175,
+      "batches": 4,
+      "catalog_ipc": {
+        "bytes": 3322944,
+        "encode_us": 4424,
+        "frames": 1,
+        "pipe_ack_us": 5387
+      },
+      "collector_us": 587,
+      "configuration_us": 68,
+      "db_bytes": 188416,
+      "discovery_us": 35158,
+      "hot_batches": 4,
+      "hot_bytes": 13312550,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 21086,
+        "encode_us": 53,
+        "frames": 4,
+        "pipe_ack_us": 337
+      },
+      "peak_rss": 29872128,
+      "providers": 1,
+      "query_us": 22105,
+      "rss": 21774336,
+      "samples": 192,
+      "series": 8192,
+      "subscription_us": 44,
+      "frontend": {
+        "directory": {
+          "load_us": 19338,
+          "browse_us": 159,
+          "search_us": 1249,
+          "apply_us": 65,
+          "pages": 64,
+          "total": 8192,
+          "selectedSamples": 4
+        },
+        "installed": 8192,
+        "rejected_catalogs": 0,
+        "decode_us": 7444,
+        "install_attempt_us": 13267,
+        "page_apply_us": 742,
+        "complete": true
+      }
+    },
+    {
+      "rep": 3,
+      "active": 64,
+      "append_us": 43764,
+      "batches": 10,
+      "catalog_ipc": {
+        "bytes": 8110976,
+        "encode_us": 11023,
+        "frames": 3,
+        "pipe_ack_us": 13277
+      },
+      "collector_us": 1522,
+      "configuration_us": 104,
+      "db_bytes": 258048,
+      "discovery_us": 93987,
+      "hot_batches": 10,
+      "hot_bytes": 29535427,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 22150,
+        "encode_us": 58,
+        "frames": 4,
+        "pipe_ack_us": 313
+      },
+      "peak_rss": 51810304,
+      "providers": 3,
+      "query_us": 55849,
+      "rss": 45309952,
+      "samples": 192,
+      "series": 20000,
+      "subscription_us": 34,
+      "frontend": {
+        "directory": {
+          "load_us": 47495,
+          "browse_us": 321,
+          "search_us": 530,
+          "apply_us": 73,
+          "pages": 157,
+          "total": 20000,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 2,
+        "decode_us": 18469,
+        "install_attempt_us": 27678,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 3,
+      "active": 64,
+      "append_us": 81022,
+      "batches": 12,
+      "catalog_ipc": {
+        "bytes": 13291776,
+        "encode_us": 19618,
+        "frames": 4,
+        "pipe_ack_us": 21078
+      },
+      "collector_us": 8821,
+      "configuration_us": 152,
+      "db_bytes": 405504,
+      "discovery_us": 154810,
+      "hot_batches": 12,
+      "hot_bytes": 39897320,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 0,
+      "page_ipc": {
+        "bytes": 22490,
+        "encode_us": 62,
+        "frames": 4,
+        "pipe_ack_us": 3125
+      },
+      "peak_rss": 74670080,
+      "providers": 4,
+      "query_us": 97683,
+      "rss": 68423680,
+      "samples": 192,
+      "series": 32768,
+      "subscription_us": 39,
+      "frontend": {
+        "directory": {
+          "load_us": 77016,
+          "browse_us": 3470,
+          "search_us": 1255,
+          "apply_us": 97,
+          "pages": 256,
+          "total": 32768,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 3,
+        "decode_us": 30515,
+        "install_attempt_us": 42779,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 3,
+      "active": 64,
+      "append_us": 145029,
+      "batches": 24,
+      "catalog_ipc": {
+        "bytes": 26583552,
+        "encode_us": 33645,
+        "frames": 8,
+        "pipe_ack_us": 41102
+      },
+      "collector_us": 12958,
+      "configuration_us": 237,
+      "db_bytes": 700416,
+      "discovery_us": 314777,
+      "hot_batches": 20,
+      "hot_bytes": 66478780,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 4,
+      "page_ipc": {
+        "bytes": 24615,
+        "encode_us": 65,
+        "frames": 4,
+        "pipe_ack_us": 3320
+      },
+      "peak_rss": 135245824,
+      "providers": 8,
+      "query_us": 169559,
+      "rss": 128651264,
+      "samples": 192,
+      "series": 65536,
+      "subscription_us": 49,
+      "frontend": {
+        "directory": {
+          "load_us": 173924,
+          "browse_us": 4027,
+          "search_us": 1795,
+          "apply_us": 98,
+          "pages": 512,
+          "total": 65536,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 7,
+        "decode_us": 60901,
+        "install_attempt_us": 91084,
+        "page_apply_us": null,
+        "complete": false
+      }
+    },
+    {
+      "rep": 3,
+      "active": 64,
+      "append_us": 204785,
+      "batches": 40,
+      "catalog_ipc": {
+        "bytes": 40560899,
+        "encode_us": 52656,
+        "frames": 13,
+        "pipe_ack_us": 61475
+      },
+      "collector_us": 5956,
+      "configuration_us": 304,
+      "db_bytes": 1007616,
+      "discovery_us": 456425,
+      "hot_batches": 20,
+      "hot_bytes": 63834770,
+      "hz1": 32,
+      "hz2": 32,
+      "late_loss": 20,
+      "page_ipc": {
+        "bytes": 27492,
+        "encode_us": 63,
+        "frames": 4,
+        "pipe_ack_us": 373
+      },
+      "peak_rss": 197799936,
+      "providers": 13,
+      "query_us": 254493,
+      "rss": 191197184,
+      "samples": 192,
+      "series": 100000,
+      "subscription_us": 54,
+      "frontend": {
+        "directory": {
+          "load_us": 244137,
+          "browse_us": 2878,
+          "search_us": 496,
+          "apply_us": 92,
+          "pages": 782,
+          "total": 100000,
+          "selectedSamples": 2
+        },
+        "installed": 8192,
+        "rejected_catalogs": 12,
+        "decode_us": 90809,
+        "install_attempt_us": 115443,
+        "page_apply_us": null,
+        "complete": false
+      }
+    }
+  ]
+}

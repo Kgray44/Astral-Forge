@@ -1,8 +1,49 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "asOf": "2026-12-14",
+  "asOf": "2026-12-15",
   "implementationStarted": true,
+  "sentinelContract": {
+    "package": "T0",
+    "version": 1,
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Shared library, reference OS adapter, replay, isolation and Phase 1 import",
+    "evidence": "docs/evidence/sentinel-v1.md",
+    "integration": "Phase 1 desktop candidate uses Runtime and Hub. Independent T8 acceptance pending"
+  },
+  "echoAnalytics": {
+    "package": "T7",
+    "contract": "Sentinel v1",
+    "retentionEvidence": "docs/evidence/echo-retention.md",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Echo library, offline report, configurable storage and concurrent reads. Hosted synthetic file tests through 10,000 active series.",
+    "evidence": "docs/evidence/echo-t7.md",
+    "durableEvidence": "docs/evidence/echo-durable.md",
+    "integration": "T10 desktop candidate writes new epochs with Echo. Physical calibration and owner acceptance pending"
+  },
+  "etwDiagnostics": {
+    "package": "T5",
+    "status": "IMPLEMENTED",
+    "scope": "Isolated Sentinel v1 adapter and bounded CLI. Memory tracing and recovery locally verified.",
+    "evidence": "docs/evidence/etw-t5.md",
+    "permissions": "docs/evidence/etw-access-t5.md",
+    "temporaryDiagnostic": "docs/evidence/etw-uac-t5.md",
+    "integration": "One-shot T10 diagnostic, read-only inventory and explicit per-request UAC implemented. T4 retains PresentMon. See the separate diagnostic receipt for event coverage. Integrated T8 qualification pending."
+  },
+  "sentinelProfiling": {
+    "package": "T6",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Windows task cycles and PMU source discovery, bounded Sentinel sessions, recorded replay and synthetic Intel PCM and Nsight Systems imports",
+    "evidence": "docs/evidence/profiling-t6.md",
+    "integration": "Production host integration, live vendor profiling and independent qualification pending"
+  },
+  "firstIgnition": {
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Brand assets, four-act film and standalone preview with simulated device events",
+    "ownerVisualReview": "Art direction selected. Native walkthrough pending",
+    "nativeIntegration": "IN_PROGRESS",
+    "evidence": "docs/evidence/first-ignition.md"
+  },
   "phases": [
     {
       "id": 0,
@@ -11,7 +52,7 @@
       "scope": "Portable AC inventory, low-duty synthetic baselines and live First Light feasibility",
       "evidence": "docs/evidence/first-light.md",
       "decision": "docs/decisions/0001-first-light.md",
-      "ownerVisualReview": "PENDING",
+      "ownerVisualReview": "Initial visual direction approved for Phase 1",
       "homeCalibration": "EXTERNAL_BLOCKED",
       "reactBitsPro": "LOCALLY_VERIFIED"
     },
@@ -19,7 +60,24 @@
       "id": 1,
       "name": "Ignite the Core",
       "status": "IN_PROGRESS",
-      "scope": "Owner-reported active; native implementation PR #3 open at inspection; verification pending"
+      "scope": "Native Windows collector, bounded raw history, tray and spatial observatory candidate",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "decision": "docs/decisions/0002-ignite-the-core.md",
+      "operations": "docs/operations/ignite-the-core.md",
+      "telemetryExplorer": {
+        "package": "T9",
+        "status": "LOCALLY_VERIFIED",
+        "scope": "Production frontend, offline recording replay, 18,011 recorded Windows descriptors and synthetic directory scaling",
+        "directoryEvidence": "docs/evidence/explorer-scale.md",
+        "evidence": "docs/evidence/telemetry-explorer.md",
+        "nativeProviderMigration": "IN_PROGRESS",
+        "physicalPerformance": "PENDING",
+        "ownerVisualReview": "OWNER_ACCEPTED"
+      },
+      "ownerVisualReview": "OWNER_ACCEPTED",
+      "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
+      "desktopIntegration": "The desktop includes the Spatial materials from #35. The public Windows and licensed laptop checks both matched a live Available memory reading after a full app restart. Independent review verified both closed laptop databases. Interrupted attempts remain excluded.",
+      "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {
       "id": 2,
@@ -57,87 +115,120 @@
       "status": "PLANNED"
     }
   ],
+  "nativeWindows": {
+    "package": "T1",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Read-only Sentinel v1 workers, bounded discovery, sampling policy and T9 catalog replay, T1.01 to T1.10",
+    "evidence": "docs/evidence/windows-native.md",
+    "registration": "crates/windows-native/registration.json",
+    "integration": "Standard uses Core and passive graphics state. Windows rotates process, thread, display, audio and event pages. Eligible profiles retain manual snapshots. Full inventory delivery and hardware qualification remain open."
+  },
   "externalGates": [
     "Connected cooling tray calibration",
     "Home external OLED characterization",
     "Home router/network characterization",
     "Verified OpenAI API entitlement and authorized live test"
   ],
+  "hardwareTelemetry": {
+    "track": "T2",
+    "status": "IMPLEMENTED",
+    "windowsBatteryAndNvme": "LOCALLY_VERIFIED",
+    "hwinfoSm2AndCpuReports": "LOCALLY_VERIFIED",
+    "thermalAdmissionAndLibreHardwareMonitor": "EXTERNAL_BLOCKED",
+    "evidence": "docs/evidence/hardware-t2.md"
+  },
+  "graphicsTelemetry": {
+    "package": "T3",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Standalone Sentinel v1 workers on the reference laptop and synthetic Intel coverage",
+    "evidence": "docs/evidence/gpu-t3.md",
+    "powerAware": {
+      "status": "IMPLEMENTED",
+      "scope": "Power-aware worker admission, T2 sensor exclusion, per-source costs and T10 sampling recommendations",
+      "evidence": "docs/evidence/gpu-power-t3.md"
+    },
+    "integration": "Standard uses passive PnP. Graphics adds guarded engine activity, DXGI snapshots and PCI-bound NVIDIA driver power and temperature. Wake attribution, independent electrical accuracy and physical Intel qualification remain open."
+  },
+  "sentinelGraphics": {
+    "package": "T4",
+    "status": "LOCALLY_VERIFIED",
+    "scope": "Sentinel frame provider, two live D3D9 recordings with independent call timing, PresentMon replay and comparison, Explorer tape imports, per-chain statistics, synthetic attribution and First Light frontend timing",
+    "evidence": "docs/evidence/graphics-t4.md",
+    "integration": "Shared collector adoption, physical routing validation and independent T8 qualification pending"
+  },
+  "telemetryQualification": {
+    "package": "T8",
+    "status": "IN_PROGRESS",
+    "scope": "Pinned T0-T7 lab, Phase 1 and Explorer replay, machine exclusion, synthetic discovery through 100000 series",
+    "evidence": "docs/evidence/qualification-t8.md",
+    "matrix": "qualification/acceptance.json",
+    "providers": "qualification/registry.json",
+    "procedure": "docs/operations/qualification-t10.md",
+    "integration": "Owner accepted the reviewed visual presentation. Hardware, stability, recovery and independent qualification remain open. Distribution review depends on the final package."
+  },
+  "telemetryFusion": {
+    "package": "T10",
+    "status": "IN_PROGRESS",
+    "contract": "Sentinel v1",
+    "profileVersion": 1,
+    "profiles": 12,
+    "scope": "Existing native desktop, shared acquisition, Echo history, registered Explorer views, verified T4 capture groups, provider cadence, delivery counters and supervised workers",
+    "operations": "docs/operations/fusion-t10.md",
+    "evidence": "docs/evidence/fusion-t10.md",
+    "physicalPerformance": "EXTERNAL_BLOCKED",
+    "independentAcceptance": "PENDING",
+    "ownerVisualReview": "OWNER_ACCEPTED",
+    "visualScope": "Licensed presentation only. Physical pacing, recovery and measurement remain open."
+  },
   "telemetryProgram": {
     "roadmap": "docs/roadmap/telemetry-plan.md",
     "governance": "docs/governance/telemetry-program.md",
     "status": "IN_PROGRESS",
-    "statusBasis": "Owner reports all streams launched; T0 PR #2 observed open; remaining live worker state not independently verified",
+    "statusBasis": "Each reference points to the existing package record. Integrated acceptance is tracked separately under telemetryFusion.",
     "phases": [
       {
         "id": "T0",
-        "name": "Architecture",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Open PR #2 observed"
+        "record": "#/sentinelContract"
       },
       {
         "id": "T1",
-        "name": "Native Windows",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/nativeWindows"
       },
       {
         "id": "T2",
-        "name": "Hardware sensors",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/hardwareTelemetry"
       },
       {
         "id": "T3",
-        "name": "GPU and accelerators",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/graphicsTelemetry"
       },
       {
         "id": "T4",
-        "name": "Graphics performance",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/sentinelGraphics"
       },
       {
         "id": "T5",
-        "name": "Deep tracing",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/etwDiagnostics"
       },
       {
         "id": "T6",
-        "name": "Specialized profiling",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/sentinelProfiling"
       },
       {
         "id": "T7",
-        "name": "Intelligence and history",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/echoAnalytics"
       },
       {
         "id": "T8",
-        "name": "Qualification",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/telemetryQualification"
       },
       {
         "id": "T9",
-        "name": "Explorer",
-        "status": "IN_PROGRESS",
-        "evidenceState": "PENDING",
-        "statusBasis": "Owner-reported launch"
+        "record": "#/phases/1/telemetryExplorer"
+      },
+      {
+        "id": "T10",
+        "record": "#/telemetryFusion"
       }
     ]
   }

@@ -1,0 +1,109 @@
+name: Echo durable history
+on:
+  pull_request:
+    paths: ['crates/echo/**', '.github/workflows/echo-durable.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mixed:
+    strategy:
+      fail-fast: false
+      matrix:
+        active: [1000, 5000, 10000]
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: crates/echo
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify stored qualification receipts
+        if: matrix.active == 10000
+        run: |
+          python3 examples/durable/verify.py ../../docs/evidence/echo-durable.jsonl
+          python3 examples/durable/verify.py ../../docs/evidence/echo-durable-repeat.jsonl
+          python3 examples/durable/verify.py ../../docs/evidence/echo-retention/traffic.jsonl
+          python3 examples/durable/compare.py ../../docs/evidence/echo-retention/default.jsonl
+      - name: Build bounded synthetic driver
+        run: |
+          rustc -Vv
+          cargo -V
+          uname -srmo
+          nproc
+          git rev-parse HEAD
+          cargo build --locked --release --example durable
+      - name: Compare matched seeds and measure one minute of paced load
+        shell: bash
+        env:
+          ACTIVE: ${{ matrix.active }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          trial() {
+            timeout -k 5s 150s target/release/examples/durable "$ACTIVE" "$1" "$2" | tee -a "$out"
+          }
+          out=$(mktemp "$RUNNER_TEMP/echo-$ACTIVE-XXXXXX")
+          trial control 0
+          trial plain 0
+          trial zlib 0
+          trial control 1
+          trial zlib 1
+          trial plain 1
+          trial control 2
+          trial plain 2
+          trial zlib 2
+          if [[ "$ACTIVE" == 10000 ]]; then
+            export ECHO_AUDIT_ROLLUPS=1
+          fi
+          trial paced 0
+          python3 examples/durable/verify.py "$out" "$ACTIVE"
+          rm -- "$out"
+          if [[ "$ACTIVE" == 10000 ]]; then
+            timeout -k 5s 150s target/release/examples/durable 10000 cycle 0
+          fi
+  default-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: c5b8ab591683b6f55de6979bfeff097b1544edb1
+          path: reference
+      - name: Build the same synthetic driver against both Echo revisions
+        run: |
+          rustc -Vv
+          uname -srmo
+          nproc
+          git rev-parse HEAD
+          cp crates/echo/examples/durable.rs reference/crates/echo/examples/
+          cp crates/echo/examples/durable/*.rs reference/crates/echo/examples/durable/
+          cargo build --locked --release --example durable --manifest-path crates/echo/Cargo.toml
+          cargo build --locked --release --example durable --manifest-path reference/crates/echo/Cargo.toml
+      - name: Check 10k mixed traffic with the T10 default cache
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          ECHO_DEFAULT_CACHE: 1
+        run: |
+          set -euo pipefail
+          out=$(mktemp "$RUNNER_TEMP/echo-pair-XXXXXX")
+          trial() {
+            timeout -k 5s 150s "$1/crates/echo/target/release/examples/durable" 10000 "$2" "$3" | tee -a "$out"
+          }
+          trial reference zlib 0
+          trial . zlib 0
+          trial . zlib 1
+          trial reference zlib 1
+          trial reference zlib 2
+          trial . zlib 2
+          export ECHO_AUDIT_ROLLUPS=1
+          trial . paced 0
+          trial reference paced 0
+          python3 crates/echo/examples/durable/compare.py "$out"
+          rm -- "$out"

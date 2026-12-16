@@ -1,0 +1,38 @@
+name: Sentinel ETW
+on:
+  pull_request:
+    paths: ['crates/etw/**', 'crates/sentinel/**', '.github/workflows/sentinel-etw.yml']
+  push:
+    branches: [main]
+    paths: ['crates/etw/**', 'crates/sentinel/**', '.github/workflows/sentinel-etw.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: crates/etw
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --all-targets
+      - run: cargo build --locked --release
+      - run: cargo run --locked --release -- discover MemoryInfo
+      - run: cargo run --locked --release -- permissions Scheduling
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./examples/permissions.ps1
+      - name: Exercise enrollment and rollback without starting the service
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        shell: powershell
+        env:
+          AF_RUNNER_TYPE: ${{ runner.environment }}
+        run: ./Test-DiagnosticsInstaller.ps1
