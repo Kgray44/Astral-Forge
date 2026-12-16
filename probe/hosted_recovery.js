@@ -19,7 +19,7 @@
     if (!match || !stamp) throw Error("missing rendered batch");
     return [Number(match[1]), Number(match[2]), Number(stamp[1])];
   };
-  let phase = "start", lost = false, order = 0, suspended = 0, restored = 0;
+  let phase = "stable", lost = false, order = 0, suspended = 0, restored = 0;
   let suspends = 0, restores = 0, observedHidden = false;
   const onSuspend = () => {
     if (phase === "stable") lost = true;
