@@ -62,7 +62,7 @@ import { Windrose } from "./universes/emberwild/Windrose";
 import { RiverIndex } from "./universes/emberwild/RiverIndex";
 import { Experience } from "./universes/emberwild/Experience";
 import { initial } from "./universes/emberwild/Stage";
-import { bind, identity } from "./universes/emberwild/bindings";
+import { bind, identity, traceReading } from "./universes/emberwild/bindings";
 import {
   universes,
   routes,
@@ -201,11 +201,20 @@ function useFeed(session: Session) {
           prev.metrics.temp?.source !== b.metrics.temp?.source;
         // The scene never reads the full catalog. Keep its 30-second buffer small.
         const frame: Frame = { t: b.utc / 1000, gap };
+        const stamp =
+          status(next, performance.now() - requested) === "Live" ? b.utc : null;
         for (const k in b.metrics) {
           const disk = k.startsWith("disk.") && k.endsWith(".read");
           if (disk && prev?.metrics[k]?.device !== b.metrics[k].device)
             frame.gap = true;
-          if (sceneKeys.has(k) || disk) frame[k] = b.metrics[k].value;
+          if (!sceneKeys.has(k) && !disk) continue;
+          const graphics =
+            next.observation?.profile === "Graphics" &&
+            (k === "gpu" || k === "igpu" || k === "temp");
+          frame[k] = traceReading(
+            graphics ? view?.gauges[k] : b.metrics[k],
+            stamp,
+          );
         }
         prev = b;
         record((a) => [
@@ -494,15 +503,16 @@ function App() {
     rows = live ? metrics : {};
   // Expiry can fall between two Core ticks. Clear the visible node then,
   // without rewriting the historical values already drawn in the graph.
+  const traceStamp = live && b ? b.utc : null;
   const frames =
     graphicsMode && history.length
       ? [
           ...history.slice(0, -1),
           {
             ...history[history.length - 1],
-            gpu: rows.gpu?.value ?? null,
-            igpu: rows.igpu?.value ?? null,
-            temp: rows.temp?.value ?? null,
+            gpu: traceReading(gpu?.gauges.gpu, traceStamp),
+            igpu: traceReading(gpu?.gauges.igpu, traceStamp),
+            temp: traceReading(gpu?.gauges.temp, traceStamp),
           },
         ]
       : history;

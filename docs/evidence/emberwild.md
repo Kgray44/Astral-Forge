@@ -227,12 +227,16 @@ The gallery now writes only on an explicit choice and reports inaccessible stora
 
 A stable draw count alone cannot show that a hidden scene skipped allocation. Check visibility before requesting WebGL, after loading the map scripts, after image decoding and before the light probe and instrument assembly. The [startup tests](../../ui/emberwild-woodland.test.mjs) count context requests with a hidden document and with a suspended native input, then release one pending scene. They also check cancellation before image and HDR processing. Work already submitted to a decoder or a synchronous build step can finish. Later steps wait for a visible scene update or exit on disposal. An existing scene stays mounted across suspension. These checks cover control flow. They cannot measure power or prove the driver has released memory.
 
+## Integration and trace recovery
+
+The [Windows run at a68652d4](https://github.com/Kgray44/Astral-Forge/actions/runs/49811131650/job/153468176373) followed integration of the telemetry standard and scoped Faults changes. It matched 164 Core records, including one new-generation boundary, with 165 Echo saves and zero drops or faults. The [browser check](https://github.com/Kgray44/Astral-Forge/actions/runs/49811131698) and Windows worker ran 151 frontend tests. These are earlier results. The next revision also gates numeric samples as they enter the River trace. A recovered sensor must retain a break at an earlier stale reading, even when the earlier payload contained a number. The keyboard journey now exercises Enter, Escape, pointer activation and Overview with an explicit focus assertion at each end.
+
 ## Camera pacing and two kinds of recording
 
 A walk through all the controls has deliberate cuts, waits and short pointer
 jumps. Its wall clock also includes the work of taking stills and recording
 the page. The private Chromium replay at be71c598 used a capped Windows job.
-Its 1,226 video packets had uniform 40 ms spacing. The file does not establish
+Its 1,226 video packets had uniform 40 ms spacing. Of 1,225 adjacent pairs, 47 had identical encoded payloads. Pixel equality would require decoding the frames. The 8% CPU job cap covered the browser and encoder together. The script advanced through 33 checkpoints in about 50 seconds and returned the pointer in one jump. The file does not establish
 the render adapter or the cadence of distinct images on a display. The hosted
 software path limits ambient draws to one a second. Keep the original films
 as records of what happened in those sessions.

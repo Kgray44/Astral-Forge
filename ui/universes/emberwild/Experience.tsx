@@ -1,4 +1,11 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -230,6 +237,30 @@ export function Experience(props: Props) {
   }, []);
   const [portrait, setPortrait] = useState(false);
   const device = data.relics.find((r) => r.id === selected);
+  const root = useRef<HTMLDivElement>(null);
+  const origin = useRef<{ id: string; page: number } | null>(null);
+  const inspected = device?.id;
+  // The Folio replaces its index with the field journal. Keep keyboard
+  // focus on that path without moving it on every sensor publication.
+  useLayoutEffect(() => {
+    const from = origin.current;
+    const view = root.current;
+    if (!view || !from) return;
+    if (!folio || from.page !== page) {
+      origin.current = null;
+      return;
+    }
+    if (inspected) {
+      if (inspected === from.id)
+        view.querySelector<HTMLElement>(".ew-ledger")?.focus();
+      return;
+    }
+    origin.current = null;
+    const entries = view.querySelectorAll<HTMLButtonElement>(".ew-index button");
+    const entry = Array.from(entries).find((b) => b.dataset.relic === from.id);
+    const picker = view.querySelector<HTMLSelectElement>(".ew-shelf select");
+    (entry ?? picker)?.focus();
+  }, [folio, inspected, page]);
   const shelf = 8;
   const index = device
     ? data.relics.indexOf(device)
@@ -307,6 +338,7 @@ export function Experience(props: Props) {
         (banner && (!full || folio) ? " ew-banner" : "") +
         (opened || page === 4 ? " ew-with-book" : "")
       }
+      ref={root}
       data-route={page}
       data-sheet={sheet ?? "none"}
       data-folio={folio}
@@ -420,7 +452,11 @@ export function Experience(props: Props) {
                   <button
                     key={r.id}
                     aria-pressed={r.id === selected}
-                    onClick={() => select(r.id)}
+                    data-relic={r.id}
+                    onClick={() => {
+                      origin.current = { id: r.id, page };
+                      select(r.id);
+                    }}
                   >
                     <Entry r={r} />
                   </button>

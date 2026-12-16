@@ -10,7 +10,7 @@
     "plan": "docs/roadmap/emberwild.md",
     "design": "docs/design/presentation-universes.md",
     "evidence": "docs/evidence/emberwild.md",
-    "integration": "PR #36 incorporates main through #53, including feed freshness, native restore and disk restart checks. Physical performance and owner review remain open.",
+    "integration": "PR #36 retains the shared feed, disk restart and scoped Faults diagnostic. See the completion ledger for verification, source integration and owner review. Accelerated performance is pending.",
     "ownerVisualReview": "PENDING",
     "physicalPerformance": "EXTERNAL_BLOCKED"
   },

@@ -8,6 +8,7 @@ import {
   hasHistory,
   identity,
   instrumentCaption,
+  traceReading,
 } from "./universes/emberwild/bindings.ts";
 
 const time = 1785000000000;
@@ -398,4 +399,34 @@ test("Emberwild signed pack rates and critical flag come only from fresh, enable
     assert.equal(stone(current(), id), undefined, key);
     obj[key] = old;
   }
+});
+
+test("the River keeps invalid samples as gaps after a live reading returns", () => {
+  const hot = sample(84, "gpu", "°C");
+  const stale = { ...hot, quality: "Stale" };
+  const recovered = { ...hot, value: 57 };
+  const rows = [hot, stale, recovered].map((temp, i) => ({
+    temp: traceReading(temp, time + i * 1000),
+    cpu: traceReading(sample(i), time + i * 1000),
+  }));
+  assert.deepEqual(
+    rows.map((r) => r.temp),
+    [84, null, 57],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.cpu),
+    [0, 1, 2],
+  );
+  for (const m of [
+    undefined,
+    { ...hot, source: "NVML (inactive)" },
+    sample(NaN),
+    sample(-1),
+    sample(101),
+    sample(1, "cpu", "%", "Reset"),
+  ])
+    assert.equal(traceReading(m, time), null);
+  assert.equal(traceReading(hot, null), null);
+  assert.equal(traceReading({ ...hot, value: -1 }, time), -1);
+  assert.equal(traceReading(sample(0, "cpu", "%", "Estimated"), time), 0);
 });

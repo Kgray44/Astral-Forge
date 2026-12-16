@@ -69,6 +69,26 @@ function format({ value, unit }: Metric) {
   );
 }
 
+function validReading(m: Metric, observed: number | null, signed: boolean) {
+  const v = m.value;
+  return (
+    v != null &&
+    Number.isFinite(v) &&
+    (signed || v >= 0 || m.unit === "°C") &&
+    (m.unit !== "%" || v <= 100) &&
+    Number.isFinite(observed) &&
+    !m.source.includes("(inactive)")
+  );
+}
+
+// The rolling trace stores only numbers and gaps. Reject an ineligible
+// sample at insertion so a future recovery cannot make it look current.
+export function traceReading(m: Metric | undefined, observed: number | null) {
+  return m && available.has(m.quality) && validReading(m, observed, false)
+    ? m.value
+    : null;
+}
+
 // A source can report availability independently of the enclosing batch.
 function detail(
   key: string,
@@ -77,19 +97,9 @@ function detail(
   observed: number | null,
   signed = false,
 ): Detail {
-  const v = m.value;
-  const valid =
-    v != null &&
-    Number.isFinite(v) &&
-    (signed || v >= 0 || m.unit === "°C") &&
-    (m.unit !== "%" || v <= 100);
   const quality = !live
     ? "Stale"
-    : available.has(m.quality) &&
-        (!valid ||
-          observed == null ||
-          !Number.isFinite(observed) ||
-          m.source.includes("(inactive)"))
+    : available.has(m.quality) && !validReading(m, observed, signed)
       ? "Missing"
       : m.quality;
   const metric = available.has(quality) ? m : { ...m, quality, value: null };

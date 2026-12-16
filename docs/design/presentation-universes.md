@@ -19,6 +19,14 @@ Astral keeps its existing composition and renderers, including the Spatial optic
 
 A future universe should register a manifest and local preference namespace, map shared routes at the shell, and mount its own component with a read-only projection. Use the same lifetime contract for any continuous renderer. A DOM-only universe needs no camera or GPU. Add a gallery illustration, keyboard alternative, profile ceilings, failure tests and a resource register. Do not branch the collector, fork Explorer or issue a new acquisition on each frame.
 
+### Frame timing and sample integrity
+
+Keep collection, animation and display timing independent. The renderer targets elapsed slots, checks a single GPU fence without blocking, and lets the next animation callback retry a busy accelerated draw. It resets the deadline after a missed slot, suspension or rate change. A long frame can limit how far the camera travels. It must never stretch the age of a reading or replay missed sensor values to fill animation frames.
+
+Record only eligible finite values in the shared rolling trace. When a batch is stale or a channel is missing, stale, reset, denied, invalid or inactive, leave a gap in that channel at that time. Recheck the current Graphics projection on expiry. Preserve the source batch, historical quality and real zeroes. Opening the Folio journal by keyboard moves focus into the entry. On return, restore the originating instrument or the persistent selector.
+
+A display can repeat a submitted frame. At 165 Hz, a 60 FPS ceiling normally spans two or three refresh intervals per draw. Diagnose missed slots from independent present events, adapter attribution and the actual display mode. Keep timer-query GPU cost, JavaScript submission and capture timestamps separate. Check [measurement scope](../evidence/emberwild.md#camera-pacing-and-two-kinds-of-recording) before interpreting either film.
+
 ## Art and interaction
 
 On a recognized software renderer the stage releases its initial context before allocating the scene. Folio opens immediately. The user can opt into CPU rendering for this desktop session. A visible window that loses focus keeps live readings and stops ambient motion and sound. A hidden or minimized window suspends rendering. This keeps tray controls and acquisition independent of frame scheduling.
