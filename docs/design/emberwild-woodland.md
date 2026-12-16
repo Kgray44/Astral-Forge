@@ -78,3 +78,21 @@ An unchanged still Chronicle or Workshop skips redraws when unrelated
 readings arrive. Warnings remain live in the shared flow above recovery and
 audio controls. Graphics recovery and keyboard access are exercised together
 with an active warning at two window widths.
+
+### Software visibility
+
+The six instanced undergrowth batches share a conservative camera test on
+the software path with shadows disabled. Each local sphere includes the
+largest possible combined gust and flutter before the instance scale and
+rotation are applied. The camera selects an ordered subset into the existing
+matrix and color arrays. A stationary camera reuses the selection. A return
+to a wider view draws from the originals. The far sky, translucent mist and
+shadow-casting paths keep their own visibility rules. Opaque water and bark
+precede the scanned ground so the depth buffer can reject covered soil.
+
+Diagnostics counts triangles omitted from these batches and the bytes of
+the placement copies, bounds and lookup indices. These are CPU array sizes
+and a geometry count. They do not measure whole-scene GPU time or resident
+video memory. Tests check every omitted vertex against four views, exercise
+tip motion at an edge, verify retained colors and compare the upload versions
+on unchanged views.

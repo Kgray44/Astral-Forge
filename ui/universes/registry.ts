@@ -310,6 +310,8 @@ export type SceneStats = {
   submitMs: number;
   calls: number;
   triangles: number;
+  culledFaces: number;
+  visibilityBytes: number;
   geometries: number;
   textures: number;
   programs: number;

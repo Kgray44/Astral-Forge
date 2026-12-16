@@ -678,6 +678,7 @@ export function mount(canvas, input, budget, report, fail) {
       camera.position.lerp(eye, ease);
       aim.lerp(target, ease);
       camera.lookAt(aim);
+      forest.view?.update(camera);
       desk(frame, width, height);
       renderer.toneMappingExposure = p.exposure / 100;
       const amount = aperture(p, frame, budget);
@@ -729,6 +730,8 @@ export function mount(canvas, input, budget, report, fail) {
           submitMs: quantile(costs, 0.5),
           calls: info.render.calls,
           triangles: info.render.triangles,
+          culledFaces: forest.view?.skipped ?? 0,
+          visibilityBytes: forest.view?.bytes ?? 0,
           geometries: info.memory.geometries,
           textures: info.memory.textures,
           programs: info.programs?.length ?? 0,

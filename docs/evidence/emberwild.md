@@ -163,3 +163,40 @@ drawer now distinguishes acquisition, snapshot round trip and projected
 batch age. Pauses, camera cuts and rate changes retire the interval history.
 A new interval requires two submissions at the same cadence. Compare
 subsequent jobs by revision on [PR #36](https://github.com/Kgray44/Astral-Forge/pull/36).
+
+## Close focus and recording boundaries
+
+At [d495f129](https://github.com/Kgray44/Astral-Forge/actions/runs/49755918910)
+the controlled Chromium journey passed 44 checkpoints, including restoration
+of the study lens after simulated window blur. At 100% strength with still
+Immersive, local contrast fell 27.9% over the distant trees. The CPU stone
+region retained 91.1% of the initial contrast. The metric is the mean sum
+of absolute differences to the right and lower green-channel neighbors in
+two fixed regions. It cannot establish legibility at every size.
+
+The [Windows worker](https://github.com/Kgray44/Astral-Forge/actions/runs/49755918911)
+measured 0.043% process-tree CPU during collection, 1.822% in automatic Folio
+and 12.135% in opt-in software Balanced. Balanced added 748.9 MiB summed
+RSS. Draw submission p95 averaged 1,026 ms and the compile reference rose
+from 1.905 to 2.129 ms. Two short windows on a four-thread runner miss the
+proposed budgets. Echo reported 115 saves without drops or faults. Its 114
+checked records had one marker whose origin was not recorded.
+
+The revised hosted probe takes three six-second samples per animated
+preset. The second pass reverses the first. A separate Gaming sample uses
+the on-demand renderer. The external process-tree interval and the browser
+observer each settle for one second on their own clocks. The existing 250 ms
+monitor now reports the largest displayed batch age and last snapshot round
+trip observed within its six-second window. These are sampled maxima of UI
+state. Neither establishes physical sensor freshness or an acquisition p95.
+
+After timing, compare the memory points with their source Echo batches in
+30-second pages. History is projected from the same archive. This checks
+identity, units, quality, values and boundaries across two reader paths.
+Separate sequence one, a changed catalog generation, Standard intervals
+outside 500–2,100 ms and UTC disagreement above 500 ms. Counts can overlap.
+Use a predecessor window and reject missing or unexplained gap context.
+The Phase 1 adapter records zero sample offset within the batch. That zero
+cannot establish the age of a sensor reading. Preserve the original gap
+flags and fail on missing data, including a stale or absent gauge. The new
+classification applies only to runs containing this evidence.

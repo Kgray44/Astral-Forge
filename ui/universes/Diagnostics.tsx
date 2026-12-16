@@ -26,7 +26,11 @@ export function Diagnostics({
   const duration = (ms: number | null) =>
     ms ? ms.toFixed(1) + " ms" : "unavailable";
   return (
-    <div className="ew-report">
+    <div
+      className="ew-report"
+      data-skipped-faces={s?.culledFaces}
+      data-visibility-bytes={s?.visibilityBytes}
+    >
       <strong>
         Presentation ·{" "}
         {p.universe === "astral"
@@ -70,6 +74,14 @@ export function Diagnostics({
           <br />
           {s.calls} draw calls · {s.triangles.toLocaleString()} triangles ·{" "}
           {s.particles} particles
+          {s.visibilityBytes > 0 && (
+            <>
+              <br />
+              Offscreen grove · {s.culledFaces.toLocaleString()} triangles
+              skipped · {Math.ceil(s.visibilityBytes / 1024)} KiB index and
+              placement copies
+            </>
+          )}
           <br />
           {s.programs} shaders · {s.geometries} geometries · {s.textures}{" "}
           textures

@@ -104,18 +104,20 @@ def run():
         interruptions = 0
         for sequence in (
             ("Eco", "Balanced", "Immersive", "Showcase"),
-            ("Immersive", "Showcase", "Eco", "Balanced"),
+            ("Showcase", "Immersive", "Balanced", "Eco"),
+            ("Immersive", "Eco", "Balanced", "Showcase", "Gaming"),
         ):
             for profile in sequence:
                 arm += 1
                 hwnd, title, (kind, setup) = stage(f"EW {arm} {profile}")
-                assert kind in ("running", "static", "folio")
-                # Pair the same six-second compile reference with each view.
-                # Fallback cost is always labeled separately from woodland.
-                row = sample(profile if kind == "running" else kind, hwnd, title)
-                _, _, (draws, p95, acquisition, software, unavailable) = stage(
-                    f"EW draw {arm}"
-                )
+                expected = "static" if profile == "Gaming" else "running"
+                assert kind in (expected, "folio")
+                # Keep on-demand Gaming separate from a failed 3D context.
+                row = sample(profile if kind != "folio" else kind, hwnd, title)
+                _, _, fields = stage(f"EW draw {arm}")
+                draws, p95, acquisition, software, unavailable, checks, age_max, transit_max = fields
+                assert 0 < int(checks) <= 25
+                assert 0 <= int(age_max) <= 999999 and 0 <= int(transit_max) <= 999999
                 interruptions += int(unavailable)
                 if int(unavailable):
                     _, _, (state, offset, age, transit, spacing) = stage(f"EW miss {arm}")
@@ -136,6 +138,9 @@ def run():
                     renderer=kind,
                     software_detected=software == "sw",
                     nonlive_checks=int(unavailable),
+                    timing_checks=int(checks),
+                    max_displayed_age_ms=int(age_max),
+                    max_snapshot_transit_ms=int(transit_max),
                     setup_ms=int(setup),
                     draws_6s=int(draws) if kind != "folio" else None,
                     draw_p95_ms=None if p95 == "na" else float(p95),
@@ -155,6 +160,13 @@ def run():
             print(
                 "Hosted switch ms to Astral and back", int(leave), int(back), flush=True
             )
+        _, _, fields = stage("EW series")
+        proof_keys = (
+            "compared", "marked", "initial", "new_generation", "irregular_interval",
+            "clock_discontinuity", "no_predecessor", "unknown", "unavailable", "max_interval_ms",
+        )
+        proof = dict(zip(proof_keys, map(int, fields), strict=True))
+        print("Hosted Core cross-check", json.dumps(proof), flush=True)
         _, _, fields = stage("EW counts")
         saved, dropped, faults, points, gaps = map(int, fields)
         print(
@@ -167,6 +179,10 @@ def run():
             flush=True,
         )
         assert saved >= points > 0 and dropped == faults == 0
+        assert proof["compared"] == points and proof["marked"] == gaps
+        assert all(0 <= proof[key] <= gaps for key in proof_keys[2:8])
+        assert proof["initial"] <= 1 and proof["max_interval_ms"] >= 0
+        assert proof["no_predecessor"] == proof["unknown"] == proof["unavailable"] == 0
         assert not interruptions, (
             f"Non-live status on {interruptions} quarter-second checks"
         )

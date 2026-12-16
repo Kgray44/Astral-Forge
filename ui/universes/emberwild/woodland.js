@@ -1,4 +1,5 @@
 import * as T from "three";
+import { sightline } from "./sightline.js";
 import { canopy } from "./fieldLight.js";
 import {
   Batch,
@@ -1270,6 +1271,7 @@ export function createWoodland(scene, budget, scans, shade) {
     mesh.receiveShadow = true;
     scene.add(mesh);
   }
+  const firstPlant = scene.children.length;
   undergrowth(
     scene,
     rock,
@@ -1280,6 +1282,12 @@ export function createWoodland(scene, budget, scans, shade) {
     contacts,
     terrainHeight,
   );
+  // Exclude the animated mist, particles and sky. A shadow caster can
+  // affect the view outside the camera so keep shadow passes intact.
+  const view =
+    budget.software && !budget.shadows
+      ? sightline(scene.children.slice(firstPlant))
+      : null;
   if (scans) canopy(scene, uniforms, scans.sky);
   river(scene, uniforms, grain, budget, scans?.sky, terrainHeight);
   shafts(scene, uniforms, budget, seeded(0x16b), grain);
@@ -1296,12 +1304,15 @@ export function createWoodland(scene, budget, scans, shade) {
         !node.material.transparent &&
         node.material.depthWrite
       )
-        node.renderOrder = node.isInstancedMesh ? 1 : 2;
+        // Let opaque water and bark reject submerged or buried soil
+        // fragments before paying for the floor's scan and weathering.
+        node.renderOrder = node.isInstancedMesh ? 1 : node.material === soil ? 2.5 : 2;
     }
   }
   let active = 0,
     contact;
   return {
+    view,
     get particles() {
       return active;
     },
@@ -1348,6 +1359,7 @@ export function createWoodland(scene, budget, scans, shade) {
     },
     dispose() {
       // The renderer owns all scene-attached geometry, instances and maps.
+      view?.dispose();
       active = 0;
     },
   };

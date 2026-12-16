@@ -18,6 +18,7 @@ import {
   createOptics,
   sharpDistance,
 } from "./universes/emberwild/lens.js";
+import { sightline } from "./universes/emberwild/sightline.js";
 import { scanPayload } from "./universes/emberwild/fieldLight.js";
 import {
   canopyProjection,
@@ -317,6 +318,7 @@ for (const tier of [0, 1, 2, 3]) {
       };
       const forest = createWoodland(scene, budget);
       try {
+        assert.equal(forest.view, null);
         assert.ok(scene.children.length <= 12);
         const original = scene.children.map((obj) => obj.geometry.uuid);
         let triangles = 0;
@@ -428,6 +430,7 @@ test("software draws opaque instruments before the forest without moving the mis
     assert.ok(grove.some((m) => m.material.transparent));
     for (const obj of grove) {
       if (obj.material.transparent) assert.equal(obj.renderOrder, 0);
+      else if (obj.material.aoMap) assert.equal(obj.renderOrder, 2.5);
       else assert.equal(obj.renderOrder, obj.isInstancedMesh ? 1 : 2);
       if (obj.material.map?.isDataTexture)
         assert.equal(obj.material.map.anisotropy, 1);
@@ -522,4 +525,120 @@ test("soil and water sample one canopy along the same moving sun ray", () => {
   stream.material.dispose();
   floor.dispose();
   grain.dispose();
+});
+
+test("stationary placements keep colors, wind envelopes and upload versions", () => {
+  // At x=2.1 the undisturbed point is beyond the right plane. The
+  // vertex shader can bend its tip into view from two units up.
+  const geometry = new T.BufferGeometry().setAttribute(
+    "position",
+    new T.Float32BufferAttribute([0, 2, 0, 0.01, 2, 0, 0, 2.01, 0], 3),
+  );
+  const mesh = new T.InstancedMesh(geometry, new T.MeshBasicMaterial(), 5);
+  const xs = [-12, -1.5, 2.1, 11, 0];
+  xs.forEach((x, i) => {
+    mesh.setMatrixAt(i, new T.Matrix4().makeTranslation(x, -2, 0));
+    mesh.setColorAt(i, new T.Color(i / 5, 0.2, 0.3));
+  });
+  const view = sightline([mesh]);
+  const camera = new T.OrthographicCamera(-2, 2, 2, -2, 0.1, 25);
+  const matrix = new T.Matrix4();
+  const color = new T.Color();
+  function inspect(x, expected) {
+    camera.position.set(x, 0, 5);
+    view.update(camera);
+    assert.equal(mesh.count, expected.length);
+    assert.equal(view.skipped, xs.length - expected.length);
+    for (const [k, id] of expected.entries()) {
+      mesh.getMatrixAt(k, matrix);
+      mesh.getColorAt(k, color);
+      assert.ok(Math.abs(matrix.elements[12] - xs[id]) < 0.00001);
+      assert.ok(Math.abs(color.r - id / 5) < 0.00001);
+    }
+  }
+  inspect(0, [1, 2, 4]);
+  const version = () => [mesh.instanceColor.version, mesh.instanceMatrix.version];
+  const before = version();
+  inspect(0, [1, 2, 4]);
+  inspect(0.01, [1, 2, 4]);
+  assert.deepEqual(version(), before);
+  inspect(11, [3]);
+  inspect(30, []);
+  inspect(-12, [0]);
+  inspect(0, [1, 2, 4]);
+  assert.ok(view.bytes > 0);
+  mesh.castShadow = true;
+  assert.equal(sightline([mesh]).bytes, 0);
+  view.dispose();
+  mesh.dispose();
+  mesh.material.dispose();
+  geometry.dispose();
+});
+
+test("software grove keeps every visible vertex across camera changes", () => {
+  for (const occlusion of [false, true]) {
+    const scene = new T.Scene();
+    const forest = createWoodland(scene, {
+      software: true, tier: 1, detail: 1, plants: 1, particles: 1, textures: 1,
+      shadows: false, water: true, reflections: false, occlusion,
+    });
+    const stream = scene.children.find((m) => m.geometry.attributes.waterDepth);
+    const floor = scene.children.find((m) => m.renderOrder === 2.5);
+    assert.ok(stream.renderOrder < floor.renderOrder && floor.renderOrder < 3);
+    const originals = scene.children
+      .filter((m) => m.isInstancedMesh && !m.material.transparent)
+      .map((mesh) => ({
+        mesh,
+        matrices: mesh.instanceMatrix.array.slice(),
+        colors: mesh.instanceColor.array.slice(),
+      }));
+    assert.equal(originals.length, 6);
+    const camera = new T.PerspectiveCamera(42, 1, 0.12, 95);
+    const frustum = new T.Frustum();
+    const matrix = new T.Matrix4();
+    const point = new T.Vector3();
+    const counts = [];
+    for (const [aspect, eye, target] of [
+      [1.6, [0, 3.25, 10], [0, 2.45, 0]],
+      [1, [0.52, 2.37, 6.94], [0, 2.37, 1.94]],
+      [2.6, [1.35, 3.47, 7.88], [-1.05, 1.25, 0.61]],
+      [1.6, [0, 3.25, 10], [0, 2.45, 0]],
+    ]) {
+      camera.aspect = aspect;
+      camera.position.set(...eye);
+      camera.lookAt(...target);
+      camera.updateProjectionMatrix();
+      forest.view.update(camera);
+      counts.push(forest.view.skipped);
+      frustum.setFromProjectionMatrix(
+        matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+      for (const { mesh, matrices, colors } of originals) {
+        const position = mesh.geometry.attributes.position;
+        let next = 0;
+        for (let i = 0; i < matrices.length; i += 16) {
+          matrix.fromArray(matrices, i);
+          if (next < mesh.count && matrix.equals(new T.Matrix4().fromArray(mesh.instanceMatrix.array, next * 16))) {
+            const color = (i / 16) * 3;
+            assert.deepEqual(
+              mesh.instanceColor.array.subarray(next * 3, next * 3 + 3),
+              colors.subarray(color, color + 3),
+            );
+            next++;
+            continue;
+          }
+          for (let j = 0; j < position.count; j++) {
+            point.fromBufferAttribute(position, j).applyMatrix4(matrix);
+            assert.ok(!frustum.containsPoint(point), "missing visible vertex");
+          }
+        }
+        assert.equal(next, mesh.count);
+      }
+    }
+    assert.ok(counts[0] > 0 && counts[1] > 0);
+    assert.equal(counts[0], counts.at(-1));
+    assert.ok(forest.view.bytes < 512 * 1024);
+    console.log("Software grove triangle exclusions", counts.join("/"), "bytes", forest.view.bytes);
+    forest.dispose();
+  }
 });

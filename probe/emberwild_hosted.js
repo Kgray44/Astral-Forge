@@ -1,6 +1,87 @@
 // Included by the smoke binary only. Keep title receipts short and numeric.
 // No recording path, machine identity, sensor value or raw exception leaves this document.
 (() => {
+  // Same reader projection as native/src/archive.rs, independently
+  // compared with the stored batch. Report only counts, never the data.
+  function checkSeries(first, points, epochs) {
+    const requireMatch = (value) => {
+      if (!value) throw Error("Core series mismatch");
+    };
+    const rows = new Map();
+    const boot = "phase1." + first.boot;
+    const run = boot + "." + first.run;
+    for (const { catalog, batches } of epochs) {
+      const d = catalog.metrics[0];
+      requireMatch(
+        catalog.provider === "phase1.sentinel" &&
+          catalog.metrics.length === 1 &&
+          d.id === "memory" &&
+          d.class === "Derived",
+      );
+      for (const b of batches) {
+        requireMatch(
+          b.provider === catalog.provider &&
+            b.generation === catalog.generation &&
+            b.provider_version === catalog.provider_version &&
+            b.stamp.boot === boot &&
+            b.stamp.run === run &&
+            b.samples.length === 1 &&
+            b.samples[0].id === d.id &&
+            !rows.has(b.sequence),
+        );
+        rows.set(b.sequence, { b, d });
+      }
+    }
+    let marked = 0, initial = 0, epoch = 0, spacing = 0, clock = 0,
+      missing = 0, unknown = 0, invalid = 0, maxInterval = 0;
+    for (const p of points) {
+      const { b, d } = rows.get(p.seq) ?? {};
+      requireMatch(!!b && !!p.metric);
+      const s = b.samples[0];
+      const quality = s.quality === "Good"
+        ? "Derived"
+        : ["Unsupported", "Denied", "Reset", "Stale"].includes(s.quality)
+          ? s.quality
+          : "Missing";
+      requireMatch(
+        p.run === first.run &&
+          p.utc * 1000 === b.stamp.utc_us &&
+          p.gap === b.gap &&
+          p.metric.quality === quality &&
+          ["unit", "source", "device", "name"].every((k) => p.metric[k] === d[k]) &&
+          s.age_us === 0 &&
+          Number.isSafeInteger(s.interval_us) &&
+          s.interval_us >= 0 &&
+          (s.quality === "Good"
+            ? Number.isFinite(s.value?.Gauge) && p.metric.value === s.value.Gauge
+            : s.value === null && p.metric.value === null),
+      );
+      if (quality !== "Derived") invalid++;
+      const before = rows.get(p.seq - 1)?.b;
+      const start = p.seq === 1;
+      if (start) requireMatch(s.interval_us === 0);
+      if (before)
+        requireMatch(b.stamp.mono_us - before.stamp.mono_us === s.interval_us);
+      const changed = before && before.generation !== b.generation;
+      const late = !start && (s.interval_us < 500000 || s.interval_us > 2100000);
+      const drift = before &&
+        Math.abs(b.stamp.utc_us - before.stamp.utc_us - s.interval_us) > 500000;
+      maxInterval = Math.max(maxInterval, s.interval_us);
+      if (start || changed || late || drift) requireMatch(p.gap);
+      if (!p.gap) continue;
+      marked++;
+      // These signals can coincide. Don't force them into one category.
+      if (start) initial++;
+      if (changed) epoch++;
+      if (late) spacing++;
+      if (drift) clock++;
+      if (!start && !before) missing++;
+      if (!start && !changed && !late && !drift) unknown++;
+    }
+    return [points.length, marked, initial, epoch, spacing, clock, missing,
+      unknown, invalid, Math.round(maxInterval / 1000)];
+  }
+  if (typeof window === "undefined") return checkSeries;
   const reduce = "(prefers-reduced-motion: reduce)";
   const media = window.matchMedia.bind(window);
   const emulated = media(reduce).matches;
@@ -133,18 +214,26 @@
           attributeFilter: ["data-frame"],
         });
       let priorCheck = begin,
-        firstMiss;
+        firstMiss,
+        checks = 0,
+        oldest = -1,
+        slowest = -1;
+      const bounded = (value) =>
+        Number.isFinite(Number(value))
+          ? Math.min(999999, Math.max(0, Math.round(Number(value))))
+          : -1;
       const monitor = setInterval(() => {
         const t = now();
         invalid ||= issue();
+        if (t - begin >= 1000 && t - begin < 7000) {
+          checks++;
+          oldest = Math.max(oldest, bounded(app()?.dataset.displayedAgeMs));
+          slowest = Math.max(slowest, bounded(app()?.dataset.transitMs));
+        }
         if (!visible()) {
           unavailable++;
           // Only an allowlisted status and bounded timings leave the worker.
           const status = find(".native .status strong")?.textContent;
-          const ms = (v) =>
-            Number.isFinite(Number(v))
-              ? Math.min(999999, Math.max(0, Math.round(Number(v))))
-              : -1;
           firstMiss ??= [
             [
               "Stale",
@@ -156,10 +245,10 @@
             ].includes(status)
               ? status
               : "Unknown",
-            ms(t - begin),
-            ms(app()?.dataset.displayedAgeMs),
-            ms(app()?.dataset.transitMs),
-            ms(t - priorCheck),
+            bounded(t - begin),
+            bounded(app()?.dataset.displayedAgeMs),
+            bounded(app()?.dataset.transitMs),
+            bounded(t - priorCheck),
           ];
         }
         priorCheck = t;
@@ -193,6 +282,9 @@
         result.acquisition_us ?? "na",
         c?.dataset.acceleration === "software" ? "sw" : "na",
         unavailable,
+        checks,
+        oldest,
+        slowest,
       );
       await sleep(900);
       if (firstMiss) {
@@ -372,6 +464,25 @@
             Math.abs(p.metric.value - m.value) < 1e-10,
         );
       }
+      // Reuse the existing read-only command after all timed windows.
+      // Include a bounded predecessor window. Never infer a run boundary
+      // from the position of a point within a single page.
+      step = "recorded-series";
+      const epochs = [];
+      for (let start = first.utc - 30000; start <= last.utc; start += 30000) {
+        const page = await invoke("echo_series", {
+          provider: "phase1.sentinel",
+          id: "memory",
+          start: start * 1000,
+          end: Math.min(last.utc, start + 29999) * 1000,
+        });
+        ensure(!page.truncated);
+        epochs.push(...page.epochs);
+      }
+      step = "recorded-match";
+      const proof = checkSeries(first, points, epochs);
+      show("EW", "series", ...proof);
+      await sleep(1000);
       const data = await snapshot();
       show(
         "EW",
@@ -417,7 +528,8 @@
       let arm = 0;
       for (const profiles of [
         ["Eco", "Balanced", "Immersive", "Showcase"],
-        ["Immersive", "Showcase", "Eco", "Balanced"],
+        ["Showcase", "Immersive", "Balanced", "Eco"],
+        ["Immersive", "Eco", "Balanced", "Showcase", "Gaming"],
       ]) {
         for (const profile of profiles) {
           await measure(++arm, profile);

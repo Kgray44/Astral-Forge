@@ -161,12 +161,18 @@ def review(args):
                     estimated_heap_bytes: performance.memory?.usedJSHeapSize ?? null,
                     renderer: c.dataset.acceleration ?? 'unclassified',
                     mode: c.dataset.lifecycle,
+                    offscreen_faces: Number(stats.dataset.skippedFaces),
+                    visibility_bytes: Number(stats.dataset.visibilityBytes),
                     size: [c.width, c.height],
                     diagnostics: stats.textContent
                 };
             }""")
             assert row["profile"] in row["diagnostics"] and min(row["size"]) > 0
             assert "Open River" in row["diagnostics"]
+            if row["renderer"] == "software":
+                assert row["offscreen_faces"] > 0 and 0 < row["visibility_bytes"] < 524288
+                print("Grove offscreen triangles and index bytes", row["profile"],
+                      row["offscreen_faces"], row["visibility_bytes"], flush=True)
             with (out / "synthetic-resources.jsonl").open("a", encoding="utf8") as log:
                 print(json.dumps(row, allow_nan=False), file=log)
 
