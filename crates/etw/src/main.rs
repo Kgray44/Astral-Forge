@@ -47,7 +47,7 @@ fn diagnostics_plan(
     if supervised {
         verify::barrier(0, &cancel, 128)?;
     }
-    let result = run_plan(profiles, verification, supervised, route, &cancel);
+    let result = run_plan(profiles, verification, mode, route, &cancel);
     if supervised {
         // Keep the outer guard until the observer has closed its reader.
         verify::barrier(255, &Cancellation::default(), 5)?;
@@ -59,10 +59,15 @@ fn diagnostics_plan(
 fn run_plan(
     profiles: &[Profile],
     verification: bool,
-    supervised: bool,
+    mode: verify::Mode,
     route: Option<diagnostic::ApprovalRoute>,
     cancel: &Cancellation,
 ) -> Result<(), Fault> {
+    let supervised = mode.supervised();
+    let full = mode == verify::Mode::FullFaultsOnce;
+    if mode.route(profiles, verification)? != route {
+        return Err(Fault::Denied);
+    }
     let mut governor = Governor::default();
     let origin = Instant::now();
     let mut complete = true;
@@ -124,6 +129,9 @@ fn run_plan(
         };
         let result = match (&mut batch, route) {
             (Some(b), None) => b.request(profile, cancel, admit, ready),
+            (None, Some(diagnostic::ApprovalRoute::WindowsOnce)) if full => {
+                diagnostic::request_full_faults(cancel, admit, ready)
+            }
             (None, Some(approval)) => {
                 diagnostic::request_with_route(profile, approval, cancel, admit, ready)
             }
@@ -184,7 +192,7 @@ fn run() -> Result<(), Fault> {
         return Ok(());
     }
     if verb.is_empty() || verb == "--help" {
-        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--service] [--only PROFILE ...]] | verify-nine --supervised --windows-once --only Faults | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
+        println!("astral-etw discover PROFILE | permissions PROFILE | elevated PROFILE | verify PROFILE | verify-nine [--supervised [--service] [--only PROFILE ...]] | verify-nine --supervised --windows-once [--full-faults] --only Faults | capture PROFILE MS [--rolling US] [--events | --tape]\n{PROFILES:?}");
         return Ok(());
     }
     let profile = args

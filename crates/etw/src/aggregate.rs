@@ -38,10 +38,10 @@ impl Interval {
 // This closed mapping is applied only AFTER payload validation. Unknown
 // versions and short records contribute a header and a rejection, never
 // proof of family delivery. IDs are opcodes for classic providers.
-pub(super) fn family(source: Source, id: u16) -> Option<&'static str> {
+pub(super) fn family(source: Source, id: u16, full: bool) -> Option<&'static str> {
     Some(match (source, id) {
         (Source::Process | Source::Fault, _) => {
-            return diagnostic::faults_family(source, id).map(|(name, _)| name)
+            return diagnostic::faults_family(source, id, full).map(|(name, _)| name)
         }
         (Source::Thread, 36) => "cpu.switch",
         (Source::Thread, 50) => "cpu.ready",
@@ -60,7 +60,7 @@ pub(super) fn family(source: Source, id: u16) -> Option<&'static str> {
 }
 
 pub(super) const MAX_HEADERS: usize = 24;
-const TARGET: u32 = 2048;
+const TARGET: u32 = diagnostic::AGGREGATE_TARGET;
 
 #[derive(Default)]
 pub(crate) struct Counts {
@@ -70,8 +70,16 @@ pub(crate) struct Counts {
     latest: u64,
     kinds: std::collections::BTreeMap<&'static str, u32>,
     pub target: bool,
+    pub full_faults: bool,
 }
 impl Counts {
+    pub fn for_scope(full_faults: bool) -> Self {
+        Self {
+            full_faults,
+            ..Self::default()
+        }
+    }
+
     pub fn record(&mut self, h: decode::Header, bytes: &[u8], ring: &mut Ring, span: &Interval) {
         if !span.contains(h.qpc) {
             return;
@@ -87,7 +95,10 @@ impl Counts {
             ring.loss.dropped += 1;
             return;
         }
-        let Some(kind) = h.decode(bytes).and_then(|e| family(e.source, e.id)) else {
+        let Some(kind) = h
+            .decode(bytes)
+            .and_then(|e| family(e.source, e.id, self.full_faults))
+        else {
             ring.loss.rejected += 1;
             return;
         };
@@ -174,7 +185,7 @@ mod tests {
         for p in PROFILES.into_iter().filter(|p| enabled(*p)) {
             for &s in p.sources() {
                 for &id in filter(s, true).1 {
-                    assert!(family(s, id).is_some());
+                    assert!(family(s, id, false).is_some());
                 }
             }
         }
@@ -194,13 +205,34 @@ mod tests {
             &[10, 11, 12, 13, 14, 15, 32, 98, 99]
         );
         for id in [10, 11, 12, 13, 14, 15, 32] {
-            assert!(family(Source::Fault, id).is_some());
+            assert!(family(Source::Fault, id, false).is_some());
         }
         for id in [98, 99] {
-            assert!(family(Source::Fault, id).is_none());
+            assert!(family(Source::Fault, id, false).is_none());
             // The normal timeline decoder continues to accept both opcodes.
             assert!(header(Source::Fault, id, 2, 10).decode(&[0; 24]).is_some());
         }
+    }
+
+    #[test]
+    fn full_scope_counts_both_allocation_versions_only_inside_the_window() {
+        let (mut ring, _, span, _) = fixture(Profile::Faults);
+        let mut counts = Counts::for_scope(true);
+        span.begin.store(10, Ordering::Release);
+        span.end.store(90, Ordering::Release);
+        for id in [98, 99] {
+            for version in [1, 2, 3, 4] {
+                for tick in [9, 11, 91] {
+                    let h = header(Source::Fault, id, version, tick);
+                    counts.record(h, &[0; 24], &mut ring, &span);
+                }
+            }
+        }
+        assert_eq!(counts.total, 8);
+        assert_eq!(counts.decoded, 4);
+        assert_eq!(counts.kinds["memory.virtual_alloc"], 2);
+        assert_eq!(counts.kinds["memory.virtual_free"], 2);
+        assert_eq!(ring.loss.rejected, 4);
     }
 
     #[test]

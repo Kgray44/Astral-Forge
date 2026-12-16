@@ -208,6 +208,10 @@ impl Worker {
         route: WorkerRoute,
     ) -> Result<Self, AttemptFailure> {
         match route {
+            WorkerRoute::FullFaults if p == Profile::Faults => {
+                launch(id, p, token, true).map(Self::Child)
+            }
+            WorkerRoute::FullFaults => Err(at("scope")(Fault::Denied)),
             WorkerRoute::ServiceBatch => {
                 installed_client().map_err(at("protected_client"))?;
                 Scm::start(id).map(Self::Service)
@@ -215,7 +219,7 @@ impl Worker {
             WorkerRoute::Interactive(approval) => start_interactive(
                 approval,
                 installed,
-                || launch(id, p, token).map(Self::Child),
+                || launch(id, p, token, false).map(Self::Child),
                 || Self::review(id, p),
             ),
         }
@@ -314,7 +318,7 @@ unsafe extern "system" fn entry(argc: u32, argv: *mut *mut u16) {
         let (pipe, controller) = Pipe::connect(&address(&arg)?, |pid| check_peer(pid, true))?;
         scm_status(handle, SERVICE_RUNNING, 0)?;
         pipe.write(b"ready")?;
-        serve(Arc::new(pipe), controller).map_err(Into::into)
+        serve(Arc::new(pipe), controller, false).map_err(Into::into)
     });
     let code = match result {
         Ok(Ok(())) => 0,

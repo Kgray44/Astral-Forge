@@ -59,7 +59,7 @@ unsafe extern "system" fn dialog(hwnd: HWND, msg: u32, w: WPARAM, _: LPARAM) -> 
 
 // Standard DLGTEMPLATE followed by DWORD-aligned DLGITEMTEMPLATEs. Coordinates
 // are font-relative dialog units. Cancel is the first tab stop and default.
-fn template(profile: Profile, review: Option<&[Profile]>) -> Vec<u32> {
+fn template(profile: Profile, review: Option<&[Profile]>, full: bool) -> Vec<u32> {
     let faults = review.map_or(profile == Profile::Faults, |list| {
         list.contains(&Profile::Faults)
     });
@@ -106,7 +106,13 @@ fn template(profile: Profile, review: Option<&[Profile]>) -> Vec<u32> {
              Only counts and status return. Stop cancels the remaining requests."
         ),
     };
-    if faults {
+    if full {
+        prompt.push_str(
+            "\r\n\r\nFull Faults includes virtual allocation and free events, page and hard faults, \
+             paging reads, and process and thread context. Up to 100 ms active. \
+             Setup and shutdown events count toward the limit.",
+        );
+    } else if faults {
         prompt.push_str(
             "\r\n\r\nFaults checks page faults, including hard faults, for up to 100 ms active. \
              Includes paging reads and process and thread context. \
@@ -138,15 +144,23 @@ fn template(profile: Profile, review: Option<&[Profile]>) -> Vec<u32> {
         .collect()
 }
 
+pub(super) fn confirm_full(cancel: &Cancellation) -> Result<(), AttemptFailure> {
+    display(template(Profile::Faults, None, true), cancel, MAX_WAIT)
+}
+
 pub(super) fn confirm(profile: Profile, cancel: &Cancellation) -> Result<(), AttemptFailure> {
     show(profile, cancel, MAX_WAIT)
 }
 
 fn show(profile: Profile, cancel: &Cancellation, limit: Duration) -> Result<(), AttemptFailure> {
-    display(template(profile, None), cancel, limit)
+    display(template(profile, None, false), cancel, limit)
 }
 pub(super) fn review(profiles: &[Profile], cancel: &Cancellation) -> Result<(), AttemptFailure> {
-    display(template(profiles[0], Some(profiles)), cancel, MAX_WAIT)
+    display(
+        template(profiles[0], Some(profiles), false),
+        cancel,
+        MAX_WAIT,
+    )
 }
 fn display(data: Vec<u32>, cancel: &Cancellation, limit: Duration) -> Result<(), AttemptFailure> {
     PENDING.with(|slot| {
@@ -187,12 +201,20 @@ mod tests {
     #[test]
     fn disclose_fault_scope_in_single_and_list_reviews_before_approval() {
         let text = |p, list| {
-            let words: Vec<u16> = template(p, list)
+            let words: Vec<u16> = template(p, list, false)
                 .into_iter()
                 .flat_map(|n| [n as u16, (n >> 16) as u16])
                 .collect();
             String::from_utf16_lossy(&words)
         };
+        let full: Vec<u16> = template(Profile::Faults, None, true)
+            .into_iter()
+            .flat_map(|n| [n as u16, (n >> 16) as u16])
+            .collect();
+        let notice = String::from_utf16_lossy(&full);
+        assert!(notice.contains("Full Faults includes virtual allocation and free"));
+        assert!(notice.contains("Continue to Windows"));
+        assert!(!notice.contains("Excludes"));
         let single = text(Profile::Faults, None);
         let batch = text(Profile::Lifecycle, Some(&diagnostic::PROFILES));
         for prompt in [&single, &batch] {

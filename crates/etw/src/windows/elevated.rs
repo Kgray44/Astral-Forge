@@ -395,11 +395,16 @@ fn launch(
     id: &str,
     profile: Profile,
     cancel: &Cancellation,
+    full: bool,
 ) -> Result<OwnedHandle, AttemptFailure> {
     let image = wide(std::env::current_exe().map_err(|_| at("current_exe")(Fault::Dependency))?);
     let args = wide(format!("{VERB} {id}"));
     let verb = wide("runas");
-    confirmation::confirm(profile, cancel)?;
+    if full {
+        confirmation::confirm_full(cancel)?;
+    } else {
+        confirmation::confirm(profile, cancel)?;
+    }
     unsafe {
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
@@ -459,6 +464,7 @@ pub enum ApprovalRoute {
 }
 
 enum WorkerRoute {
+    FullFaults,
     Interactive(ApprovalRoute),
     ServiceBatch,
 }
@@ -489,6 +495,24 @@ pub fn request_with_route<A>(
     )
 }
 
+/// Supervised CLI only. No service lookup or user-selectable provider flags.
+/// As with request_with_route, the caller owns exclusion and post-review T0.
+pub fn request_full_faults<A>(
+    cancel: &Cancellation,
+    admit: impl FnOnce(Config) -> Result<A, Fault>,
+    ready: impl FnOnce() -> Result<(), Fault>,
+) -> Result<Report, AttemptFailure> {
+    request_inner(
+        Profile::Faults,
+        cancel,
+        admit,
+        ready,
+        WorkerRoute::FullFaults,
+    )
+}
+
+const FULL_REQUEST: &[u8] = b"AF-FULL-FAULTS-1";
+
 fn request_inner<A>(
     profile: Profile,
     cancel: &Cancellation,
@@ -504,6 +528,7 @@ fn request_inner<A>(
     let id = nonce().map_err(at("nonce"))?;
     let pipe = Pipe::server(&id).map_err(at("pipe"))?;
     let start = Instant::now();
+    let full = matches!(route, WorkerRoute::FullFaults);
     let process = service::Worker::start(&id, profile, cancel, route)?;
     let mut lease = None;
     let started = (|| {
@@ -516,6 +541,15 @@ fn request_inner<A>(
         cancel.check().map_err(at("before_admission"))?;
         lease = Some(admit(c).map_err(at("admission"))?);
         cancel.check().map_err(at("before_dispatch"))?;
+        if full {
+            if !matches!(process, service::Worker::Child(_)) {
+                return Err(at("scope")(Fault::Denied));
+            }
+            if start.elapsed() > Duration::from_secs(90) {
+                return Err(at("approval_age")(Fault::Timeout));
+            }
+            return pipe.write(FULL_REQUEST).map_err(at("dispatch"));
+        }
         let message = serde_json::to_vec(&profile).map_err(|_| at("profile")(Fault::Invalid))?;
         pipe.write(&message).map_err(at("dispatch"))
     })();
@@ -592,7 +626,9 @@ fn request_inner<A>(
         r.fault = Some(Fault::Cancelled);
     }
     if matches!(process, service::Worker::Child(_)) {
-        r.require_current_filters();
+        r.require_current_filters(full);
+    } else if r.full_faults_v1.is_some() || r.diagnostics.contains_key(diagnostic::FULL_WINDOW) {
+        r.fault = Some(Fault::Invalid);
     }
     if check_conflicts().is_err() {
         r.session_clear = false;
@@ -664,17 +700,27 @@ fn bootstrap(id: &str) -> Result<(), WorkerError> {
     let (pipe, parent) = Pipe::client(&name)?;
     let _outer = gate().map_err(|_| Startup::MachineLease)?;
     pipe.write(b"ready").map_err(|_| Startup::Handshake)?;
-    serve(Arc::new(pipe), parent).map_err(Into::into)
+    serve(Arc::new(pipe), parent, true).map_err(Into::into)
 }
 
-fn serve(pipe: Arc<Pipe>, parent: OwnedHandle) -> Result<(), Fault> {
+fn decode_request(buf: &[u8], same_image: bool) -> Result<(Profile, bool), Fault> {
+    if buf == FULL_REQUEST {
+        return same_image
+            .then_some((Profile::Faults, true))
+            .ok_or(Fault::Denied);
+    }
+    let profile = serde_json::from_slice::<Profile>(buf).map_err(|_| Fault::Invalid)?;
+    Ok((profile, false))
+}
+
+fn serve(pipe: Arc<Pipe>, parent: OwnedHandle, same_image: bool) -> Result<(), Fault> {
     let start = Instant::now();
-    let profile = loop {
+    let (profile, full) = loop {
         if start.elapsed() >= START {
             return Err(Fault::Timeout);
         }
         if let Some(buf) = pipe.poll()? {
-            break serde_json::from_slice::<Profile>(&buf).map_err(|_| Fault::Invalid)?;
+            break decode_request(&buf, same_image)?;
         }
         thread::sleep(STEP);
     };
@@ -700,7 +746,7 @@ fn serve(pipe: Arc<Pipe>, parent: OwnedHandle) -> Result<(), Fault> {
             })
             .map_err(|_| Fault::Exhausted)?;
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            capture(config, &cancel, pipe.clone())
+            capture(config, &cancel, pipe.clone(), full)
         }));
         finished.store(true, Ordering::Release);
         watcher.join().map_err(|_| Fault::Failed)?;
@@ -800,13 +846,18 @@ impl Drop for ProfilePrivilege {
     }
 }
 
-fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
+fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>, full: bool) -> Report {
     let mut report = Report::empty(c.profile);
     if c.profile == Profile::Faults {
-        report.diagnostics.insert(
-            diagnostic::PAGE_FAULTS_WINDOW.into(),
-            diagnostic::FAULTS_WINDOW_US,
-        );
+        let key = if full {
+            report.full_faults_v1 = Some(diagnostic::FullFaults::default());
+            diagnostic::FULL_WINDOW
+        } else {
+            diagnostic::PAGE_FAULTS_WINDOW
+        };
+        report
+            .diagnostics
+            .insert(key.into(), diagnostic::FAULTS_WINDOW_US);
     }
     report.restored = true;
     let run = (|| {
@@ -833,6 +884,7 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
                 &approvals,
             )?;
             p.handle(Request::Initialize, cancel)?;
+            p.full_faults = report.full_faults_v1.take();
             p.signal = Some(Box::new(move || pipe.write(b"active")));
             let res = p.handle(
                 Request::Subscribe {
@@ -841,6 +893,7 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
                 },
                 cancel,
             );
+            report.full_faults_v1 = p.full_faults.take();
             report.diagnostics.extend(p.health().diagnostics.clone());
             if let Some(summary) = p.summary() {
                 report.counts = summary
@@ -895,7 +948,7 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
         }
     }
     report.fault = run.err();
-    report.require_current_filters();
+    report.require_current_filters(full);
     report.session_clear = check_conflicts().is_ok();
     report
 }
@@ -956,7 +1009,7 @@ mod tests {
         }
         for &source in r.profile.sources() {
             for &id in aggregate::filter(source, true).1 {
-                let name = aggregate::family(source, id).unwrap();
+                let name = aggregate::family(source, id, false).unwrap();
                 r.counts.insert(name.into(), u32::MAX);
             }
         }
@@ -980,6 +1033,51 @@ mod tests {
         let parsed: Report = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(parsed.diagnostics, r.diagnostics);
         assert_eq!(parsed.counts, r.counts);
+
+        r.diagnostics.remove(diagnostic::PAGE_FAULTS_WINDOW);
+        r.diagnostics
+            .insert(diagnostic::FULL_WINDOW.into(), u32::MAX);
+        r.full_faults_v1 = Some(diagnostic::FullFaults {
+            baseline: Some(u32::MAX),
+            enable_status: Some(u32::MAX),
+            before_begin: Some(u32::MAX),
+            after_end: Some(u32::MAX),
+            restore_status: Some(u32::MAX),
+            restored: Some(u32::MAX),
+            leave_fault: Some(Fault::Disconnected),
+        });
+        for id in [98, 99] {
+            let name = aggregate::family(Source::Fault, id, true).unwrap();
+            r.counts.insert(name.into(), u32::MAX);
+        }
+        assert_eq!(r.counts.len(), 13);
+        assert_eq!(r.diagnostics.len(), 64);
+        let bytes = serde_json::to_vec(&r).unwrap();
+        assert!(bytes.len() <= LIMIT);
+        let parsed: Report = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(parsed.full_faults_v1, r.full_faults_v1);
+    }
+
+    #[test]
+    fn only_same_image_can_dispatch_the_exact_full_request() {
+        for child in [false, true] {
+            assert_eq!(
+                decode_request(br#""Faults""#, child),
+                Ok((Profile::Faults, false))
+            );
+            for bad in [b"AF-FULL-FAULTS-1 ".as_slice(), br#""AF-FULL-FAULTS-1""#] {
+                assert!(decode_request(bad, child).is_err());
+            }
+        }
+        assert_eq!(decode_request(FULL_REQUEST, false), Err(Fault::Denied));
+        assert_eq!(
+            decode_request(FULL_REQUEST, true),
+            Ok((Profile::Faults, true))
+        );
+        let c = Cancellation::default();
+        c.cancel();
+        let denied = request_full_faults::<()>(&c, |_| panic!(), || panic!()).unwrap_err();
+        assert_eq!(denied.fault, Fault::Cancelled);
     }
 
     #[test]
