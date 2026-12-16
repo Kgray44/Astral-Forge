@@ -416,6 +416,24 @@ function rosette(parent, materials) {
   const hub = vec(0, 0, -0.085);
   const gold = new T.Color(0xdba663),
     tarnish = new T.Color(0x548478);
+  metal.lathe(
+    [
+      [0, 0.121, 0],
+      [0.105, 0.102, 0x77baa7],
+      [0.14, 0.093, 0xe3b567],
+      [0.16, -0.11, 0x614834],
+    ],
+    16,
+    (a, r, z) => vec(cos(a) * r, sin(a) * r, z),
+  );
+  // Two sprung bronze straps lead behind the main stone. Pack the fixed
+  // parts first, then append each socket and its own pair of hinges.
+  for (const side of [-1, 1]) {
+    const bow = vec(-0.88, side * 0.14, -0.18);
+    metal.stem(hub, bow, 0.054, 0.023, gold);
+    metal.stem(bow, vec(-1.98, side * 0.052, -0.16), 0.023, 0.048, tarnish);
+  }
+  const ends = [metal.count()];
   for (const [slot, [x, y]] of leaves.entries()) {
     for (const k of [-1, 1]) {
       const mid = vec(0.56 * x + k * y * 0.38, 0.56 * y - k * x * 0.46, -0.004);
@@ -439,18 +457,11 @@ function rosette(parent, materials) {
         return p;
       },
     );
+    ends.push(metal.count());
   }
-  metal.lathe(
-    [
-      [0, 0.121, 0],
-      [0.105, 0.102, 0x77baa7],
-      [0.14, 0.093, 0xe3b567],
-      [0.16, -0.11, 0x614834],
-    ],
-    16,
-    (a, r, z) => vec(cos(a) * r, sin(a) * r, z),
-  );
-  add(parent, metal.geometry(), materials.bronze);
+  const frame = add(parent, metal.geometry(), materials.bronze);
+  frame.name = "lens spindle";
+  return (count) => frame.geometry.setDrawRange(0, ends[count]);
 }
 
 function satellite(parent, materials, slot, size) {
@@ -538,7 +549,7 @@ function satellite(parent, materials, slot, size) {
 export function inspector(parent, budget, materials) {
   const group = new T.Group();
   parent.add(group);
-  rosette(group, materials);
+  const sockets = rosette(group, materials);
   const size = [256, 384, 448, 512][budget.textures];
   const detail = leaves.map((_, i) => satellite(group, materials, i, size));
   let raised = 0;
@@ -552,7 +563,10 @@ export function inspector(parent, budget, materials) {
     }
     raised = frame.motion ? Math.min(1, raised + frame.dt * 2.1) : 1;
     const t = raised * raised * (3 - 2 * raised);
-    group.position.set(1.394, 2.37 - 0.405 * (1 - t), 1.928 - 0.614 * (1 - t));
+    const count = Math.min(detail.length, data.details.length - start);
+    sockets(count);
+    const height = count === 1 ? 1.98 : 2.37;
+    group.position.set(1.394, height - 0.405 * (1 - t), 1.928 - 0.614 * (1 - t));
     group.rotation.y = -0.164 - 0.458 * (1 - t);
     group.rotation.z = -0.215 * (1 - t);
     group.scale.setScalar(0.776 + 0.224 * t);

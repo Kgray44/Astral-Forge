@@ -324,11 +324,46 @@ def review(args):
         button("Show artifacts").click()
         page.locator('[aria-label="Inspect artifact"]').select_option("busy")
         capture("inspection", 1600)
+        if args.hosted:
+            # A publication must reach accessible readings even if the
+            # software renderer still has the preceding sample on screen.
+            picker = page.get_by_label("Inspect artifact", exact=True)
+            option = picker.locator("option:checked")
+            cpu = page.locator('.ew-sr[aria-label="Current readings"] li').first
+            for value in (30, 41):
+                page.evaluate("n => {window.steady = n}", value)
+                page.wait_for_function(
+                    """value => document.querySelector(
+                        '.ew-sr[aria-label="Current readings"] li'
+                    )?.textContent.includes(' · '+value+' % · Measured')""",
+                    arg=value,
+                )
+                assert str(value) + " %" in cpu.text_content()
+                assert option.text_content().startswith("CPU · Measured")
+                assert "%" not in option.text_content()
+            page.evaluate("delete window.steady")
+            page.evaluate("window.thermal = 'warning'")
+            alert.wait_for()
+            picker.select_option("temp")
+            page.evaluate("window.thermal = 'stale'")
+            page.wait_for_function(
+                """() => document.querySelector(
+                    '.ew-shelf option:checked'
+                )?.textContent.includes("Stale")"""
+            )
+            assert alert.count() == 0 and "°C" not in option.text_content()
+            page.evaluate("window.thermal = null")
+            picker.select_option("busy")
+            print("Instrument identity followed two samples and stale withdrawal")
         page.keyboard.press("Escape")
         button("Archive").click()
         capture("archive", 1400)
         button("River").click()
         capture("waterwheel", 1100)
+        if args.hosted:
+            channel = page.get_by_label("River channel", exact=True)
+            assert channel.input_value() == "busy"
+            assert "%" not in channel.locator("option:checked").text_content()
         button("Unroll register").click()
         capture("river", 1100)
         clasp = page.get_by_role("button", name=re.compile("^Register index"))

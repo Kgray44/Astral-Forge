@@ -24,6 +24,15 @@ const scales = {
   npuMeter: (n: number) => clamp(n / 20),
 };
 
+// The selector follows each publication. A 3D instrument may still be
+// showing the prior sample while its next frame waits on the GPU.
+export function instrumentCaption(r: Relic, onStone: boolean) {
+  const { device } = r.metric;
+  const suffix = device.toLowerCase() === r.label.toLowerCase() ? "" : " · " + device;
+  const value = onStone ? "" : " · " + r.reading;
+  return r.label + value + " · " + r.quality + suffix;
+}
+
 export function hasHistory(id: string) {
   return !id.startsWith("pack:");
 }

@@ -23,7 +23,7 @@ import {
 import { Title } from "motion-kit";
 import type { GraphicsView } from "../../graphics";
 import type { SceneInput, Change } from "../registry";
-import { hasHistory } from "./bindings";
+import { hasHistory, instrumentCaption } from "./bindings";
 import { Stage, Sound, type StageState } from "./Stage";
 import { Quality, Workshop } from "./Workshop";
 import type { Relic } from "./types";
@@ -386,6 +386,7 @@ export function Experience(props: Props) {
               Live water clock{" "}
               <select
                 aria-label="River channel"
+                aria-describedby="ew-clock-reading"
                 value={channel}
                 onChange={(e) => tune(e.target.value)}
               >
@@ -396,10 +397,13 @@ export function Experience(props: Props) {
                 )}
                 {channels.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.label} · {r.reading}
+                    {instrumentCaption(r, r.id === channel)}
                   </option>
                 ))}
               </select>
+              <span className="ew-sr" id="ew-clock-reading">
+                {channels.find((r) => r.id === channel)?.reading}
+              </span>
             </label>
             <button onClick={() => props.unfold(true)}>
               Unroll register <ArrowRight />
@@ -466,7 +470,7 @@ export function Experience(props: Props) {
                   </option>
                   {data.relics.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.label} · {r.reading} · {r.quality} · {r.metric.device}
+                      {instrumentCaption(r, !folio && r.id === device?.id)}
                     </option>
                   ))}
                 </select>

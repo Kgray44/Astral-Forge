@@ -7,6 +7,7 @@ import {
   smooth,
   hasHistory,
   identity,
+  instrumentCaption,
 } from "./universes/emberwild/bindings.ts";
 
 const time = 1785000000000;
@@ -20,6 +21,21 @@ const sample = (
 const target = (metrics, epoch) =>
   bind(metrics, "Live", time, undefined, undefined, epoch);
 const stone = (data, id) => data.relics.find((r) => r.id === id);
+
+test("a selected instrument names one source across different draw and feed rates", () => {
+  const cpu = (n, quality) =>
+    stone(target({ busy: sample(n, "cpu", "%", quality) }), "busy");
+  const old = cpu(30);
+  const next = cpu(41);
+  assert.equal(instrumentCaption(old, true), "CPU · Measured");
+  assert.equal(instrumentCaption(next, true), instrumentCaption(old, true));
+  assert.equal(old.reading, "30.0 %");
+  assert.equal(next.reading, "41.0 %");
+  assert.equal(instrumentCaption(next, false), "CPU · 41.0 % · Measured");
+  assert.equal(instrumentCaption(cpu(41, "Stale"), true), "CPU · Stale");
+  const card = stone(target({ gpu: sample(22, "gpu.2") }), "gpu");
+  assert.equal(instrumentCaption(card, true), "GPU · Measured · gpu.2");
+});
 
 test("Device focus survives DXCore coverage changes but never follows a reused alias", () => {
   const a = {

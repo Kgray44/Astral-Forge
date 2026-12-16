@@ -429,6 +429,10 @@ test("Emberwild relics", async (t) => {
         .getObjectsByProperty("type", "Mesh")
         .filter((m) => m.material.emissiveMap && !m.userData.relicId);
       assert.equal(petals.length, 4);
+      const mount = scene.getObjectByName("lens spindle");
+      const frame = mount.geometry;
+      const full = frame.index.count;
+      assert.equal(frame.drawRange.count, full);
       const words = petals.flatMap((m) => m.material.emissiveMap.image.words);
       assert.ok(words.includes("Core 10") && words.includes("Core 31"));
       assert.ok(words.includes("LP 0,1"));
@@ -447,6 +451,19 @@ test("Emberwild relics", async (t) => {
       update();
       assert.ok(petals[0].material.emissiveMap.image.words.includes("Core 42"));
       assert.equal(petals.filter((m) => m.visible).length, 1);
+      const one = frame.drawRange.count;
+      assert.ok(one > 0 && one < full && one % 3 === 0);
+      const exposed = new T.Box3();
+      for (let i = 0; i < one; i++) {
+        const point = new T.Vector3().fromBufferAttribute(
+          frame.attributes.position,
+          frame.index.getX(i),
+        );
+        exposed.expandByPoint(point);
+      }
+      // The upper rim and the bridge remain. No empty right or lower rim.
+      assert.ok(exposed.max.y > 1 && exposed.min.x < -1.9);
+      assert.ok(exposed.max.x < 0.7 && exposed.min.y > -0.3);
       const temperature = input.data.relics[0].details[4];
       temperature.key = "die";
       temperature.metric.name = "CPU die temperature";
@@ -456,6 +473,13 @@ test("Emberwild relics", async (t) => {
       input.journal = true;
       update();
       assert.ok(petals.every((m) => !m.visible));
+      assert.equal(mount.parent.visible, false);
+      input.journal = false;
+      input.detailPage = 0;
+      update();
+      assert.equal(mount.parent.visible, true);
+      assert.equal(mount.geometry, frame);
+      assert.equal(frame.drawRange.count, full);
       relics.dispose();
     },
   );

@@ -105,7 +105,8 @@ export function carving({ indexed = false, textured = true } = {}) {
     g.computeVertexNormals();
     return g;
   }
-  return { quad, tri, lathe, stem, geometry };
+  const count = () => indices?.length ?? position.length / 3;
+  return { quad, tri, lathe, stem, geometry, count };
 }
 
 export function add(

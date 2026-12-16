@@ -33,7 +33,9 @@ Each instrument has a curved insert, a casting, mineral inclusions and a movable
 
 An explicit Windows core index and matching LP key identify the core and logical processor on a channel lens. A processor group number alone cannot establish shared topology. The journal retains access to additional channels and the underlying numeric precision.
 
-Each channel has a different mineral, hinge depth and inclination. A shared leaf profile shapes both the stone and its folded bronze bezel. Four corners of each bezel reach inward to hold the stone. The petal colors identify the settings and have no quality or severity meaning. All four leaves retain the original 28 sectors, three bands and single shared metal casting.
+Each channel has a different mineral, hinge depth and inclination. A shared leaf profile shapes both the stone and its folded bronze bezel. Four corners of each bezel reach inward to hold the stone. The petal colors identify the settings and have no quality or severity meaning. Two sprung straps connect the spindle to the back of the primary stone. The shared bronze mesh starts with the hub and straps. Each leaf adds its own pair of hinges and a 28-sector, three-band rim. The draw range ends at the last occupied socket on this page. A single lens hangs closer to the centre. An unsupported channel keeps its lens and status. A channel that does not exist gets no empty rim.
+
+While a 3D instrument is selected, the selector names it and shows the current quality. The stone and water clock show the last submitted sample. The accessible readings, timestamped journal and Folio follow the feed independently. This avoids a second number in the selector advancing ahead of the engraving when rendering is capped.
 
 ## Cutting a changed digit
 
