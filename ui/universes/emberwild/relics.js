@@ -1,5 +1,6 @@
 import * as T from "three";
 import { add, carving, cos, finish, granite, sin, vec } from "./relics-mesh.js";
+import { underBranches } from "./relic-shade.js";
 import { createHeart } from "./relics-heart.js";
 import { stands } from "./relics-instruments.js";
 export { sockets } from "./relics-instruments.js";
@@ -171,7 +172,7 @@ export const grove = [
   [4.14, 1.44, 0.42],
   [2.08, 1.22, 1.19],
 ];
-export function createRelics(scene, budget, shade) {
+export function createRelics(scene, budget, shade, canopy) {
   const root = new T.Group(),
     shrine = new T.Group();
   scene.add(root);
@@ -187,12 +188,15 @@ export function createRelics(scene, budget, shade) {
   });
   const materials = {
     grain,
+    dapple: (material) => underBranches(material, canopy),
     lamp: inspectionLight.position,
     paths: toolpaths(),
     rock: finish(grain),
     bronze: finish(grain, true),
     fire,
   };
+  materials.dapple(materials.rock);
+  materials.dapple(materials.bronze);
   shade?.receive(materials.rock);
   const seal = createHeart(shrine, budget, materials);
   const alcoves = apse(root, materials);

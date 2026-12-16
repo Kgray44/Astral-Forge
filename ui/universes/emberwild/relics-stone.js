@@ -9,7 +9,7 @@ import {
   TAU,
   vec,
 } from "./relics-mesh.js";
-import { instrument, foundry } from "./relics-instruments.js";
+import { capstan, instrument, foundry } from "./relics-instruments.js";
 import { chisel } from "./relics-etch.js";
 
 function engraved(
@@ -274,6 +274,8 @@ export function createTablet(parent, budget, materials, slot) {
   const box = new T.Vector4(),
     cut = chisel(label.material, materials.paths);
   const jewel = mineral();
+  materials.dapple(label.material);
+  materials.dapple(jewel);
   const plate = add(group, new T.BufferGeometry(), label.material, true);
   const edge = add(group, new T.BufferGeometry(), materials.bronze, true);
   const ore = add(group, new T.BufferGeometry(), jewel, true);
@@ -295,6 +297,9 @@ export function createTablet(parent, budget, materials, slot) {
     if (shape !== data.family) {
       shape = data.family;
       label.fit(shape);
+      angle = 0;
+      if (shape === "storage") rotor.position.set(capstan.x, 0, capstan.z);
+      else rotor.position.set(0, 0, 0);
       const geometry = instrument(shape, slot, budget.detail);
       parts.forEach((part, i) => {
         part.geometry.dispose();
@@ -352,9 +357,14 @@ export function createTablet(parent, budget, materials, slot) {
         (angle +
           frame.dt * level * intensity * (shape === "cooling" ? 2.8 : 0.54)) %
         TAU;
-    if (shape === "storage" || shape === "battery" || shape === "power")
-      rotor.rotation.y = angle;
-    else rotor.rotation.z = angle;
+    // A vertical spindle also carries the collar below the thermal dial.
+    // Set every axis in case a different instrument now uses this mount.
+    const vertical =
+      shape === "storage" ||
+      shape === "battery" ||
+      shape === "power" ||
+      shape === "thermal";
+    rotor.rotation.set(0, vertical ? angle : 0, vertical ? 0 : angle);
     label.material.roughness =
       (shape === "gpu" ? 0.69 : 0.97) - weather.rain * 0.21;
     label.material.emissiveIntensity = active ? 1.06 : 0.925;
@@ -487,6 +497,7 @@ function satellite(parent, materials, slot, size) {
   const ink = inscription(materials, size, Math.round(size * 0.72), 8 + slot);
   const box = new T.Vector4(),
     cut = chisel(ink.material, materials.paths);
+  materials.dapple(ink.material);
   const stone = add(parent, face, ink.material, true);
   stone.position.set(x, y, 0);
   let previous = "";

@@ -388,6 +388,9 @@ const lithic = new T.Color(0x6f736c);
 export function boulder(detail, random) {
   const geo = new T.IcosahedronGeometry(1, detail);
   const pos = geo.getAttribute("position");
+  // Detail zero supplies one flat normal per face. The original positions
+  // give the shared radial direction even at the lowest gravel tier.
+  const radial = pos.array.slice();
   const colors = [],
     uv = [];
   const point = new T.Vector3();
@@ -408,13 +411,13 @@ export function boulder(detail, random) {
   // Blend the faceted normal with the original ellipsoid. Lower edges
   // stay in the soil and the upper surface catches the broken sky.
   const normals = geo.getAttribute("normal");
-  const radial = normals.array.slice();
+  const facet = new T.Vector3();
   geo.computeVertexNormals();
   for (let i = 0; i < normals.count; i++) {
     point.fromArray(radial, 3 * i);
     point.y *= 1.24;
     point
-      .addScaledVector(new T.Vector3().fromBufferAttribute(normals, i), 0.31)
+      .addScaledVector(facet.fromBufferAttribute(normals, i), 0.31)
       .normalize();
     normals.setXYZ(i, point.x, point.y, point.z);
   }

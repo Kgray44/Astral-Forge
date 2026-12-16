@@ -200,3 +200,11 @@ The Phase 1 adapter records zero sample offset within the batch. That zero
 cannot establish the age of a sensor reading. Preserve the original gap
 flags and fail on missing data, including a stale or absent gauge. The new
 classification applies only to runs containing this evidence.
+
+### Shared lighting and remount checks
+
+At [49d17b9c](https://github.com/Kgray44/Astral-Forge/actions/runs/49760938049) the Windows worker matched all 161 memory samples in the checked range. The single marked boundary coincided with a catalog change. There were 165 saves, no drops and no faults. The maximum observed batch age was 1,129 ms in 312 scheduled observations. Software Balanced used 9.997% process-tree CPU across three windows against 0.108% for the collector. The reference compile median averaged 1.595 ms in Balanced and 1.413 ms alone. The elevated CPU and compilation costs remain open. These measurements precede the lighting and bearing changes.
+
+The [browser journey](../../probe/emberwild_review.py) now holds the disk reading through a change of perspective. Compare the capstan, angled capstan and basalt collar frames. Separately the [component study](../../probe/emberwild_light.mjs) renders public meshes with fixed synthetic inputs under a 1,024-pixel directional shadow map in software. It masks the silhouettes, disables only the 24 instrument casters and restores them. Count exposed matte receiver pixels darkened by at least eight mean RGB levels. Inside the silhouettes, compare with a neutral canopy at a four-level threshold. A separate flat-color depth test measures how much of the storage mounting the stone hides from two angles, in both draw orders. That diagnostic uses replacement colors. Only the lit cast and control frames are saved. This study cannot establish live GPU performance.
+
+For the six hosted Gaming remounts, capture the outgoing canvas listener inventory before and after disposal. Release the debugger group and browser handle before collection. Locators wait for visibility without returning handles. After two collections, count connected document nodes and surviving retired canvas, Emberwild and Astral roots through weak references. Treat these separately from whole-browser counters. Collection is discretionary and these short observations cannot rule out long-term retention or driver leaks.

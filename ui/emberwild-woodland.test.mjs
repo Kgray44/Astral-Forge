@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import {
   Batch,
+  boulder,
   block,
   pier,
   fallenLeaf,
@@ -73,6 +74,30 @@ test("Footings stay on the dry apron and the stream clears the workbench", () =>
         assert.ok(y >= 0 && y < 0.03);
       }
     }
+});
+
+test("water-worn gravel keeps a soft crease between adjoining faces", () => {
+  const rock = boulder(0, seeded(16));
+  try {
+    const { normal, position } = rock.attributes;
+    const seams = new Map();
+    for (let i = 0; i < position.count; i++) {
+      const key = new T.Vector3().fromBufferAttribute(position, i).toArray().join();
+      const n = new T.Vector3().fromBufferAttribute(normal, i);
+      assert.ok(Math.abs(n.length() - 1) < 1e-5);
+      if (!seams.has(key)) seams.set(key, []);
+      seams.get(key).push(n);
+    }
+    assert.equal(seams.size, 12);
+    for (const normals of seams.values()) {
+      assert.equal(normals.length, 5);
+      const cosines = normals.flatMap((a) => normals.map((b) => a.dot(b)));
+      const lowest = Math.min(...cosines);
+      assert.ok(lowest > 0.8 && lowest < 0.999, "minimum dot " + lowest);
+    }
+  } finally {
+    rock.dispose();
+  }
 });
 
 test("Distant slopes stay below the middle canopy at coarse spacing", () => {

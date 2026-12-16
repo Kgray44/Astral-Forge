@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
+import { createWoodland } from "./universes/emberwild/woodland.js";
+import { canopyProjection } from "./universes/emberwild/woodlandSurface.js";
+import { capstan } from "./universes/emberwild/relics-instruments.js";
 import { createRelics } from "./universes/emberwild/relics.js";
 import { createRelicShade } from "./universes/emberwild/relic-shade.js";
 
@@ -78,7 +81,7 @@ const camera = new T.PerspectiveCamera(42, 16 / 9, 0.12, 95);
 camera.position.set(0, 3.25, 10);
 camera.lookAt(0, 2.45, 0);
 camera.updateMatrixWorld();
-function create(tier, shade) {
+function create(tier, shade, canopy) {
   const scene = new T.Scene(),
     ray = new T.Raycaster();
   const input = frame();
@@ -91,6 +94,7 @@ function create(tier, shade) {
       particles: tier,
     },
     shade,
+    canopy,
   );
   function update() {
     relics.update(input);
@@ -114,6 +118,69 @@ test("Emberwild relics", async (t) => {
   t.after(() => {
     if (previous) globalThis.document = previous;
     else delete globalThis.document;
+  });
+  await t.test("the canopy crosses the seal, gems, hinges and engraving", () => {
+    const forestScene = new T.Scene();
+    const shade = createRelicShade();
+    const forest = createWoodland(forestScene, {
+      tier: 1,
+      plants: 1,
+      detail: 1,
+      textures: 1,
+      particles: 0,
+      occlusion: true,
+      water: true,
+      shadows: true,
+    }, null, shade);
+    const { scene, input, relics } = create(1, shade, forest.canopy);
+    try {
+      const ground = forestScene.children.find((mesh) => mesh.material.aoMap);
+      const floor = { ...T.ShaderLib.standard, uniforms: {} };
+      ground.material.onBeforeCompile(floor);
+      const receivers = new Set();
+      scene.traverse(({ material }) => {
+        if (material?.isShaderMaterial || (material?.isMeshStandardMaterial && material.map))
+          receivers.add(material);
+      });
+      let gems = 0, faces = 0, rock = 0, bronze = 0;
+      for (const material of receivers) {
+        const shader = material.isShaderMaterial
+          ? { vertexShader: material.vertexShader,
+              fragmentShader: material.fragmentShader, uniforms: {} }
+          : { ...T.ShaderLib.standard, uniforms: {} };
+        material.onBeforeCompile(shader);
+        const u = shader.uniforms;
+        assert.equal(u.leafCover.value, ground.material.map);
+        assert.equal(u.groveSun, floor.uniforms.groveSun);
+        assert.equal(u.skyDay, floor.uniforms.day);
+        assert.equal(u.skyRain, floor.uniforms.rain);
+        assert.ok(shader.vertexShader.includes(canopyProjection));
+        assert.match(shader.vertexShader, /leafUv = canopyUv\(/);
+        assert.equal(shader.fragmentShader.split("texture2D(leafCover,").length, 2);
+        if (material.isShaderMaterial) {
+          assert.match(shader.fragmentShader, /getShadowMask\(\) \* .*clearingLight/);
+          gems++;
+        } else {
+          assert.match(shader.fragmentShader, /reflectedLight.directSpecular \*=/);
+          if (u.toolpaths) {
+            assert.match(shader.fragmentShader, /float pathTime/);
+            faces++;
+          } else if (u.shadeStones) rock++;
+          else if (shader.fragmentShader.includes("fileMarks")) bronze++;
+        }
+      }
+      assert.deepEqual([gems, faces, rock, bronze], [9, 12, 1, 1]);
+      for (const west of [0, 1]) {
+        input.weather.west = west;
+        input.weather.rain = west;
+        forest.update(input);
+        assert.equal(forest.canopy.groveSun.value.x, west * 18 - 9);
+        assert.equal(forest.canopy.skyRain.value, west);
+      }
+    } finally {
+      relics.dispose();
+      forest.dispose();
+    }
   });
   await t.test(
     "stone shade follows physical mountings and clears on a route change",
@@ -661,6 +728,61 @@ test("Emberwild relics", async (t) => {
       relics.dispose();
     },
   );
+  await t.test("storage and thermal mechanisms never cross the number", () => {
+    const { scene, input, update, relics } = create(1);
+    const row = input.data.relics[3];
+    const plate = scene.getObjectByName("storage inlay");
+    const mechanism = scene.getObjectByName("storage mechanism");
+    const origin = new T.Vector3(), point = new T.Vector3();
+    const ray = new T.Raycaster();
+    let samples = 0;
+    function check(near) {
+      for (const side of [-1, 0, 1]) {
+        if (near) origin.set(side * 0.494, 2.37 + side * 0.16, 6.94);
+        else origin.set(side * 0.95, 3.25 + side * 0.32, 10);
+        for (const x of [-0.55, 0, 0.55]) {
+          for (const y of [-0.08, 0.07, 0.17]) {
+            point.set(x, y, 0.23).applyMatrix4(plate.matrixWorld);
+            ray.set(origin, point.sub(origin).normalize());
+            const [hit] = ray.intersectObjects(plate.parent.children, false);
+            assert.ok(hit?.object === plate, row.family + " covered at " + [x, y, side]);
+            samples++;
+          }
+        }
+      }
+    }
+    input.intensity = row.level = 1;
+    for (const family of ["storage", "thermal"]) {
+      row.family = family;
+      input.motion = true;
+      input.dt = Math.PI / (12 * 0.54);
+      for (let step = 1; step <= 24; step++) {
+        update();
+        assert.equal(mechanism.rotation.z, 0);
+        assert.equal(mechanism.position.x, family === "storage" ? capstan.x : 0);
+        check(false);
+        if (step !== 12) continue;
+        assert.ok(Math.abs(mechanism.rotation.y - Math.PI) < 1e-6);
+        input.selected = row.id;
+        for (let j = 0; j < 3; j++) {
+          update();
+          check(true);
+          assert.ok(Math.abs(mechanism.rotation.y - Math.PI) < 1e-6);
+        }
+        input.selected = "";
+        input.motion = false;
+        update();
+        input.motion = true;
+      }
+    }
+    row.family = "cpu";
+    update();
+    assert.equal(mechanism.rotation.y, 0);
+    assert.equal(mechanism.position.length(), 0);
+    assert.ok(mechanism.rotation.z > 0);
+    assert.equal(samples, 1458);
+    relics.dispose();
+  });
   await t.test(
     "distinct craftwork occupies multiple depths and returning restores its mount",
     () => {

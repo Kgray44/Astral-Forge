@@ -349,8 +349,10 @@ export function mineral() {
         float pulse = .88 + .12 * sin(8. * q.y - .8 * time);
         c += dye * charged * (.16 + .44 * vein * pulse);
         c += sqrt(dye) * vein * (.086 + .145 * direct);
+        // The sky boundary stays level in the world as the viewer tilts.
+        float elevation = dot(reflection, viewMatrix[1].xyz);
         vec3 canopy = mix(vec3(.045,.063,.042), vec3(.42,.58,.65),
-                          smoothstep(.1, .79, reflection.y));
+                          smoothstep(.1, .79, elevation));
         c = mix(c, canopy * (bounce + direct), rim);
         c += vec3(.79, .73, .54) * flash * direct;
         gl_FragColor = vec4(c,1.);

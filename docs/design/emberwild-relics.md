@@ -18,7 +18,7 @@ Erosion crosses the broken rings and their bindings. Uneven chips interrupt the 
 | GPU | Emerald splinters rise from broken obsidian. A matching temperature stone on the current shelf warms only its own adapter's inclusions. |
 | Integrated graphics | A hammered crescent cradles three moonstones. Its outer rim turns with activity. |
 | Memory | An amethyst fan opens above a tapered seat. The lit region spreads outward with occupancy. |
-| Storage | A capstan carries bronze teeth on split layers of slate. |
+| Storage | Two bronze hoops bind the outer slate layers. A fluted drum turns in a pair of bearings on the right edge. |
 | Network | A blue-green tuning fork flanks the central inscription. Cyan points travel from the Heart toward a receiving or reading instrument. Gold points return from a writing or transmitting instrument. |
 | Battery and power | Amber lanterns have fluted eaves and a pointed drop. Only measured signed pack rates can add directional flow. |
 | Thermal | Broken basalt vents and a brass collar surround a mineral fire. |
@@ -52,6 +52,10 @@ Unchanged digits, separators and units remain steady. First samples, changed dev
 ### Shadow and depth
 
 Each stone face, casting and crystal is an opaque depth-tested mesh. A channel lens or vine in front of it can hide the surface. The inscription travels in the face UV coordinates and receives the same perspective division as the mineral bed. The type has a bounded light contribution so a dark canopy does not hide a reading. The material outside the cut responds to incident lighting, grazing angle, moisture and mineral grain. The shaft sits in two bearings and the stones close at their own sockets.
+
+The storage drum turns about its own spindle. Turning the entire compressed hoop about the origin used to bring its back edge through the reading. The thermal collar turns about a vertical axle under the number. A family change resets the displaced pivot and both rotation axes. The geometry fixture aims 1,458 rays at nine points on the two writing surfaces from three directions through a revolution and a half-turn inspection hold.
+
+A sample of the same woodland texture used by the soil and water follows each moving point up to the canopy. Daylight at the casting, bezel, seed, mineral and incised stone varies from cool shade to warmer openings. Dusk and rain reduce the pattern. The reflected terms receive a stronger tint in direct light than in indirect light. The luminous numeral guide, cutter, crystal charge and warnings keep their own intensity. The simplified horizon on each mineral uses the world's vertical even when the viewer tilts. The change costs one filtered texture lookup on these surfaces, with no new draw, light or texture.
 
 With shadows enabled on hardware, face, casting, crystal, stand and chipped masonry enter the directional shadow pass. Compared with 4564538 the eight castings, eight crystals, floating fragments and stand hardware can add up to eighteen caster draws per shadow refresh. The crystal shaders receive the same filtered shadow as the housings. Rapid movement may outrun the periodic directional refresh.
 

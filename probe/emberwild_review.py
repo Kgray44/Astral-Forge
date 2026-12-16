@@ -65,6 +65,64 @@ window.__TAURI_INTERNALS__={invoke:async (cmd,arg)=>{
 """
 
 
+def lighting_study(browser, out):
+    # Public source modules and a fixed synthetic frame. This second page
+    # has no IPC shim, desktop connection, recording or outside routes.
+    origin = "https://mesh.invalid"
+    modules = {
+        "/three.module.js": Path("node_modules/three/build/three.module.js"),
+        "/three.core.js": Path("node_modules/three/build/three.core.js"),
+        "/probe/emberwild_light.mjs": Path("probe/emberwild_light.mjs"),
+    }
+    for name in ("relics", "relics-stone", "relics-heart", "relics-etch",
+                 "relics-instruments", "relics-mesh", "relic-shade", "woodlandSurface"):
+        path = Path("ui/universes/emberwild") / (name + ".js")
+        modules["/" + path.as_posix()] = path
+    failures = []
+
+    def serve(route):
+        url = route.request.url
+        if url == origin + "/":
+            return route.fulfill(
+                content_type="text/html",
+                body='<meta charset="utf-8"><script type="importmap">'
+                     '{"imports":{"three":"/three.module.js"}}</script>',
+            )
+        if url.startswith(origin + "/") and url[len(origin):] in modules:
+            return route.fulfill(content_type="text/javascript", path=modules[url[len(origin):]])
+        if not url.endswith("/favicon.ico"):
+            failures.append("Unexpected route")
+        route.abort()
+
+    context = browser.new_context(offline=True, service_workers="block")
+    try:
+        context.route("**/*", serve)
+        stage = context.new_page()
+        stage.on("pageerror", lambda exc: failures.append(str(exc)))
+        stage.goto(origin + "/", timeout=10000)
+        study = stage.evaluate("""async () => {
+            const {study} = await import("/probe/emberwild_light.mjs");
+            return study();
+        }""")
+        assert not failures, failures
+    finally:
+        context.close()
+    row = study["result"]
+    print("WOODLAND_LIGHT", json.dumps(row, allow_nan=False), flush=True)
+    assert row["casters"] == 24 and row["map"] == 1024 and row["errors"] == 0
+    assert row["dark"] > 100 and row["light"] < row["dark"] * .1
+    assert row["mismatch"] == 0 and row["dapple"] > 100
+    assert len(row["angles"]) == 2
+    for angle in row["angles"]:
+        assert min(angle["hidden"], angle["visible"]) > 20
+        assert angle["conflicts"] <= 2
+    for name in ("cast", "control"):
+        image = base64.b64decode(study[name], validate=True)
+        assert image.startswith(b"\x89PNG") and len(image) < 2 * 1024**2
+        with (out / ("synthetic-shadow-" + name + ".png")).open("xb") as stream:
+            stream.write(image)
+
+
 def review(args):
     out = args.folder
     if args.hosted:
@@ -117,7 +175,7 @@ def review(args):
         )
         start = time.monotonic()
         page.goto(Path("dist/native/index.html").resolve().as_uri())
-        page.wait_for_selector(".status .on")
+        page.locator(".status .on").first.wait_for(state="visible")
 
         def capture(name, delay=260):
             page.wait_for_timeout(delay)
@@ -184,7 +242,7 @@ def review(args):
             page.locator('[data-universe-option="' + universe + '"]').click()
 
         def rendered():
-            page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
+            page.locator(".ew-canvas canvas[data-frame],.ew-failure").first.wait_for(state="visible")
             enable = page.locator("[data-enable-software]")
             if args.hosted and enable.count():
                 assert page.locator(".ew-index button").count()
@@ -192,7 +250,7 @@ def review(args):
                     capture("software-default")
                 enable.click()
                 enable.wait_for(state="detached")
-                page.wait_for_selector(".ew-canvas canvas[data-frame],.ew-failure")
+                page.locator(".ew-canvas canvas[data-frame],.ew-failure").first.wait_for(state="visible")
             if page.locator(".ew-failure").count():
                 capture("failure")
                 raise AssertionError(page.locator(".ew-failure").inner_text())
@@ -213,11 +271,11 @@ def review(args):
             page.mouse.move(*origin)
             page.mouse.down()
             page.mouse.move(origin[0] + area["width"] * .26, origin[1] + 112, steps=5)
-            page.wait_for_selector('.ew-canvas canvas[data-view="glance"]')
+            page.locator('.ew-canvas canvas[data-view="glance"]').first.wait_for(state="visible")
             capture("glance", 810)
             page.mouse.move(*origin)
             page.mouse.up()
-            page.wait_for_selector('.ew-canvas canvas:not([data-view])')
+            page.locator('.ew-canvas canvas:not([data-view])').first.wait_for(state="visible")
             assert not page.get_by_label("Inspect artifact").input_value()
         button("Presentation universe").click()
         capture("wild-gallery")
@@ -265,7 +323,7 @@ def review(args):
             host = page.locator(".native")
             publication = host.get_attribute("data-publication")
             page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
-            page.wait_for_selector('[data-lifecycle="suspended"]')
+            page.locator('[data-lifecycle="suspended"]').first.wait_for(state="visible")
             page.evaluate("""() => {
                 for (let i=0;i<3;i++) dispatchEvent(new Event("forge-restore"));
                 held[0]();
@@ -276,15 +334,15 @@ def review(args):
             assert host.get_attribute("data-visible") == "false"
             assert page.locator('[data-lifecycle="suspended"]').count() == 1
             page.evaluate("() => {held[1]();endHold()}")
-            page.wait_for_selector('.native[data-visible="true"] .status .on')
-            page.wait_for_selector('[data-lifecycle="running"]')
+            page.locator('.native[data-visible="true"] .status .on').first.wait_for(state="visible")
+            page.locator('[data-lifecycle="running"]').first.wait_for(state="visible")
             assert int(host.get_attribute("data-publication")) > int(publication)
             print("Restore rejected the retired response and resumed on a new publication", flush=True)
             page.evaluate("window.dispatchEvent(new Event('forge-blur'))")
-            page.wait_for_selector('[data-lifecycle="on demand"]')
+            page.locator('[data-lifecycle="on demand"]').first.wait_for(state="visible")
             assert page.locator('.native[data-visible="true"] .status .on').count()
             page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
-            page.wait_for_selector('[data-lifecycle="running"]')
+            page.locator('[data-lifecycle="running"]').first.wait_for(state="visible")
             # The source label must agree with the engraving. Wait for the
             # following submitted frame as well as the accessible projection.
             def signal(state, reading):
@@ -351,9 +409,26 @@ def review(args):
                 assert option.text_content().startswith("CPU · Measured")
                 assert "%" not in option.text_content()
             page.evaluate("delete window.steady")
+            # The offset drum used to rotate through the disk reading.
+            # Hold the mounted artifact and move only the viewpoint.
+            picker.select_option("read")
+            capture("capstan", 1700)
+            if scene.get_attribute("data-lifecycle") == "running":
+                area = scene.bounding_box()
+                origin = (area["x"] + area["width"] * .31, area["y"] + area["height"] * .48)
+                page.mouse.move(*origin)
+                page.mouse.down()
+                page.mouse.move(origin[0] + area["width"] * .26, origin[1] - 108, steps=5)
+                scene_check = page.locator('.ew-canvas canvas[data-view="glance"]')
+                scene_check.wait_for()
+                capture("capstan-glance", 860)
+                page.mouse.up()
+                scene_check.wait_for(state="detached")
+                assert picker.input_value() == "read"
             page.evaluate("window.thermal = 'warning'")
             alert.wait_for()
             picker.select_option("temp")
+            capture("basalt-collar", 1600)
             page.evaluate("window.thermal = 'stale'")
             page.wait_for_function(
                 """() => document.querySelector(
@@ -420,9 +495,9 @@ def review(args):
             selected = scrub.input_value()
             assert int(selected) < int(scrub.get_attribute("max"))
             page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
-            page.wait_for_selector('[data-lifecycle="suspended"]')
+            page.locator('[data-lifecycle="suspended"]').first.wait_for(state="visible")
             page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
-            page.wait_for_selector('[data-lifecycle="running"]')
+            page.locator('[data-lifecycle="running"]').first.wait_for(state="visible")
             assert scrub.input_value() == selected
             assert "percentage points" in page.locator(".ew-reference strong").inner_text()
         page.get_by_label("Time range").select_option("120000")
@@ -447,7 +522,7 @@ def review(args):
             sound.uncheck()
         button("Sanctuary").click()
         page.emulate_media(reduced_motion="reduce")
-        page.wait_for_selector('[data-lifecycle="on demand"]')
+        page.locator('[data-lifecycle="on demand"]').first.wait_for(state="visible")
         capture("still")
         for name, hour, season, rain in [
             ("midday", "Midday", "Green", False),
@@ -499,7 +574,7 @@ def review(args):
 
                 depth("End")
                 picker.select_option("busy")
-                page.wait_for_selector('.ew-canvas canvas[data-optics="study"]')
+                page.locator('.ew-canvas canvas[data-optics="study"]').first.wait_for(state="visible")
                 capture("focus-study", 650)
                 assert picker.input_value() == "busy"
                 focused = target.screenshot()
@@ -533,20 +608,20 @@ def review(args):
                 assert edges[1]["stone"] > 0.85 * edges[0]["stone"] > 0
                 assert 0 < edges[1]["woods"] < edges[0]["woods"]
                 page.evaluate("window.dispatchEvent(new Event('forge-blur'))")
-                page.wait_for_selector('.ew-canvas canvas[data-optics="direct"]')
+                page.locator('.ew-canvas canvas[data-optics="direct"]').first.wait_for(state="visible")
                 assert picker.input_value() == "busy"
                 assert page.locator(".native").get_attribute("data-visible") == "true"
                 page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
-                page.wait_for_selector('.ew-canvas canvas[data-optics="study"]')
+                page.locator('.ew-canvas canvas[data-optics="study"]').first.wait_for(state="visible")
                 print("Visible blur released the lens and focus restored it", flush=True)
                 page.keyboard.press("Escape")
-                page.wait_for_selector('.ew-canvas canvas[data-optics="direct"]')
+                page.locator('.ew-canvas canvas[data-optics="direct"]').first.wait_for(state="visible")
                 depth("Home")
                 page.evaluate("delete window.steady")
         page.reload()
         try:
-            page.wait_for_selector('.native[data-universe="emberwild"][data-profile="Gaming"]')
-            page.wait_for_selector(".status .on")
+            page.locator('.native[data-universe="emberwild"][data-profile="Gaming"]').first.wait_for(state="visible")
+            page.locator(".status .on").first.wait_for(state="visible")
             rendered()
         except Exception:
             if args.hosted:
@@ -578,7 +653,7 @@ def review(args):
             # The Workshop doesn't display CPU or GPU dials. Publications
             # continue in Gaming while the bench remains fixed.
             button("Workshop").click()
-            page.wait_for_selector('.native[data-manuscript="bench"]')
+            page.locator('.native[data-manuscript="bench"]').first.wait_for(state="visible")
             page.wait_for_function("n => window.seq >= n + 2", arg=page.evaluate("window.seq"))
             before = int(page.locator(".native").get_attribute("data-publication"))
             held = canvas.get_attribute("data-frame")
@@ -631,7 +706,7 @@ def review(args):
             };
             dispatchEvent(new Event("forge-suspend"));
         }""")
-        page.wait_for_selector('[data-lifecycle="suspended"]', timeout=3000)
+        page.locator('[data-lifecycle="suspended"]').first.wait_for(state="visible", timeout=3000)
         shell = page.locator(".native")
         seq = int(shell.get_attribute("data-publication"))
         canvas = page.locator(".ew-canvas canvas")
@@ -642,35 +717,69 @@ def review(args):
         assert int(shell.get_attribute("data-publication")) == seq
         assert shell.get_attribute("data-visible") == "false"
         page.evaluate("() => {stopHold(); dispatchEvent(new Event('forge-restore'))}")
-        page.wait_for_selector('[data-lifecycle="on demand"]')
+        page.locator('[data-lifecycle="on demand"]').first.wait_for(state="visible")
         assert int(shell.get_attribute("data-publication")) > seq
         page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
-        page.wait_for_selector('[data-lifecycle="suspended"]')
+        page.locator('[data-lifecycle="suspended"]').first.wait_for(state="visible")
         page.evaluate("""() => {
             window.minimized=false;
             document.dispatchEvent(new Event("visibilitychange"));
         }""")
-        page.wait_for_selector('[data-lifecycle="on demand"]')
+        page.locator('[data-lifecycle="on demand"]').first.wait_for(state="visible")
         # If the native restore notification is lost altogether, only a
         # newly requested, non-minimized snapshot may bring the view back.
         page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
-        page.wait_for_selector('[data-lifecycle="suspended"]')
+        page.locator('[data-lifecycle="suspended"]').first.wait_for(state="visible")
         seq = int(shell.get_attribute("data-publication"))
         page.evaluate("window.minimized=false")
-        page.wait_for_selector('[data-lifecycle="on demand"]')
+        page.locator('[data-lifecycle="on demand"]').first.wait_for(state="visible")
         assert int(shell.get_attribute("data-publication")) > seq
         assert shell.get_attribute("data-visible") == "true"
         print("Minimized failure, held reply and missed restore checks passed", flush=True)
         # Only the disposable browser fixture collects post-GC observations.
         # Release Playwright handles too, or the test retains the old canvases.
         profiler = ctx.new_cdp_session(page) if args.hosted else None
+        if profiler:
+            page.evaluate("""() => {
+                window.retiredViews = {canvas: [], grove: [], astral: []};
+            }""")
+
+        def listeners(node):
+            found = profiler.send("DOMDebugger.getEventListeners", dict(
+                objectId=node, depth=1,
+            ))["listeners"]
+            return sorted(entry["type"] for entry in found)
+
         for cycle in range(1, 7 if args.hosted else 4):
             old = page.locator(".ew-canvas canvas").element_handle()
-            select("astral")
-            assert old.evaluate(
-                "el=>!el.isConnected && el.dataset.lifecycle==='released'"
-            )
-            old.dispose()
+            group = "woodland-canvas"
+            try:
+                if profiler:
+                    node = profiler.send("Runtime.evaluate", dict(
+                        expression="""(() => {
+                            const el = document.querySelector('.ew-canvas canvas');
+                            retiredViews.canvas.push(new WeakRef(el));
+                            retiredViews.grove.push(new WeakRef(el.closest('.ew-view')));
+                            return el;
+                        })()""",
+                        objectGroup=group,
+                    ))["result"]["objectId"]
+                    live = listeners(node)
+                    assert "pointermove" in live and "webglcontextlost" in live, live
+                select("astral")
+                assert old.evaluate(
+                    "el=>!el.isConnected && el.dataset.lifecycle==='released'"
+                )
+                if profiler:
+                    retired = listeners(node)
+                    assert not retired, retired
+                    page.locator(".native .camera").first.evaluate("""el => {
+                        retiredViews.astral.push(new WeakRef(el));
+                    }""")
+            finally:
+                old.dispose()
+                if profiler:
+                    profiler.send("Runtime.releaseObjectGroup", dict(objectGroup=group))
             assert page.locator(".ew-canvas canvas").count() == 0
             select("emberwild")
             rendered()
@@ -684,6 +793,22 @@ def review(args):
                 profiler.send("HeapProfiler.collectGarbage")
                 counters = profiler.send("Memory.getDOMCounters")
                 heap = profiler.send("Runtime.getHeapUsage")
+                scoped = page.evaluate("""() => {
+                    const counts = {};
+                    for (const [name, refs] of Object.entries(retiredViews)) {
+                        const nodes = refs.map(r => r.deref()).filter(Boolean);
+                        counts[name] = nodes.filter(n => !n.isConnected).length;
+                        if (nodes.some(n => n.isConnected)) throw Error("Retired view reattached");
+                    }
+                    const walker = document.createTreeWalker(document, NodeFilter.SHOW_ALL);
+                    let connected = 1;
+                    while (walker.nextNode()) connected++;
+                    return {connected, detached: counts};
+                }""")
+                print("WOODLAND_ROOTS", json.dumps(dict(
+                    cycle=cycle, activeHandlers=len(live), retiredHandlers=len(retired),
+                    **scoped,
+                )), flush=True)
                 print(
                     "WOODLAND_RETENTION",
                     json.dumps(dict(cycle=cycle, **counters, **heap), allow_nan=False),
@@ -694,7 +819,7 @@ def review(args):
         page.locator(".ew-canvas canvas").evaluate(
             "el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
         )
-        page.wait_for_selector(".ew-failure")
+        page.locator(".ew-failure").first.wait_for(state="visible")
         assert page.locator(".ew-index button").count()
         capture("fallback")
         if args.hosted:
@@ -721,7 +846,7 @@ def review(args):
             page.set_viewport_size(size)
         else:
             button("Retry woodland").click()
-        page.wait_for_selector(".ew-canvas canvas[data-frame]")
+        page.locator(".ew-canvas canvas[data-frame]").first.wait_for(state="visible")
         button("Folio").click()
         capture("folio")
         assert not page.locator(".ew-canvas").count()
@@ -737,6 +862,8 @@ def review(args):
         page.locator(".ew-ledger").scroll_into_view_if_needed()
         capture("large-type")
         ctx.close()
+        if args.hosted:
+            lighting_study(browser, out)
         browser.close()
         assert not errors, errors
 

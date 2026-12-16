@@ -498,6 +498,7 @@ export function createHeart(root, budget, materials) {
   inner.rotation.set(-0.22, 0.61, -0.11);
   const crown = carving();
   const resin = amber(materials.grain);
+  materials.dapple(resin);
   // Curved tendrils clasp the flanks. Vary their lengths on the two sides
   // and follow the convex surface instead of passing through the seed.
   for (const side of [-1, 1]) {

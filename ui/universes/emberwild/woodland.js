@@ -1313,6 +1313,14 @@ export function createWoodland(scene, budget, scans, shade) {
     contact;
   return {
     view,
+    // The forest owns this texture. Lend its exact sun vector, weather
+    // and opening to the metalwork and stones without copying a map.
+    canopy: {
+      leafCover: { value: grain },
+      groveSun: uniforms.groveSun,
+      skyDay: uniforms.day,
+      skyRain: uniforms.rain,
+    },
     get particles() {
       return active;
     },

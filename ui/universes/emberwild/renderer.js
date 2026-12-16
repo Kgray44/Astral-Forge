@@ -483,7 +483,7 @@ export function mount(canvas, input, budget, report, fail) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (stopped) return;
     }
-    relics = createRelics(scene, budget, shade);
+    relics = createRelics(scene, budget, shade, forest.canopy);
     landmarks = createLandmarks(scene);
     observer = new ResizeObserver(invalidate);
     observer.observe(canvas);

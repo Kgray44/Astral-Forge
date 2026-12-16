@@ -57,6 +57,9 @@ function branch(mesh, a, elbow, b, r, tint) {
   mesh.stem(elbow, b, r * 0.8, r * 0.24, tint);
 }
 
+// Line up the journals cast into the slate with the local axis of the drum.
+export const capstan = { x: 1.021, z: -0.115 };
+
 export function instrument(family, slot, detail) {
   const [stone, tint, gem, w, h] = foundry[family];
   const base = new T.Color(stone),
@@ -285,7 +288,9 @@ export function instrument(family, slot, detail) {
     }
     band(rotor, 0.802, 0.04, -0.176, gold, polar, n / 2 - 4, 3.67, 2);
   } else if (family === "storage") {
-    // A capstan in a stack of split slate with offset bronze teeth.
+    // Shrink-fit the hoops to the slate. Turning the flattened assembly
+    // about the dial would bring the back of a hoop through the lettering.
+    const slab = (a, r, y) => vec(cos(a) * r, y, capstan.z - sin(a) * r * 0.233);
     for (let i = 0; i < 5; i++) {
       const y = i * 0.212 - 0.461,
         r = 0.891 + 0.108 * sin(i * 2.29);
@@ -298,18 +303,50 @@ export function instrument(family, slot, detail) {
           [0, y - 0.082, 0x303631],
         ],
         n / 2,
-        (a, rad, v) => vec(cos(a) * rad, v, -0.115 - sin(a) * rad * 0.233),
+        slab,
       );
-      if (i % 2 === 0)
-        band(
-          rotor,
-          r,
-          0.046,
-          y,
-          gold,
-          (a, rad, v) => vec(rad * cos(a), v, -0.37 - 0.314 * sin(a) * rad),
-          n / 2,
+      if (i === 0 || i === 4)
+        band(cast, r + 0.024, 0.046, y, gold, slab, n / 2);
+      if (i === 1 || i === 3) {
+        const bearing = vec(capstan.x, y, capstan.z);
+        cast.stem(vec(0.81, y, capstan.z), bearing, 0.061, 0.052, bronze, 6);
+        cast.stem(
+          bearing.clone().add(vec(0, -0.049, 0)),
+          bearing.clone().add(vec(0, 0.049, 0)),
+          0.071,
+          0.062,
+          oxide,
+          8,
+          0.012,
         );
+      }
+    }
+    // A short rigid windlass turns between the two bearings. Its teeth
+    // and worn bright edge stay at a fixed distance from the spindle.
+    rotor.lathe(
+      [
+        [0.031, 0.16, 0],
+        [0.031, 0.087, bronze],
+        [0.072, 0.073, gold],
+        [0.055, 0.033, lip],
+        [0.055, -0.11, oxide],
+        [0.074, -0.15, bronze],
+        [0.03, -0.172, gold],
+        [0.03, -0.24, bronze],
+      ],
+      10,
+      upright,
+    );
+    for (let j = 0; j < 7; j++) {
+      const a = (j * TAU) / 7;
+      rotor.stem(
+        upright(a, 0.055, -0.127),
+        upright(a, 0.055, 0.048),
+        0.016,
+        0.011,
+        j % 2 ? gold : lip,
+        4,
+      );
     }
     for (const k of [-1, 1]) {
       cast.stem(
@@ -488,7 +525,7 @@ export function instrument(family, slot, detail) {
         0.065,
       );
     }
-    band(rotor, 0.66, 0.067, -0.472, lip, upright, n / 2);
+    band(rotor, 0.66, 0.067, -0.609, lip, upright, n / 2);
     for (const s of [-1, 1]) {
       branch(
         cast,

@@ -1,4 +1,59 @@
 import * as T from "three";
+import { canopyProjection } from "./woodlandSurface.js";
+
+// Project the actual mounting onto the opening also used by soil and water.
+// The projection is affine below the canopy. Interpolate it across the face
+// so a camera move needs no per-fragment world position reconstruction.
+export function underBranches(material, canopy) {
+  if (!canopy) return;
+  const prepare = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  const crystal = material.isShaderMaterial;
+  material.customProgramCacheKey = () => key + "/sunbreak";
+  material.onBeforeCompile = function (shader, renderer) {
+    prepare.call(this, shader, renderer);
+    Object.assign(shader.uniforms, canopy);
+    const anchor = crystal ? "#include <shadowmap_vertex>" : "#include <project_vertex>";
+    const world = crystal
+      ? "worldPosition.xyz"
+      : "(modelMatrix * vec4(transformed, 1.)).xyz";
+    shader.vertexShader =
+      "varying vec2 leafUv;\nuniform vec3 groveSun;\n" +
+      canopyProjection +
+      shader.vertexShader.replace(
+        anchor,
+        anchor + "\nleafUv = canopyUv(" + world + ", groveSun);",
+      );
+    const sky = `
+      varying vec2 leafUv;
+      uniform sampler2D leafCover;
+      uniform float skyDay, skyRain;
+      float clearingLight() {
+        vec2 veil = texture2D(leafCover, leafUv).rg;
+        float gap = smoothstep(.37,.714,dot(veil,vec2(.62,.38)));
+        return (gap - .59) * skyDay * (1. - .82 * skyRain);
+      }
+    `;
+    // Let transmitted sunlight and glints vary across the inclusions. Keep
+    // the internal glow, reading guide and moving cut independent of shade.
+    shader.fragmentShader = sky + (crystal
+      ? shader.fragmentShader.replace(
+          "getShadowMask()",
+          "(getShadowMask() * (1. + .78 * clearingLight()))",
+        )
+      : shader.fragmentShader.replace(
+          "#include <lights_fragment_end>",
+          `
+          #include <lights_fragment_end>
+          vec3 mottling = clearingLight() * vec3(.78,.57,.36);
+          reflectedLight.directDiffuse *= 1. + mottling;
+          reflectedLight.directSpecular *= 1. + mottling;
+          reflectedLight.indirectDiffuse *= 1. + .31 * mottling;
+          reflectedLight.indirectSpecular *= 1. + .31 * mottling;
+        `,
+        ));
+  };
+}
 
 // A filtered shadow map handles direct sun. For the much broader opening
 // in the canopy, approximate each casting by an occluding disc. Evaluate
