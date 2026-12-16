@@ -46,7 +46,15 @@ def describe(events, renderer, gpu):
         who = "renderer" if e["pid"] == renderer else "gpu" if e["pid"] == gpu else "other"
         phase = e["ph"] if e["ph"] in ("X", "B", "E", "I", "i") else "?"
         shapes[(who, step, phase, DISPLAY in d, isinstance(d.get(MEMBERS), list),
-                len(e["args"]))] += 1
+                len(e["args"]), tuple(sorted((k if k in (DISPLAY, MEMBERS, SURFACE, "step")
+                    else "indexed" if k.startswith(MEMBERS + "[") else "other",
+                    type(v).__name__) for k, v in d.items())))] += 1
+    ends = Counter((e["ph"] if e.get("ph") in ("f", "s", "t", "X") else "?",
+                    "gpu" if e.get("pid") == gpu else "other",
+                    "id" in e, "id2" in e, MEMBERS in e.get("args", {}).get(PIPE, {}))
+                   for e in events if e.get("name") == "Graphics.Pipeline" or
+                   "graphics.pipeline" in e.get("cat", "").split(","))
+    print("Pipeline flow and end field shapes", dict(ends))
     print("Pipeline role, step, phase, display ID, members, argument count", dict(shapes))
 
 
