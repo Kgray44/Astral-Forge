@@ -1076,7 +1076,7 @@ mod tests {
         );
         let c = Cancellation::default();
         c.cancel();
-        let denied = request_full_faults(&c, |_| panic!(), || panic!()).unwrap_err();
+        let denied = request_full_faults::<()>(&c, |_| panic!(), || panic!()).unwrap_err();
         assert_eq!(denied.fault, Fault::Cancelled);
     }
 
