@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { millSite, river, shafts } from "./universes/emberwild/woodlandAir.js";
+import { level } from "./universes/emberwild/woodland.js";
 import { createLandmarks } from "./universes/emberwild/landmarks.js";
 
 test("Current follows the bend, with matching distances on both banks", () => {
@@ -13,11 +14,27 @@ test("Current follows the bend, with matching distances on both banks", () => {
   );
   scene.add(floor);
   for (const occlusion of [true, false]) {
-    river(scene, {}, null, { water: true, reflections: false, occlusion });
+    river(
+      scene,
+      {},
+      null,
+      { water: true, reflections: false, occlusion },
+      null,
+      level,
+    );
     const stream = scene.children.at(-1);
-    const { uv, position } = stream.geometry.attributes;
-    const width = position.count / 2;
-    const center = (i) => (position.getZ(i) + position.getZ(i + width)) / 2;
+    const { uv, position, waterDepth } = stream.geometry.attributes;
+    const width = stream.geometry.parameters.widthSegments + 1;
+    const far = position.count - width;
+    const center = (i) => (position.getZ(i) + position.getZ(i + far)) / 2;
+    assert.equal(waterDepth.count, position.count);
+    assert.ok(position.count <= 595);
+    for (let i = 0; i < position.count; i++) {
+      const bed = level(position.getX(i), position.getZ(i));
+      assert.ok(Math.abs(position.getY(i) - bed - waterDepth.getX(i)) < 1e-5);
+    }
+    assert.ok(waterDepth.array.some((d) => d < 0));
+    assert.ok(waterDepth.array.some((d) => d > 0.4));
     let length = 0;
     for (let i = 0; i < width; i++) {
       if (i)
@@ -25,7 +42,7 @@ test("Current follows the bend, with matching distances on both banks", () => {
           position.getX(i) - position.getX(i - 1),
           center(i) - center(i - 1),
         );
-      assert.equal(uv.getX(i), uv.getX(i + width));
+      assert.equal(uv.getX(i), uv.getX(i + far));
       assert.ok(Math.abs(uv.getX(i) - length) < 1e-4);
     }
     assert.ok(length > position.getX(width - 1) - position.getX(0));
@@ -80,7 +97,7 @@ test("Paddle crests follow the rotor and disappear on leaving the River", (t) =>
   });
   for (const water of [true, false]) {
     const scene = new T.Scene();
-    river(scene, {}, null, { water, reflections: false });
+    river(scene, {}, null, { water, reflections: false }, null, level);
     const stream = scene.children[0];
     const { turning, beat } = stream.material.uniforms;
     const landmarks = createLandmarks(scene);
@@ -100,12 +117,12 @@ test("Paddle crests follow the rotor and disappear on leaving the River", (t) =>
     step(0);
     const start = beat.value.clone();
     assert.equal(turning.value, 1);
-    const level = stream.geometry.getAttribute("position").getY(0);
+    const waterY = stream.geometry.getAttribute("position").getY(0);
     const wakeHeight = wakes.getWorldPosition(new T.Vector3()).y;
-    assert.ok(Math.abs(level - wakeHeight) < 1e-6);
+    assert.ok(Math.abs(waterY - wakeHeight) < 1e-6);
     assert.ok(
       Math.abs(
-        Math.hypot(millSite.shaft - level, millSite.crossing) -
+        Math.hypot(millSite.shaft - waterY, millSite.crossing) -
           (millSite.lipRadius + millSite.lipDepth / 2),
       ) < 1e-6,
     );

@@ -102,6 +102,60 @@ test("Landmarks have finite, noncollapsed surfaces and only appear on their own 
   }
 });
 
+test("Seven oak boards share grain and each contact ring matches a seated foot", (t) => {
+  const show = sceneFor(t);
+  const { visible } = show(4);
+  const boards = visible.find((m) => m.material.name === "Worn oak boards");
+  assert.ok(
+    boards.isInstancedMesh && boards.castShadow && boards.receiveShadow,
+  );
+  assert.equal(boards.count, 7);
+  const mat = boards.material;
+  assert.equal(mat.emissive.getHex(), 0);
+  assert.equal(mat.bumpMap, mat.map);
+  const supports = visible.filter(
+    (m) =>
+      m.geometry === boards.geometry &&
+      m.material.map === mat.map &&
+      m !== boards,
+  );
+  assert.equal(supports.length, 1);
+  assert.equal(supports[0].count, 6);
+  const shader = { ...T.ShaderLib.standard, uniforms: {} };
+  mat.onBeforeCompile(shader);
+  const seats = shader.uniforms.seats.value;
+  assert.equal(seats.length, 3);
+  const bases = [];
+  const matrix = new T.Matrix4();
+  let top;
+  for (let i = 0; i < boards.count; i++) {
+    boards.getMatrixAt(i, matrix);
+    const y = matrix.elements[13] + matrix.elements[5] / 2;
+    if (i === 0) top = y;
+    assert.equal(top, y);
+  }
+  for (const m of visible) {
+    if (m.parent !== boards.parent || m.geometry.type !== "CylinderGeometry")
+      continue;
+    for (let i = 0; i < (m.isInstancedMesh ? m.count : 1); i++) {
+      if (m.isInstancedMesh) m.getMatrixAt(i, matrix);
+      else matrix.copy(m.matrix);
+      const a = matrix.elements;
+      if (Math.abs(a[13] - a[5] / 2 - top) < 1e-5)
+        bases.push(new T.Vector3(a[12], a[14], a[0]));
+    }
+  }
+  assert.equal(bases.length, 3);
+  for (const foot of seats)
+    assert.ok(bases.some((b) => foot.distanceTo(b) < 1e-5));
+  const version = mat.map.version;
+  show(0);
+  const again = show(4).visible;
+  assert.ok(again.includes(boards));
+  assert.equal(again.length, visible.length);
+  assert.equal(mat.map.version, version);
+});
+
 const reading = (
   id,
   label,

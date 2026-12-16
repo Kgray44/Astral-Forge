@@ -39,12 +39,19 @@ export function millFlow(scene) {
   });
 }
 
-export function river(scene, uniforms, grain, budget, sky) {
+export function river(scene, uniforms, grain, budget, sky, terrainHeight) {
   const flow = millFlow(scene);
   flow.moving = !!budget.water;
-  const segments = 84;
-  const grid = new T.PlaneGeometry(1, 1, segments, 1);
+  // Sample the same triangles that hold the reeds and gravel. Keep signed
+  // depths through interpolation so a dry vertex moves the waterline inland
+  // or out as the bank slopes, without an extra depth pass or texture.
+  const segments = 84,
+    rows = 6;
+  const grid = new T.PlaneGeometry(1, 1, segments, rows);
+  grid.deleteAttribute("normal");
   const pos = grid.getAttribute("position");
+  const column = new T.BufferAttribute(new Float32Array(pos.count), 1);
+  grid.setAttribute("waterDepth", column);
   // Distance along the thalweg rather than world X. A wave keeps its speed
   // round the bend and the same strand stays within the narrowing banks.
   const uv = grid.getAttribute("uv");
@@ -56,11 +63,13 @@ export function river(scene, uniforms, grain, budget, sky) {
       width = bank(x) * 1.3;
     if (i) distance += Math.hypot(32 / segments, center - previous);
     previous = center;
-    const far = segments + 1 + i;
-    pos.setXYZ(i, x, surface, center - width);
-    pos.setXYZ(far, x, surface, center + width);
-    uv.setX(i, distance);
-    uv.setX(far, distance);
+    for (let j = 0; j <= rows; j++) {
+      const k = i + j * (segments + 1);
+      const z = center + width * ((2 * j) / rows - 1);
+      pos.setXYZ(k, x, surface, z);
+      column.setX(k, surface - terrainHeight(x, z));
+      uv.setX(k, distance);
+    }
   }
   // The grove floor already carries the red-channel bedrock and plant
   // footprints. An isolated river or the no-occlusion setting omits them.
@@ -95,7 +104,10 @@ export function river(scene, uniforms, grain, budget, sky) {
     vertexShader: /* glsl */ `
       varying vec3 pool;
       varying vec2 course;
+      attribute float waterDepth;
+      varying float submerged;
       void main(){
+        submerged = waterDepth;
         pool = position;
         course = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
@@ -106,7 +118,8 @@ export function river(scene, uniforms, grain, budget, sky) {
       varying vec2 course;
       #include <common>
       uniform sampler2D grain,horizon,footprints;
-      uniform float groveTime, day, rain, snow, life, warmth, heartGlow, haze;
+      varying float submerged;
+      uniform float groveTime, day, rain, snow, life, warmth, heartGlow, haze, west;
       uniform vec4 mill;
       uniform vec2 beat;
       uniform float turning;
@@ -114,9 +127,8 @@ export function river(scene, uniforms, grain, budget, sky) {
         vec2 p = pool.xz;
         float t = FLOW == 1 ? groveTime : 0.0;
         float acrossBed = (.5-course.y)*2.6;
-        float margin = abs(acrossBed);
-        float deep = 1.-smoothstep(.19,.92,margin);
-        float bankLine = smoothstep(.57,.91,margin);
+        float deep = smoothstep(.008,.50,submerged);
+        float bankLine = 1.-smoothstep(.025,.185,submerged);
         // Blend two moving scales instead of shearing a texture by elapsed
         // time. The swifter centre pulls past the quieter margin indefinitely.
         float run = course.x - t*.58;
@@ -182,9 +194,17 @@ export function river(scene, uniforms, grain, budget, sky) {
         bed *= .48+.78*gravel.r;
         float caustic = 1.-smoothstep(.01,.13,abs(low.r-.61+.14*fold+.19*(fine.g-.5)));
         bed += vec3(.15,.18,.109)*caustic*day*(1.-.84*rain);
-        vec3 through = vec3(.92,.95,.78) * (1.-deep*vec3(.96,.68,.54));
-        vec3 base = bed*through + vec3(.005,.081,.082)*deep;
-        base *= (.13 + day * .95) * (1.-.51*bankLine);
+        // The same projected gaps that dapple the soil cross the stream.
+        // Keep sunlight fixed in the clearing while the current travels.
+        vec2 projected = p + vec2((.5-west)*1.36,.37)*pool.y;
+        vec2 veil = texture2D(grain,projected*.12+.26).rg;
+        float opening = smoothstep(.37,.714,dot(veil,vec2(.62,.38)));
+        float direct = opening*(.28+.72*day)*(1.-.67*rain);
+        float column = deep*(.78+.22*gravel.g);
+        vec3 through = mix(vec3(.92,.95,.82),vec3(.25,.43,.36),column);
+        vec3 base = bed*through + vec3(.006,.020,.015)*column;
+        base *= (.13 + day * .95) * (1.-.49*bankLine);
+        base *= mix(vec3(.43,.52,.60),vec3(1.44,1.28,1.01),direct);
         float glint = smoothstep(.71,.97,.30*fine.b+.54*low.r+.16*fold);
         #if GLINT == 1
           vec3 V = normalize(cameraPosition-pool);
@@ -217,10 +237,10 @@ export function river(scene, uniforms, grain, budget, sky) {
           base += (0.37+life*0.42)*heartGlow*heart*vec3(1.0,0.45,0.11);
         #endif
         float skim = smoothstep(.48,.85,fine.r*.69 + low.g*.31 + .09*curl);
-        froth = max(froth,skim*(.35*bankLine+.67*lee));
-        base += mix(vec3(.48,.64,.82),vec3(.98,.72,.42),warmth)*glint*(.09+day)*(1.-.74*rain);
+        froth = max(froth,skim*(.10*bankLine+.67*lee));
+        base += mix(vec3(.48,.64,.82),vec3(.98,.72,.42),warmth)*glint*(.09+day)*(.19+.81*direct);
         base *= 1.-min(.84,shadow+.71*obstacle);
-        base = mix(base,vec3(.62,.91,.86)*(.13+.97*day),froth);
+        base = mix(base,vec3(.78,.86,.78)*(.13+.97*day),froth);
         base = mix(base,vec3(.42,.64,.81)*(.19+day),snow*bankLine*.68);
         float distanceFade = smoothstep(8.,23.,length(cameraPosition-pool));
         base = mix(base,mix(vec3(.018,.047,.084),vec3(.31,.42,.38),day),

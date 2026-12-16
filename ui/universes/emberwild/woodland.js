@@ -73,7 +73,10 @@ function floor(batch, budget) {
         0.5 +
         0.36 * cos(z * 1.68 + x * 0.81) * sin(x * 1.2) +
         (rand() - 0.5) * 0.4;
-      const edge = clamp((abs(z - brook(x)) / bank(x) - 0.7) * 2.3);
+      const crossing = abs(z - brook(x)) / bank(x);
+      const edge = clamp((crossing - 0.7) * 2.3);
+      // Capillary darkening follows the wetted margin on either bank.
+      const damp = clamp(1.4 - crossing) * clamp((0.08 - y) * 7.4);
       c.copy(slate)
         .lerp(loam, edge)
         .lerp(moss, clamp(patch) * edge);
@@ -83,7 +86,7 @@ function floor(batch, budget) {
         y,
         z,
         c,
-        contact * (0.85 + 0.29 * rand()),
+        contact * (0.85 + 0.29 * rand()) * (1 - 0.72 * damp),
         x * 1.08 + 0.027 * sin(z * 2.8),
         z * 1.08 + 0.025 * sin(x * 2.3),
       );
@@ -1275,7 +1278,7 @@ export function createWoodland(scene, budget, scans, shade) {
     terrainHeight,
   );
   if (scans) canopy(scene, uniforms, scans.sky);
-  river(scene, uniforms, grain, budget, scans?.sky);
+  river(scene, uniforms, grain, budget, scans?.sky, terrainHeight);
   shafts(scene, uniforms, budget, seeded(0x16b), grain);
   const pool = falling(scene, uniforms, budget, seeded(0x88e));
   let active = 0,

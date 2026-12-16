@@ -53,6 +53,57 @@ function oak() {
   tex.needsUpdate = true;
   return tex;
 }
+// The bench stays in one instanced draw. Use a wider section of each
+// growth ring so its grain survives filtering at a grazing angle.
+function finishBoards(top, seats) {
+  top.name = "Worn oak boards";
+  top.bumpScale = 0.085;
+  top.customProgramCacheKey = () => "workbench-oak";
+  top.onBeforeCompile = (shader) => {
+    shader.uniforms.seats = { value: seats };
+    const varying = "varying vec4 board;\n";
+    shader.vertexShader =
+      varying +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        /* glsl */ `
+        #include <uv_vertex>
+        board = vec4(position.xz, normal.y, 0.);
+        #ifdef USE_INSTANCING
+          vec3 joint = (instanceMatrix * vec4(position,1.)).xyz;
+          float slice = fract(.11 + float(gl_InstanceID)*.618034);
+          board = vec4(joint.xz, normal.y, slice);
+          vMapUv = vec2(.04+.92*uv.x,.025+.685*slice+.255*uv.y);
+          vBumpMapUv = vMapUv;
+        #endif
+      `,
+      );
+    shader.fragmentShader =
+      varying +
+      "uniform vec3 seats[3];\n" +
+      shader.fragmentShader.replace(
+        "#include <roughnessmap_fragment>",
+        /* glsl */ `
+        #include <roughnessmap_fragment>
+        float fibre = clamp(diffuseColor.r / max(diffuse.r,.001),0.,1.);
+        diffuseColor.rgb *= (.70+.49*fibre)*(.86+.20*board.w);
+        roughnessFactor = .89-.21*fibre;
+        if (board.z > .5) {
+          // Dirt gathers around each bronze foot. Hands polish the front rail.
+          float stain = 0.;
+          for (int i=0; i<3; i++) {
+            float d = length(board.xy-seats[i].xy)-seats[i].z+.022*(fibre-.55);
+            stain = max(stain,1.-smoothstep(.006,.063,abs(d-.019)));
+          }
+          float polish = smoothstep(.92,1.24,board.y+.09*(fibre-.55));
+          diffuseColor.rgb *= 1.-.42*stain+.26*polish;
+          roughnessFactor = clamp(roughnessFactor+.08*stain-.26*polish,.42,.96);
+        }
+      `,
+      );
+  };
+}
+
 function put(parent, g, m, x, y, z, w = 1, h = w, d = w) {
   const mesh = new T.Mesh(g, m);
   mesh.position.set(x, y, z);
@@ -1102,7 +1153,7 @@ export function createLandmarks(scene) {
     put(
       bench,
       cube,
-      wood,
+      edge,
       side * 1.618,
       0.63,
       0.82,
@@ -1114,11 +1165,20 @@ export function createLandmarks(scene) {
   put(bench, cube, edge, 0, 0.465, -0.813, 3.83, 0.187, 0.18);
   put(bench, cube, edge, 0, 0.8, 0.83, 3.91, 0.265, 0.225);
   contact(bench, 0, 0.132, 0, 5.85, 3.08);
+  const top = material(0xad8563, 0, 0.76, grain);
+  // Each seat stores local X, Z and the radius of the fitted base.
+  const seats = [
+    new T.Vector3(0, -0.08, 0.71),
+    new T.Vector3(1.274, -0.28, 0.245),
+    new T.Vector3(1.803, -0.034, 0.245),
+  ];
+  finishBoards(top, seats);
+  const deck = 1.12;
   for (let i = -3; i <= 3; i++) {
     put(
       bench,
       cube,
-      i % 2 ? wood : edge,
+      top,
       0,
       1,
       i * 0.352,
@@ -1152,16 +1212,17 @@ export function createLandmarks(scene) {
     plate(bench, brass, sign * 2.21, 1, 1.263, 0.051, 0.026);
   }
 
-  const axis = frame(bench, 0, 2.32, -0.08);
+  const [dialSeat] = seats;
+  const axis = frame(bench, dialSeat.x, 2.32, dialSeat.y);
   for (const [y, r, h, m] of [
-    [1.158, 0.71, 0.071, edge],
+    [deck + 0.071 / 2, dialSeat.z, 0.071, edge],
     [1.216, 0.657, 0.062, brass],
     [1.269, 0.576, 0.064, patina],
     [1.31, 0.488, 0.029, bronze],
   ]) {
-    put(bench, post, m, 0, y, -0.08, r, h, r);
+    put(bench, post, m, dialSeat.x, y, dialSeat.y, r, h, r);
   }
-  contact(bench, 0, 1.133, -0.08, 2.02, 1.864);
+  contact(bench, dialSeat.x, deck + 0.002, dialSeat.y, 2.02, 1.864);
   put(axis, hoop, bronze, 0, 0, 0, 1.025);
   for (const r of [0.956, 1.068]) put(axis, ring, brass, 0, 0, 0.055, r);
   put(axis, ring, patina, 0, 0, -0.077, 0.884);
@@ -1220,7 +1281,7 @@ export function createLandmarks(scene) {
     const x = -1.896 + i * 0.259,
       y = 1.258,
       z = -0.207 + 0.143 * i;
-    contact(bench, x, 1.125, z, 0.54, 2.01);
+    contact(bench, x, deck + 0.002, z, 0.54, 2.01);
     const scroll = frame(bench, x, y, z);
     scroll.rotation.y = -0.119 - i * 0.033;
     plate(scroll, vellum, 0, 0, 0, 0.125, 1.172);
@@ -1234,10 +1295,9 @@ export function createLandmarks(scene) {
   }
   // Mineral assay cups and a pair of brass dividers laid over a work slip.
   for (let i = 0; i < 2; i++) {
-    const x = 1.274 + i * 0.529,
-      z = -0.28 + 0.246 * i;
-    contact(bench, x, 1.125, z, 0.741, 0.733);
-    put(bench, post, bronze, x, 1.177, z, 0.245, 0.091, 0.245);
+    const { x, y: z, z: r } = seats[i + 1];
+    contact(bench, x, deck + 0.002, z, 0.741, 0.733);
+    put(bench, post, bronze, x, deck + 0.091 / 2, z, r, 0.091, r);
     put(bench, post, brass, x, 1.226, z, 0.224, 0.042, 0.224);
     gems(bench, x, 1.226, z, [
       [0, 0, 0, 0.115, 0.626 + 0.24 * i, 0.067, 0x68daca],
@@ -1246,7 +1306,7 @@ export function createLandmarks(scene) {
       [-0.012, 0, 0.105, 0.05, 0.313, -0.027, 0xc0eade],
     ]);
   }
-  const work = frame(bench, 1.206, 1.131, 0.719);
+  const work = frame(bench, 1.206, deck + 0.014 / 2, 0.719);
   work.rotation.y = -0.105;
   put(work, cube, vellum, 0, 0, 0, 1.346, 0.014, 0.678);
   for (const r of [0.221, 0.169, 0.081])

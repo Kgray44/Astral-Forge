@@ -224,6 +224,19 @@ function gravelContacts(scene, ground) {
         Math.abs(hit.point.y - center.y - (0.019 + 0.135 * scale.x)) < 0.0001,
     );
   }
+  // Check the interpolated channel against the rendered floor, including
+  // Eco, where the triangles are coarser than the analytic height field.
+  const channel = scene.children.find((m) => m.geometry.attributes.waterDepth);
+  const { position, waterDepth } = channel.geometry.attributes;
+  const stride = channel.geometry.parameters.widthSegments + 1;
+  for (let i = 44; i < position.count; i += stride) {
+    ray.ray.origin.set(position.getX(i), 5, position.getZ(i));
+    const [hit] = ray.intersectObject(ground, false);
+    assert.ok(hit);
+    assert.ok(
+      Math.abs(position.getY(i) - hit.point.y - waterDepth.getX(i)) < 1e-5,
+    );
+  }
   const litter = scene.getObjectByName("Leaf litter");
   assert.ok(litter?.isInstancedMesh && litter.count >= 8);
   for (let i = 0; i < litter.count; i++) {
