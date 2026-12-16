@@ -99,3 +99,16 @@ test("report current failures and suppress late work after unmount", async () =>
   assert.equal(f.calls.length, 2);
   assert.deepEqual(f.output, ["failed", "hide"]);
 });
+
+test("a timer read started while minimized cannot publish across restore", async () => {
+  const f = setup();
+  f.suspend();
+  const timer = f.poll(); // WebView2 can keep document.hidden false.
+  f.restore();
+  f.calls[0].resolve({value: 1});
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(f.output, ["hide"]);
+  f.calls[1].resolve({value: 2});
+  await timer;
+  assert.deepEqual(f.output, ["hide", 2]);
+});

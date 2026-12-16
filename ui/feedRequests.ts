@@ -39,8 +39,10 @@ export function feedRequests(
     // Focus and resize can both fire on restore. Coalesce them while an
     // obsolete request is finishing. The next snapshot decides visibility.
     if (!active || hidden()) return;
-    if (pending) refresh = true;
-    else void poll();
+    if (pending) {
+      generation++;
+      refresh = true;
+    } else void poll();
   }
 
   return {
