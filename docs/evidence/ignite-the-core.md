@@ -15,7 +15,13 @@
 
 ### Laptop suspension check
 
-The licensed Standard session reached the minimized state, held for four seconds and requested restore. The controller stopped before accepting a restored Live scene. Its combined error check did not identify the cause. Normal tray exit and independent cleanup succeeded. This attempt provides no verified pair of endpoints and no claim of continuous hidden acquisition.
+**The licensed Standard desktop suspended the scene while collection continued.** This was a functional test of [the 1b5154c desktop](https://github.com/Kgray44/Astral-Forge/pull/35) on the AERO X16. The visible scene had two moving cloud layers and a live memory reading. After the native suspension event, the app reported a minimized window and suspended rendering. The scene had no canvas or running cloud animation at both the initial and final checks. Windows reported the same window minimized through a 4,094 ms interval measured with GetTickCount64. The browser reported `document.hidden === false`. The evidence covers the application’s response to minimization only.
+
+The controller selected Exit from the same process’s tray menu while the main window remained minimized. The process exited normally, its job emptied and both controller cleanup checks passed. An additional independent trace inventory returned `0x80071068`. A separate full shutdown check subsequently succeeded with no conflicting traces, remaining workers, locks or database side files.
+
+Two readers checked the same sealed record and immutable copy of the closed Echo database. The independent reader first expected the initial schema, then repeated the check against the [migrated schema](https://github.com/Kgray44/Astral-Forge/blob/1b5154c4f28e38e5e9e29dd7e706498eedcef09a/crates/echo/src/store.rs) without modifying the copy. Both readers verified database integrity, record checksums, the original displayed reading and the minimized snapshot. Six consecutive Core batches shared the same run and generation with no gap. Three consecutive acquisition starts fell more than 150 ms inside both edges of the minimized interval on both uptime and UTC clocks. The readings survived shutdown. Their disk commit times, presentation cost, GPU activity and energy use remain unmeasured.
+
+**Restoration is unresolved.** Four separate recovery attempts are excluded. The first stopped at a combined guard after restore was requested. The next detected another suspension while returning to the foreground. An operator activity check stopped the third before restore. The fourth recorded two transitional suspension signals before a stable visible endpoint could be verified. The successful minimize-only test exited directly from the tray and never requested restoration.
 
 ### Hosted native measurement
 
