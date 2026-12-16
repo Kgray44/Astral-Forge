@@ -2,6 +2,14 @@
 
 The Heart is an amber seed caught between two halves of a copper leaf. The ribs bend around a bright fissure. Two stone rings carry interrupted cuts of the same inscription. Roots and ferns grow into the old mechanism. Instruments surround it at four depths. Tall, leaning standards rise behind low carved cups in the clearing. In the Ancient Archive, the instruments fit into brass-bound masonry niches.
 
+## Heart of the Forge
+
+The [Heart](../../ui/universes/emberwild/relics-heart.js) has one closed, curved amber shell with a slight twist and a furrow between its copper ribs. Its seven courses share vertices along twelve meridians. This gives the polished skin continuous normals while retaining the previous 168 triangles. Six tapered tendrils curl over the shoulders.
+
+The shader bends a viewing ray through an ellipsoid fitted to the seed. A longer path attenuates blue and green more strongly than red. Near the front, small bubbles catch the light on one edge. Deeper in the seed, folds in the resin cross a luminous vein. The smooth stone field already shared by the instruments supplies the mineral detail at three depths. The moving sun catches the skin, with softer highlights in rain. Transmission and canopy reflections are approximations in a single opaque pass. There is no second scene capture or added light.
+
+Erosion crosses the broken rings and their bindings. Uneven chips interrupt the plinth's projecting rims. The rock grain follows the broadest plane of each face, including the exposed ends of the broken seal. Damp stains, lichen and worn lips use the existing vertex colors. The [geometry test](../../ui/emberwild-relics.test.mjs) checks the shell's winding and closure, a front ray, shared texture identity and the response to weather, absent activity and warnings. Visual quality and GPU cost require a rendered run.
+
 ## Physical language
 
 | Family | Instrument and response |
@@ -33,7 +41,9 @@ Each channel has a different mineral, hinge depth and inclination. A shared leaf
 
 [The cutting shader](../../ui/universes/emberwild/relics-etch.js) shares one 320 × 48 single-channel texture across the primary instruments and channel lenses. It encodes elapsed stroke distance along ten hand-drawn numeral paths at 32 × 48 texels each, using the nearest segment to assign times. At publication the presenter compares the displayed characters from the right and provides the changed digit indices, measured text advance and cap bounds. During the next 340 ms a warm cutting point follows each affected numeral, deepening its groove and lifting a few grains at its edge. The gold settles into the shadow of the cut. The paths approximate the typeface, while the actual glyph mask determines the final shape. This is a lighting approximation, without destructive mesh edits.
 
-The new number is readable from the first frame. Unchanged digits, separators and units remain steady. First samples, changed devices, changed sources or quality, unavailable data and reduced motion resolve immediately. A newer reading supersedes an unfinished stroke. A zero effect strength suppresses cutting. The presentation clock controls the effect, independent of acquisition and recording.
+The full number appears immediately as an illuminated guide. A moving burr lifts the edge and the groove behind it sinks into the surface normal. The wall receives the inspection light only after the tool passes. A small negative bias on the pigment mip and a partial coverage curve retain the hairlines and tighten the numerals without raising the resolution of the entire scene. The tool samples the single-level path atlas explicitly so the slope calculation can run outside the moving tip.
+
+Unchanged digits, separators and units remain steady. First samples, changed devices, changed sources or quality, unavailable data and reduced motion resolve immediately. A newer reading supersedes an unfinished stroke. A zero effect strength suppresses cutting. The presentation clock controls the effect, independent of acquisition and recording.
 
 ## Materials and lifetime
 

@@ -176,7 +176,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
         float width = fwidth(midrib);
         // Vein contrast falls away when a leaf covers only a few pixels.
         float visible = 1.-smoothstep(.036,.19,width);
-        float veins = abs(fract(veinUv.y*6.-midrib*(2.1+midrib))-.5);
+        float veins = abs(fract(veinUv.y*7.-midrib*(2.2+midrib)-veinUv.x*.36)-.5);
         float central = 1.-smoothstep(.009,.024+width,midrib);
         float thin = 1.-smoothstep(.012,.085+width,veins);
         float edge = smoothstep(.34,.49,midrib);
@@ -227,6 +227,19 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
       varyings +
       shader.fragmentShader
         .replace(
+          "#include <fog_fragment>",
+          /* glsl */ `
+          #include <fog_fragment>
+          #ifdef USE_FOG
+            // Far trunks are shaded by the crowns above the clearing.
+            // Keep them close to the canopy's value in warm, bright haze.
+            float distanceShade=smoothstep(15.,38.,vFogDepth);
+            vec3 shelter=vec3(.61,.66,.57)+.12*(spot-.5);
+            gl_FragColor.rgb*=mix(vec3(1.),shelter,distanceShade);
+          #endif
+        `,
+        )
+        .replace(
           "#include <roughnessmap_fragment>",
           /* glsl */ [
             "#include <roughnessmap_fragment>",
@@ -242,7 +255,10 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
                   float wetBark = fluted*(.33+.67*damp);
                   float moss=smoothstep(.54,.79,.54*grit+.21*spot+.16*up+.16*grainSample.g+.21*wetBark);
                   float crevice = fluted*(1.-smoothstep(.28,.51,grainSample.a));
+                  float lichen = (1.-fluted)*smoothstep(.61,.79,
+                    .49*grainSample.g+.26*grainSample.b+.27*grit+.09*up);
                   diffuseColor.rgb *= 1.-.28*crevice;
+                  diffuseColor.rgb += lichen*vec3(.076,.081,.048);
                   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.63,1.4,.61),moss*(1.-snow));
                   diffuseColor.rgb += vec3(.029,.052,.011)*moss*wetBark*grit;
                 `

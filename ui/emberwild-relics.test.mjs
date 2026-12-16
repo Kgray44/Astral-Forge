@@ -135,6 +135,67 @@ test("Emberwild relics", async (t) => {
     },
   );
   await t.test(
+    "the amber Heart is a closed shell with shared grain and live warning light",
+    () => {
+      const { scene, relics, input, update } = create(1);
+      const seed = scene.getObjectByName("Amber seed");
+      const { geometry, material } = seed;
+      const {
+        index,
+        attributes: { position, normal },
+      } = geometry;
+      assert.equal(position.count, 86);
+      assert.equal(index.count, 168 * 3);
+      assert.equal(normal.count, position.count);
+      const edges = new Set();
+      for (let i = 0; i < index.count; i++) {
+        const a = index.getX(i);
+        const b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+        assert.ok(a < position.count && a !== b);
+        edges.add(a + "," + b);
+      }
+      assert.equal(edges.size, index.count);
+      for (const edge of edges)
+        assert.ok(edges.has(edge.split(",").reverse().join(",")));
+      const ray = new T.Raycaster(
+        new T.Vector3(0, 2.73, 3),
+        new T.Vector3(0, 0, -1),
+      );
+      assert.ok(ray.intersectObject(seed).length > 0);
+      for (const mesh of seed.parent.getObjectsByProperty("type", "Mesh")) {
+        for (const attr of Object.values(mesh.geometry.attributes))
+          assert.ok(attr.array.every(Number.isFinite));
+      }
+      const { strata, heat, energy, keyDirection, daylight } =
+        material.uniforms;
+      const grain = scene.getObjectByName("cpu inlay").material.map;
+      assert.equal(strata.value, grain);
+      assert.equal(
+        seed.parent.getObjectsByProperty("type", "PointLight").length,
+        1,
+      );
+      assert.equal(heat.value, 0);
+      input.data.activity = null;
+      input.data.warnings = ["Test warning"];
+      input.weather.west = 0.1;
+      input.weather.rain = 1;
+      update();
+      assert.equal(energy.value, 0.33);
+      assert.equal(heat.value, 1);
+      assert.ok(keyDirection.value.x < 0 && daylight.value < 0.3);
+      input.data.warnings = [];
+      input.data.activity = 0.5;
+      input.weather.west = 0.9;
+      input.weather.rain = 0;
+      update();
+      assert.equal(heat.value, 0);
+      assert.ok(energy.value > 0.33 && keyDirection.value.x > 0);
+      assert.equal(seed.geometry, geometry);
+      assert.equal(seed.material, material);
+      relics.dispose();
+    },
+  );
+  await t.test(
     "inlay refreshes preserve the mesh and repeated frames reuse the texture",
     () => {
       const { scene, relics, input, update } = create(1);
@@ -403,6 +464,16 @@ test("Emberwild relics", async (t) => {
       face.material.onBeforeCompile(shader);
       assert.match(shader.fragmentShader, /float pathTime/);
       const { chiselTime, digits, toolpaths } = shader.uniforms;
+      // A reading must drive actual surface relief before lighting. A
+      // painted highlight over the settled number would leave a flat cut.
+      const source = shader.fragmentShader;
+      assert.doesNotMatch(source, /trace digit/);
+      const path = source.indexOf("bite = smoothstep");
+      const groove = source.indexOf("float groove = cut * bite");
+      const normal = source.indexOf("perturbNormalArb(-vViewPosition");
+      assert.ok(path > 0 && path < groove && groove < normal);
+      assert.match(source, /dFdx\(relief\)/);
+      assert.match(source, /textureLod\(toolpaths,sampleAt,0\.\)/);
       assert.ok(toolpaths.value.isDataTexture);
       assert.equal(chiselTime.value, 1);
       const row = input.data.relics[0];

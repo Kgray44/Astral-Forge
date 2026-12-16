@@ -175,6 +175,7 @@ export function mount(canvas, input, budget, report, fail) {
     request = 0,
     wakeup = 0,
     next = 0,
+    interactiveUntil = 0,
     last = 0,
     elapsed = 0,
     frames = 0,
@@ -262,6 +263,27 @@ export function mount(canvas, input, budget, report, fail) {
       input.selected !== value.selected ||
       input.heart !== value.heart;
     const returning = !input.visible && value.visible;
+    if (
+      software &&
+      value.visible &&
+      (returning ||
+        changed ||
+        input.motion !== value.motion ||
+        input.preferences !== value.preferences ||
+        input.detailPage !== value.detailPage ||
+        input.journal !== value.journal)
+    ) {
+      const now = clock();
+      interactiveUntil = now + 2000;
+      // A navigation request can shorten a pending ambient delay. Keep
+      // the previous submission's interactive floor and its GPU fence.
+      const earliest = last + minimumInterval(value.preferences, true);
+      if (next > earliest) {
+        clearTimeout(wakeup);
+        wakeup = 0;
+        next = earliest;
+      }
+    }
     // Moving scenes already have a loop. A report or a poll of the same
     // scene must never restart a still renderer. Keep callbacks fresh either way.
     const p = value.preferences;
@@ -491,7 +513,11 @@ export function mount(canvas, input, budget, report, fail) {
       const start = clock(),
         delta = last ? t - last : 0,
         dt = Math.min(0.35, delta / 1000);
-      const period = minimumInterval(p, software);
+      const period = minimumInterval(
+        p,
+        software,
+        motion && t >= interactiveUntil,
+      );
       next = software
         ? t + period
         : Math.max(t + 0.55 * period, Math.min(t, next || t) + period);

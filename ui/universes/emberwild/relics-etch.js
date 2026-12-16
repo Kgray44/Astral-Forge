@@ -153,26 +153,22 @@ uniform sampler2D toolpaths;
 `;
 const engraving = `
   if (chiselTime < 1.0 && letterBounds.z > 0.) {
-    float wall = clamp(abs(dFdx(cut))+abs(dFdy(cut)),0.,1.);
     vec2 local = (vEmissiveMapUv-letterBounds.xy) / letterBounds.zw;
     int slot = int(clamp(floor(local.x), 0., 19.));
     float numeral = digits[slot];
     if (local.x >= 0. && local.x < 20. && abs(local.y) < .53 && numeral >= 0.) {
       vec2 cell = vec2(fract(local.x),clamp(.5-local.y,0.,1.));
       vec2 sampleAt = (vec2(32.*numeral,0.)+cell*vec2(31.,47.)+.5)/vec2(320.,48.);
-      float pathTime = texture2D(toolpaths,sampleAt).r;
+      float pathTime = textureLod(toolpaths,sampleAt,0.).r;
       float phase = chiselTime*1.31 - .10 - .013*float(slot);
       float behind = phase-pathTime;
-      float deep = smoothstep(-.025,.025,behind);
-      float tip = 1.-smoothstep(.012,.078,abs(behind));
-      // The entire number stays readable while the channel deepens. A raised
-      // gold lip leads the chisel, and flecks of ore lift from the outer wall.
-      diffuseColor.rgb += (1.-deep)*cut*vec3(.07,.051,.028);
-      totalEmissiveRadiance *= mix(.55,1.,deep);
-      totalEmissiveRadiance += vec3(2.8,1.23,.14) * tip * (cut*.92+wall*.6);
+      // Raise the burr at the cutting point, then leave the channel in
+      // its wake. Evaluate before the lighting normal, including at rest.
+      bite = smoothstep(-.03,.04,behind);
+      contact = 1.-smoothstep(.012,.082,abs(behind));
       vec2 dust = floor(cell*vec2(23.,38.)+vec2(0.,chiselTime*8.));
       float grain = fract(52.982*fract(dot(dust,vec2(.0671,.00584))));
-      totalEmissiveRadiance += vec3(2.,1.15,.23)*smoothstep(.9,.99,grain)*tip*(1.-cut);
+      chips = smoothstep(.89,.98,grain)*contact*(1.-cut);
     }
   }
 `;
@@ -192,13 +188,9 @@ export function chisel(material, paths) {
     prepare(shader);
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader =
-      header +
-      shader.fragmentShader.replace(
-        "#include <lights_physical_fragment>",
-        engraving + "\n#include <lights_physical_fragment>",
-      );
+      header + shader.fragmentShader.replace("/* trace digit */", engraving);
   };
-  material.customProgramCacheKey = () => "emberwild-chisel-2";
+  material.customProgramCacheKey = () => "emberwild-chisel-3";
   let last = "",
     identity = "",
     start = -Infinity;

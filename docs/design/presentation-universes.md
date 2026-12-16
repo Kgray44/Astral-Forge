@@ -23,6 +23,10 @@ A future universe should register a manifest and local preference namespace, map
 
 On a recognized software renderer the stage releases its initial context before allocating the scene. Folio opens immediately. The user can opt into CPU rendering for this desktop session. A visible window that loses focus keeps live readings and stops ambient motion and sound. A hidden or minimized window suspends rendering. This keeps tray controls and acquisition independent of frame scheduling.
 
+For opted-in software rendering, Eco and Balanced can use up to two submissions per second for two seconds after interaction. Settled ambient motion is limited to one per second. Immersive and Showcase retain the one-submission ceiling throughout. A route change or selection can bring forward a pending ambient wake while preserving the last frame's minimum interval and the outstanding GPU fence. Gaming has no ambient loop. These ceilings apply to drawing only. The live session, text alternatives and recording continue independently. Accelerated budgets are unchanged.
+
+The River wheel and surface share a waterline and paired blade intersection angles. Two wet crests in a single mesh displace at those contacts. A local analytic reflection approximates the rim. The piles shade the water. Turning off Moving water stops both the rotor and its wake. No reflections camera, readback or additional frame scheduler is involved.
+
 The breached gate and stream establish scale. An ochre stone foundation, split-leaf seal, broken bronze circles, moss, moving water and the directional sun connect the locations. The warm seed and cool leaf shadows separate light sources from numerical inlays. The [woodland register](emberwild-woodland.md) and [relic register](emberwild-relics.md) cover the shaders, envelopes and artistic decisions. The [binding specification](emberwild-bindings.md) defines supported mappings, attribution, gaps and interpolation. There is no game extraction or supplied game artwork.
 
 | Location | Operation |

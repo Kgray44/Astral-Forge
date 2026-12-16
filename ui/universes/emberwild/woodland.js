@@ -3,6 +3,7 @@ import { canopy } from "./fieldLight.js";
 import {
   Batch,
   block,
+  bracket,
   branch,
   fern,
   shoot,
@@ -108,7 +109,7 @@ function floor(batch, budget) {
   };
 }
 
-function ruins(stone, bark, sprays, budget) {
+function ruins(stone, bark, sprays, budget, terrainHeight, contacts) {
   const rand = seeded(0x81254);
   const base = new T.Color(0x777460),
     edge = new T.Color(0x92876b),
@@ -179,7 +180,17 @@ function ruins(stone, bark, sprays, budget) {
       z = -4.66 + 0.35 * cos(a);
     const t = a - PI / 2;
     const thick = j === 11 ? 1.54 : 1.04 + rand() * 0.15;
-    block(stone, rand, [x, y, z], [0.591, thick, 1.46], base, t, -0.08, 0.066);
+    block(
+      stone,
+      rand,
+      [x, y, z],
+      [0.61, thick, 1.46],
+      base,
+      t,
+      -0.08,
+      0.066,
+      j === 11 || j === 16 ? 0.89 : 0.43,
+    );
     block(
       stone,
       rand,
@@ -196,60 +207,112 @@ function ruins(stone, bark, sprays, budget) {
         const u = x + (rand() - 0.5) * 0.95,
           v = y + rand() * 0.27,
           len = 0.38 + rand() * 1.68;
-        const path = [
-          [u, v, z + 0.85],
-          [u + 0.16, v - len * 0.44, z + 0.98],
-          [u - 0.04, v - len, z + 1.06],
-        ];
-        branch(bark, path, [0.028, 0.022, 0.004], 4, dark, rand);
+        const path = Array.from({ length: 5 }, (_, i) => {
+          const t = i / 4;
+          return [
+            u + 0.091 * sin(k + t * 6),
+            v - len * t,
+            z + 0.65 + 0.32 * sin(t * 2.38),
+          ];
+        });
+        branch(bark, path, [0.026, 0.019, 0.014, 0.009, 0.002], 3, dark, rand);
+        const length = min(1.4, len);
         sprays.push([
-          u,
-          v,
-          z + 0.98,
-          0.54,
-          len,
-          1,
-          0,
-          0,
+          ...path[1],
+          0.58,
+          length,
+          0.79,
+          k,
+          0.27,
           PI + rand() * 0.48 - 0.24,
-          0x8eab50,
+          0x778745,
         ]);
+        if (k === 0 || k === 2)
+          sprays.push([
+            ...path[3],
+            0.48,
+            0.59,
+            0.51,
+            -k,
+            0.16,
+            PI - 0.34,
+            0x6e8341,
+          ]);
       }
     }
   }
-  // A submerged first course circles the dais. Missing stones open to water.
+  // Eroded paving around the sill. Set each slab on the same triangles
+  // as the stream bank and let the shattered outer edge sink into loam.
+  const fracture = seeded(0x6c43);
   for (let i = 0; i < 22; i++) {
     const a = (i * TAU) / 22,
-      x = 1.81 * sin(a),
-      z = 1.81 * cos(a);
+      radius = 1.76 + fracture() * 0.126;
+    const x = radius * sin(a),
+      z = radius * cos(a);
     if (z > 1.08 || i === 9 || i === 18) continue;
+    const y = terrainHeight(x, z);
+    const depth = 0.36 + fracture() * 0.25;
+    const rise = 0.11 + fracture() * 0.084;
+    contacts?.stamp(x, z, 0.43, 0.44, 0.84);
     block(
       stone,
-      rand,
-      [x, 0.042, z],
-      [0.47, 0.176, 0.55],
+      fracture,
+      [x, y + 0.017, z],
+      [0.49, rise, depth],
       base,
-      rand() * 0.05,
-      a,
+      (fracture() - 0.5) * 0.23,
+      a + 0.19 * (fracture() - 0.5),
+      0.03,
+      0.94,
     );
+    if (i % 3 === 1) {
+      const px = x * 1.16,
+        pz = z * 1.16;
+      block(
+        stone,
+        fracture,
+        [px, terrainHeight(px, pz), pz],
+        [0.33, 0.127, 0.28],
+        dark,
+        -0.28,
+        a + 0.42,
+        0,
+        1,
+      );
+      sprays.push([
+        px,
+        terrainHeight(px, pz) - 0.02,
+        pz,
+        0.35,
+        0.31,
+        0.27,
+        a,
+        -0.24,
+        0.53,
+        0x677948,
+      ]);
+    }
   }
-  // Mossed rubble, gathered against the doorway rather than a uniform scatter.
   for (let i = 0; i < 13; i++) {
     const x = -3.66 - rand() * 2.26,
       z = -3.46 + rand() * 1.71;
+    const w = 0.37 + 0.62 * rand();
+    contacts?.stamp(x, z, w, 0.9 * w, 0.91);
     block(
       stone,
       rand,
-      [x, level(x, z) + 0.26, z],
-      [0.77, 0.68, 1.17],
+      [x, terrainHeight(x, z) + w * 0.22, z],
+      [w, w * (0.41 + 0.39 * rand()), w * 1.23],
       base,
-      rand(),
+      rand() * 0.69,
       rand() * PI,
+      0,
+      0.98,
     );
   }
 }
 
-function trees(bark, sprays, budget, terrainHeight, contacts) {
+function trees(bark, stone, sprays, budget, terrainHeight, contacts) {
   const timber = new T.Color(0x503c2e),
     ash = new T.Color(0x71634e),
     vine = new T.Color(0x40331f);
@@ -274,17 +337,42 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     for (let j = 0; j <= layers; j++) {
       const t = j / layers,
         p = t * t * 0.64 + t * 0.36;
+      // Tall, distant leaders split toward the light. The extra
+      // crown span bends as it rises and narrows to a fine silhouette.
+      const top = clamp((t - 0.46) / 0.54);
+      const sweep =
+        top * top * (1.45 * windward + 0.18 * crown * sin(phase + 1.6)) +
+        top * bend * sin(phase + 11 * t);
       const drift =
-        bend * sin(t * (6.1 + 1.3 * windward) + phase) * sin(t * PI);
+        bend * sin(t * (6.1 + 1.3 * windward) + phase) * sin(t * PI) + sweep;
       pts.push([
         x + lean * p + drift + r * sin(t * 12) * 0.13,
         y + p * height + crown * max(0, (t - 0.57) / 0.43) ** 2,
         z + bend * sin(phase + 5 * t) * sin(t * PI) + sin(index) * p,
       ]);
-      radii.push(r * (0.94 - t * 0.68 + 0.46 * Math.exp(-t * 16)));
+      radii.push(
+        r *
+          (0.94 - t * 0.68 + 0.46 * Math.exp(-t * 16)) *
+          (1 - 0.79 * top * top),
+      );
     }
     branch(bark, pts, radii, sides, tone, random);
     if (near) {
+      if (frame) {
+        const offset = index ? 2.71 : 0.49;
+        const position = index ? 2.15 : 3.77;
+        for (const [j, growth] of [0.79, 0.97, 0.81, 0.95].entries()) {
+          const at = position + j * 0.197;
+          const n = Math.floor(at),
+            f = at - n;
+          const p = pts[n].map((v, i) => v + (pts[n + 1][i] - v) * f);
+          const radius = radii[n] * (1 - f) + radii[n + 1] * f;
+          const angle = offset + 0.29 * sin(j * 1.98 + index);
+          p[0] += 0.42 * radius * cos(angle);
+          p[2] += 0.42 * radius * sin(angle);
+          bracket(stone, p, angle, radius * growth, phase + j * 3.72);
+        }
+      }
       // Sink the flare into the drawn triangles. Let each tapered root
       // reappear once above the moss before it passes below the soil.
       for (let j = 0; j < 6; j++) {
@@ -354,15 +442,17 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     for (let j = 0; j < count; j++) {
       // Offset distant crowns vertically to break up the band of bare
       // trunks seen behind the arch when inspecting a relic.
-      const start = near ? (frame ? 6 : 4) + (j % 3) : 1 + (index % 2) + j * 2;
+      const start = near
+        ? (frame ? 6 : 4) + (j % 3)
+        : (j ? 5 : 2) - (index % 2);
       const [sx, sy, sz] = pts[start];
       const dx = (j % 2 ? -1 : 1) * (2.3 + random() * 2.3),
         dz = random() * 3.1 - (index < 2 ? 3.05 : 1.55);
-      const h = 0.88 + random() * 1.97;
-      const bow = sin(phase + 2.34 * j) * 0.34;
+      const h = (near ? 0.88 : 1.46) + random() * 1.97;
+      const bow = sin(phase + 2.34 * j) * 0.52;
       const path = [
         [sx, sy, sz],
-        [sx + dx * 0.29, sy + h * 0.42 + bow, sz + dz * 0.39 - bow],
+        [sx + dx * 0.29, sy + h * 0.49 + bow, sz + dz * 0.39 - bow],
         [sx + dx * 0.69, sy + h * 0.68 + bow * 0.72, sz + dz * 0.74 + bow],
         [sx + dx, sy + h, sz + dz],
       ];
@@ -372,19 +462,57 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
         .getPoints(steps)
         .map((p) => p.toArray());
       const widths = limb.map(
-        (_, i) => r * (0.009 + (near ? 0.36 : 0.31) * (1 - i / steps) ** 1.26),
+        (_, i) => r * (0.009 + (near ? 0.33 : 0.29) * (1 - i / steps) ** 1.56),
       );
       branch(bark, limb, widths, near ? 6 : 4, tone, random);
+      // A shorter lateral grows from the shoulder of each prominent
+      // bough. Its leaves follow the secondary stem through the bend.
+      if (frame || (near && j === 0)) {
+        const joint = limb[2];
+        const side = sin(phase + j * 1.7) > 0.0 ? 1 : -1;
+        const elbow = [
+          joint[0] + dx * 0.112,
+          joint[1] + 0.32,
+          joint[2] + side * 0.32,
+        ];
+        const tip = [
+          joint[0] + dx * 0.34,
+          joint[1] + 0.49 + bow,
+          joint[2] + side * 0.65,
+        ];
+        const fork = [joint, elbow, tip];
+        branch(
+          bark,
+          fork,
+          [0.102, 0.051, 0.009],
+          5,
+          tone,
+          seeded(164 + index + j),
+        );
+        for (const [i, root] of [elbow, tip].entries()) {
+          sprays.push([
+            ...root,
+            1.43,
+            1.24,
+            1.35,
+            j * 1.21,
+            0.12,
+            side * (i ? 1.3 : -0.82),
+            i ? 0x597441 : 0x70854a,
+          ]);
+        }
+      }
       const spraysPerLimb = near
         ? 2 + budget.plants
         : 1 + Number(budget.plants > 0);
       const foliage = seeded(7811 + index * 77 + j * 71);
       for (let k = 0; k < spraysPerLimb; k++) {
         // Every shoot begins on the actual branch centerline.
-        const u = (0.59 + 0.41 * foliage()) * (limb.length - 1);
+        const u =
+          (0.46 + (0.54 * (k + foliage())) / spraysPerLimb) * (limb.length - 1);
         const n = Math.floor(u);
         const p = limb[n].map((v, i) => v + (limb[n + 1][i] - v) * (u - n));
-        const size = (near ? 0.94 : 1.82) + foliage() * 1.04;
+        const size = (near ? 1.16 : 2.42) + foliage() * 1.34;
         const tilt =
           (k % 2 ? -1 : 1) * (0.68 + foliage() * (index < 2 ? 0.65 : 1.5));
         const shade = [0x7f9444, 0x3d633a, 0x9aab59, 0x467e53][
@@ -423,7 +551,7 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
     [-18.9, -6.3],
   ];
   for (let i = 0; i < 22 + budget.detail * 12; i++) {
-    const z = -8.3 - rand() * 32;
+    const z = -8.3 - rand() * 28;
     const x = (rand() - 0.5) * (12 - z * 1.31);
     const side = west[i];
     oak(
@@ -473,7 +601,7 @@ function trees(bark, sprays, budget, terrainHeight, contacts) {
         const u = 3.6 + (2.4 * k) / (2 + budget.plants);
         const n = min(5, Math.floor(u));
         const p = rod[n].map((v, i) => v + (rod[n + 1][i] - v) * (u - n));
-        const size = 0.79 + sapling() * 0.84;
+        const size = 1.04 + sapling() * 0.86;
         sprays.push([
           ...p,
           size,
@@ -692,7 +820,7 @@ function undergrowth(
   }
   // New growth behind the ferns and on damp gravel at the water's edge.
   const buds = seeded(0x40ab);
-  for (let i = 0; i < 52 + budget.plants * 28; i++) {
+  for (let i = 0; i < 44 + budget.plants * 28; i++) {
     const west = i % 7 === 0;
     const x = west ? -8.6 - buds() * 3.9 : buds() * 15 - 7.5;
     const z = west
@@ -772,8 +900,8 @@ export function createWoodland(scene, budget, scans) {
     bark = new Batch(),
     sprays = [];
   const terrainHeight = floor(ground, budget);
-  ruins(stone, bark, sprays, budget);
-  trees(bark, sprays, budget, terrainHeight, contacts);
+  ruins(stone, bark, sprays, budget, terrainHeight, contacts);
+  trees(bark, stone, sprays, budget, terrainHeight, contacts);
   for (const [batch, mat] of [
     [ground, material("floor", contacts)],
     [stone, rock],

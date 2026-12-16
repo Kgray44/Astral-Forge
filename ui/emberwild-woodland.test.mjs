@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import {
   Batch,
+  block,
   branch,
   seeded,
   shoot,
@@ -71,6 +72,43 @@ test("Leaf strips keep nonzero area and bounded instance costs", () => {
         geometry.dispose();
       }
     }
+  }
+});
+
+test("Worn masonry closes both caps and the wrapped wall seam", () => {
+  const stone = new Batch();
+  block(
+    stone,
+    seeded(1),
+    [0.2, 0.1, 0.4],
+    [0.49, 0.17, 0.48],
+    new T.Color(0x8a7459),
+    0.12,
+    0.23,
+    0,
+    1,
+  );
+  const geometry = stone.geometry();
+  try {
+    // Count welded edges. A UV seam duplicates positions in the buffer.
+    const position = geometry.getAttribute("position");
+    const edges = new Map();
+    const ids = Array.from({ length: position.count }, (_, i) =>
+      new T.Vector3().fromBufferAttribute(position, i).toArray().join(","),
+    );
+    const index = geometry.index.array;
+    for (let i = 0; i < index.length; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const a = ids[index[i + j]],
+          b = ids[index[i + ((j + 1) % 3)]];
+        assert.notEqual(a, b);
+        const key = a < b ? a + "|" + b : b + "|" + a;
+        edges.set(key, (edges.get(key) ?? 0) + 1);
+      }
+    }
+    for (const count of edges.values()) assert.equal(count, 2);
+  } finally {
+    geometry.dispose();
   }
 });
 

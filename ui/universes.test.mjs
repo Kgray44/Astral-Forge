@@ -129,6 +129,10 @@ test("Profile and operator limits can only lower the effective ceiling", () => {
     chosen.map((p) => minimumInterval(p, true)),
     [500, 500, 1000, 1000, 500],
   );
+  for (const p of chosen) {
+    assert.equal(minimumInterval(p, false, true), minimumInterval(p, false));
+    if (cadence(p) > 0) assert.equal(minimumInterval(p, true, true), 1000);
+  }
   assert.deepEqual(
     chosen.map((p) => budget(p).tier),
     [0, 1, 2, 3, 0],

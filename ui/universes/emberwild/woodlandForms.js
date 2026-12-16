@@ -126,6 +126,7 @@ export function block(
   tilt = 0,
   yaw = 0,
   flare = 0,
+  wear = 0.32,
 ) {
   const [x, y, z] = center,
     [width, height, depth] = size;
@@ -136,47 +137,107 @@ export function block(
     st = sin(tilt),
     cy = cos(yaw),
     sy = sin(yaw);
-  const edge = Math.min(height, width, depth) * 0.058;
+  const edge = Math.min(height, width, depth) * (0.061 + 0.091 * wear);
   const notch = [
     -height / 2,
     -height / 2 + edge,
     height / 2 - edge,
     height / 2,
   ];
-  const shape = outline.map(([u, v]) => [
-    u * (0.96 + rand() * 0.066),
-    v * (0.96 + rand() * 0.07),
-  ]);
-  const lichen = new T.Color(0x839453);
+  // Cut one arris back more deeply. A common footprint for the four
+  // rings keeps the two ends of the UV seam closed even on worn coping.
+  const weathered = Math.floor(rand() * 8);
+  const shape = outline.map(([u, v], i) => {
+    const chip = wear * (i === weathered ? 0.24 : rand() * 0.08);
+    return [
+      u * (1 - chip + wear * (rand() - 0.5) * 0.14),
+      v * (1 - chip + wear * (rand() - 0.5) * 0.11),
+      wear * (rand() - 0.5) * 0.24,
+      chip,
+    ];
+  });
+  const lichen = new T.Color(0x73774d);
+  const tiltX = (rand() - 0.5) * wear * 0.16;
+  const tiltZ = (rand() - 0.5) * wear * 0.2;
   for (let row = 0; row < 4; row++) {
-    const bevel = row === 0 || row === 3 ? edge : 0;
+    const cap = row === 0 || row === 3;
     for (let j = 0; j <= 8; j++) {
-      const [u, v] = shape[j % 8];
-      const h = notch[row] + edge * (rand() - 0.5) * 0.63;
-      const w = u * (width / 2 - bevel + h * flare);
-      const d = v * (depth / 2 - bevel);
+      const [u, v, slip, chip] = shape[j % 8];
+      const bevel = cap ? edge * (1 + chip) : 0;
+      const h =
+        notch[row] +
+        Math.min(height, width, depth) * (u * tiltX + v * tiltZ + slip) -
+        (row === 3 ? chip * edge * 1.8 : 0);
+      const w = u * (width * 0.5 - bevel + h * flare);
+      const d = v * (depth * 0.5 - bevel);
       const a = w * ct - h * st;
       const idx = batch.vertex(
         x + a * cy + d * sy,
         y + h * ct + w * st,
         z + d * cy - a * sy,
-        row === 3 && rand() < 0.56 && ct > 0.3 ? lichen : color,
-        (row === 0 ? 0.48 : row === 3 ? 1.17 : 0.96) * (0.75 + rand() * 0.36),
-        baseU + (row === 3 ? w : j * (width + depth) * 0.25),
-        baseV + (row === 3 ? d : h),
+        row === 3 && slip > -0.012 && ct > 0.3 ? lichen : color,
+        (row === 0 ? 0.48 : row === 3 ? 1.06 : 0.88) * (1 + slip - chip),
+        baseU + (cap ? w : j * (width + depth) * 0.25),
+        baseV + (cap ? d : h),
       );
       if (j && row) batch.quad(idx - 10, idx - 1, idx, idx - 9);
     }
   }
-  for (let j = 1; j < 7; j++) {
-    batch.indices.push(
-      start,
-      start + j,
-      start + j + 1,
-      start + 27,
-      start + j + 28,
-      start + j + 27,
+  // A recessed centre keeps the cap watertight around a chipped corner.
+  for (const sign of [-1, 1]) {
+    const h = sign * height * (0.5 - wear * 0.052);
+    const centre = batch.vertex(
+      x - h * st * cy,
+      y + h * ct,
+      z + h * st * sy,
+      color,
+      sign > 0 ? 0.95 : 0.49,
+      baseU,
+      baseV,
     );
+    const offset = sign > 0 ? start + 27 : start;
+    for (let j = 0; j < 8; j++) {
+      const a = offset + j,
+        b = a + 1;
+      if (sign > 0) batch.indices.push(centre, b, a);
+      else batch.indices.push(centre, a, b);
+    }
+  }
+}
+
+// Small overlapping bracket fungi grow from damp bark. The concentric
+// ridges turn under the narrow lip and return inside the parent trunk.
+export function bracket(batch, root, yaw, radius, phase) {
+  const [x, y, z] = root;
+  const ribs = [
+    [0.37, 0.077, 0x483422],
+    [0.68, 0.193, 0x914829],
+    [0.88, 0.126, 0x87553a],
+    [1, 0.082, 0xc99759],
+    [0.98, 0.023, 0xe8cd95],
+    [0.37, -0.117, 0x73543d],
+  ];
+  for (const [i, [distance, rise, tone]] of ribs.entries()) {
+    const color = new T.Color(tone);
+    for (let j = 0; j <= 7; j++) {
+      const t = (j / 7 - 0.5) * 1.84;
+      const wave = sin(phase + t * 8.3);
+      const d = radius * distance * (1 + 0.059 * wave);
+      const u = d * cos(t),
+        v = d * sin(t) * 0.79;
+      const idx = batch.vertex(
+        x + u * cos(yaw) - v * sin(yaw),
+        y +
+          radius *
+            (rise + 0.043 * wave - 0.11 * t * t + 0.088 * t * sin(phase)),
+        z + v * cos(yaw) + u * sin(yaw),
+        color,
+        0.53 + 0.52 * distance,
+        distance * 0.34,
+        t * 0.27,
+      );
+      if (i && j) batch.quad(idx - 9, idx - 8, idx, idx - 1);
+    }
   }
 }
 
@@ -229,10 +290,10 @@ function blade(batch, color, light, root, reach, width, curl, twist) {
   const wx = (-dz * width) / span,
     wz = (dx * width) / span;
   const foot = batch.vertex(x, y, z, color, light * 0.53, 0.5, 0);
-  for (const t of [0.28, 0.64]) {
+  for (const t of [0.24, 0.61]) {
     for (const sign of [-1, 1]) {
       const s = t + sign * (t < 0.5 ? 0.043 : -0.024);
-      const edge = sign * (t < 0.5 ? 0.95 : 0.79);
+      const edge = sign * (t < 0.5 ? 0.82 : 0.94);
       batch.vertex(
         x + dx * s + wx * edge,
         y + dy * s + curl * 4 * s * (1 - s) + edge * twist,
@@ -250,43 +311,59 @@ function blade(batch, color, light, root, reach, width, curl, twist) {
   batch.indices.push(foot + 3, foot + 4, tip);
 }
 
-// Alternate leaves around two asymmetrical twigs. Spending four faces
-// on one leaf keeps the old cost of two diamond-shaped leaves per node.
+// Opposite leaf pairs turn as the stem bends. Each emerges from its
+// own point on the stem, ending in a smaller, upturned terminal bud.
 export function shoot(tier, rand) {
-  const batch = new Batch();
-  const twig = new T.Color(0x796341);
+  const batch = new Batch(),
+    twig = new T.Color(0x796341);
   const color = new T.Color(0xffffff);
   const nodes = 3 + tier;
-  for (const fork of [-1, 1]) {
-    let previous;
-    const phase = rand() * PI;
-    for (let j = 0; j <= nodes; j++) {
-      const t = j / nodes;
-      const x = fork * (0.235 * t * t + 0.038 * sin(t * 5.2));
-      const y = t * (fork < 0 ? 0.77 : 0.67);
-      const z = fork * 0.113 * sin(t * 3.76);
-      const radius = 0.008 - 0.006 * t;
-      const stem = batch.vertex(x - radius, y, z, twig, 0.56, 0, 0);
-      batch.vertex(x + radius, y, z, twig, 0.79, 1, 0);
-      if (j) {
-        batch.quad(previous, previous + 1, stem + 1, stem);
-        const angle = phase + j * 2.4 + rand() * 0.31;
-        const length = (0.19 + rand() * 0.103) * (1.12 - 0.28 * t);
-        const lift = 0.012 + rand() * 0.093 + 0.038 * t;
-        const gain = (0.47 + 0.42 * t) * (0.81 + 0.39 * rand());
+  let previous, origin;
+  const phase = rand() * PI;
+  for (let j = 0; j <= nodes; j++) {
+    const t = j / nodes;
+    const x = 0.12 * t * t + 0.028 * sin(t * 5.8);
+    const y = 0.52 * t - 0.065 * t * t;
+    const z = 0.086 * sin(t * 4.24);
+    const radius = 0.007 - 0.005 * t;
+    const stem = batch.vertex(x - radius, y, z, twig, 0.56, 0, 0);
+    batch.vertex(x + radius, y, z, twig, 0.79, 1, 0);
+    if (j) {
+      batch.quad(previous, previous + 1, stem + 1, stem);
+      for (const side of [-1, 1]) {
+        const angle = phase + j * 1.21 + rand() * 0.41;
+        const length = (0.154 + rand() * 0.076) * (1.07 - 0.34 * t * t);
+        const lift = 0.019 + rand() * 0.068 + 0.027 * t;
+        const gain = (0.43 + 0.51 * t) * (0.76 + 0.34 * rand());
+        const node =
+          side < 0
+            ? origin.map((v, i) => v + ([x, y, z][i] - v) * 0.61)
+            : [x, y, z];
         blade(
           batch,
           color,
           gain,
-          [x, y, z],
-          [cos(angle) * length, lift, sin(angle) * length],
-          length * (0.278 + 0.085 * rand()),
-          length * (0.092 + 0.16 * rand()),
-          length * (rand() - 0.5) * 0.27,
+          node,
+          [side * cos(angle) * length, lift, side * sin(angle) * length],
+          length * (0.232 + 0.095 * rand()),
+          length * (0.13 + 0.12 * rand()),
+          length * (rand() - 0.5) * 0.33,
         );
       }
-      previous = stem;
+      if (j === nodes)
+        blade(
+          batch,
+          color,
+          1.16,
+          [x, y, z],
+          [0.078, 0.121, -0.037],
+          0.035,
+          0.019,
+          0.009,
+        );
     }
+    previous = stem;
+    origin = [x, y, z];
   }
   return batch.geometry();
 }

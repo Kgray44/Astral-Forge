@@ -48,8 +48,12 @@ export function Diagnostics({
         <p>
           {s.software && (
             <>
-              Software rendering · {softwareCap(p)} FPS limit · reduced scene
-              detail · no sky probe or shadow pass
+              Software rendering · {softwareCap(p)} FPS limit
+              {softwareCap(p) > 1 &&
+                p.profile !== "Gaming" &&
+                p.animation &&
+                " · ambient motion up to 1 FPS"}
+              {" · reduced scene detail · no sky probe or shadow pass"}
               <br />
             </>
           )}

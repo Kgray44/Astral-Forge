@@ -32,6 +32,15 @@ window.__TAURI_INTERNALS__.invoke=async(method,args)=>{
     add("write","Write","disk","MiB/s",.5);
     add("igpu","Integrated","adapter","%",22);
     add("temp","GPU temperature","gpu.test","°C",49);
+    if (window.thermal) {
+      // Synthetic identity pair exercises the native-bridge threshold
+      // contract, including a stale source carrying its last numeric value.
+      const m=r.latest.metrics;
+      add("ceiling","Thermal limit","gpu.test","°C",82);
+      m.ceiling.source=m.temp.source="NVIDIA NVML";
+      m.temp.value=window.thermal==="recovered" ? 57 : 84;
+      if(window.thermal==="stale")m.temp.quality="Stale";
+    }
     add("charge","Charge","battery","%",93);
     add("npuW","NPU meter","neural","W",null);
   }
@@ -214,6 +223,33 @@ def review(args):
             assert page.locator('.native[data-visible="true"] .status .on').count()
             page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
             page.wait_for_selector('[data-lifecycle="running"]')
+            # The source label must agree with the engraving. Wait for the
+            # following submitted frame as well as the accessible projection.
+            def signal(state, reading):
+                page.evaluate("(name) => {window.thermal = name}", state)
+                page.wait_for_function(
+                    """needle => document.querySelector(
+                    '.ew-shelf option[value="temp"]')?.textContent.includes(needle)""",
+                    arg=reading,
+                )
+                frame = page.locator(".ew-canvas canvas").get_attribute("data-frame")
+                page.wait_for_function(
+                    """last => Number(document.querySelector(
+                    '.ew-canvas canvas').dataset.frame) > Number(last)""",
+                    arg=frame,
+                )
+
+            alert = page.locator(".ew-alert[role=alert]")
+            signal("warning", "84.0 °C · Measured")
+            assert "82 °C" in alert.inner_text()
+            capture("warning", 690)
+            signal("stale", "— · Stale")
+            assert alert.count() == 0
+            capture("stale", 690)
+            signal("recovered", "57.0 °C · Measured")
+            assert alert.count() == 0
+            capture("recovered", 690)
+            signal(None, "49.0 °C · Measured")
             # Center of the processor instrument, in the fixed fixture's opening view.
             canvas = page.locator(".ew-canvas canvas").bounding_box()
             page.mouse.click(
@@ -403,7 +439,7 @@ def review(args):
         # Only the disposable browser fixture collects post-GC observations.
         # Release Playwright handles too, or the test retains the old canvases.
         profiler = ctx.new_cdp_session(page) if args.hosted else None
-        for cycle in range(1, 4):
+        for cycle in range(1, 7 if args.hosted else 4):
             old = page.locator(".ew-canvas canvas").element_handle()
             select("astral")
             assert old.evaluate(
@@ -416,6 +452,10 @@ def review(args):
             assert page.locator(".ew-canvas canvas").count() == 1
             resources()
             if profiler:
+                # Let transient hover, gallery and focus handlers retire
+                # before comparing the global counters across remounts.
+                page.wait_for_timeout(1550)
+                profiler.send("HeapProfiler.collectGarbage")
                 profiler.send("HeapProfiler.collectGarbage")
                 counters = profiler.send("Memory.getDOMCounters")
                 heap = profiler.send("Runtime.getHeapUsage")

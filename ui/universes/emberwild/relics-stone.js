@@ -159,8 +159,13 @@ function inscription({ grain, lamp }, width, height, index) {
         .replace(
           "#include <emissivemap_fragment>",
           `
-      #include <emissivemap_fragment>
-      float cut = emissiveColor.a;
+      // Resolve pigment and coverage together with a slightly finer mip.
+      // A shallow contrast curve retains hairlines at the smallest scale.
+      vec4 dye = texture2D(emissiveMap, vEmissiveMapUv, -.38);
+      float cut = mix(dye.a, smoothstep(.13, .81, dye.a), .52);
+      vec3 gold = dye.rgb / max(.10, dye.a);
+      float bite = 1., contact = 0., chips = 0.;
+      /* trace digit */
       vec2 face = vEmissiveMapUv - .5;
       // The broad folds and hairline seams cross the smaller grain at an
       // oblique angle. Alternate pyrite and oxidized patches along a fault.
@@ -185,19 +190,26 @@ function inscription({ grain, lamp }, width, height, index) {
       vec2 reach = dFdx(vEmissiveMapUv) * rake.x + dFdy(vEmissiveMapUv) * rake.y;
       float nearLip = texture2D(emissiveMap, vEmissiveMapUv + reach).a;
       float farLip = texture2D(emissiveMap, vEmissiveMapUv - reach).a;
-      float litWall = max(nearLip - farLip, 0.);
-      float shade = max(farLip - nearLip, 0.);
-      float relief = .21 * wear - .15 * crack + .043 * ore - .84 * cut;
+      float litWall = max(nearLip - farLip, 0.) * bite;
+      float shade = max(farLip - nearLip, 0.) * bite;
+      float wall = min(1., fwidth(cut));
+      // The guide is visible immediately. Only the completed stroke
+      // displaces the normal and darkens the inner bevel of the cut.
+      float groove = cut * bite;
+      float relief = .21 * wear - .15 * crack + .043 * ore
+                   + .29 * wall * contact - .91 * groove;
       vec2 slope = vec2(dFdx(relief), dFdy(relief));
       normal = perturbNormalArb(-vViewPosition, normal, slope, faceDirection);
       roughnessFactor = mix(clamp(.29 + .32 * roughnessFactor - .07 * polish
-                               + .13 * crack - .11 * ore, .23, .75), .41, cut);
-      diffuseColor.rgb *= (1. - cut * .94) * (1. - .72 * shade);
-      // The premultiplied sample already contributes one factor of coverage.
-      // Approximate linear dye by squaring the unassociated sRGB components.
-      totalEmissiveRadiance *= emissiveColor.rgb / max(cut, .13);
-      totalEmissiveRadiance *= (.76 + .25 * wear - .38 * shade + .24 * litWall);
-      totalEmissiveRadiance += vec3(.23, .131, .043) * litWall * (.94 - .63 * cut);
+                               + .13 * crack - .11 * ore, .23, .75), .31, groove);
+      diffuseColor.rgb *= (1. - cut * .97) * (1. - .86 * shade);
+      // The top wall occludes the lamp. The narrow opposing edge and
+      // the core of the inlay catch separate reflections under the light.
+      float floorLight = .79 + .23 * wear - .54 * shade + .34 * litWall;
+      totalEmissiveRadiance *= gold * gold * cut * mix(.52, floorLight, bite);
+      totalEmissiveRadiance += vec3(.21, .108, .026) * litWall * (1. - .8 * cut);
+      totalEmissiveRadiance += vec3(3.1,1.23,.12) * contact * (.94*cut+.56*wall)
+                             + vec3(2.2,1.09,.18) * chips;
       totalEmissiveRadiance += diffuseColor.rgb * .115;
     `,
         );

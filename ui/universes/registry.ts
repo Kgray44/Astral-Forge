@@ -207,8 +207,15 @@ export function softwareCap(p: Preferences) {
 }
 // Gaming schedules no autonomous frames. Its input and sample redraws
 // still respect the same hardware ceiling as the continuous profiles.
-export function minimumInterval(p: Preferences, software: boolean) {
-  return 1000 / Math.min(cadence(p) || 10, software ? softwareCap(p) : 120);
+export function minimumInterval(
+  p: Preferences,
+  software: boolean,
+  settled = false,
+) {
+  // Let software adapters finish camera moves at the interactive ceiling.
+  // Once settled, spend at most one draw per second on ambient motion.
+  const limit = software ? (settled ? 1 : softwareCap(p)) : 120;
+  return 1000 / Math.min(cadence(p) || 10, limit);
 }
 export function bufferScale(
   p: Preferences,

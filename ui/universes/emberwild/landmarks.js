@@ -1,5 +1,5 @@
 import * as T from "three";
-import { brook } from "./woodlandAir.js";
+import { brook, millFlow, millSite } from "./woodlandAir.js";
 import {
   add,
   carving,
@@ -525,16 +525,27 @@ export function createLandmarks(scene) {
   }
   // The stream flows in +X. At this shaft height, the ends of the scoops
   // travel 18 cm below the surface, clear of the bed and the two trestles.
-  const millX = -2.65;
+  const {
+    x: millX,
+    shaft,
+    surface: waterY,
+    blades,
+    crossing,
+    dip,
+    lipRadius,
+    lipDepth,
+  } = millSite;
+  const flow = millFlow(scene);
   const mill = frame(river, millX, 0, brook(millX));
-  const race = frame(mill, 0, 1.015, 0);
+  const race = frame(mill, 0, shaft, 0);
   race.name = "Mill rotor";
-  const waterY = -0.055;
-  const wetOak = material(0x63371c, 0.095, 0.34, grain, 0x0c0702);
+  const wetOak = material(0x995336, 0.045, 0.48, grain, 0x090402);
+  wetOak.bumpScale = 0.036;
+  wetOak.roughnessMap = grain;
   const gilding = material(0xffdc8c, 0.49, 0.26, pits, 0x825025);
   for (const side of [-1, 1]) {
     const z = 0.215 * side;
-    put(race, hoop, edge, 0, 0, z, 1.045);
+    put(race, hoop, wetOak, 0, 0, z, 1.045);
     put(race, ring, bronze, 0, 0, z + side * 0.065, 1.064);
     put(race, ring, brass, 0, 0, z + side * 0.063, 0.999);
     plate(race, wood, 0, 0, z, 0.25, 0.13);
@@ -606,11 +617,15 @@ export function createLandmarks(scene) {
       );
     }
     const brace = frame(mill, 0, 0.43, side * 0.551);
-    put(brace, cube, wetOak, 0, -0.47, 0, 1.72, 0.18, 0.26);
+    // Split the sill into pile caps. Leave the throat open so the viewer
+    // can see the lower rim pass behind the surface from the near bank.
     for (const k of [-1, 1]) {
-      put(brace, post, wetOak, k * 0.666, -0.504, 0, 0.11, 0.94, 0.11);
-      put(brace, post, bronze, k * 0.666, -0.106, 0, 0.125, 0.075, 0.125);
-      put(brace, post, brass, k * 0.666, -0.07, 0, 0.121, 0.022, 0.121);
+      const x = k * 0.666;
+      put(brace, post, wetOak, x, -0.61, 0, 0.116, 0.85, 0.116);
+      put(brace, post, patina, x, -0.477, 0, 0.127, 0.116, 0.127);
+      put(brace, cube, wetOak, x, -0.413, 0, 0.374, 0.127, 0.277);
+      put(brace, post, bronze, x, -0.207, 0, 0.123, 0.071, 0.123);
+      put(brace, post, brass, x, -0.17, 0, 0.121, 0.016, 0.121);
       plate(brace, brass, k * 0.246, 0.53, 0.136, 0.044, 0.026);
     }
     for (const k of [-1, 1])
@@ -619,8 +634,9 @@ export function createLandmarks(scene) {
     put(brace, cube, wood, 0, 0.53, 0, 0.63, 0.22, 0.26);
     flatten(brace);
   }
-  for (let i = 0; i < 16; i++) {
-    const a = (i * TAU) / 16;
+  const lip = 0.039;
+  for (let i = 0; i < blades; i++) {
+    const a = (i * TAU) / blades;
     put(
       race,
       cube,
@@ -645,7 +661,7 @@ export function createLandmarks(scene) {
     put(
       race,
       cube,
-      wood,
+      wetOak,
       1.098 * cos(a),
       1.098 * sin(a),
       0,
@@ -657,56 +673,95 @@ export function createLandmarks(scene) {
       race,
       cube,
       bronze,
-      1.23 * cos(a + 0.039),
-      1.23 * sin(a + 0.039),
+      lipRadius * cos(a + lip),
+      lipRadius * sin(a + lip),
       0,
-      0.049,
+      lipDepth,
       0.071,
       0.52,
-    ).rotation.z = a;
+    ).rotation.z = a + lip;
   }
-  plate(mill, bronze, 0, 1.015, 0, 0.128, 1.45);
-  plate(mill, brass, 0, 1.015, 0.71, 0.22, 0.118);
-  plate(mill, patina, 0, 1.015, 0.79, 0.158, 0.07);
-  put(mill, ring, gilding, 0, 1.015, 0.831, 0.145);
-  plate(mill, bronze, 0, 1.015, 0.827, 0.088, 0.044);
-  gems(mill, 0, 1.015, 0.856, [
+  plate(mill, bronze, 0, shaft, 0, 0.128, 1.45);
+  plate(mill, brass, 0, shaft, 0.71, 0.22, 0.118);
+  plate(mill, patina, 0, shaft, 0.79, 0.158, 0.07);
+  put(mill, ring, gilding, 0, shaft, 0.831, 0.145);
+  plate(mill, bronze, 0, shaft, 0.827, 0.088, 0.044);
+  gems(mill, 0, shaft, 0.856, [
     [0, -0.108, 0, 0.076, 0.216, 0, 0x77fed2, 0.076],
   ]);
   castings(race);
   castings(mill);
 
-  // Broken wakes on the upstream and downstream sides of the submerged
-  // paddles. One static mesh per wake, independent of frame rate.
-  const foam = new T.MeshBasicMaterial({
-    color: 0xbaf7d9,
+  // A broken lip of water folds back against descending scoops. On the
+  // other side the blades lift thin trailing sheets, spilling downstream.
+  // Both crests share a single, static mesh. Only the shader bends them.
+  const foam = new T.ShaderMaterial({
+    uniforms: { beat: flow.beat, sun: { value: 0 } },
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
     forceSinglePass: true,
+    vertexShader: /* glsl */ `
+      uniform vec2 beat;
+      attribute vec3 crest;
+      varying float foamLight;
+      void main(){
+        vec3 p = position;
+        float phase = (p.x > 0. ? beat.y : beat.x) - crest.y;
+        float lift = .5 + .5*cos(phase-2.5*crest.x);
+        p.y *= .31 + .69*lift;
+        p.x += .056*lift*crest.x;
+        foamLight = (.44+.56*lift)*crest.z;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float sun;
+      varying float foamLight;
+      void main(){
+        vec3 color = mix(vec3(.11,.41,.38),vec3(.94,1.13,1.),foamLight);
+        gl_FragColor = vec4(color*(.13+.98*sun),.74*foamLight);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
   });
   const bubbles = random(1946);
-  const wash = [];
+  const spray = [],
+    crests = [],
+    faces = [];
   for (const sign of [-1, 1]) {
-    const vertices = [];
-    for (let i = 0; i < 104; i++) {
-      const a = (bubbles() - 0.5) * 2.68;
-      const r = bubbles() ** 2;
-      const x = sign * (0.51 + (0.17 + r * (sign > 0 ? 0.88 : 0.39)) * cos(a));
-      const z = (0.25 + 0.25 * r) * sin(a);
-      const w = 0.011 + bubbles() * 0.056;
-      vertices.push(x - w, 0, z, x + w, 0, z + w * 0.22, x, 0, z + w * 0.56);
+    for (let i = 0; i < (sign > 0 ? 31 : 21); i++) {
+      const x = sign * (crossing + bubbles() * 0.068 - 0.042);
+      const z = (bubbles() - 0.5) * 0.53;
+      const width = 0.009 + bubbles() * 0.046;
+      const height = (0.028 + bubbles() ** 2 * 0.109) * (sign > 0 ? 1 : 0.57);
+      const reach = (0.09 + bubbles() * 0.28) * (sign > 0 ? 1 : -0.49);
+      const lag = (bubbles() - 0.5) * 1.8;
+      for (let j = 0; j <= 5; j++) {
+        const u = j / 5,
+          arch = 4 * u * (1 - u);
+        const a = spray.length / 3;
+        for (const side of [-1, 1]) {
+          spray.push(
+            x + reach * u,
+            arch * height * (1 + 0.12 * side) - 0.006,
+            z * (1 + u * 0.36) + side * width * (0.64 - 0.42 * u),
+          );
+          crests.push(u, lag, (0.35 + arch * 0.65) * (0.6 + bubbles() * 0.4));
+        }
+        if (j) faces.push(a - 2, a - 1, a, a, a - 1, a + 1);
+      }
     }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(vertices, 3),
-    );
-    const crest = put(mill, geometry, foam, 0, waterY + 0.009, 0);
-    crest.castShadow = crest.receiveShadow = false;
-    crest.raycast = () => {};
-    wash.push(crest);
   }
+  const spill = new T.BufferGeometry();
+  spill.setAttribute("position", new T.Float32BufferAttribute(spray, 3));
+  spill.setAttribute("crest", new T.Float32BufferAttribute(crests, 3));
+  spill.setIndex(faces);
+  const crest = put(mill, spill, foam, 0, waterY, 0);
+  crest.name = "Paddle wakes";
+  crest.castShadow = crest.receiveShadow = false;
+  crest.raycast = () => {};
   // A bowed pediment and turned feet on the dry bank. Orient the entire
   // instrument towards the crossing so the enamel and its index stay aligned.
   const dial = frame(river, 0.065, 0, 0.185);
@@ -1242,6 +1297,7 @@ export function createLandmarks(scene) {
     }) {
       group.visible = page >= 2;
       river.visible = page === 2;
+      flow.active.value = Number(river.visible);
       book.visible = page === 3 && sheet !== "book";
       bench.visible = page === 4;
       target = river.visible
@@ -1257,11 +1313,12 @@ export function createLandmarks(scene) {
       crystal.uniforms.heat.value = 0.29 * sun;
       crystal.uniforms.energy.value = 0.48 + 0.17 * sun;
       if (river.visible) {
-        // The lower rim follows the positive X flow of the stream.
-        race.rotation.z = time * 0.31;
-        foam.opacity = (0.39 + sun * 0.34) * (0.91 + 0.09 * sin(time * 4.96));
-        wash[0].scale.x = 1 + 0.063 * sin(time * 4.96);
-        wash[1].scale.x = 1 + 0.076 * cos(time * 4.96);
+        // Positive rotation sends the lower rim downstream. Phase zero
+        // occurs as each actual paddle lip enters or leaves the stream.
+        race.rotation.z = flow.moving ? (time * 0.31) % TAU : 0;
+        const blade = race.rotation.z + lip + PI / 2;
+        flow.beat.value.set((blade + dip) * blades, (blade - dip) * blades);
+        foam.uniforms.sun.value = sun;
         let signal;
         for (let i = 0; i < data.relics.length; i++) {
           if (data.relics[i].id === channel) {
@@ -1291,6 +1348,7 @@ export function createLandmarks(scene) {
     },
     dispose() {
       target = null;
+      flow.active.value = 0;
     },
   };
 }

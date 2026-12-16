@@ -63,6 +63,20 @@
   </defs>
 
   <!-- Old growth divides at the seed and reunites along the crown. -->
+  <!-- The seed sits in a split in the bough. Follow both sides of the
+       split with grain rather than extending a lintel across the window. -->
+  <path d="M-7-5L46-4Q67 24 125 19C187 12 194 32 248 19Q281 9 308-4L332-5Q325 13 301 20Q321 21 330 11Q322 24 300 24L288 34Q227 39 187 31C132 28 126 35 103 34Q86 35 87 50Q94 61 121 58Q174 56 208 57L198 61Q258 55 306 58Q289 60 279 67Q261 74 218 70Q197 66 161 69Q126 72 97 66Q71 59 54 73Q19 81 -5 95Z"
+    fill="url(#ew-bark)" stroke="#1c180e" stroke-width="2"/>
+  <path d="M-5 9Q19 1 48 20Q77 33 111 25Q145 19 196 25M236 27Q301 19 314-4M188 63Q246 58 280 63M76 67Q108 61 138 66L168 64M74 59Q92 57 106 62"
+    stroke="#1e180e" fill="none" stroke-linecap="round" stroke-width="2"/>
+  <path d="M0 13Q18 4 39 18M56 25Q89 32 124 24M233 26Q277 22 292 10M303 16Q312 9 316-1M89 65Q114 65 126 68M141 67Q189 60 217 66Q251 71 269 67"
+    stroke="#ad8246" fill="none" stroke-width=".93"/>
+  <path d="M23-3Q27 8 49 11L45 15Q61 11 79 17L78 14Q96 21 115 13L145 14L134 19Q122 18 105 24Q79 22 66 26L66 23Q16 12 -2 29V-3ZM234 21Q276 13 285-2H314Q309 3 297 10L297 7Q277 26 234 21"
+    fill="url(#ew-leaf-light)"/>
+  <use href="#ew-shoot" transform="translate(277 16) rotate(69) scale(.68)"/>
+  <use href="#ew-shoot" transform="translate(122 14) rotate(-41) scale(.54)"/>
+  <use href="#ew-leaf" transform="translate(14 9) rotate(142) scale(.76)"/>
+  <use href="#ew-leaf" transform="translate(13 5) rotate(100) scale(.65)"/>
   <path d="M-3 93C15 84 7 67 8 53C9 35 22 21 36 15C57 6 86 15 106 9C86 20 63 11 44 19C19 29 14 52 26 69Q18 68 18 57Q23 77 6 94L-3 97Z" fill="url(#ew-bark)" stroke="#110f09" stroke-width="2.5"/>
   <g fill="none" stroke-linecap="round">
     <path d="M0 92Q16 82 12 57Q10 34 32 20C54 5 80 19 101 11M7 89C24 70 3 47 36 21M17 44Q17 63 23 66" stroke="#291c11" stroke-width="2"/>

@@ -142,6 +142,56 @@
 .app.native.emberwild .status span {
   display: block;
 }
+/* A ruby warning set into the two ends of a cut strip of red leather.
+   The actual warning stays selectable, wrapping even at large text. */
+.app.native.emberwild .ew-alert {
+  width: max-content;
+  max-width: 44vw;
+  padding: 11px 38px;
+  font: 600 15px/1.32 var(--leaf);
+  color: #fff1d7;
+  background:
+    linear-gradient(
+      180deg,
+      #341609,
+      #f9c375 3%,
+      #853517 6%,
+      transparent 11% 88%,
+      #582413 93%,
+      #df984b 96%,
+      #341609
+    ),
+    repeating-linear-gradient(171deg, #ffbe6610 0 1px, transparent 2px 4px),
+    radial-gradient(ellipse, #52140e, #8b3019 70%, #31170c);
+  border-radius: 32px 9px / 73% 21%;
+  box-shadow:
+    0 5px 11px #1b0e07a8,
+    inset 0 0 0 1px #e5ae70;
+}
+.app.native.emberwild .ew-alert::before,
+.app.native.emberwild .ew-alert::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffda89;
+  transform: translateY(-50%) rotate(45deg);
+  background: radial-gradient(
+    circle at 30% 38%,
+    #fff7b3,
+    #fa502d 39%,
+    #790f0a 75%
+  );
+  box-shadow:
+    0 0 0 2px #411806,
+    0 0 9px #ff9947;
+}
+.app.native.emberwild .ew-alert::after {
+  left: auto;
+  right: 14px;
+}
 .app.native.emberwild header .ew-lamp {
   position: absolute;
   width: var(--lamp);
