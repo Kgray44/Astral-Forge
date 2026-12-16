@@ -42,8 +42,8 @@ Run `node --test ui/emberwild-woodland.test.mjs` for the CPU-side structural che
 
 The key and the canopy now share one world-space direction. Each point on
 the earth, wood or masonry samples an opening 6.5 units above the clearing
-along a ray toward that light. The projected pattern crosses the foot of a
-pier and the ground beneath it as the sun moves. The leaves catch the same
+along a ray toward that light. Soil and river water use the same
+projection and grain map so the gaps move continuously across the bank. The leaves catch the same
 backlight. This models broken light in the understorey. The directional
 shadow map still handles the actual stone and metal silhouettes where enabled.
 
@@ -57,7 +57,10 @@ and ray picker. The far edge of the sharp region follows the transformed
 bounding spheres of the current stone, hinges and secondary inscriptions.
 A ten-tap spiral widens with distance, rejecting samples across depth edges.
 
-An active study uses a linear half-float color texture and a depth texture.
+A study uses a linear half-float color texture and a depth texture. Both
+sample the nearest texel to keep thin foreground edges out of distant taps.
+Losing focus retires the pass even if motion was already off. A visible
+second monitor still receives current measurements.
 At 12 bytes per pixel before driver overhead, the 3.2 and 5.3 million
 pixel ceilings imply at most 36.7 and 60.7 MiB of additional target storage.
 Diagnostics reports this separately. Leaving the study releases both maps

@@ -473,6 +473,7 @@ def review(args):
                 # Ignore the timestamp and shell when measuring edge contrast.
                 page.evaluate("window.steady = 41")
                 page.wait_for_function("n => window.seq >= n + 2", arg=page.evaluate("window.seq"))
+                page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
                 picker = page.get_by_label("Inspect artifact", exact=True)
                 target = page.locator(".ew-canvas canvas")
                 picker.select_option("busy")
@@ -525,6 +526,13 @@ def review(args):
                 print("Study edge contrast", json.dumps(edges), flush=True)
                 assert edges[1]["stone"] > 0.85 * edges[0]["stone"] > 0
                 assert 0 < edges[1]["woods"] < edges[0]["woods"]
+                page.evaluate("window.dispatchEvent(new Event('forge-blur'))")
+                page.wait_for_selector('.ew-canvas canvas[data-optics="direct"]')
+                assert picker.input_value() == "busy"
+                assert page.locator(".native").get_attribute("data-visible") == "true"
+                page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+                page.wait_for_selector('.ew-canvas canvas[data-optics="study"]')
+                print("Visible blur released the lens and focus restored it", flush=True)
                 page.keyboard.press("Escape")
                 page.wait_for_selector('.ew-canvas canvas[data-optics="direct"]')
                 depth("Home")

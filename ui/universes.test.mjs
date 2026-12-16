@@ -269,3 +269,18 @@ test("exposure and background focus have bounded independent preferences", () =>
   assert.equal(bad.depthOfField, 0);
   assert.equal(bad.exposure, 100);
 });
+
+test("blur releases a still inspection lens even without a new sample", () => {
+  const frame = {
+    preferences: { ...defaults, depthOfField: 60 },
+    page: 0,
+    motion: false,
+    heart: true,
+    blurred: false,
+    data: {},
+  };
+  const away = { ...frame, blurred: true };
+  assert.equal(sameStill(frame, away), false);
+  assert.equal(sameStill(away, frame), false);
+  assert.equal(sameStill(away, away), true);
+});

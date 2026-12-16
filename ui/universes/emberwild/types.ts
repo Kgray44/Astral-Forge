@@ -64,6 +64,7 @@ export type Weather = {
   light: number; // 0.5..1.5
 };
 export type Frame = {
+  blurred?: boolean;
   journal?: boolean;
   heart?: boolean;
   detailPage?: number;

@@ -624,6 +624,7 @@ export function mount(canvas, input, budget, report, fail) {
         aspect: camera.aspect,
         weather: lighting(dt, motion),
         motion,
+        blurred: input.blurred,
         time: elapsed,
         dt,
         data,

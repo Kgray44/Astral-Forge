@@ -114,10 +114,19 @@ export function contactMap(tier) {
 }
 
 // The same vector drives the directional light and the canopy opening.
-// In particular, its horizontal components reverse at the two banks.
+// Its east-west component reverses between the two banks.
 export function woodlandSun(position, day, west) {
   return position.set((west - 0.5) * 18, 4 + day * 9, -4 + day * 2);
 }
+
+// Shared by the two banks and the surface of the stream. Both materials
+// sample the same grain texture through this one opening in the branches.
+export const canopyProjection = /* glsl */ `
+  vec2 canopyUv(vec3 point, vec3 sunRay) {
+    vec2 hit = point.xz + max(0., 6.5 - point.y) * sunRay.xz / sunRay.y;
+    return mat2(.105,.052,-.052,.105) * hit + .26;
+  }
+`;
 
 export function surface(uniforms, grain, type, budget, contacts, scan) {
   const plant = type === "fern" || type === "oak";
@@ -256,6 +265,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
     }
     shader.fragmentShader =
       varyings +
+      (plant ? "" : canopyProjection) +
       shader.fragmentShader
         .replace(
           "#include <fog_fragment>",
@@ -266,12 +276,16 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
             // Keep them close to the canopy's value in warm, bright haze.
             float distanceShade=smoothstep(15.,38.,vFogDepth);
             vec3 shelter=vec3(.61,.66,.57)+.12*(spot-.5);
-            gl_FragColor.rgb*=mix(vec3(1.),shelter,distanceShade);
-            // Cool successive tree lines and catch the sun on the upper
-            // bank. Fog is already in display space at this point.
+            // Direct color has already passed through ACES here. The
+            // study target still holds linear light until the lens pass.
             float air = smoothstep(7.,28.,vFogDepth) * haze * (.21+.17*rain);
             vec3 skyLight = mix(vec3(.12,.18,.27),vec3(.59,.71,.74),day);
             skyLight = mix(skyLight, vec3(.83,.69,.47),warmth*.53);
+            #ifndef TONE_MAPPING
+              shelter = sRGBTransferEOTF(vec4(shelter, 1.)).rgb;
+              skyLight = sRGBTransferEOTF(vec4(skyLight, 1.)).rgb;
+            #endif
+            gl_FragColor.rgb *= mix(vec3(1.), shelter, distanceShade);
             gl_FragColor.rgb = mix(gl_FragColor.rgb, skyLight, air);
           #endif
         `,
@@ -327,8 +341,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
               // Meet a common opening above the lower branches. A root
               // and the earth beneath it now see the same patch of sky
               // along one ray, even when the sun is low across the brook.
-              vec2 projected = grovePos.xz + max(0.,6.5-grovePos.y)*groveSun.xz/groveSun.y;
-              vec2 veil = texture2D(map,mat2(.105,.052,-.052,.105)*projected+.26).rg;
+              vec2 veil = texture2D(map, canopyUv(grovePos, groveSun)).rg;
               float gap = dot(veil,vec2(0.62,0.38));
               float canopy = smoothstep(0.37,0.714,gap+0.14*(spot-0.5)+.11*(grainSample.g-.5));
               vec3 shade = vec3(0.51,0.598,0.70);

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { canopyProjection } from "./woodlandSurface.js";
 
 // The bend begins beyond the old oaks. The minimum inner bank leaves
 // the instrument footings and book stand on dry ground across all routes.
@@ -119,7 +120,9 @@ export function river(scene, uniforms, grain, budget, sky, terrainHeight) {
       #include <common>
       uniform sampler2D grain,horizon,footprints;
       varying float submerged;
-      uniform float groveTime, day, rain, snow, life, warmth, heartGlow, haze, west;
+      uniform float groveTime, day, rain, snow, life, warmth, heartGlow, haze;
+      uniform vec3 groveSun;
+      ${canopyProjection}
       uniform vec4 mill;
       uniform vec2 beat;
       uniform float turning;
@@ -196,8 +199,7 @@ export function river(scene, uniforms, grain, budget, sky, terrainHeight) {
         bed += vec3(.15,.18,.109)*caustic*day*(1.-.84*rain);
         // The same projected gaps that dapple the soil cross the stream.
         // Keep sunlight fixed in the clearing while the current travels.
-        vec2 projected = p + vec2((.5-west)*1.36,.37)*pool.y;
-        vec2 veil = texture2D(grain,projected*.12+.26).rg;
+        vec2 veil = texture2D(grain, canopyUv(pool, groveSun)).rg;
         float opening = smoothstep(.37,.714,dot(veil,vec2(.62,.38)));
         float direct = opening*(.28+.72*day)*(1.-.67*rain);
         float column = deep*(.78+.22*gravel.g);

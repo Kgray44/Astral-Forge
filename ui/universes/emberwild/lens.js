@@ -6,6 +6,7 @@ export function aperture(p, frame, budget) {
   if (
     !p.depthOfField ||
     p.contrast ||
+    frame.blurred ||
     budget.tier < 2 ||
     (budget.software && frame.motion) ||
     frame.page > 1 ||
@@ -35,12 +36,14 @@ export function sharpDistance(camera, aim, objects) {
   return end;
 }
 
-// Single HDR pass. Use nearest depth for the discontinuity test and linear
-// color only inside the background. The frontmost subjects take one exact
-// texel. The default framebuffer applies exposure, ACES and sRGB once.
+// Use matching color and depth texels. Bilinear color with nearest depth
+// could pull a sliver of bronze into the distant trees. The frontmost
+// subjects take one exact texel. Apply exposure, ACES and sRGB once.
 function lens(width, height) {
   const target = new T.WebGLRenderTarget(width, height, {
     type: T.HalfFloatType,
+    minFilter: T.NearestFilter,
+    magFilter: T.NearestFilter,
     depthTexture: new T.DepthTexture(width, height, T.UnsignedIntType),
   });
   const uniforms = {

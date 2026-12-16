@@ -5,6 +5,9 @@ import type { SceneInput } from "../registry.ts";
 export function sameStill(a: SceneInput, b: SceneInput) {
   if (
     a.motion !== b.motion ||
+    (b.preferences.depthOfField > 0 &&
+      (b.selected || b.heart) &&
+      a.blurred !== b.blurred) ||
     a.page !== b.page ||
     a.selected !== b.selected ||
     a.sheet !== b.sheet ||

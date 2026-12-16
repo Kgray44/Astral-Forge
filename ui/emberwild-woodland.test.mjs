@@ -19,11 +19,15 @@ import {
   sharpDistance,
 } from "./universes/emberwild/lens.js";
 import { scanPayload } from "./universes/emberwild/fieldLight.js";
-import { surface, woodlandSun } from "./universes/emberwild/woodlandSurface.js";
+import {
+  canopyProjection,
+  surface,
+  woodlandSun,
+} from "./universes/emberwild/woodlandSurface.js";
 import { grove, shelf } from "./universes/emberwild/relics.js";
 
 import { sockets } from "./universes/emberwild/relics-instruments.js";
-import { brook, bank } from "./universes/emberwild/woodlandAir.js";
+import { brook, bank, river } from "./universes/emberwild/woodlandAir.js";
 
 test("weathered masonry does not share its lichen shader with forest soil", () => {
   const grain = new T.Texture(),
@@ -474,6 +478,11 @@ test("only a requested close study may allocate the HDR pass", () => {
   const soft = { ...high, software: true };
   assert.equal(aperture(p, frame, high), 0.65);
   assert.equal(aperture(p, frame, soft), 0);
+  for (const gpu of [soft, high]) {
+    const still = { ...frame, motion: false };
+    assert.equal(aperture(p, { ...still, blurred: true }, gpu), 0);
+    assert.equal(aperture(p, { ...still, blurred: false }, gpu), 0.65);
+  }
   assert.equal(aperture(p, { ...frame, motion: false }, soft), 0.65);
   assert.equal(aperture(p, { ...frame, selected: "", heart: true }, high), 0.65);
   assert.equal(aperture(p, frame, { tier: 1 }), 0);
@@ -492,4 +501,25 @@ test("only a requested close study may allocate the HDR pass", () => {
   assert.equal(lens.unavailable, true);
   assert.equal(lens.mib, 0);
   lens.dispose();
+});
+
+test("soil and water sample one canopy along the same moving sun ray", () => {
+  const scene = new T.Scene();
+  const grain = new T.Texture();
+  const groveSun = { value: woodlandSun(new T.Vector3(), 0.5, 0) };
+  const floor = surface({ groveSun }, grain, "floor", { textures: 1 });
+  const shader = { ...T.ShaderLib.standard, uniforms: {} };
+  floor.onBeforeCompile(shader);
+  river(scene, { groveSun }, grain, { water: true }, null, level);
+  const stream = scene.children[0];
+  for (const part of [shader, stream.material]) {
+    assert.equal(part.uniforms.groveSun, groveSun);
+    assert.ok(part.fragmentShader.includes(canopyProjection));
+    assert.match(part.fragmentShader, /canopyUv\((grovePos|pool), groveSun\)/);
+  }
+  assert.equal(floor.map, stream.material.uniforms.grain.value);
+  stream.geometry.dispose();
+  stream.material.dispose();
+  floor.dispose();
+  grain.dispose();
 });
