@@ -17,6 +17,10 @@ pub const PROFILES: [Profile; 9] = [
 ];
 pub const DURATION_MS: u32 = 2000;
 pub(crate) const FAULTS_WINDOW_US: u32 = 100_000;
+// Qualify the existing ceiling key rather than adding a 65th field. This
+// describes the requested scope even on denial. active_us remains separate.
+pub(crate) const PAGE_FAULTS_WINDOW: &str = "faults.page_faults_only.window_us";
+const LEGACY_WINDOW: &str = "faults.window_us";
 
 // The four subsets of faults.other_id use the remaining diagnostic keys
 // with 24 versioned headers and 36 other fields. Keep the wire limit at 64.
@@ -26,6 +30,42 @@ pub(crate) const FILTERED: [&str; 4] = [
     "faults.filtered.page_129_v2",
     "faults.filtered.page_other",
 ];
+
+// Only these decoded families can appear in a clean page-fault diagnostic.
+// Keep the receipt versions in sync with decode::Header::decode.
+pub(super) fn faults_family(
+    source: Source,
+    id: u16,
+) -> Option<(&'static str, std::ops::RangeInclusive<u8>)> {
+    Some(match (source, id) {
+        (Source::Process, 1) => ("process.start", 0..=4),
+        (Source::Process, 2) => ("process.stop", 0..=2),
+        (Source::Process, 3) => ("thread.start", 0..=1),
+        (Source::Process, 4) => ("thread.stop", 0..=1),
+        (Source::Fault, 10) => ("fault.transition", 2..=3),
+        (Source::Fault, 11) => ("fault.demand_zero", 2..=3),
+        (Source::Fault, 12) => ("fault.copy_on_write", 2..=3),
+        (Source::Fault, 13) => ("fault.guard", 2..=3),
+        (Source::Fault, 14) => ("fault.hard", 2..=3),
+        (Source::Fault, 15) => ("fault.access_violation", 2..=3),
+        (Source::Fault, 32) => ("paging.read", 2..=3),
+        _ => return None,
+    })
+}
+
+fn header_family(header: &str) -> Option<&'static str> {
+    let (provider, event) = header.split_once('.')?;
+    let source = match provider {
+        "Process" => Source::Process,
+        "Fault" => Source::Fault,
+        _ => return None,
+    };
+    let (id, version) = event.split_once(".v")?;
+    let id: u16 = id.parse().ok()?;
+    let version: u8 = version.parse().ok()?;
+    let (family, versions) = faults_family(source, id)?;
+    (versions.contains(&version) && event == format!("{id}.v{version}")).then_some(family)
+}
 
 pub fn config(profile: Profile) -> Result<Config, Fault> {
     if !PROFILES.contains(&profile) {
@@ -105,16 +145,38 @@ impl Report {
         }
     }
 
-    // Previously installed workers may predate these counters. Require all
-    // four on the current worker and on receipt from a same-image child.
+    // A legacy installed worker may lack the scope and breakdown. A
+    // same-image report must never downgrade to that interpretation.
     #[cfg(any(windows, test))]
     pub(crate) fn require_current_filters(&mut self) {
         if self.profile == Profile::Faults
             && self.fault.is_none()
-            && !FILTERED.iter().all(|k| self.diagnostics.contains_key(*k))
+            && (self.diagnostics.get(PAGE_FAULTS_WINDOW) != Some(&FAULTS_WINDOW_US)
+                || self.diagnostics.contains_key(LEGACY_WINDOW)
+                || !FILTERED.iter().all(|k| self.diagnostics.contains_key(*k)))
         {
             self.fault = Some(Fault::Invalid);
         }
+    }
+
+    fn page_fault_counts(&self) -> bool {
+        // A matching grand total cannot turn a Process or allocation header
+        // into fault.* delivery. Reconcile each accepted family separately.
+        let mut expected = BTreeMap::new();
+        for (key, &n) in &self.diagnostics {
+            let Some(header) = key.strip_prefix("header.") else {
+                continue;
+            };
+            let Some(family) = header_family(header) else {
+                return false;
+            };
+            *expected.entry(family).or_insert(0u64) += u64::from(n);
+        }
+        expected.len() == self.counts.len()
+            && self
+                .counts
+                .iter()
+                .all(|(key, &n)| n > 0 && expected.get(key.as_str()) == Some(&u64::from(n)))
     }
 
     fn complete_faults_window(&self) -> bool {
@@ -137,7 +199,12 @@ impl Report {
             .keys()
             .filter(|k| k.starts_with("faults.filtered."))
             .count();
-        let consistent = fields == 0
+        let scoped = match (d.get(PAGE_FAULTS_WINDOW), d.get(LEGACY_WINDOW)) {
+            (Some(&FAULTS_WINDOW_US), None) => true,
+            (None, Some(&FAULTS_WINDOW_US)) => false,
+            _ => return false,
+        };
+        let consistent = (!scoped && fields == 0)
             || (fields == FILTERED.len() && total(&FILTERED) == Some(u64::from(excluded)));
         let arrivals = total(&["faults.before_begin", "faults.after_end"]);
         let selected = total(&[
@@ -154,7 +221,13 @@ impl Report {
         let limit = u64::from(FAULTS_WINDOW_US);
         self.profile == Profile::Faults
             && d.contains_key("aggregate.decoded")
-            && d.get("faults.window_us") == Some(&FAULTS_WINDOW_US)
+            // Exactly one scope/ceiling and the ten required timing and
+            // traffic fields below. Reject unknown or conflicting extensions.
+            && d.keys().filter(|k| k.starts_with("faults.")).count() == 11 + fields
+            && (!scoped
+                || (self.page_fault_counts()
+                    && d.get("duration.overrun_us") == Some(&0)
+                    && d.get("EnableTraceEx2.Process") == Some(&0)))
             && d.get("faults.overrun_us") == Some(&0)
             && d.get("faults.outer_expired") == Some(&0)
             && (1..=limit).contains(&active)
@@ -342,8 +415,7 @@ mod tests {
         assert_eq!(r.outcome(), "Incomplete");
     }
 
-    #[test]
-    fn shortened_faults_still_requires_clean_delivery_through_drain() {
+    fn legacy_faults() -> Report {
         let mut r = Report::empty(Profile::Faults);
         r.session_clear = true;
         r.restored = true;
@@ -377,6 +449,25 @@ mod tests {
         ] {
             r.diagnostics.insert(key.into(), value);
         }
+        r
+    }
+
+    fn scoped_faults() -> Report {
+        let mut r = legacy_faults();
+        r.diagnostics.remove(LEGACY_WINDOW);
+        r.diagnostics
+            .insert(PAGE_FAULTS_WINDOW.into(), FAULTS_WINDOW_US);
+        r.diagnostics.insert("duration.overrun_us".into(), 0);
+        r.diagnostics.insert("EnableTraceEx2.Process".into(), 0);
+        for (key, value) in FILTERED.into_iter().zip([0, 1, 2, 0]) {
+            r.diagnostics.insert(key.into(), value);
+        }
+        r
+    }
+
+    #[test]
+    fn same_image_requires_scoped_receipts_but_preserves_denials() {
+        let mut r = legacy_faults();
         // Old receipts do not identify the excluded opcodes.
         assert_eq!(r.outcome(), "Observed");
         let mut current = r.clone();
@@ -390,6 +481,78 @@ mod tests {
         for (key, value) in FILTERED.into_iter().zip([0, 1, 2, 0]) {
             r.diagnostics.insert(key.into(), value);
         }
+        // The intermediate classic scope supplied all four counters.
+        assert_eq!(r.outcome(), "Observed");
+        let mut stray = r.clone();
+        stray
+            .diagnostics
+            .insert("faults.page_faults_only.extra".into(), 0);
+        assert_eq!(stray.outcome(), "Incomplete");
+        r.require_current_filters();
+        assert_eq!(r.fault, Some(Fault::Invalid));
+
+        let mut scoped = scoped_faults();
+        scoped.require_current_filters();
+        assert_eq!(scoped.outcome(), "Observed");
+        for key in [PAGE_FAULTS_WINDOW, FILTERED[0]] {
+            let mut partial = scoped.clone();
+            partial.diagnostics.remove(key);
+            assert_eq!(partial.outcome(), "Incomplete");
+            partial.require_current_filters();
+            assert_eq!(partial.fault, Some(Fault::Invalid));
+        }
+        let mut mixed = scoped.clone();
+        mixed
+            .diagnostics
+            .insert(LEGACY_WINDOW.into(), FAULTS_WINDOW_US);
+        assert_eq!(mixed.outcome(), "Incomplete");
+        mixed.require_current_filters();
+        assert_eq!(mixed.fault, Some(Fault::Invalid));
+        for key in FILTERED {
+            scoped.diagnostics.remove(key);
+        }
+        assert_eq!(scoped.outcome(), "Incomplete");
+        scoped.fault = Some(Fault::Cancelled);
+        scoped.require_current_filters();
+        assert_eq!(scoped.outcome(), "Cancelled");
+    }
+
+    #[test]
+    fn scoped_faults_reconciles_selected_headers_with_each_decoded_family() {
+        let r = scoped_faults();
+        for (header, name, outcome) in [
+            ("Fault.10.v3", "fault.transition", "Observed"),
+            ("Fault.14.v2", "fault.hard", "Observed"),
+            ("Fault.32.v2", "paging.read", "MissingEvents"),
+            ("Process.3.v1", "thread.start", "MissingEvents"),
+            ("Fault.98.v2", "memory.virtual_alloc", "Incomplete"),
+            ("Fault.99.v3", "memory.virtual_free", "Incomplete"),
+            ("Fault.98.v2", "fault.transition", "Incomplete"),
+            ("Fault.10.v2", "memory.virtual_free", "Incomplete"),
+            ("Fault.10.v2", "fault.unknown", "Incomplete"),
+            ("Process.3.v1", "fault.transition", "Incomplete"),
+            ("Fault.10.v4", "fault.transition", "Incomplete"),
+            ("Fault.010.v2", "fault.transition", "Incomplete"),
+            ("Fault.10.v2.x", "fault.transition", "Incomplete"),
+        ] {
+            let mut sample = r.clone();
+            sample.counts.clear();
+            sample.counts.insert(name.into(), 2048);
+            sample.diagnostics.remove("header.Fault.10.v2");
+            sample.diagnostics.insert(format!("header.{header}"), 2048);
+            assert_eq!(sample.outcome(), outcome, "{header} {name}");
+        }
+        let mut mixed = r.clone();
+        mixed.diagnostics.insert("header.Fault.10.v2".into(), 1);
+        mixed.diagnostics.insert("header.Fault.10.v3".into(), 2047);
+        assert_eq!(mixed.outcome(), "Observed");
+        mixed.profile = Profile::Lifecycle;
+        assert_eq!(mixed.outcome(), "Incomplete");
+    }
+
+    #[test]
+    fn shortened_faults_still_requires_clean_delivery_through_drain() {
+        let mut r = scoped_faults();
         r.require_current_filters();
         assert_eq!(r.outcome(), "Observed");
         // A wrapping u32 sum would equal the reported total of three.
@@ -426,7 +589,11 @@ mod tests {
             ("aggregate.callbacks", 150000),
             ("faults.overrun_us", 1),
             ("faults.outer_expired", 1),
-            ("faults.window_us", 100_001),
+            (LEGACY_WINDOW, 100_000),
+            (PAGE_FAULTS_WINDOW, 100_001),
+            ("faults.unknown.window_us", 100_000),
+            ("duration.overrun_us", 1),
+            ("EnableTraceEx2.Process", 5),
             ("faults.setup_us", 1_900_001),
             ("faults.elapsed_us", 2_000_001),
             ("faults.elapsed_us", 420_000),

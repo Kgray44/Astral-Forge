@@ -39,7 +39,9 @@
     "evidence": "docs/evidence/etw-t5.md",
     "permissions": "docs/evidence/etw-access-t5.md",
     "temporaryDiagnostic": "docs/evidence/etw-uac-t5.md",
-    "integration": "One-shot T10 diagnostic, read-only inventory and explicit per-request UAC implemented. T4 retains PresentMon. See the separate diagnostic receipt for event coverage. Integrated T8 qualification pending."
+    "integration": "T10 supports one-shot Windows approval and a separately enrolled service. T4 retains PresentMon. Integrated T8 qualification pending.",
+    "functionalObservations": "Eight of nine profiles. On 2026-12-16 the full Faults attempt at d93ed4af was incomplete with 177987 callbacks and 2018 recorder drops. Cleanup independently confirmed.",
+    "faultsScope": "The aggregate page fault diagnostic excludes virtual allocation and free. Its hardware check and the separate full-profile qualification remain open."
   },
   "sentinelProfiling": {
     "package": "T6",
@@ -192,5 +194,57 @@
     "independentAcceptance": "PENDING",
     "ownerVisualReview": "OWNER_ACCEPTED",
     "visualScope": "Licensed presentation only. Physical pacing, recovery and measurement remain open."
+  },
+  "telemetryProgram": {
+    "roadmap": "docs/roadmap/telemetry-plan.md",
+    "governance": "docs/governance/telemetry-program.md",
+    "status": "IN_PROGRESS",
+    "statusBasis": "Each reference points to the existing package record. Integrated acceptance is tracked separately under telemetryFusion.",
+    "phases": [
+      {
+        "id": "T0",
+        "record": "#/sentinelContract"
+      },
+      {
+        "id": "T1",
+        "record": "#/nativeWindows"
+      },
+      {
+        "id": "T2",
+        "record": "#/hardwareTelemetry"
+      },
+      {
+        "id": "T3",
+        "record": "#/graphicsTelemetry"
+      },
+      {
+        "id": "T4",
+        "record": "#/sentinelGraphics"
+      },
+      {
+        "id": "T5",
+        "record": "#/etwDiagnostics"
+      },
+      {
+        "id": "T6",
+        "record": "#/sentinelProfiling"
+      },
+      {
+        "id": "T7",
+        "record": "#/echoAnalytics"
+      },
+      {
+        "id": "T8",
+        "record": "#/telemetryQualification"
+      },
+      {
+        "id": "T9",
+        "record": "#/phases/1/telemetryExplorer"
+      },
+      {
+        "id": "T10",
+        "record": "#/telemetryFusion"
+      }
+    ]
   }
 }

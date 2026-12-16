@@ -30,3 +30,6 @@ Truth before presentation; safety before throughput; privacy before convenience;
 
 ## Governance
 Versioned Markdown is canonical. Changes to normative requirements require explicit rationale and owner review. Individual phases must leave a usable coherent baseline. Design targets are hypotheses until measured. The owner determines final visual acceptance.
+
+## Universal telemetry expansion
+The owner-directed [Universal Telemetry Program](telemetry-program.md) expands AF-001 and related observation requirements through parallel T0–T9 packages. It refines rather than replaces existing subsystem ownership, safety, privacy and acceptance rules.

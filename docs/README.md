@@ -12,6 +12,11 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Engineering workflow](governance/development.md) | Evidence, integration and acceptance |
 | [Architecture](design/architecture.md) | Runtime and subsystem contracts |
 | [Telemetry and sessions](design/telemetry.md) | Sentinel, Spectrum, Echo, Horizon |
+| [Telemetry governing standard](governance/telemetry-program.md) | T0–T9 authority, safety and parallel ownership |
+| [Universal telemetry design](design/telemetry-universal.md) | Semantic architecture and Explorer |
+| [Provider catalog](design/telemetry-providers.md) | Candidate interfaces and metric coverage |
+| [Telemetry qualification](design/telemetry-qualification.md) | Independent evidence and lab gates |
+| [Telemetry phase plan](roadmap/telemetry-plan.md) | Parallel work packages and dependency gates |
 | [Sentinel v1](design/sentinel-v1.md) | T0 provider integration, queries and Phase 1 migration |
 | [Contract decision](decisions/T0-01-sentinel-contract.md) | Series identity, arbitration and history |
 | [Worker decision](decisions/T0-02-sentinel-isolation.md) | Failure isolation and resource ownership |

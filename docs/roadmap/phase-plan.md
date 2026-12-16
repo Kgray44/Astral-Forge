@@ -22,3 +22,6 @@ Collector-only average CPU under 1% and memory under 100 MB where feasible; meas
 
 ## Completion
 Per phase record requirement IDs, implemented behavior, real data sources, tests, evidence location, measured costs, deferred hardware, decisions, rollback and owner review. Maintain status.json. No arbitrary deadlines, no giant paperwork-only phase. Final release requires actual user walkthrough and real device validation.
+
+## Parallel Universal Telemetry Program
+The [T0–T9 roadmap](telemetry-plan.md) runs alongside these application phases. Phase 1 continues independently with coordinated contract adoption. Each provider qualifies incrementally; no requirement to finish all telemetry before delivering a usable application slice. The [governing standard](../governance/telemetry-program.md) defines ownership, physical admission and evidence gates.

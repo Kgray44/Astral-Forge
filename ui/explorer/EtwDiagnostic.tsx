@@ -9,7 +9,7 @@ const profiles = {
   Network: "TCP and UDP activity without addresses",
   Scheduling: "Thread switches and ready events",
   Interrupts: "Interrupt and deferred procedure calls",
-  Faults: "Page faults and virtual allocations",
+  Faults: "Page faults, including hard faults, with paging reads and process and thread context.",
   FrameContext: "Scheduling, disk and interrupts without PresentMon",
   DiskRequests: "Disk request initiation and completion",
 };
@@ -120,6 +120,11 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
         )}
       </div>
       <p>{profiles[profile]}</p>
+      {profile === "Faults" && (
+        <p>Windows approval once uses a maximum of 100 ms of active tracing and excludes
+          virtual allocation and free events. Review and run may use an older installed
+          service that includes those events for up to two seconds.</p>
+      )}
       <p id="etw-windows-once">Choose Windows approval to use UAC for this capture
         even when the service is installed. Only the diagnostic worker runs
         as administrator.</p>
@@ -136,6 +141,15 @@ export function EtwDiagnostic({ disabled }: { disabled: boolean }) {
             Math.round(report.active_us / 1000) + " ms active"} · {Object.values(report.counts)
             .reduce((a, n) => a + n, 0).toLocaleString()} {
             report.diagnostics["aggregate.decoded"] != null ? "decoded events counted" : "retained events"}</p>
+          {report.profile === "Faults" && (
+            <p>{report.diagnostics["faults.page_faults_only.window_us"] === 100_000 &&
+              report.diagnostics["faults.window_us"] == null
+              ? "Page fault diagnostic only. Virtual allocation and free events were outside the requested scope."
+              : "Page fault scope unconfirmed or from an earlier worker. This result cannot verify the full profile."}</p>
+          )}
+          {(report.diagnostics["faults.overrun_us"] ?? 0) > 0 && (
+            <p>Active time exceeded the 100 ms ceiling by {report.diagnostics["faults.overrun_us"]} µs.</p>
+          )}
           {report.diagnostics["aggregate.target_stop"] === 1 && (
             <p>Capture ended early after 2,048 decoded events and delivery of all requested families.</p>
           )}
