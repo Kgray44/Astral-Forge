@@ -73,6 +73,22 @@ def checkpoint(page):
 
 def recovery_cycles(p, page, owner):
     """After the compositor window, verify the same native view three times."""
+    import win32api
+    import win32con
+
+    # A disposable runner has no ordinary second application to receive
+    # foreground when our desktop minimizes. Give it a real, owned peer.
+    peer = win32gui.CreateWindowEx(
+        0, "STATIC", "Recovery check", win32con.WS_OVERLAPPEDWINDOW,
+        20, 20, 240, 120, 0, 0, win32api.GetModuleHandle(None), None,
+    )
+    try:
+        return switch_windows(p, page, owner, peer)
+    finally:
+        win32gui.DestroyWindow(peer)
+
+
+def switch_windows(p, page, owner, peer):
     import ctypes
     import win32con
 
@@ -93,6 +109,7 @@ def recovery_cycles(p, page, owner):
         # asynchronous. Request foreground at most once for our own HWND.
         deadline = time.monotonic() + 3
         while iconic() or not win32gui.IsWindowVisible(hwnd):
+            win32gui.PumpWaitingMessages()
             require(time.monotonic() < deadline, "restore did not show desktop")
             page.wait_for_timeout(50)
         # Let the asynchronous restore finish first. The Windows BOOL from
@@ -100,10 +117,14 @@ def recovery_cycles(p, page, owner):
         natural = min(deadline, time.monotonic() + 0.75)
         outcome = "unrequested"
         while win32gui.GetForegroundWindow() != hwnd:
+            win32gui.PumpWaitingMessages()
+            if win32gui.GetForegroundWindow() == hwnd:
+                break
             require(not iconic() and win32gui.IsWindowVisible(hwnd), "restore regressed")
             now = time.monotonic()
             require(now < deadline, "foreground unavailable")
             if now >= natural and outcome == "unrequested":
+                require(win32gui.GetForegroundWindow() == peer, "unknown foreground owner")
                 foreground = ctypes.WinDLL("user32").SetForegroundWindow
                 foreground.argtypes = (ctypes.c_void_p,)
                 foreground.restype = ctypes.c_int
@@ -139,12 +160,22 @@ def recovery_cycles(p, page, owner):
     start = moving()
     for cycle in range(3):
         print("Starting hosted recovery", cycle + 1, flush=True)
+        # Place the peer behind the app without activating either window.
+        win32gui.SetWindowPos(peer, hwnd, 0, 0, 0, 0,
+                              win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
+                              win32con.SWP_NOACTIVATE | win32con.SWP_SHOWWINDOW)
+        win32gui.PumpWaitingMessages()
+        require(owners(p, page) == owner, "changed owner before minimize")
         page.evaluate("() => recovery.arm()")
         require(show(hwnd, win32con.SW_MINIMIZE), "minimize dispatch")
         # Keep the wait independent of animation frames in a minimized WebView.
         deadline = time.monotonic() + 5
-        while not (iconic() and page.evaluate("() => recovery.hold()")):
-            require(time.monotonic() < deadline, "missing minimized scene")
+        while True:
+            win32gui.PumpWaitingMessages()
+            if (iconic() and win32gui.GetForegroundWindow() == peer
+                    and page.evaluate("() => recovery.hold()")):
+                break
+            require(time.monotonic() < deadline, "missing minimized scene or peer foreground")
             page.wait_for_timeout(100)
         first = receipt(True)
         begin = time.monotonic()
@@ -152,11 +183,14 @@ def recovery_cycles(p, page, owner):
         require(first[0] == start[0] and first[1] >= start[1] and first[2] >= start[2],
                 "collector reversed on minimize")
         while time.monotonic() - begin < 4:
-            require(iconic(), "lost iconic window")
+            win32gui.PumpWaitingMessages()
+            require(iconic() and win32gui.GetForegroundWindow() == peer, "lost minimized state")
             page.wait_for_timeout(100)
         hidden = receipt(True)
         require(hidden[0] == first[0] and hidden[1] > first[1] and hidden[2] > first[2]
                 and iconic(), "no continuity through minimized dwell")
+        win32gui.PumpWaitingMessages()
+        require(win32gui.GetForegroundWindow() == peer, "lost peer before restore")
         page.evaluate("() => recovery.release()")
         require(show(hwnd, win32con.SW_RESTORE), "restore dispatch")
         deadline = time.monotonic() + 7
