@@ -95,15 +95,24 @@ def recovery_cycles(p, page, owner):
         while iconic() or not win32gui.IsWindowVisible(hwnd):
             require(time.monotonic() < deadline, "restore did not show desktop")
             page.wait_for_timeout(50)
-        requested = win32gui.GetForegroundWindow() != hwnd
-        if requested:
-            win32gui.SetForegroundWindow(hwnd)
+        # Let the asynchronous restore finish first. The Windows BOOL from
+        # our one optional request is diagnostic only. Observe the actual HWND.
+        natural = min(deadline, time.monotonic() + 0.75)
+        outcome = "unrequested"
         while win32gui.GetForegroundWindow() != hwnd:
-            require(not iconic() and time.monotonic() < deadline, "foreground unavailable")
+            require(not iconic() and win32gui.IsWindowVisible(hwnd), "restore regressed")
+            now = time.monotonic()
+            require(now < deadline, "foreground unavailable")
+            if now >= natural and outcome == "unrequested":
+                foreground = ctypes.WinDLL("user32").SetForegroundWindow
+                foreground.argtypes = (ctypes.c_void_p,)
+                foreground.restype = ctypes.c_int
+                outcome = "accepted" if foreground(hwnd) else "declined"
+                print("Hosted foreground request", outcome, flush=True)
             page.wait_for_timeout(50)
-        require(time.monotonic() <= deadline and owners(p, page) == owner,
+        require(owners(p, page) == owner and time.monotonic() <= deadline,
                 "late or changed foreground owner")
-        return requested
+        return outcome
 
     def receipt(minimized):
         result = page.evaluate("""async expected => {
@@ -151,7 +160,7 @@ def recovery_cycles(p, page, owner):
         page.evaluate("() => recovery.release()")
         require(show(hwnd, win32con.SW_RESTORE), "restore dispatch")
         deadline = time.monotonic() + 7
-        requested = activate()
+        activation = activate()
         remaining = deadline - time.monotonic()
         require(remaining > 0, "late activation")
         page.wait_for_function("x => recovery.ready(x)", arg=hidden, timeout=remaining * 1000)
@@ -166,7 +175,7 @@ def recovery_cycles(p, page, owner):
         require(start[0] == reference[0] and start[1] > reference[1]
                 and start[2] > reference[2] and owners(p, page) == owner,
                 "lost restored reading")
-        rows.append([cycle + 1, *signals, requested])
+        rows.append([cycle + 1, *signals, activation])
     return rows
 
 
@@ -290,7 +299,7 @@ def run():
         require(capacity(), "capacity lost at exit")
         closed(parent / "sentinel.echo.sqlite")
     print("Normal hosted exit, job empty and closed Echo integrity verified")
-    print("Three verified restores [cycle, suspends, restores, document hidden at ack, foreground requested]",
+    print("Three verified restores [cycle, suspends, restores, document hidden at ack, foreground request result]",
           report.pop("recovery_cycles"))
     print("Native 20s, median/p95/max ms, compositor only", report)
 
