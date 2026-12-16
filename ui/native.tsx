@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Title, ParticleBar } from "motion-kit";
+import { feedRequests } from "./feedRequests";
 import { WindowControls } from "./window";
 import { Explorer } from "./explorer/Explorer";
 import { graphicsView, type GraphicsView } from "./graphics";
@@ -104,37 +105,35 @@ function useFeed(session: Session) {
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   useEffect(() => {
-    let pending = false,
-      received = performance.now(),
-      active = true,
-      minimized = false,
+    let received = performance.now(),
       prev: Batch | undefined;
-    const poll = async () => {
-      if (document.hidden || !active) return;
-      tick(performance.now() - received);
-      if (pending) return;
-      pending = true;
-      const requested = performance.now();
-      try {
+    const { poll, suspend, restore, visibility, close } = feedRequests(
+      () => document.hidden,
+      () => show(false),
+      async (current) => {
+        const requested = performance.now();
         const next = await invoke<Snapshot>("snapshot");
-        if (!active) return;
-        minimized = !!next.minimized;
-        show(!minimized && !document.hidden);
-        if (minimized || document.hidden) return;
+        if (!current()) return;
+        if (next.minimized) {
+          show(false);
+          return;
+        }
         // Native age excludes the time waiting on IPC.
-        received = requested;
         const transit = performance.now() - requested;
-        tick(transit);
         session.ingest({...next,age:next.age+Math.ceil(transit)});
         // The projection is view-only. Keep the original snapshot and its
         // History keys intact, including the inactive NVML metrics.
         let view: GraphicsView | undefined;
         if (session.overview && next.observation && !next.paused) {
           await session.pull();
-          if (!active || minimized || document.hidden) return;
+          if (!current()) return;
           if (session.overview && !session.pending)
             view = graphicsView(session.live, session.stream, performance.now());
         }
+        // Age the displayed batch through any asynchronous projection work.
+        received = requested;
+        tick(performance.now() - requested);
+        show(true);
         project(view);
         set(next);
         fail("");
@@ -169,27 +168,14 @@ function useFeed(session: Session) {
           ...a.filter((f) => f.t < frame.t && f.t > frame.t - 30),
           frame,
         ]);
-      } catch {
+      },
+      () => {
         session.fail("Sentinel unavailable");
         fail("Sentinel unavailable · retrying");
-      } finally {
-        pending = false;
-      }
-    };
-    const visibility = () => {
-      show(!document.hidden && !minimized);
-      void poll();
-    };
+      },
+    );
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     media.onchange = () => motion(media.matches);
-    function suspend() {
-      minimized = true;
-      visibility();
-    }
-    function restore() {
-      minimized = false;
-      visibility();
-    }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
         const panel =
@@ -205,10 +191,14 @@ function useFeed(session: Session) {
     window.addEventListener("forge-suspend", suspend);
     window.addEventListener("forge-restore", restore);
     document.addEventListener("visibilitychange", visibility);
-    const timer = setInterval(poll, 1000);
+    const timer = setInterval(() => {
+      // Freshness must still expire while an IPC request is stalled.
+      if (!document.hidden) tick(performance.now() - received);
+      void poll();
+    }, 1000);
     void poll();
     return () => {
-      active = false;
+      close();
       clearInterval(timer);
       media.onchange = null;
       window.removeEventListener("hashchange", diagnostics);

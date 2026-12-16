@@ -65,6 +65,78 @@ def checkpoint(page):
     return result
 
 
+def recovery_cycles(p, page, owner):
+    """After the compositor window, verify the same native view three times."""
+    import ctypes
+    import win32con
+
+    hwnd = owner[0]
+    show = ctypes.WinDLL("user32", use_last_error=True).ShowWindowAsync
+    show.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    show.restype = ctypes.c_int
+    page.evaluate(Path(__file__).with_name("hosted_recovery.js").read_text(encoding="utf8"))
+
+    def iconic():
+        return (p.poll() is None and win32gui.IsWindow(hwnd)
+                and win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid
+                and win32gui.GetWindowText(hwnd) == "Astral Forge"
+                and win32gui.IsIconic(hwnd))
+
+    def receipt(minimized):
+        result = page.evaluate("""async expected => {
+            const s = await window.__TAURI_INTERNALS__.invoke('snapshot');
+            if (s.minimized !== expected || s.observation?.profile !== 'Standard' ||
+                s.paused !== false || s.dropped !== 0 || s.faults !== 0 ||
+                !s.latest || !(s.age >= 0 && s.age < 3100)) return null;
+            return [s.latest.run, s.latest.seq, s.latest.mono];
+        }""", minimized)
+        require(result and all(type(n) is int and 0 < n < 2**53 for n in result),
+                "invalid native recovery snapshot")
+        return result
+
+    def moving():
+        require(owners(p, page) == owner, "changed window or child identity")
+        initial, first = page.evaluate("() => recovery.sample()")
+        page.wait_for_timeout(400)
+        latest, last = page.evaluate("() => recovery.sample()")
+        require(initial[0] == latest[0] and len(first) == len(last) in (1, 2)
+                and all(a != b for a, b in zip(first, last)), "cloud motion stopped")
+        return latest
+
+    rows = []
+    start = moving()
+    for cycle in range(3):
+        page.evaluate("() => recovery.arm()")
+        require(show(hwnd, win32con.SW_MINIMIZE), "minimize dispatch")
+        # Keep the wait independent of animation frames in a minimized WebView.
+        deadline = time.monotonic() + 5
+        while not (iconic() and page.evaluate("() => recovery.hold()")):
+            require(time.monotonic() < deadline, "missing minimized scene")
+            page.wait_for_timeout(100)
+        require(receipt(True)[0] == start[0], "run changed on minimize")
+        begin = time.monotonic()
+        while time.monotonic() - begin < 4:
+            require(iconic(), "lost iconic window")
+            page.wait_for_timeout(100)
+        hidden = receipt(True)
+        require(hidden[0] == start[0] and hidden[1] > start[1] and hidden[2] > start[2]
+                and iconic(), "no continuity through minimized dwell")
+        page.evaluate("() => recovery.release()")
+        require(show(hwnd, win32con.SW_RESTORE), "restore dispatch")
+        page.wait_for_function("x => recovery.ready(x)", arg=hidden, timeout=7000)
+        # Require another rendered sample acquired beyond a new native snapshot.
+        reference = receipt(False)
+        require(reference[0] == start[0], "run changed on restore")
+        page.wait_for_function("x => recovery.ready(x)", arg=reference, timeout=5000)
+        signals = page.evaluate("() => recovery.settle()")
+        start = moving()
+        require(start[0] == reference[0] and start[1] > reference[1]
+                and start[2] > reference[2] and owners(p, page) == owner,
+                "lost restored reading")
+        rows.append([cycle + 1, *signals])
+    return rows
+
+
 def observe(p, page):
     page.emulate_media(reduced_motion="no-preference")
     page.evaluate("""() => {
@@ -122,7 +194,9 @@ def observe(p, page):
     require(pairs[0][0] < begin + 1_000_000 and pairs[-1][0] >= begin + 19_000_000,
             "incomplete linked endpoints")
     selected = [t for t, take in zip(ticks, mask) if take]
-    return dict(submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
+    cycles = recovery_cycles(p, page, owner)
+    require(not errors, "script error during recovery")
+    return dict(recovery_cycles=cycles, submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
                 submit_ms=spacing([t * 1_000_000 / hz for t in selected]),
                 ack_ms=spacing([t for _, t in pairs]), saved_delta=after[-1] - before[-1])
 
@@ -178,6 +252,8 @@ def run():
         require(capacity(), "capacity lost at exit")
         closed(parent / "sentinel.echo.sqlite")
     print("Normal hosted exit, job empty and closed Echo integrity verified")
+    print("Three verified restores [cycle, suspends, restores, document hidden at ack]",
+          report.pop("recovery_cycles"))
     print("Native 20s, median/p95/max ms, compositor only", report)
 
 
