@@ -64,11 +64,11 @@ def _identity(slot):
     p = slot.props
     begin, end = p.name_offset, p.file_offset
     size = p.wnode.size
-    if not (ct.sizeof(_Properties) <= begin < size <= ct.sizeof(_Storage)) or begin % 2:
+    if begin != _Storage.name.offset or not begin < size <= ct.sizeof(_Storage):
         raise InventoryError("bounds")
-    if end and (end <= begin or end % 2 or end + 2 > size):
+    if end and (not begin < end <= _Storage.file.offset or end % 2 or end + 2 > size):
         raise InventoryError("bounds")
-    limit = min(end or size, begin + 2 * _CHARS)
+    limit = min(end or size, _Storage.file.offset)
     raw = bytes(slot)
     stop = next((i for i in range(begin, limit - 1, 2) if raw[i:i + 2] == b"\0\0"), None)
     if stop is None:

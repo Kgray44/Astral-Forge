@@ -79,6 +79,15 @@ class InventoryTests(unittest.TestCase):
                              ("file_offset", 131), ("file_offset", 65536)):
             with self.assertRaisesRegex(inv.InventoryError, "bounds"):
                 inv._snapshot(fake(change=lambda s: setattr(s[0].contents, field, value)))
+        def redirect(slots):
+            p = slots[0].contents
+            p.name_offset, p.file_offset = p.file_offset, 0
+            ct.memmove(ct.addressof(p) + p.name_offset, b"X\0", 2)
+
+        for change in (lambda s: setattr(s[0].contents, "name_offset", 122),
+                       lambda s: setattr(s[0].contents, "file_offset", 2172), redirect):
+            with self.assertRaisesRegex(inv.InventoryError, "bounds"):
+                inv._snapshot(fake(["AF-X"], change=change))
         for size in (119, 0xFFFFFFFF):
             with self.assertRaisesRegex(inv.InventoryError, "bounds"):
                 inv._snapshot(fake(change=lambda s: setattr(s[0].contents.wnode, "size", size)))
