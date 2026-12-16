@@ -184,7 +184,10 @@ mod tests {
         let sources = Profile::Faults.sources();
         assert_eq!(sources, &[Source::Process, Source::Fault]);
         assert_eq!(filter(Source::Process, true), (0x30, &[1, 2, 3, 4][..]));
-        assert_eq!(filter(Source::Process, true), filter(Source::Process, false));
+        assert_eq!(
+            filter(Source::Process, true),
+            filter(Source::Process, false)
+        );
         assert_eq!(filter(Source::Fault, true).1, &[10, 11, 12, 13, 14, 15, 32]);
         assert_eq!(
             filter(Source::Fault, false).1,

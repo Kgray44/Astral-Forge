@@ -173,9 +173,10 @@ impl Report {
             *expected.entry(family).or_insert(0u64) += u64::from(n);
         }
         expected.len() == self.counts.len()
-            && self.counts.iter().all(|(key, &n)| {
-                n > 0 && expected.get(key.as_str()) == Some(&u64::from(n))
-            })
+            && self
+                .counts
+                .iter()
+                .all(|(key, &n)| n > 0 && expected.get(key.as_str()) == Some(&u64::from(n)))
     }
 
     fn complete_faults_window(&self) -> bool {
