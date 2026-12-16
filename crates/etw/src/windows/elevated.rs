@@ -591,6 +591,9 @@ fn request_inner<A>(
     if stopping && r.fault.is_none() {
         r.fault = Some(Fault::Cancelled);
     }
+    if matches!(process, service::Worker::Child(_)) {
+        r.require_current_filters();
+    }
     if check_conflicts().is_err() {
         r.session_clear = false;
     }
@@ -886,6 +889,7 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
         }
     }
     report.fault = run.err();
+    report.require_current_filters();
     report.session_clear = check_conflicts().is_ok();
     report
 }
@@ -893,6 +897,85 @@ fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn full_faults_receipt_fits_the_existing_pipe() {
+        // All fixed fields, including optional privilege and worker telemetry.
+        let keys = [
+            "AdjustTokenPrivileges",
+            "CloseTrace",
+            "ControlTraceW.query",
+            "ControlTraceW.stop",
+            "EnableTraceEx2.Process",
+            "OpenTraceW",
+            "ProcessTrace",
+            "StartTraceW",
+            "aggregate.callbacks",
+            "aggregate.decoded",
+            "aggregate.headers",
+            "aggregate.target_met",
+            "aggregate.target_stop",
+            "buffers_lost",
+            "clock_step",
+            "dropped",
+            "duration.overrun_us",
+            "events_lost",
+            "faults.after_end",
+            "faults.before_begin",
+            "faults.drain_us",
+            "faults.elapsed_us",
+            "faults.other_id",
+            "faults.other_source",
+            "faults.outer_expired",
+            "faults.overrun_us",
+            "faults.setup_us",
+            "faults.stop_us",
+            "faults.window_us",
+            "rejected",
+            "retained",
+            "rotated",
+            "watchdog.confirmed",
+            "worker.cpu_us",
+            "worker.handles_at_return",
+            "worker.peak_working_set_kib",
+        ];
+        let mut r = Report::empty(Profile::Faults);
+        for key in keys.into_iter().chain(diagnostic::FILTERED) {
+            r.diagnostics.insert(key.into(), u32::MAX);
+        }
+        // Widest selected header, distinct three-digit versions, every family.
+        for index in 0..aggregate::MAX_HEADERS {
+            let version = u8::MAX - u8::try_from(index).unwrap();
+            let key = format!("header.Process.1.v{version}");
+            r.diagnostics.insert(key, u32::MAX);
+        }
+        for &source in r.profile.sources() {
+            for &id in aggregate::filter(source, true).1 {
+                let name = aggregate::family(source, id).unwrap();
+                r.counts.insert(name.into(), u32::MAX);
+            }
+        }
+        r.fault = Some(Fault::Disconnected);
+        r.privilege_before = Some(Privilege::Disabled);
+        r.active_us = Some(u64::MAX);
+        r.loss = Some(Loss {
+            events: u32::MAX,
+            realtime_buffers: u32::MAX,
+            log_buffers: u32::MAX,
+            rejected: u32::MAX,
+            dropped: u32::MAX,
+            rotated: u32::MAX,
+            clock_step: false,
+        });
+        assert_eq!(r.counts.len(), 13);
+        assert_eq!(r.diagnostics.len(), 64);
+        let bytes = serde_json::to_vec(&r).unwrap();
+        assert_eq!(bytes.len(), 2828);
+        assert!(bytes.len() <= LIMIT);
+        let parsed: Report = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(parsed.diagnostics, r.diagnostics);
+        assert_eq!(parsed.counts, r.counts);
+    }
+
     #[test]
     fn only_interactive_routes_deserialize() {
         assert_eq!(ApprovalRoute::default(), ApprovalRoute::Auto);

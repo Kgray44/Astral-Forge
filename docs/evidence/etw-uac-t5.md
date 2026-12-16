@@ -102,3 +102,38 @@ The worker reserves the last 20 ms of this 100 ms window for scheduler delay, en
 Read `faults.setup_us` and `faults.elapsed_us` as elapsed time to activation and to the end of the active window respectively. All three measurements including `active_us` use the same event clock. The sum of separately rounded down setup and active microseconds must equal elapsed time or fall short by one microsecond. Subtract `faults.window_us` from it for the signed difference in whole microseconds. `faults.overrun_us` rounds positive excess up, including a fractional microsecond. An overrun, outer expiry or zero active time precludes a short-window pass. The older `duration.overrun_us` still compares active time with the configured two seconds. `faults.stop_us` covers end through the owned stop call and `faults.drain_us` covers the subsequent reader wait. Neither extends the accepted timestamp interval.
 
 `faults.before_begin` and `faults.after_end` classify arrivals by the published interval boundaries. `faults.other_source` and `faults.other_id` count excluded providers and opcodes across all arrivals. The excluded providers, excluded opcodes and accepted headers together cannot exceed total callbacks. The arrival breakdown overlaps these classes. A callback arriving during drain can still carry an in-window timestamp. Keep prior receipts separate. Fixture checks cannot establish volume reduction, timing on hardware, or deployment of a new worker.
+
+## Attended Faults check on December 15, 2026
+
+**Incomplete. Eight of the nine requested profiles have individual functional observations.** The AERO X16 operator approved the single Faults review and same-account Windows elevation for a private cached release of [6e92177e](https://github.com/Kgray44/Astral-Forge/commit/6e92177e1f8f19164c183cd359c41508787b67f9). The initial build supervisor timed out. Separate verification found 22 fresh Cargo artifacts, a successful Cargo exit and only a private Cargo usage database change. Independent readback verified the staged image. The installed service stayed stopped and unchanged.
+
+The supervised WindowsOnce run kept the 45% CPU ceiling throughout. The strict postapproval reading was 36.105%. The probe completed. Setup took 32,842 µs, the active interval 80,324 µs and elapsed time through its end 113,167 µs. Stop took 31,029 µs and drain took 9,205 µs. Both overrun counters were zero. These durations describe one functional attempt.
+
+| Callback accounting | Count |
+| --- | ---: |
+| All arrivals, including stop and drain | 186,627 |
+| Provider outside the profile | 6 |
+| Matching provider but excluded ID or opcode | 164,121 |
+| Selected by provider and ID or opcode | 22,500 |
+| ↳ In-window headers, all decoded | 11,281 |
+| ↳ Recorder drops before timestamp checks | 2,288 |
+| ↳ Outside the interval, by subtraction | 8,931 |
+
+Every callback arrived after the reader saw the end marker. An event's timestamp can still fall inside the interval. The target was met during drain, too late to stop early. The recorder decoded 10,109 `fault.*` events. The raw count exceeded 131,072 by 55,555, and the recorder also dropped selected callbacks. Either condition independently precludes a pass. ETW reported zero lost events and buffers. Rejections, rotations and clock steps were zero.
+
+The worker restored the originally disabled privilege. Open, processing, owned stop and close returned success. The watchdog, session cleanup, sensor closure and final acknowledgment were confirmed. The supervisor's final inventory matched 37 sessions. The controller and supervisor exited 1. A separate shell inventory failed and remains excluded. T8's subsequent independent check succeeded with no conflicting session, remaining worker or held gate. The installed service was stopped with PID and both exit codes zero. Raw receipts remain private.
+
+## Attributing excluded headers in subsequent receipts
+
+The earlier receipt groups 87.94% of all callbacks under `faults.other_id`. It cannot identify their individual types. The new worker counts four disjoint subsets of that field, including zeros, across setup, capture and drain.
+
+| Diagnostic suffix under `faults.filtered.` | Header match after exclusion |
+| --- | --- |
+| `process` | Process provider, excluded manifest ID |
+| `page_128_v2` | Classic PageFault GUID, opcode 128, version 2 |
+| `page_129_v2` | Classic PageFault GUID, opcode 129, version 2 |
+| `page_other` | All remaining excluded PageFault opcodes or versions |
+
+A [published Windows 11 kernel MOF extract](https://gist.github.com/jdu2600/a2b03e4e9cf19282a41ad766388c9856) associates the two numeric matches with virtual allocation rundown. Their meaning on the target still needs corroboration. Microsoft documents [virtual allocation and free events 98 and 99](https://learn.microsoft.com/en-us/windows/win32/etw/pagefault-virtualalloc), which remain required. The [system provider controls](https://learn.microsoft.com/en-us/windows/win32/etw/system-providers) and [classic provider enablement rules](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-enabletraceex2) reviewed here do not establish a way to suppress only the suspected rundown while retaining the full profile. Acquisition remains unchanged.
+
+The four values must sum to `faults.other_id` in 64-bit arithmetic. Current workers and their same-image controllers require the entire set. Historical receipts and older installed workers can lack the whole extension. Partial or unknown breakdowns fail validation. Excluded callbacks still consume the raw budget and never count toward selected headers, decoded events or target delivery. No excluded payload is read. Synthetic tests cover these distinctions and the existing transport limits. These counters have no hardware observation yet.
