@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-16",
-  "main": "d93ed4afc756e903cfc3be0f906e203d6f84af70",
-  "scope": "GitHub disposition through #50. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 and the separate draft #36 are outside the tested product. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
+  "main": "054628315df85dc8f82db9ce321e745f7529afdf",
+  "scope": "GitHub disposition through #53. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 and the separate draft #36 are outside the tested product. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
   "states": [
     "implemented",
     "contract_verified",
@@ -256,7 +256,7 @@
       "conflict": null
     }
   ],
-  "checkedUtc": "2026-12-16T05:20:30Z",
+  "checkedUtc": "2026-12-16T07:44:36Z",
   "followups": [
     {
       "stream": "T5",
@@ -640,6 +640,39 @@
       "revision": "850fc358caf675dff4405b6c34bc18d62cfcdb00",
       "base": "main",
       "merge": "d93ed4afc756e903cfc3be0f906e203d6f84af70",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 51,
+      "stream": "Phase 1",
+      "scope": "Source dependency and integration review through #50. No release or distribution approval.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "9fc440481c5fe1cbf65c7c89d648a154e6f06e9b",
+      "base": "main",
+      "merge": "eaaff3c326356df7eba270a7ba1804cfdf679dc2",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 52,
+      "stream": "Phase 1",
+      "scope": "Licensed 1b5154c app suspension with continued Core sampling on the AERO. Physical restore remained unverified.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "45dd73583107240ac23a3524c9794b3685f2b824",
+      "base": "main",
+      "merge": "b2217455f6559b000c8ea6ec13a931bc8544676a",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 53,
+      "stream": "T10",
+      "scope": "Retired obsolete snapshot replies on suspension. Three hosted restores with assisted foreground and matched in-memory cost windows. No physical recovery claim.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "4e940a81ced98e53baf18efa7acc3b43e078c26d",
+      "base": "main",
+      "merge": "054628315df85dc8f82db9ce321e745f7529afdf",
       "state": "merged",
       "conflict": null
     }

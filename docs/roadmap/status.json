@@ -88,6 +88,7 @@
       "ownerVisualReview": "OWNER_ACCEPTED",
       "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
       "desktopIntegration": "The desktop includes the Spatial materials from #35. The public Windows and licensed laptop checks both matched a live Available memory reading after a full app restart. Independent review verified both closed laptop databases. Interrupted attempts remain excluded.",
+      "hostedComparison": "The public #53 Windows build recovered in three assisted restores. The 18-window comparison used in-memory history. Laptop restoration, energy and matched hardware costs remain open.",
       "suspension": "On the licensed 1b5154c laptop build, the scene suspended while minimized and three consecutive Core samples began inside the four-second hold. The browser still reported a visible document. The separate physical restore attempts remain excluded.",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },

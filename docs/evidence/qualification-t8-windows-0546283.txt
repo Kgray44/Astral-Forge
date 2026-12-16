@@ -1,0 +1,30 @@
+2026-12-16T07:03:56.7899395Z Hosted window {"mode": "baseline", "wall": 6.000359500000059, "cpu": 0.0, "rss": 0, "compile_ms": 1.674499999978707, "units_per_active_second": 585.4991380167613, "units_per_second": 2.9998202607693463}
+2026-12-16T07:04:03.7910546Z Hosted window {"mode": "baseline", "wall": 6.00033940000003, "cpu": 0.0, "rss": 0, "compile_ms": 1.7381000000114, "units_per_active_second": 562.4841801331851, "units_per_second": 2.9998303095988055}
+2026-12-16T07:04:10.7918030Z Hosted window {"mode": "baseline", "wall": 6.000156899999979, "cpu": 0.0, "rss": 0, "compile_ms": 1.682300000027226, "units_per_active_second": 587.1396837885961, "units_per_second": 2.999921552051424}
+2026-12-16T07:04:17.8072942Z Hosted window {"mode": "collector", "wall": 6.002920600000039, "cpu": 0.06507249154686429, "rss": 20.296875, "compile_ms": 1.7035000000191758, "units_per_active_second": 591.0165484575479, "units_per_second": 2.998540410479506}
+2026-12-16T07:04:24.8134697Z Hosted window {"mode": "collector", "wall": 6.002887699999974, "cpu": 0.13014569637876175, "rss": 20.6484375, "compile_ms": 1.6951000000631211, "units_per_active_second": 589.4141223593124, "units_per_second": 2.9985568445666706}
+2026-12-16T07:04:31.8193896Z Hosted window {"mode": "collector", "wall": 6.002897999999959, "cpu": 0.06507273653492074, "rss": 20.82421875, "compile_ms": 1.684299999965333, "units_per_active_second": 598.0126047757848, "units_per_second": 2.998551699529148}
+2026-12-16T07:04:37.8171133Z Hosted engine saved=27 dropped=0
+2026-12-16T07:04:46.1450124Z Hosted render policy ['emulated', 'spatial']
+2026-12-16T07:04:54.1636202Z Hosted window {"mode": "spatial", "wall": 6.003566400000068, "cpu": 1.4314408182442862, "rss": 513.2109375, "compile_ms": 1.9834000000287233, "units_per_active_second": 437.5006076398529, "units_per_second": 2.9982178593043955}
+2026-12-16T07:04:56.1390365Z Hosted callback Hz and p95 ms spatial ['64.0', '15.7']
+2026-12-16T07:05:03.9048526Z Hosted window {"mode": "flat", "wall": 6.003387699999962, "cpu": 0.5205394280965762, "rss": 501.46484375, "compile_ms": 1.7036500000244814, "units_per_active_second": 567.1559962582372, "units_per_second": 2.998307105836279}
+2026-12-16T07:05:05.9242628Z Hosted callback Hz and p95 ms flat ['64.0', '15.7']
+2026-12-16T07:05:06.7374651Z Hosted suspension acknowledged 3 0.056
+2026-12-16T07:05:13.7440785Z Hosted window {"mode": "minimized", "wall": 6.003143099999988, "cpu": 1.0411212752866097, "rss": 473.91015625, "compile_ms": 1.6836500000181331, "units_per_active_second": 594.679599845366, "units_per_second": 2.9984292728254363}
+2026-12-16T07:05:20.9195936Z Hosted window {"mode": "flat", "wall": 6.003448599999956, "cpu": 0.39040061074230187, "rss": 470.21875, "compile_ms": 1.7264999999611064, "units_per_active_second": 581.2883286987175, "units_per_second": 2.9982766905008784}
+2026-12-16T07:05:22.9397224Z Hosted callback Hz and p95 ms flat ['64.0', '15.7']
+2026-12-16T07:05:23.7547954Z Hosted suspension acknowledged 5 0.058
+2026-12-16T07:05:30.7623034Z Hosted window {"mode": "minimized", "wall": 6.003287, "cpu": 0.3904111197748833, "rss": 479.59375, "compile_ms": 1.7356500000005326, "units_per_active_second": 573.7545541780546, "units_per_second": 2.9983573998711037}
+2026-12-16T07:05:37.8402202Z Hosted window {"mode": "spatial", "wall": 6.003545400000007, "cpu": 1.691708702660929, "rss": 494.9921875, "compile_ms": 1.9586000000231252, "units_per_active_second": 485.26022078934386, "units_per_second": 2.998228346869831}
+2026-12-16T07:05:39.8320039Z Hosted callback Hz and p95 ms spatial ['64.0', '15.7']
+2026-12-16T07:05:40.5466927Z Hosted suspension acknowledged 7 0.057
+2026-12-16T07:05:47.5531999Z Hosted window {"mode": "minimized", "wall": 6.003047199999969, "cpu": 0.8459245497853201, "rss": 463.7734375, "compile_ms": 1.6742500000077598, "units_per_active_second": 585.5924731845968, "units_per_second": 2.9984771733928883}
+2026-12-16T07:05:54.6315532Z Hosted window {"mode": "spatial", "wall": 6.003906700000016, "cpu": 1.4313596845200771, "rss": 484.84375, "compile_ms": 2.4089500000172848, "units_per_active_second": 375.444275725673, "units_per_second": 2.9980479210311435}
+2026-12-16T07:05:56.6070335Z Hosted callback Hz and p95 ms spatial ['64.0', '15.7']
+2026-12-16T07:06:04.3725003Z Hosted window {"mode": "flat", "wall": 6.003402600000072, "cpu": 0.7157399372149301, "rss": 456.80859375, "compile_ms": 1.7359499999543004, "units_per_active_second": 571.2925493955136, "units_per_second": 2.9982996642603617}
+2026-12-16T07:06:06.3915789Z Hosted callback Hz and p95 ms flat ['64.0', '15.7']
+2026-12-16T07:06:07.0476722Z Hosted desktop saved dropped faults 85 0 0
+2026-12-16T07:06:17.0548196Z Hosted window {"mode": "closed", "wall": 6.002797499999929, "cpu": 0.13014765199059428, "rss": 48.09765625, "compile_ms": 1.6711500000496926, "units_per_active_second": 586.8085439311319, "units_per_second": 2.998601901863292}
+2026-12-16T07:06:24.0614147Z Hosted window {"mode": "closed", "wall": 6.003414199999952, "cpu": 0.26026856517746394, "rss": 48.296875, "compile_ms": 1.8112500000029286, "units_per_active_second": 462.7047147067282, "units_per_second": 2.9982938708443845}
+2026-12-16T07:06:31.0677337Z Hosted window {"mode": "closed", "wall": 6.002926200000047, "cpu": 0.06507243084214444, "rss": 47.6171875, "compile_ms": 1.6815500000006978, "units_per_active_second": 583.4475918210134, "units_per_second": 2.998537613206016}

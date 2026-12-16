@@ -7,7 +7,8 @@ from hosted_restart import capacity, closed
 from native_check import (
     close_job, connect, launch, qualification_lease, win32gui, win32process,
 )
-from scene_clock import collect, frequency, require, scene_qpc, sync_playwright, test_mapping
+from scene_activity import activity
+from scene_clock import trace, collect, frequency, require, scene_qpc, sync_playwright, test_mapping
 from scene_swap import correlate, describe, spacing
 
 
@@ -71,7 +72,7 @@ def checkpoint(page):
     return result
 
 
-def recovery_cycles(p, page, owner):
+def recovery_cycles(p, page, owner, renderer):
     """After the compositor window, verify the same native view three times."""
     import win32api
     import win32con
@@ -83,12 +84,12 @@ def recovery_cycles(p, page, owner):
         20, 20, 240, 120, 0, 0, win32api.GetModuleHandle(None), None,
     )
     try:
-        return switch_windows(p, page, owner, peer)
+        return switch_windows(p, page, owner, peer, renderer)
     finally:
         win32gui.DestroyWindow(peer)
 
 
-def switch_windows(p, page, owner, peer):
+def switch_windows(p, page, owner, peer, renderer):
     import ctypes
     import win32con
 
@@ -154,12 +155,52 @@ def switch_windows(p, page, owner, peer):
         latest, last = page.evaluate("() => recovery.sample()")
         require(initial[0] == latest[0] and len(first) == len(last) in (1, 2)
                 and all(a != b for a, b in zip(first, last)), "cloud motion stopped")
-        return latest
+        return latest, len(last)
 
-    rows = []
-    start = moving()
-    for cycle in range(3):
-        print("Starting hosted recovery", cycle + 1, flush=True)
+    def mark(state, edge):
+        key = f"forgeCycle{cycle}." + state + edge
+        lo = time.perf_counter_ns()
+        page.evaluate("key => { performance.mark(key); }", key)
+        brackets[key] = lo, time.perf_counter_ns()
+
+    def dwell(state):
+        # No DevTools calls into the document inside a measured interval.
+        visits[state] = []
+
+        def check():
+            begin_check = time.perf_counter_ns()
+            win32gui.PumpWaitingMessages()
+            if state == "minimized":
+                require(iconic() and win32gui.GetForegroundWindow() == peer,
+                        "lost minimized state")
+            else:
+                require(not iconic() and win32gui.IsWindowVisible(hwnd)
+                        and win32gui.GetForegroundWindow() == hwnd, "lost visible state")
+            visits[state].append((begin_check, time.perf_counter_ns()))
+
+        check()
+        mark(state, "Start")
+        begin = time.perf_counter()
+        check()
+        while time.perf_counter() - begin < 4.05:
+            page.wait_for_timeout(100)
+            check()
+        mark(state, "End")
+        check()
+
+    def foreground(state, previous):
+        first, planes = moving()
+        require(first[0] == previous[0] and first[1] >= previous[1]
+                and first[2] >= previous[2], "changed visible run")
+        dwell(state)
+        last, final_planes = moving()
+        require(planes == final_planes, "motion policy changed within interval")
+        require(first[0] == last[0] and first[1] < last[1] and first[2] < last[2]
+                and owners(p, page) == owner, "stale visible control")
+        return last, planes
+
+    def compare():
+        start, before_planes = foreground("visible", prior)
         # Place the peer behind the app without activating either window.
         win32gui.SetWindowPos(peer, hwnd, 0, 0, 0, 0,
                               win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
@@ -182,10 +223,7 @@ def switch_windows(p, page, owner, peer):
         require(begin <= deadline and iconic(), "late minimized acknowledgement")
         require(first[0] == start[0] and first[1] >= start[1] and first[2] >= start[2],
                 "collector reversed on minimize")
-        while time.monotonic() - begin < 4:
-            win32gui.PumpWaitingMessages()
-            require(iconic() and win32gui.GetForegroundWindow() == peer, "lost minimized state")
-            page.wait_for_timeout(100)
+        dwell("minimized")
         hidden = receipt(True)
         require(hidden[0] == first[0] and hidden[1] > first[1] and hidden[2] > first[2]
                 and iconic(), "no continuity through minimized dwell")
@@ -204,13 +242,31 @@ def switch_windows(p, page, owner, peer):
         require(reference[0] == hidden[0] and reference[1] > hidden[1]
                 and reference[2] > hidden[2], "collector reversed on restore")
         page.wait_for_function("x => recovery.ready(x)", arg=reference, timeout=5000)
+        page.evaluate("() => recovery.settling()")
+        page.wait_for_timeout(5100)
         signals = page.evaluate("() => recovery.settle()")
-        start = moving()
+        start, _ = moving()
         require(start[0] == reference[0] and start[1] > reference[1]
                 and start[2] > reference[2] and owners(p, page) == owner,
                 "lost restored reading")
-        rows.append([cycle + 1, *signals, activation])
-    return rows
+        latest, after_planes = foreground("restored", start)
+        return latest, [cycle, *signals, activation], [before_planes, after_planes]
+
+    rows, intervals = [], []
+    prior, _ = moving()
+    for cycle in range(1, 4):
+        print("Starting hosted recovery", cycle, flush=True)
+        brackets, visits = {}, {}
+        events, (prior, row, planes) = trace(page.context, page, compare)
+        require(owners(p, page) == owner, "changed ownership during trace")
+        page.evaluate("() => { recovery.sample(); }")
+        result = activity(events, renderer, cycle, brackets, visits)
+        result.update(planes=planes, matched=planes[0] == planes[1])
+        intervals.append(result)
+        rows.append(row)
+        del events
+    require(sum(r["matched"] for r in intervals) >= 2, "insufficient matched controls")
+    return rows, intervals
 
 
 def observe(p, page, hwnd):
@@ -242,6 +298,9 @@ def observe(p, page, hwnd):
         for (const node of document.querySelectorAll('.app,.space,.status strong,.world'))
             watch.observe(node, {attributes:true,
                 attributeFilter:['class','data-render','data-visible','data-ready']});
+        const bounds = JSON.stringify(view().slice(0, 3));
+        window.sceneProfile = () => bounds === JSON.stringify(view().slice(0, 3)) &&
+            !!el('.space:not(.flat) .node') && !!el('.sun.shell');
         window.sceneActive = () => !failed && active();
         return view();
     }""")
@@ -271,9 +330,10 @@ def observe(p, page, hwnd):
     require(pairs[0][0] < begin + 1_000_000 and pairs[-1][0] >= begin + 19_000_000,
             "incomplete linked endpoints")
     selected = [t for t, take in zip(ticks, mask) if take]
-    cycles = recovery_cycles(p, page, owner)
+    del events
+    cycles, intervals = recovery_cycles(p, page, owner, renderer)
     require(not errors, "script error during recovery")
-    return dict(recovery_cycles=cycles, submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
+    return dict(recovery_cycles=cycles, intervals=intervals, submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
                 submit_ms=spacing([t * 1_000_000 / hz for t in selected]),
                 ack_ms=spacing([t for _, t in pairs]), saved_delta=after[-1] - before[-1])
 
@@ -335,6 +395,8 @@ def run():
     print("Normal hosted exit, job empty and closed Echo integrity verified")
     print("Three verified restores [cycle, suspends, restores, document hidden at ack, foreground request result]",
           report.pop("recovery_cycles"))
+    for row in report.pop("intervals"):
+        print("Renderer three-second intervals, median/p95/max spacing ms", row)
     print("Native 20s, median/p95/max ms, compositor only", report)
 
 

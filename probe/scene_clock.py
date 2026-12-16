@@ -45,22 +45,48 @@ def read_trace(session, complete):
         session.send("IO.close", {"handle": handle})
 
 
-def collect(ctx, page):
-    # Isolated, previously empty browser with one offline synthetic page.
+def trace(ctx, page, observe):
+    """Bound one isolated WebView trace. Always detach, including on failure."""
     session = ctx.new_cdp_session(page)
     complete = []
-    session.on("Tracing.tracingComplete", lambda item: complete.append(item))
-    marks = {}
-    session.send("Tracing.start", {
-        "transferMode": "ReturnAsStream", "streamFormat": "json",
-        "traceConfig": {
-            "recordMode": "recordUntilFull", "traceBufferSizeInKb": 32768,
-            "includedCategories": ["graphics.pipeline", "blink.user_timing"],
-            "excludedCategories": ["*"],
-        },
-    })
+    failures = []
     try:
-        page.wait_for_timeout(300)
+        session.on("Tracing.tracingComplete", lambda item: complete.append(item))
+        session.send("Tracing.start", {
+            "transferMode": "ReturnAsStream", "streamFormat": "json",
+            "traceConfig": {
+                "recordMode": "recordUntilFull", "traceBufferSizeInKb": 32768,
+                "includedCategories": ["graphics.pipeline", "blink.user_timing"],
+                "excludedCategories": ["*"],
+            },
+        })
+        try:
+            page.wait_for_timeout(300)
+            value = observe()
+        except BaseException as exc:
+            # A failed observation still owns the trace and its stream.
+            failures.append(exc)
+        session.send("Tracing.end")
+        deadline = time.monotonic() + 10
+        while not complete and time.monotonic() < deadline:
+            page.wait_for_timeout(40)
+        require(len(complete) == 1, "missing renderer trace")
+        events = read_trace(session, complete[0])
+    except BaseException as exc:
+        failures.append(exc)
+    finally:
+        try:
+            session.detach()
+        except BaseException as exc:
+            failures.append(exc)
+    if failures:
+        raise BaseExceptionGroup("hosted trace failed", failures)
+    return events, value
+
+
+def collect(ctx, page):
+    def measure():
+        marks = {}
         for name in ("forgeA", "forgeB"):
             for i in range(5):
                 key = name + str(i)
@@ -69,16 +95,9 @@ def collect(ctx, page):
                 marks[key] = lo, qpc()
             if name == "forgeA":
                 page.wait_for_timeout(22050)
-    finally:
-        session.send("Tracing.end")
-    deadline = time.monotonic() + 10
-    while not complete and time.monotonic() < deadline:
-        page.wait_for_timeout(40)
-    try:
-        require(len(complete) == 1, "missing renderer trace")
-        return read_trace(session, complete[0]), marks
-    finally:
-        session.detach()
+        return marks
+
+    return trace(ctx, page, measure)
 
 
 def frequency():
