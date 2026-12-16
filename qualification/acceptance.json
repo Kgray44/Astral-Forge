@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-16",
-  "main": "8f09c12c2be6a8fff343b58b7309d4c3560125ab",
-  "scope": "GitHub disposition through #59. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 is recorded separately from product tests. The separate presentation work in #36 retains its own review gates. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
+  "main": "e6a0630986c78b083372b202eb509550a7594028",
+  "scope": "GitHub disposition through #63. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 is recorded separately from product tests. The separate presentation work in #36 retains its own review gates. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
   "states": [
     "implemented",
     "contract_verified",
@@ -256,7 +256,7 @@
       "conflict": null
     }
   ],
-  "checkedUtc": "2026-12-16T14:55:11Z",
+  "checkedUtc": "2026-12-16T16:59:45Z",
   "followups": [
     {
       "stream": "T5",
@@ -761,6 +761,50 @@
       "revision": "ae6a4d7c8581399b15e5570fc7cd0ac5b44c6768",
       "base": "main",
       "merge": "8f09c12c2be6a8fff343b58b7309d4c3560125ab",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 60,
+      "stream": "Phase 1",
+      "scope": "Recorded the scoped Faults result, wrapper veto and cleanup separately.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "1ce0b195dc7394507d96cad7c7231622138ab13f",
+      "base": "main",
+      "merge": "63ace29da72098c9e25e6f2356d8e4b0260abb46",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 61,
+      "stream": "Phase 1",
+      "scope": "Introduced direct Windows session inventory and tested it on the laptop and GitHub.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "a2fb007288cbafcd8036d19207c0069f2126471e",
+      "base": "main",
+      "merge": "0d18a0d4c25313c91985c9218eace6ea4f8eb113",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 62,
+      "stream": "Phase 1",
+      "scope": "Added opt-in full Faults with effective flags checked on both sides of the active window. The laptop build stopped during process enumeration.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "e55fdfbfc7cb05bd211c3eb44e91b0c69643af79",
+      "base": "main",
+      "merge": "64603ae1c68a746dd2ca6a8e3bbeb853371285ad",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 63,
+      "stream": "Phase 1",
+      "scope": "Checked keyboard navigation and the hosted window title reader. The synthetic feed does not establish physical frame pacing.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "4d25db15050b19e9447dc01b9ee32d34ce162a18",
+      "base": "main",
+      "merge": "e6a0630986c78b083372b202eb509550a7594028",
       "state": "merged",
       "conflict": null
     }

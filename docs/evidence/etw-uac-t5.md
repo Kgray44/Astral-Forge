@@ -215,10 +215,37 @@ The worker rechecks the full configuration during active waits and immediately a
 
 - The 2 s setup-inclusive limit, 100 ms active ceiling, 20 ms scheduling reserve and existing target of 2,048 decoded events with required family delivery remain. Setup includes the entry update. Stop time includes the closing check, exit update and stop. The reader drains for at most 2 s after stop before closure. No early flush applies.
 - Every callback counts toward 131,072, including delayed events and all callbacks during updates, stop and drain. Hitting that limit excludes the result. Timestamp eligibility remains separate from callback arrival. The four exclusion buckets remain disjoint. The two large numeric header groups from the preceding full run might recur on either update. Windows does not promise to suppress them.
-- The consumer retains Process IDs 1–4, page-fault opcodes 10–15, paging reads 32 and [allocation and free 98 and 99](https://learn.microsoft.com/en-us/windows/win32/etw/pagefault-virtualalloc). The latter two accept versions 2 and 3. A successful report needs at least one decoded `fault.*` event. Allocation and free remain eligible throughout, and a quiet interval can have zero of either.
+- The consumer retains Process provider event IDs 1–4, page-fault opcodes 10–15, paging reads 32 and [allocation and free 98 and 99](https://learn.microsoft.com/en-us/windows/win32/etw/pagefault-virtualalloc). The latter two accept versions 2 and 3. A successful report needs at least one decoded `fault.*` event. Allocation and free remain eligible throughout, and a quiet interval can have zero of either.
 
 ### Receipt and acceptance
 
 The only full scope key is `faults.full_v1.window_us = 100000`. A separate fixed `full_faults_v1` object contains the baseline, entry status, effective mask on both sides of the interval, exit status and restored mask. A failed closing transition also records the bounded error category in `leave_fault`. Any such error prevents a pass. The required sequence for success is `0x10003000, 0, 0x10007000, 0x10007000, 0, 0x10003000`. Missing or mixed scopes, absent checks, unexpected versions, unknown families, inconsistent counts, loss, overrun, incomplete cleanup or a failed outer inventory prevent qualification. The transport limits remain 24 distinct headers, 64 diagnostic keys and 8,192 bytes. Session discovery uses [query-only slots](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-queryalltracesw) and checks visible nonprivate sessions only.
 
 This change supplies source and fixtures. No new physical result or ninth qualification is claimed. The earlier full and reduced attempts above retain their recorded dispositions.
+
+### Windows inventory and full worker checks on December 16
+
+[The inventory helper](../operations/etw-inventory.md) reads Windows session records directly. Two separate processes ran the pinned [Python helper](https://github.com/Kgray44/Astral-Forge/blob/a2fb007288cbafcd8036d19207c0069f2126471e/probe/etw_inventory.py) from standard input on the AERO X16 under the unelevated console account with Performance Log Users membership. All four snapshots matched on 36 visible sessions, with no conflict. Both processes returned zero within the 1.7 s limit. This was a passive check. It exercised neither a trace nor an approval.
+
+The [hosted Windows check](https://github.com/Kgray44/Astral-Forge/actions/runs/49838832382/job/153566609858) exercised the isolated file-based caller. The [next run on main](https://github.com/Kgray44/Astral-Forge/actions/runs/49843150319/job/153581887237) passed the same inventory test, then failed in a separate WebView2 profile check. The title returned more fields than the reader expected. The original Windows inventory error and this title error have different failure sites. The earlier `logman` exit remains unexplained.
+
+The [combined worker and inventory](https://github.com/Kgray44/Astral-Forge/commit/64603ae1c68a746dd2ca6a8e3bbeb853371285ad) passed all three GitHub jobs before and after merge. The Windows worker tests passed 60 library and four CLI cases, with the real opt-in logger case skipped. Linux passed 34. The [post-merge desktop job](https://github.com/Kgray44/Astral-Forge/actions/runs/49847306637/job/153596691727) passed the inventory pair and completed the public WebView2 journey.
+
+The first offline worker build on the laptop stopped after the monitor's `WTSEnumerateProcessesW` call returned false. This enumerates processes separately from tracing sessions. The monitor did not retain the Windows error code. The owned job was forcibly closed and reached zero active processes. The build has no acceptance credit. No trace or approval prompt occurred.
+
+### Earlier functional observations on the AERO X16
+
+Each row comes from an individual completed probe. These observations span different builds and approval routes. They do not form a clean nine-profile batch or establish timing accuracy.
+
+| Profile | Delivered events | Active time (µs) | Source |
+|---|---:|---:|---|
+| Lifecycle | 259 | 2,004,098 | [Supervised worker](#first-elevated-event-delivery) |
+| Disk | 296 | 2,001,778 | [Disk reads and writes](#disk-and-network-on-the-aero-x16) |
+| Network | 29 | 1,999,554 | [TCP and UDP](#disk-and-network-on-the-aero-x16) |
+| File | 1,643 | 2,004,547 | [File aggregate](#file-diagnostic-on-the-aero-x16) |
+| Scheduling | 22,167 | 257,629 | December 15 service report |
+| Interrupts | 3,145 | 1,997,621 | December 15 service report |
+| FrameContext | 30,955 | 259,825 | December 15 service report |
+| DiskRequests | 221 | 1,997,595 | December 15 service report |
+
+The last four reports showed 22,225, 4,154, 31,323 and 231 raw callbacks respectively. Each reported a completed probe, matched headers and decoded totals, no loss, and successful cleanup. Scheduling and FrameContext stopped at the delivery target. Faults in that batch had 1,004 drops and the controller disconnected after reporting. The batch remains excluded. The early Lifecycle, Disk and File intervals exceeded two seconds as recorded above.
