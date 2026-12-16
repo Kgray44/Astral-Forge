@@ -2,6 +2,42 @@
 
 **IN_PROGRESS** · [Desktop integration #32](https://github.com/Kgray44/Astral-Forge/pull/32) landed on `main` at `c85ca8d`. The initial [Phase 1 draft](https://github.com/Kgray44/Astral-Forge/pull/3) and [Phase 0 evidence](first-light.md) document earlier milestones. Owner visual acceptance is recorded separately from hardware performance and recovery.
 
+## Hardware and hosted checks · 2026-12-16
+
+**The real restart check passed.** The tests of the licensed laptop app and public Windows build below establish different parts of that result. Physical performance, safety margins and recovery remain open.
+
+| Check | What the evidence supports | What remains |
+|---|---|---|
+| Faults | The [attended attempt](https://github.com/Kgray44/Astral-Forge/blob/850fc358caf675dff4405b6c34bc18d62cfcdb00/docs/evidence/etw-uac-t5.md#attended-faults-check-on-december-15-2026) ran for 80.324 ms after both personal confirmations. Of 186,627 callbacks, 164,121 had an excluded ID or opcode. The recorder dropped 2,288 selected callbacks. Windows reported zero ETW losses. | Eight of nine profiles have functional observations. Require a complete full-profile run within the 131,072 limit. The [new counters](https://github.com/Kgray44/Astral-Forge/pull/50) split future exclusions into four groups. They cannot reconstruct this attempt. |
+| Physical safeguards | The [Windows watchdog drill](https://github.com/Kgray44/Astral-Forge/pull/49) on the laptop stopped five separate sleeping children and verified empty jobs. The injected conditions were a slow read, missing zone, thermal hold, loss of AC and wrong GPU. Parent-observed row-to-exit times were 3.224–3.997 ms. | The row-to-exit interval excludes sensor publication, polling and detection delay. Each condition ran once. No upper bound or OEM thermal margin follows from these times. |
+| Native compositor | A [hosted WebView2 check](https://github.com/Kgray44/Astral-Forge/actions/runs/49722639960/job/153169643983) linked 1,110 of 1,110 renderer submissions to surface aggregation, buffer swap and acknowledgment over 20 seconds. | This measures the software path. The presenting swap chain, actual scanout and matched laptop pacing still require independent evidence. |
+| On-disk overhead | A [Windows Server 2022 comparison](https://github.com/Kgray44/Astral-Forge/actions/runs/49640707229/job/152886529747) alternated idle and standalone Standard Core in three pairs. Mean endpoint working set was 17.89 MiB. Windows recorded about 201.78 million process cycles per active interval (sample SD 9.61 million). | The process CPU time counter showed no increase. System busy time changed by +0.156 percentage points with sample SD 0.353. These data cannot establish a laptop CPU cost or energy use. |
+
+### Laptop suspension check
+
+The licensed Standard session reached the minimized state, held for four seconds and requested restore. The controller stopped before accepting a restored Live scene. Its combined error check did not identify the cause. Normal tray exit and independent cleanup succeeded. This attempt provides no verified pair of endpoints and no claim of continuous hidden acquisition.
+
+### Hosted native measurement
+
+The compositor trial used the public Standard Core desktop, real disk-backed Echo, no optional worker and a dedicated WebView2 profile. The hosted smoke feature supported supervised shutdown. The scene used the public frontend with original IPC and no injected smoke driver. Playwright set preferences in an isolated profile, observed the scene and placed the timing marks. The globe reported WebGL ready at 1028 × 780, DPR 1, with compact mode off. The foreground and process checks passed at both endpoints. The active scene observer reported no interruption. Echo’s saved count increased by 20 between checkpoints, the app exited normally, its job emptied and the closed file passed SQLite integrity checks.
+
+| Spacing in milliseconds | Median | p95 | Maximum |
+|---|---:|---:|---:|
+| Submissions | 17.583 | 29.689 | 49.693 |
+| Matched acknowledgments | 17.625 | 21.696 | 30.492 |
+
+The clock mapping bound was 996 µs under the common-rate assumption. Each row describes a separate distribution of adjacent intervals. Subtracting the percentiles would not give frame latency. Earlier attempts that missed a field name or a tray popup are excluded.
+
+### Dependency review
+
+At [d93ed4af](https://github.com/Kgray44/Astral-Forge/tree/d93ed4afc756e903cfc3be0f906e203d6f84af70), all 431 external Cargo identities across eleven lockfiles, 76 npm identities and five direct Python pins matched the [reviewed source inventory](../../qualification/licenses.json). The other four entries cover Python transitives. Cargo checksums and npm integrity values were compared. Python pins have no artifact hashes. The dependency manifests, locks and public artwork matched the [licensed desktop inputs](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a). Changes to native code require a fresh package comparison before shipping. No installer or vendor binary is cleared for public distribution here.
+
+### What blocks the physical comparison
+
+The [matched measurements](../operations/qualification-t10.md#matched-performance-measurements) need an identified temperature source, a defensible age bound for each critical reading and enough thermal margin for the observed response time. A shared publisher tick cannot establish when each field changed. The [battery comparison](qualification-t8-sessions.md) still needs matched discharge intervals and an independent calibrated reference. The [GPU sleep study](gpu-d3-safety-t3.md) needs a safety source that can monitor the correct adapter without waking it. Prior D0 samples only describe the states observed at those checks.
+
+The [acceptance matrix](../../qualification/acceptance.json) identifies each PR and the scope of its evidence through #50. The [governance proposal](https://github.com/Kgray44/Astral-Forge/pull/4) awaits owner review. The separate [Emberwild draft](https://github.com/Kgray44/Astral-Forge/pull/36) is outside this build.
+
 ## What survived a restart · 2026-12-15
 
 The [Windows Server 2022 test](https://github.com/Kgray44/Astral-Forge/actions/runs/49613201712/job/152787886833) in [#41](https://github.com/Kgray44/Astral-Forge/pull/41) followed a single **Available** memory reading from Live to Prior session. The second process had a new start time and a different collection run. The test checked the visible local time, microsecond remainder, quality, value and unit against the selected reading. It also checked the original typed sample and source identity. Both processes shut down, both process groups emptied and both closed Echo files passed SQLite integrity checks.
