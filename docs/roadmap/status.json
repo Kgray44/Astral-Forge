@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "asOf": "2026-12-15",
+  "asOf": "2026-12-16",
   "implementationStarted": true,
   "sentinelContract": {
     "package": "T0",
@@ -77,6 +77,7 @@
       "ownerVisualReview": "OWNER_ACCEPTED",
       "visualScope": "Owner accepted the reviewed licensed Phase 1 presentation on 2026-12-15. Independent frame pacing, accessibility checks and hardware qualification remain separate.",
       "desktopIntegration": "The desktop includes the Spatial materials from #35. The public Windows and licensed laptop checks both matched a live Available memory reading after a full app restart. Independent review verified both closed laptop databases. Interrupted attempts remain excluded.",
+      "suspension": "On the licensed 1b5154c laptop build, the scene suspended while minimized and three consecutive Core samples began inside the four-second hold. The browser still reported a visible document. The separate physical restore attempts remain excluded.",
       "homeCalibration": "EXTERNAL_BLOCKED"
     },
     {

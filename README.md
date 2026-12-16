@@ -65,7 +65,7 @@ Your readings stay on your PC. **[Sentinel](docs/design/sentinel-v1.md)** collec
 | Stage | Progress |
 |---|---|
 | **Foundations on main** | First Light, the Sentinel telemetry contract, Echo replay and retention, opt-in Windows tracing, and on-demand profiling tools. |
-| **Desktop on main** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. A live memory reading matched after a full app restart. |
+| **Desktop on main** | Native tray collection, System Core, Hardware Atlas, searchable Signals, saved dashboards, prior-session history, customizable 3D views, and the Graphics and Windows profiles. A live memory reading matched after a full app restart. On the test laptop, the scene stopped animating while minimized and the collector kept sampling. |
 | **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and recovery after sleep or interruption, and reducing sample loss in very large inventories. The [verification ledger](docs/evidence/ignite-the-core.md) separates checks on the laptop from hosted Windows tests. The public preview ships as source. |
 | **Next · Phase 2** | Crucible will add repeatable workload recipes and controlled performance comparisons. Automatic tuning is a later goal. Observation profiles leave hardware settings unchanged. |
 

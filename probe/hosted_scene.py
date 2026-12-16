@@ -29,7 +29,7 @@ def listener(p, port):
     raise RuntimeError("no owned WebView listener")
 
 
-def owners(p, page):
+def desktop(p):
     windows = []
 
     def visit(hwnd, _):
@@ -38,9 +38,15 @@ def owners(p, page):
             windows.append(hwnd)
 
     win32gui.EnumWindows(visit, None)
-    require(len(windows) == 1 and win32gui.IsWindowVisible(windows[0])
-            and not win32gui.IsIconic(windows[0]) and win32gui.GetForegroundWindow() == windows[0],
-            "native desktop not in foreground")
+    require(len(windows) == 1, "ambiguous desktop count")
+    return windows[0]
+
+
+def owners(p, page):
+    hwnd = desktop(p)
+    require(win32gui.IsWindowVisible(hwnd), "desktop invisible")
+    require(not win32gui.IsIconic(hwnd), "desktop still minimized")
+    require(win32gui.GetForegroundWindow() == hwnd, "desktop lacks foreground")
     require(len(page.context.pages) == 1 and page.context.pages[0] == page, "unexpected target")
     roles = {"gpu-process": {}, "renderer": {}}
     for child in children(p):
@@ -48,7 +54,7 @@ def owners(p, page):
             if "--type=" + role in child.cmdline():
                 members[child.pid] = child.create_time()
     require(len(roles["gpu-process"]) == 1 and roles["renderer"], "missing WebView roles")
-    return windows[0], roles
+    return hwnd, roles
 
 
 def checkpoint(page):
@@ -65,7 +71,149 @@ def checkpoint(page):
     return result
 
 
-def observe(p, page):
+def recovery_cycles(p, page, owner):
+    """After the compositor window, verify the same native view three times."""
+    import win32api
+    import win32con
+
+    # A disposable runner has no ordinary second application to receive
+    # foreground when our desktop minimizes. Give it a real, owned peer.
+    peer = win32gui.CreateWindowEx(
+        0, "STATIC", "Recovery check", win32con.WS_OVERLAPPEDWINDOW,
+        20, 20, 240, 120, 0, 0, win32api.GetModuleHandle(None), None,
+    )
+    try:
+        return switch_windows(p, page, owner, peer)
+    finally:
+        win32gui.DestroyWindow(peer)
+
+
+def switch_windows(p, page, owner, peer):
+    import ctypes
+    import win32con
+
+    hwnd = owner[0]
+    show = ctypes.WinDLL("user32", use_last_error=True).ShowWindowAsync
+    show.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    show.restype = ctypes.c_int
+    page.evaluate(Path(__file__).with_name("hosted_recovery.js").read_text(encoding="utf8"))
+
+    def iconic():
+        require(p.poll() is None and win32gui.IsWindow(hwnd)
+                and win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid
+                and win32gui.GetWindowText(hwnd) == "Astral Forge", "lost recovery window")
+        return win32gui.IsIconic(hwnd)
+
+    def activate():
+        # This runs on a disposable Windows desktop only. Restoration is
+        # asynchronous. Request foreground at most once for our own HWND.
+        deadline = time.monotonic() + 3
+        while iconic() or not win32gui.IsWindowVisible(hwnd):
+            win32gui.PumpWaitingMessages()
+            require(time.monotonic() < deadline, "restore did not show desktop")
+            page.wait_for_timeout(50)
+        # Let the asynchronous restore finish first. The Windows BOOL from
+        # our one optional request is diagnostic only. Observe the actual HWND.
+        natural = min(deadline, time.monotonic() + 0.75)
+        outcome = "unrequested"
+        while win32gui.GetForegroundWindow() != hwnd:
+            win32gui.PumpWaitingMessages()
+            if win32gui.GetForegroundWindow() == hwnd:
+                break
+            require(not iconic() and win32gui.IsWindowVisible(hwnd), "restore regressed")
+            now = time.monotonic()
+            require(now < deadline, "foreground unavailable")
+            if now >= natural and outcome == "unrequested":
+                require(win32gui.GetForegroundWindow() == peer, "unknown foreground owner")
+                foreground = ctypes.WinDLL("user32").SetForegroundWindow
+                foreground.argtypes = (ctypes.c_void_p,)
+                foreground.restype = ctypes.c_int
+                outcome = "accepted" if foreground(hwnd) else "declined"
+                print("Hosted foreground request", outcome, flush=True)
+            page.wait_for_timeout(50)
+        require(owners(p, page) == owner and time.monotonic() <= deadline,
+                "late or changed foreground owner")
+        return outcome
+
+    def receipt(minimized):
+        result = page.evaluate("""async expected => {
+            const s = await window.__TAURI_INTERNALS__.invoke('snapshot');
+            if (s.minimized !== expected || s.observation?.profile !== 'Standard' ||
+                s.paused !== false || s.dropped !== 0 || s.faults !== 0 ||
+                !s.latest || !Number.isSafeInteger(s.age) || s.age < 0 || s.age >= 3100) return null;
+            return [s.latest.run, s.latest.seq, s.latest.mono];
+        }""", minimized)
+        require(result and all(type(n) is int and 0 < n < 2**53 for n in result),
+                "invalid native recovery snapshot")
+        return result
+
+    def moving():
+        require(owners(p, page) == owner, "changed window or child identity")
+        initial, first = page.evaluate("() => recovery.sample()")
+        page.wait_for_timeout(400)
+        latest, last = page.evaluate("() => recovery.sample()")
+        require(initial[0] == latest[0] and len(first) == len(last) in (1, 2)
+                and all(a != b for a, b in zip(first, last)), "cloud motion stopped")
+        return latest
+
+    rows = []
+    start = moving()
+    for cycle in range(3):
+        print("Starting hosted recovery", cycle + 1, flush=True)
+        # Place the peer behind the app without activating either window.
+        win32gui.SetWindowPos(peer, hwnd, 0, 0, 0, 0,
+                              win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
+                              win32con.SWP_NOACTIVATE | win32con.SWP_SHOWWINDOW)
+        win32gui.PumpWaitingMessages()
+        require(owners(p, page) == owner, "changed owner before minimize")
+        page.evaluate("() => recovery.arm()")
+        require(show(hwnd, win32con.SW_MINIMIZE), "minimize dispatch")
+        # Keep the wait independent of animation frames in a minimized WebView.
+        deadline = time.monotonic() + 5
+        while True:
+            win32gui.PumpWaitingMessages()
+            if (iconic() and win32gui.GetForegroundWindow() == peer
+                    and page.evaluate("() => recovery.hold()")):
+                break
+            require(time.monotonic() < deadline, "missing minimized scene or peer foreground")
+            page.wait_for_timeout(100)
+        first = receipt(True)
+        begin = time.monotonic()
+        require(begin <= deadline and iconic(), "late minimized acknowledgement")
+        require(first[0] == start[0] and first[1] >= start[1] and first[2] >= start[2],
+                "collector reversed on minimize")
+        while time.monotonic() - begin < 4:
+            win32gui.PumpWaitingMessages()
+            require(iconic() and win32gui.GetForegroundWindow() == peer, "lost minimized state")
+            page.wait_for_timeout(100)
+        hidden = receipt(True)
+        require(hidden[0] == first[0] and hidden[1] > first[1] and hidden[2] > first[2]
+                and iconic(), "no continuity through minimized dwell")
+        win32gui.PumpWaitingMessages()
+        require(win32gui.GetForegroundWindow() == peer, "lost peer before restore")
+        page.evaluate("() => recovery.release()")
+        require(show(hwnd, win32con.SW_RESTORE), "restore dispatch")
+        deadline = time.monotonic() + 7
+        activation = activate()
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, "late activation")
+        page.wait_for_function("x => recovery.ready(x)", arg=hidden, timeout=remaining * 1000)
+        # Require another rendered sample acquired beyond a new native snapshot.
+        require(owners(p, page) == owner, "foreground changed before reference")
+        reference = receipt(False)
+        require(reference[0] == hidden[0] and reference[1] > hidden[1]
+                and reference[2] > hidden[2], "collector reversed on restore")
+        page.wait_for_function("x => recovery.ready(x)", arg=reference, timeout=5000)
+        signals = page.evaluate("() => recovery.settle()")
+        start = moving()
+        require(start[0] == reference[0] and start[1] > reference[1]
+                and start[2] > reference[2] and owners(p, page) == owner,
+                "lost restored reading")
+        rows.append([cycle + 1, *signals, activation])
+    return rows
+
+
+def observe(p, page, hwnd):
     page.emulate_media(reduced_motion="no-preference")
     page.evaluate("""() => {
         localStorage.setItem("ignition.preference", "Instant");
@@ -99,6 +247,7 @@ def observe(p, page):
     }""")
     print("Hosted WebView", page.context.browser.version, "width height DPR compact WebGL", mode)
     owner = owners(p, page)
+    require(owner[0] == hwnd, "initial desktop changed")
     before = checkpoint(page)
     events, marks = collect(page.context, page)
     after = checkpoint(page)
@@ -122,7 +271,9 @@ def observe(p, page):
     require(pairs[0][0] < begin + 1_000_000 and pairs[-1][0] >= begin + 19_000_000,
             "incomplete linked endpoints")
     selected = [t for t, take in zip(ticks, mask) if take]
-    return dict(submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
+    cycles = recovery_cycles(p, page, owner)
+    require(not errors, "script error during recovery")
+    return dict(recovery_cycles=cycles, submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
                 submit_ms=spacing([t * 1_000_000 / hz for t in selected]),
                 ack_ms=spacing([t for _, t in pairs]), saved_delta=after[-1] - before[-1])
 
@@ -156,19 +307,23 @@ def run():
         finally:
             del os.environ["AF_HOSTED_SCENE"]
         failures = []
+        hwnd = None
         try:
             identity = listener(p, port)
             page = connect(play, port)
             require(listener(p, port) == identity, "listener changed")
-            try:
-                report = observe(p, page)
-                require(p.poll() is None and listener(p, port) == identity, "lost ownership")
-            except BaseException as exc:
-                failures.append(exc)
-            hwnd, _ = owners(p, page)
-            close_view(p, hwnd)
+            hwnd = desktop(p)
+            report = observe(p, page, hwnd)
+            require(p.poll() is None and listener(p, port) == identity, "lost ownership")
         except BaseException as exc:
             failures.append(exc)
+        if hwnd is not None:
+            try:
+                # A lost foreground is a failed test, but must not block shutdown.
+                require(p.poll() is None and p.is_running(), "desktop exited before close")
+                close_view(p, hwnd)
+            except BaseException as exc:
+                failures.append(exc)
         try:
             close_job(p)
         except BaseException as exc:
@@ -178,6 +333,8 @@ def run():
         require(capacity(), "capacity lost at exit")
         closed(parent / "sentinel.echo.sqlite")
     print("Normal hosted exit, job empty and closed Echo integrity verified")
+    print("Three verified restores [cycle, suspends, restores, document hidden at ack, foreground request result]",
+          report.pop("recovery_cycles"))
     print("Native 20s, median/p95/max ms, compositor only", report)
 
 
