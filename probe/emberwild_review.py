@@ -18,6 +18,7 @@ from explorer_check import transport
 fixture = (
     transport
     + """
+window.ewPublicFixture = true;
 const original=window.__TAURI_INTERNALS__.invoke;
 window.__TAURI_INTERNALS__.invoke=async(method,args)=>{
   const r=await original(method,args);
@@ -741,7 +742,19 @@ def review(args):
         profiler = ctx.new_cdp_session(page) if args.hosted else None
         if profiler:
             page.evaluate("""() => {
-                window.retiredViews = {canvas: [], grove: [], astral: []};
+                window.retiredViews = {
+                    canvas: [], gl: [], control: [], bareGl: [], empty: [],
+                    grove: [], astral: [],
+                };
+                window.retiredCounts = () => {
+                    const counts = {};
+                    for (const [name, refs] of Object.entries(retiredViews)) {
+                        const nodes = refs.map(r => r.deref()).filter(Boolean);
+                        counts[name] = nodes.length;
+                        if (nodes.some(n => n.isConnected)) throw Error("Retired view reattached");
+                    }
+                    return counts;
+                };
             }""")
 
         def listeners(node):
@@ -751,63 +764,90 @@ def review(args):
             return sorted(entry["type"] for entry in found)
 
         for cycle in range(1, 7 if args.hosted else 4):
-            old = page.locator(".ew-canvas canvas").element_handle()
+            # Inspect one outgoing canvas. Keep all five subsequent
+            # retirements in the page without exporting any DOM handles.
+            inventory = profiler and cycle == 1
+            old = None if profiler else page.locator(".ew-canvas canvas").element_handle()
             group = "woodland-canvas"
+            live = retired = None
             try:
                 if profiler:
+                    page.evaluate("""cycle => {
+                        const r = retiredViews;
+                        const el = document.querySelector('.ew-canvas canvas');
+                        el.ewStudyCanvas = {cycle};
+                        window.retiring = el;
+                        r.canvas.push(new WeakRef(el));
+                        r.gl.push(new WeakRef(el.getContext("webgl2")));
+                        r.grove.push(new WeakRef(el.closest('.ew-view')));
+                    }""", cycle)
+                if inventory:
                     node = profiler.send("Runtime.evaluate", dict(
-                        expression="""(() => {
-                            const el = document.querySelector('.ew-canvas canvas');
-                            retiredViews.canvas.push(new WeakRef(el));
-                            retiredViews.grove.push(new WeakRef(el.closest('.ew-view')));
-                            return el;
-                        })()""",
-                        objectGroup=group,
+                        expression="retiring", objectGroup=group,
                     ))["result"]["objectId"]
                     live = listeners(node)
                     assert "pointermove" in live and "webglcontextlost" in live, live
                 select("astral")
-                assert old.evaluate(
-                    "el=>!el.isConnected && el.dataset.lifecycle==='released'"
-                )
                 if profiler:
+                    assert page.evaluate("""() => {
+                        const el = window.retiring;
+                        delete window.retiring;
+                        const a = document.querySelector(".native .camera");
+                        retiredViews.astral.push(new WeakRef(a));
+                        return !el.isConnected && el.dataset.lifecycle === "released";
+                    }""")
+                else:
+                    assert old.evaluate(
+                        "el=>!el.isConnected && el.dataset.lifecycle==='released'"
+                    )
+                if inventory:
                     retired = listeners(node)
                     assert not retired, retired
-                    page.locator(".native .camera").first.evaluate("""el => {
-                        retiredViews.astral.push(new WeakRef(el));
-                    }""")
             finally:
-                old.dispose()
-                if profiler:
+                if old:
+                    old.dispose()
+                if inventory:
                     profiler.send("Runtime.releaseObjectGroup", dict(objectGroup=group))
             assert page.locator(".ew-canvas canvas").count() == 0
+            if profiler:
+                # Match context creation, a single clear, loss and removal
+                # without Three, renderer events, observers or a React render.
+                page.evaluate("""cycle => {
+                    const empty = document.createElement("canvas");
+                    retiredViews.empty.push(new WeakRef(empty));
+                    const c = document.createElement("canvas");
+                    c.width = c.height = 2;
+                    c.ewStudyControl = {cycle};
+                    c.hidden = true;
+                    document.body.append(c);
+                    const gl = c.getContext("webgl2", {
+                        alpha: true, antialias: false, powerPreference: "low-power",
+                    });
+                    gl.clear(gl.COLOR_BUFFER_BIT);
+                    retiredViews.control.push(new WeakRef(c));
+                    retiredViews.bareGl.push(new WeakRef(gl));
+                    gl.getExtension("WEBGL_lose_context").loseContext();
+                    c.remove();
+                }""", cycle)
             select("emberwild")
             rendered()
             assert page.locator(".ew-canvas canvas").count() == 1
             resources()
             if profiler:
-                # Let transient hover, gallery and focus handlers retire
-                # before comparing the global counters across remounts.
                 page.wait_for_timeout(1550)
                 profiler.send("HeapProfiler.collectGarbage")
                 profiler.send("HeapProfiler.collectGarbage")
                 counters = profiler.send("Memory.getDOMCounters")
                 heap = profiler.send("Runtime.getHeapUsage")
                 scoped = page.evaluate("""() => {
-                    const counts = {};
-                    for (const [name, refs] of Object.entries(retiredViews)) {
-                        const nodes = refs.map(r => r.deref()).filter(Boolean);
-                        counts[name] = nodes.filter(n => !n.isConnected).length;
-                        if (nodes.some(n => n.isConnected)) throw Error("Retired view reattached");
-                    }
                     const walker = document.createTreeWalker(document, NodeFilter.SHOW_ALL);
                     let connected = 1;
                     while (walker.nextNode()) connected++;
-                    return {connected, detached: counts};
+                    return {connected, detached: retiredCounts()};
                 }""")
                 print("WOODLAND_ROOTS", json.dumps(dict(
-                    cycle=cycle, activeHandlers=len(live), retiredHandlers=len(retired),
-                    **scoped,
+                    cycle=cycle, activeHandlers=len(live) if inventory else None,
+                    retiredHandlers=len(retired) if inventory else None, **scoped,
                 )), flush=True)
                 print(
                     "WOODLAND_RETENTION",
@@ -815,6 +855,19 @@ def review(args):
                     flush=True,
                 )
         if profiler:
+            if scoped["detached"]["canvas"]:
+                from emberwild_lifetime import trace_retired
+
+                # Snapshot before dereferencing again. Only the disposable
+                # public page is in this context, with all data synthetic.
+                page.wait_for_timeout(400)
+                trace_retired(profiler, page, args)
+                profiler.send("Runtime.discardConsoleEntries")
+                profiler.send("HeapProfiler.collectGarbage")
+                profiler.send("HeapProfiler.collectGarbage")
+                print("WOODLAND_AFTER_CONSOLE", json.dumps(
+                    page.evaluate("retiredCounts()")
+                ), flush=True)
             profiler.detach()
         page.locator(".ew-canvas canvas").evaluate(
             "el=>el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
