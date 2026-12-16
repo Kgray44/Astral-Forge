@@ -101,10 +101,8 @@ test("Paddle crests follow the rotor and disappear on leaving the River", (t) =>
     const stream = scene.children[0];
     const { turning, beat } = stream.material.uniforms;
     const landmarks = createLandmarks(scene);
-    const rotor = scene.getObjectByName("Mill rotor");
-    const wakes = scene.getObjectByName("Paddle wakes");
-    const positions = wakes.geometry.getAttribute("position");
-    assert.equal(wakes.material.uniforms.beat, beat);
+    assert.equal(scene.getObjectByName("Mill rotor"), undefined);
+    assert.equal(scene.getObjectByName("Paddle wakes"), undefined);
     const step = (time, page = 2) => {
       landmarks.update({
         page,
@@ -115,6 +113,10 @@ test("Paddle crests follow the rotor and disappear on leaving the River", (t) =>
       scene.updateMatrixWorld(true);
     };
     step(0);
+    const rotor = scene.getObjectByName("Mill rotor");
+    const wakes = scene.getObjectByName("Paddle wakes");
+    const positions = wakes.geometry.getAttribute("position");
+    assert.equal(wakes.material.uniforms.beat, beat);
     const start = beat.value.clone();
     assert.equal(turning.value, 1);
     const waterY = stream.geometry.getAttribute("position").getY(0);
@@ -148,6 +150,8 @@ test("Paddle crests follow the rotor and disappear on leaving the River", (t) =>
     step(2, 0);
     assert.equal(turning.value, 0);
     step(3);
+    assert.equal(scene.getObjectByName("Mill rotor"), rotor);
+    assert.equal(scene.getObjectByName("Paddle wakes"), wakes);
     landmarks.dispose();
     assert.equal(turning.value, 0);
   }
