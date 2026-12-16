@@ -327,9 +327,9 @@ def verify_keyboard(browser, index):
             dialog = page.get_by_role("dialog", name="Choose a universe")
             dialog.wait_for()
             focused(button("Close gallery"))
-            for key in ("Tab", "Tab", "Shift+Tab"):
+            for key, option in (("Tab", "astral"), ("Tab", "emberwild"), ("Shift+Tab", "astral")):
                 page.keyboard.press(key)
-                assert dialog.evaluate("el => el.contains(document.activeElement)")
+                focused(dialog.locator(f'[data-universe-option="{option}"]'))
             page.keyboard.press("Escape")
             dialog.wait_for(state="hidden")
             focused(gallery)

@@ -18,14 +18,43 @@ def read_title(hwnd):
     return buf[:n]
 
 
+def _shape(label):
+    # Only fixed values and bounded numbers can reach the receipt parser.
+    number = r"(?:0|[1-9][0-9]{0,9})"
+    timing = r"(?:0|[1-9][0-9]{0,5})"
+    if label == "EW automatic":
+        return [timing]
+    if label == "EW policy":
+        return ["native|emulated", timing]
+    if label.startswith("EW draw "):
+        return [number, r"na|[0-9]{1,6}\.[0-9]", f"na|{number}", "sw|na"] + [timing] * 4
+    if label.startswith("EW miss "):
+        # -1 records an unavailable time. Any miss still vetoes the run.
+        return ["Stale|Disconnected|Waiting|Paused|Dormant|Incompatible|Unknown"] + [
+            f"-1|{timing}"
+        ] * 4
+    if label.startswith("EW switch "):
+        return [timing, timing]
+    if label == "EW series":
+        return [number] * 10
+    if label == "EW counts":
+        return [number] * 5
+    if label == "9 minimized":
+        return []
+    if re.fullmatch(r"EW [1-9][0-9]? (Eco|Balanced|Immersive|Showcase|Gaming)", label):
+        return ["static|running|folio", timing]
+    raise ValueError("Unknown hosted receipt type")
+
+
 def fields(title, label, count):
     prefix = "AF test " + label
     if title != prefix and not title.startswith(prefix + " "):
         return None
     values = title[len(prefix):].split()
-    if (len(title) >= 64 or len(values) != count
+    shape = _shape(label)
+    if (len(title) >= 64 or len(values) != count or len(shape) != count
             or " ".join([prefix, *values]) != title
-            or any(not re.fullmatch(r"[A-Za-z0-9.]+", item) for item in values)):
+            or any(not re.fullmatch(pattern, value) for pattern, value in zip(shape, values))):
         # Keep unexpected title text private, including error suffixes.
         raise ValueError(f"Malformed {label} receipt ({len(values)} fields, expected {count})")
     return values

@@ -23,3 +23,26 @@ class TitleTest(unittest.TestCase):
                      ("running", "00"), ("running", "1000000")):
             with self.assertRaises(ValueError):
                 renderer(pair, "Eco")
+
+    def test_typed_receipts_before_conversion(self):
+        for label, suffix, count in (
+            ("EW policy", "native privateWord", 2),
+            ("EW automatic", "00", 1),
+            ("EW draw 1", "4 12.2.5 99 sw 0 24 10 2", 8),
+            ("EW draw 1", "4 12.5 99 junk 0 24 10 2", 8),
+            ("EW draw 1", "invalid na na na 0 24 10 2", 8),
+            ("EW miss 1", "Other 1 2 3 4", 5),
+            ("EW miss 1", "Unknown 1 -2 3 4", 5),
+            ("EW counts", "2 0 0 unknown 1", 5),
+            ("EW series", "1 0 0 0 0 0 0 0 0 0.0", 10),
+        ):
+            with self.assertRaises(ValueError) as exc:
+                fields(f"AF test {label} {suffix}", label, count)
+            self.assertNotIn(suffix, str(exc.exception))
+        miss = "AF test EW miss 7 Stale 146 -1 5 250"
+        self.assertEqual(fields(miss, "EW miss 7", 5)[2], "-1")
+        prefix = "AF test EW counts " + "11111111 " * 4
+        exact = prefix + "1" * (63 - len(prefix))
+        self.assertEqual(len(fields(exact, "EW counts", 5)), 5)
+        with self.assertRaises(ValueError):
+            fields(exact + "1", "EW counts", 5)
