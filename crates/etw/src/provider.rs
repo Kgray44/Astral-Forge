@@ -56,6 +56,7 @@ type Record = fn(
     &dyn Fn() -> Stamp,
     &mut Codes,
     Option<ReadySignal>,
+    Option<&mut diagnostic::FullFaults>,
 ) -> Result<timeline::Capture, Fault>;
 
 /// Use on a dedicated Sentinel worker. Subscribe collects one bounded window
@@ -65,6 +66,7 @@ pub struct Diagnostics {
     now: Box<dyn Fn() -> Stamp + Send>,
     backend: Option<Record>,
     pub(crate) signal: Option<ReadySignal>,
+    pub(crate) full_faults: Option<diagnostic::FullFaults>,
     health: Health,
     generation: u64,
     sequence: u64,
@@ -85,6 +87,7 @@ impl Diagnostics {
             now: Box::new(host_clock),
             backend: None,
             signal: None,
+            full_faults: None,
             health: Health {
                 state: Capability::Unavailable,
                 last_fault: None,
@@ -224,6 +227,7 @@ impl Diagnostics {
             self.now.as_ref(),
             &mut self.health.diagnostics,
             self.signal.take(),
+            self.full_faults.as_mut(),
         );
         match result {
             Err(e) => self.fail(e),

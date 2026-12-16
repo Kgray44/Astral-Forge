@@ -113,9 +113,135 @@ fn overrun(clock: Clock, begin: u64, end: u64) -> Result<u32, Fault> {
         .min(u128::from(u32::MAX)) as u32)
 }
 
+// Keep both updates outside the only interval that may contribute evidence.
+// Request the complete replacement mask. Zero LogFileMode would disable the
+// real-time stream. No filename, session name or caller-provided mask.
+fn update_properties(guid: u128, flags: u32) -> Properties {
+    let mut p = Properties::new();
+    p.prop.Wnode.Guid = GUID::from_u128(guid);
+    p.prop.EnableFlags = flags;
+    p.prop.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+    p
+}
+
+fn verify(p: &EVENT_TRACE_PROPERTIES, guid: u128, flags: u32) -> Result<u32, Fault> {
+    if guid == 0
+        || number(p.Wnode.Guid) != guid
+        || p.EnableFlags != flags
+        || p.LogFileMode != (EVENT_TRACE_REAL_TIME_MODE | EVENT_TRACE_SYSTEM_LOGGER_MODE)
+    {
+        return Err(Fault::Conflict);
+    }
+    if p.BufferSize == 0
+        || p.MaximumBuffers == 0
+        || p.MaximumBuffers.saturating_mul(p.BufferSize) > 8192
+    {
+        return Err(Fault::Exhausted);
+    }
+    if p.EventsLost != 0 || p.RealTimeBuffersLost != 0 || p.LogBuffersLost != 0 {
+        return Err(Fault::Exhausted);
+    }
+    Ok(p.EnableFlags)
+}
+
+pub(super) fn verify_active(owned: &mut Owned<'_>) -> Result<u32, Fault> {
+    verify(&owned.query()?, owned.guid, diagnostic::FULL_MASK)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Phase {
+    Enter,
+    Leave,
+}
+
+pub(super) fn switch(
+    owned: &mut Owned<'_>,
+    proof: &mut diagnostic::FullFaults,
+    phase: Phase,
+    mut guard: impl FnMut() -> Result<(), Fault>,
+) -> Result<(), Fault> {
+    if !owned.active || owned.handle.Value == 0 || owned.handle.Value == u64::MAX {
+        return Err(Fault::Conflict);
+    }
+    let base = system_flags(Profile::Faults, true);
+    let all = system_flags(Profile::Faults, false);
+    if (base, all) != (diagnostic::BASE_MASK, diagnostic::FULL_MASK) {
+        return Err(Fault::Invalid);
+    }
+    let (old, new) = match phase {
+        Phase::Enter => (base, all),
+        Phase::Leave => (all, base),
+    };
+    guard()?;
+    let before = verify(&owned.query()?, owned.guid, old)?;
+    match phase {
+        Phase::Enter => proof.baseline = Some(before),
+        Phase::Leave => proof.after_end = Some(before),
+    }
+    let mut props = update_properties(owned.guid, new);
+    guard()?;
+    let code = unsafe {
+        ControlTraceW(
+            owned.handle,
+            null(),
+            std::ptr::addr_of_mut!(props).cast(),
+            EVENT_TRACE_CONTROL_UPDATE,
+        )
+    };
+    match phase {
+        Phase::Enter => proof.enable_status = Some(code),
+        Phase::Leave => proof.restore_status = Some(code),
+    }
+    check(code)?;
+    guard()?;
+    let after = verify(&owned.query()?, owned.guid, new)?;
+    guard()?;
+    match phase {
+        Phase::Enter => proof.before_begin = Some(after),
+        Phase::Leave => proof.restored = Some(after),
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_owned_handle_update_configuration_and_readback() {
+        let guid = 0x1234;
+        let base = system_flags(Profile::Faults, true);
+        let full = system_flags(Profile::Faults, false);
+        assert_eq!(base, diagnostic::BASE_MASK);
+        assert_eq!(full, diagnostic::FULL_MASK);
+        for mask in [base, full] {
+            let mut p = update_properties(guid, mask).prop;
+            assert_eq!(p.LogFileNameOffset, 0);
+            assert_eq!(p.Wnode.Flags, WNODE_FLAG_TRACED_GUID);
+            assert_eq!(number(p.Wnode.Guid), guid);
+            assert_eq!(p.LogFileMode, EVENT_TRACE_REAL_TIME_MODE);
+            assert_eq!(p.EnableFlags, mask);
+            p.BufferSize = 64;
+            p.MaximumBuffers = 64;
+            assert!(verify(&p, guid, mask).is_err());
+            p.LogFileMode |= EVENT_TRACE_SYSTEM_LOGGER_MODE;
+            assert_eq!(verify(&p, guid, mask), Ok(mask));
+            assert!(verify(&p, guid + 1, mask).is_err());
+            assert!(verify(&p, guid, mask ^ EVENT_TRACE_FLAG_VIRTUAL_ALLOC).is_err());
+            for change in [
+                |p: &mut EVENT_TRACE_PROPERTIES| p.LogFileMode |= EVENT_TRACE_FILE_MODE_SEQUENTIAL,
+                |p: &mut EVENT_TRACE_PROPERTIES| p.LogFileMode = EVENT_TRACE_SYSTEM_LOGGER_MODE,
+                |p: &mut EVENT_TRACE_PROPERTIES| p.EventsLost = 1,
+                |p: &mut EVENT_TRACE_PROPERTIES| p.LogBuffersLost = 1,
+                |p: &mut EVENT_TRACE_PROPERTIES| p.RealTimeBuffersLost = 1,
+                |p: &mut EVENT_TRACE_PROPERTIES| p.MaximumBuffers = 129,
+            ] {
+                let mut bad = p;
+                change(&mut bad);
+                assert!(verify(&bad, guid, mask).is_err());
+            }
+        }
+    }
 
     #[test]
     fn require_a_live_reader_and_full_window_before_notification() {

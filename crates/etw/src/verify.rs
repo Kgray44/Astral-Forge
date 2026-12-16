@@ -211,6 +211,7 @@ pub enum Mode {
     Supervised,
     Service,
     FaultsOnce,
+    FullFaultsOnce,
 }
 
 impl Mode {
@@ -227,7 +228,9 @@ impl Mode {
         match self {
             Self::Standard | Self::Supervised => Ok(Some(ApprovalRoute::Auto)),
             Self::Service if verification => Ok(None),
-            Self::FaultsOnce if verification && profiles == [Profile::Faults] => {
+            Self::FaultsOnce | Self::FullFaultsOnce
+                if verification && profiles == [Profile::Faults] =>
+            {
                 Ok(Some(ApprovalRoute::WindowsOnce))
             }
             _ => Err(Fault::Denied),
@@ -244,10 +247,15 @@ pub fn plan(mut args: impl Iterator<Item = String>) -> Result<(Mode, Vec<Profile
     }
     let mut args = args.peekable();
     if args.next_if(|a| a == "--windows-once").is_some() {
+        let mode = if args.next_if(|a| a == "--full-faults").is_some() {
+            Mode::FullFaultsOnce
+        } else {
+            Mode::FaultsOnce
+        };
         if !args.eq(["--only", "Faults"]) {
             return Err(Fault::Invalid);
         }
-        return Ok((Mode::FaultsOnce, vec![Profile::Faults]));
+        return Ok((mode, vec![Profile::Faults]));
     }
     let mode = if args.next_if(|a| a == "--service").is_some() {
         Mode::Service
@@ -319,6 +327,32 @@ mod tests {
             &[s, w, b, "--only", "Faults"],
             &[s, w, w, "--only", "Faults"],
             &[s, "--only", "Faults", w],
+        ] {
+            assert_eq!(parse(invalid), Err(Fault::Invalid));
+        }
+    }
+
+    #[test]
+    fn full_requires_an_explicit_singleton_in_the_windows_once_route() {
+        use astral_etw::diagnostic::ApprovalRoute;
+        let s = "--supervised";
+        let w = "--windows-once";
+        let f = "--full-faults";
+        let (mode, p) = parse(&[s, w, f, "--only", "Faults"]).unwrap();
+        assert_eq!(mode, Mode::FullFaultsOnce);
+        assert!(mode.supervised());
+        assert_eq!(mode.route(&p, true), Ok(Some(ApprovalRoute::WindowsOnce)));
+        assert_eq!(mode.route(&p, false), Err(Fault::Denied));
+        assert_eq!(mode.route(&[Profile::Disk], true), Err(Fault::Denied));
+        assert_eq!(parse(&[s, w, "--only", "Faults"]).unwrap().0, Mode::FaultsOnce);
+        for invalid in [
+            &[w, f, "--only", "Faults"][..],
+            &[s, f, "--only", "Faults"],
+            &[s, "--service", f, "--only", "Faults"],
+            &[s, w, f, "--only", "Disk"],
+            &[s, w, f, f, "--only", "Faults"],
+            &[s, w, f, "--only", "Faults", "Disk"],
+            &[s, w, "--only", "Faults", f],
         ] {
             assert_eq!(parse(invalid), Err(Fault::Invalid));
         }

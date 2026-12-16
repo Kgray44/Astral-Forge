@@ -22,6 +22,60 @@ pub(crate) const FAULTS_WINDOW_US: u32 = 100_000;
 pub(crate) const PAGE_FAULTS_WINDOW: &str = "faults.page_faults_only.window_us";
 const LEGACY_WINDOW: &str = "faults.window_us";
 
+pub(crate) const FULL_WINDOW: &str = "faults.full_v1.window_us";
+
+// Fixed, read-only evidence. No flag, duration or handle is supplied by IPC.
+// NO_SYSCONFIG plus page and hard faults. Full adds VIRTUAL_ALLOC.
+pub(crate) const BASE_MASK: u32 = 0x1000_3000;
+pub(crate) const FULL_MASK: u32 = 0x1000_7000;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FullFaults {
+    pub baseline: Option<u32>,
+    pub enable_status: Option<u32>,
+    pub before_begin: Option<u32>,
+    pub after_end: Option<u32>,
+    pub restore_status: Option<u32>,
+    pub restored: Option<u32>,
+}
+
+impl FullFaults {
+    fn complete(&self) -> bool {
+        self.baseline == Some(BASE_MASK)
+            && self.enable_status == Some(0)
+            && self.before_begin == Some(FULL_MASK)
+            && self.after_end == Some(FULL_MASK)
+            && self.restore_status == Some(0)
+            && self.restored == Some(BASE_MASK)
+    }
+}
+
+// A repeated count or status could otherwise hide a failure during decoding.
+fn unique_counts<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<BTreeMap<String, u32>, D::Error> {
+    struct Counts;
+    impl<'de> serde::de::Visitor<'de> for Counts {
+        type Value = BTreeMap<String, u32>;
+
+        fn expecting(&self, fmt: &mut std::fmt::Formatter) -> std::fmt::Result {
+            fmt.write_str("up to 64 distinct counters")
+        }
+
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut out = BTreeMap::new();
+            while let Some((key, value)) = map.next_entry()? {
+                if out.len() == 64 || out.insert(key, value).is_some() {
+                    return Err(serde::de::Error::custom("duplicate or excess counter"));
+                }
+            }
+            Ok(out)
+        }
+    }
+    input.deserialize_map(Counts)
+}
+
 // The four subsets of faults.other_id use the remaining diagnostic keys
 // with 24 versioned headers and 36 other fields. Keep the wire limit at 64.
 pub(crate) const FILTERED: [&str; 4] = [
@@ -36,6 +90,7 @@ pub(crate) const FILTERED: [&str; 4] = [
 pub(super) fn faults_family(
     source: Source,
     id: u16,
+    full: bool,
 ) -> Option<(&'static str, std::ops::RangeInclusive<u8>)> {
     Some(match (source, id) {
         (Source::Process, 1) => ("process.start", 0..=4),
@@ -49,11 +104,13 @@ pub(super) fn faults_family(
         (Source::Fault, 14) => ("fault.hard", 2..=3),
         (Source::Fault, 15) => ("fault.access_violation", 2..=3),
         (Source::Fault, 32) => ("paging.read", 2..=3),
+        (Source::Fault, 98) if full => ("memory.virtual_alloc", 2..=3),
+        (Source::Fault, 99) if full => ("memory.virtual_free", 2..=3),
         _ => return None,
     })
 }
 
-fn header_family(header: &str) -> Option<&'static str> {
+fn header_family(header: &str, full: bool) -> Option<&'static str> {
     let (provider, event) = header.split_once('.')?;
     let source = match provider {
         "Process" => Source::Process,
@@ -63,7 +120,7 @@ fn header_family(header: &str) -> Option<&'static str> {
     let (id, version) = event.split_once(".v")?;
     let id: u16 = id.parse().ok()?;
     let version: u8 = version.parse().ok()?;
-    let (family, versions) = faults_family(source, id)?;
+    let (family, versions) = faults_family(source, id, full)?;
     (versions.contains(&version) && event == format!("{id}.v{version}")).then_some(family)
 }
 
@@ -96,7 +153,11 @@ pub struct Report {
     pub temporary_enable: bool,
     pub restored: bool,
     pub session_clear: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_faults_v1: Option<FullFaults>,
+    #[serde(deserialize_with = "unique_counts")]
     pub diagnostics: BTreeMap<String, u32>,
+    #[serde(deserialize_with = "unique_counts")]
     pub counts: BTreeMap<String, u32>,
     pub loss: Option<Loss>,
     pub active_us: Option<u64>,
@@ -137,6 +198,7 @@ impl Report {
             temporary_enable: false,
             restored: false,
             session_clear: false,
+            full_faults_v1: None,
             diagnostics: BTreeMap::new(),
             counts: BTreeMap::new(),
             loss: None,
@@ -148,10 +210,16 @@ impl Report {
     // A legacy installed worker may lack the scope and breakdown. A
     // same-image report must never downgrade to that interpretation.
     #[cfg(any(windows, test))]
-    pub(crate) fn require_current_filters(&mut self) {
+    pub(crate) fn require_current_filters(&mut self, full: bool) {
+        let window = if full {
+            FULL_WINDOW
+        } else {
+            PAGE_FAULTS_WINDOW
+        };
         if self.profile == Profile::Faults
             && self.fault.is_none()
-            && (self.diagnostics.get(PAGE_FAULTS_WINDOW) != Some(&FAULTS_WINDOW_US)
+            && (self.diagnostics.get(window) != Some(&FAULTS_WINDOW_US)
+                || self.full_faults_v1.is_some() != full
                 || self.diagnostics.contains_key(LEGACY_WINDOW)
                 || !FILTERED.iter().all(|k| self.diagnostics.contains_key(*k)))
         {
@@ -159,7 +227,7 @@ impl Report {
         }
     }
 
-    fn page_fault_counts(&self) -> bool {
+    fn page_fault_counts(&self, full: bool) -> bool {
         // A matching grand total cannot turn a Process or allocation header
         // into fault.* delivery. Reconcile each accepted family separately.
         let mut expected = BTreeMap::new();
@@ -167,7 +235,10 @@ impl Report {
             let Some(header) = key.strip_prefix("header.") else {
                 continue;
             };
-            let Some(family) = header_family(header) else {
+            if n == 0 {
+                return false;
+            }
+            let Some(family) = header_family(header, full) else {
                 return false;
             };
             *expected.entry(family).or_insert(0u64) += u64::from(n);
@@ -199,9 +270,21 @@ impl Report {
             .keys()
             .filter(|k| k.starts_with("faults.filtered."))
             .count();
-        let scoped = match (d.get(PAGE_FAULTS_WINDOW), d.get(LEGACY_WINDOW)) {
-            (Some(&FAULTS_WINDOW_US), None) => true,
-            (None, Some(&FAULTS_WINDOW_US)) => false,
+        let full = self.full_faults_v1.is_some();
+        let scoped = match (
+            d.get(PAGE_FAULTS_WINDOW),
+            d.get(LEGACY_WINDOW),
+            d.get(FULL_WINDOW),
+            &self.full_faults_v1,
+        ) {
+            (Some(&FAULTS_WINDOW_US), None, None, None) => true,
+            (None, Some(&FAULTS_WINDOW_US), None, None) => false,
+            (None, None, Some(&FAULTS_WINDOW_US), Some(proof)) => {
+                if !proof.complete() || d.get("ControlTraceW.query") != Some(&0) {
+                    return false;
+                }
+                true
+            }
             _ => return false,
         };
         let consistent = (!scoped && fields == 0)
@@ -214,6 +297,12 @@ impl Report {
         ]);
         // Arrival phase can overlap selection. Only sum disjoint classes.
         let bounded = |n: u64| n <= u64::from(raw);
+        if full
+            && (d.keys().filter(|k| k.starts_with("header.")).count() > 24
+                || d.get("aggregate.target_met").is_none_or(|n| *n > 1))
+        {
+            return false;
+        }
         let Some(active) = self.active_us else {
             return false;
         };
@@ -225,7 +314,7 @@ impl Report {
             // traffic fields below. Reject unknown or conflicting extensions.
             && d.keys().filter(|k| k.starts_with("faults.")).count() == 11 + fields
             && (!scoped
-                || (self.page_fault_counts()
+                || (self.page_fault_counts(full)
                     && d.get("duration.overrun_us") == Some(&0)
                     && d.get("EnableTraceEx2.Process") == Some(&0)))
             && d.get("faults.overrun_us") == Some(&0)
@@ -248,7 +337,9 @@ impl Report {
         let d = &self.diagnostics;
         // Legacy workers have no faults.* section. Never grade a partial
         // short-window receipt as a legacy capture or hide an overrun.
-        if d.keys().any(|k| k.starts_with("faults.")) && !self.complete_faults_window() {
+        if (self.full_faults_v1.is_some() || d.keys().any(|k| k.starts_with("faults.")))
+            && !self.complete_faults_window()
+        {
             return false;
         }
         if !d
@@ -322,8 +413,8 @@ impl Report {
 pub use crate::windows::elevated::service::{installed, ServiceBatch};
 #[cfg(windows)]
 pub use crate::windows::elevated::{
-    request, request_with_route, request_with_signal, worker_entry, worker_exit, ApprovalRoute,
-    AttemptFailure,
+    request, request_full_faults, request_with_route, request_with_signal, worker_entry,
+    worker_exit, ApprovalRoute, AttemptFailure,
 };
 
 #[cfg(test)]
@@ -465,18 +556,117 @@ mod tests {
         r
     }
 
+    fn full_report() -> Report {
+        let mut r = scoped_faults();
+        r.diagnostics.remove(PAGE_FAULTS_WINDOW);
+        r.diagnostics.insert(FULL_WINDOW.into(), FAULTS_WINDOW_US);
+        r.diagnostics.insert("ControlTraceW.query".into(), 0);
+        r.full_faults_v1 = Some(FullFaults {
+            baseline: Some(BASE_MASK),
+            enable_status: Some(0),
+            before_begin: Some(FULL_MASK),
+            after_end: Some(FULL_MASK),
+            restore_status: Some(0),
+            restored: Some(BASE_MASK),
+        });
+        r
+    }
+
+    #[test]
+    fn full_requires_bracket_proof_and_a_fault_even_when_allocation_was_observed() {
+        let mut r = full_report();
+        r.require_current_filters(true);
+        assert_eq!(r.outcome(), "Observed"); // No allocation need occur.
+        r.counts.clear();
+        r.diagnostics.remove("header.Fault.10.v2");
+        for (key, family) in [
+            ("header.Fault.98.v2", "memory.virtual_alloc"),
+            ("header.Fault.99.v3", "memory.virtual_free"),
+        ] {
+            r.diagnostics.insert(key.into(), 1024);
+            r.counts.insert(family.into(), 1024);
+        }
+        assert_eq!(r.outcome(), "MissingEvents");
+        r.diagnostics.insert("header.Fault.99.v3".into(), 1023);
+        r.diagnostics.insert("header.Fault.14.v2".into(), 1);
+        r.counts.insert("memory.virtual_free".into(), 1023);
+        r.counts.insert("fault.hard".into(), 1);
+        assert_eq!(r.outcome(), "Observed");
+        for key in ["header.Fault.99.v4", "header.Fault.098.v2", "header.Fault.98.v3"] {
+            let mut bad = r.clone();
+            bad.diagnostics.remove("header.Fault.99.v3");
+            bad.diagnostics.insert(key.into(), 1023);
+            assert_eq!(bad.outcome(), "Incomplete");
+        }
+        for field in [
+            "baseline",
+            "enable_status",
+            "before_begin",
+            "after_end",
+            "restore_status",
+            "restored",
+        ] {
+            let mut json = serde_json::to_value(&r).unwrap();
+            let data = &mut json["full_faults_v1"];
+            data.as_object_mut().unwrap().remove(field);
+            let bad: Report = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(bad.outcome(), "Incomplete");
+            json["full_faults_v1"][field] = 5.into();
+            let bad: Report = serde_json::from_value(json).unwrap();
+            assert_eq!(bad.outcome(), "Incomplete");
+        }
+    }
+
+    #[test]
+    fn full_never_downgrades_or_relabels_legacy_and_narrow_receipts() {
+        for mut r in [scoped_faults(), legacy_faults()] {
+            let mut mixed = r.clone();
+            mixed.full_faults_v1 = full_report().full_faults_v1;
+            assert_eq!(mixed.outcome(), "Incomplete");
+            r.require_current_filters(true);
+            assert_eq!(r.outcome(), "Failed");
+        }
+        let mut r = full_report();
+        r.require_current_filters(false);
+        assert_eq!(r.outcome(), "Failed");
+        let mut r = full_report();
+        r.full_faults_v1 = None;
+        assert_eq!(r.outcome(), "Incomplete");
+        for (key, n) in [
+            ("ControlTraceW.query", 1),
+            ("aggregate.callbacks", 131072),
+            ("faults.filtered.page_other", 1),
+            ("faults.overrun_us", 1),
+            (PAGE_FAULTS_WINDOW, FAULTS_WINDOW_US),
+            (LEGACY_WINDOW, FAULTS_WINDOW_US),
+        ] {
+            let mut bad = full_report();
+            bad.diagnostics.insert(key.into(), n);
+            assert_eq!(bad.outcome(), "Incomplete");
+        }
+        let mut loss = full_report();
+        loss.loss.as_mut().unwrap().dropped = 1;
+        assert_eq!(loss.outcome(), "Incomplete");
+        let raw = serde_json::to_string(&full_report()).unwrap();
+        for field in ["baseline", "aggregate.callbacks", "fault.transition"] {
+            let tag = format!("\"{field}\":");
+            let duplicate = raw.replace(&tag, &format!("{tag}7,{tag}"));
+            assert!(serde_json::from_str::<Report>(&duplicate).is_err());
+        }
+    }
+
     #[test]
     fn same_image_requires_scoped_receipts_but_preserves_denials() {
         let mut r = legacy_faults();
         // Old receipts do not identify the excluded opcodes.
         assert_eq!(r.outcome(), "Observed");
         let mut current = r.clone();
-        current.require_current_filters();
+        current.require_current_filters(false);
         assert_eq!(current.fault, Some(Fault::Invalid));
         assert_eq!(current.diagnostics, r.diagnostics);
         let mut denied = r.clone();
         denied.fault = Some(Fault::Denied);
-        denied.require_current_filters();
+        denied.require_current_filters(false);
         assert_eq!(denied.outcome(), "Denied");
         for (key, value) in FILTERED.into_iter().zip([0, 1, 2, 0]) {
             r.diagnostics.insert(key.into(), value);
@@ -488,17 +678,17 @@ mod tests {
             .diagnostics
             .insert("faults.page_faults_only.extra".into(), 0);
         assert_eq!(stray.outcome(), "Incomplete");
-        r.require_current_filters();
+        r.require_current_filters(false);
         assert_eq!(r.fault, Some(Fault::Invalid));
 
         let mut scoped = scoped_faults();
-        scoped.require_current_filters();
+        scoped.require_current_filters(false);
         assert_eq!(scoped.outcome(), "Observed");
         for key in [PAGE_FAULTS_WINDOW, FILTERED[0]] {
             let mut partial = scoped.clone();
             partial.diagnostics.remove(key);
             assert_eq!(partial.outcome(), "Incomplete");
-            partial.require_current_filters();
+            partial.require_current_filters(false);
             assert_eq!(partial.fault, Some(Fault::Invalid));
         }
         let mut mixed = scoped.clone();
@@ -506,14 +696,14 @@ mod tests {
             .diagnostics
             .insert(LEGACY_WINDOW.into(), FAULTS_WINDOW_US);
         assert_eq!(mixed.outcome(), "Incomplete");
-        mixed.require_current_filters();
+        mixed.require_current_filters(false);
         assert_eq!(mixed.fault, Some(Fault::Invalid));
         for key in FILTERED {
             scoped.diagnostics.remove(key);
         }
         assert_eq!(scoped.outcome(), "Incomplete");
         scoped.fault = Some(Fault::Cancelled);
-        scoped.require_current_filters();
+        scoped.require_current_filters(false);
         assert_eq!(scoped.outcome(), "Cancelled");
     }
 
@@ -553,7 +743,7 @@ mod tests {
     #[test]
     fn shortened_faults_still_requires_clean_delivery_through_drain() {
         let mut r = scoped_faults();
-        r.require_current_filters();
+        r.require_current_filters(false);
         assert_eq!(r.outcome(), "Observed");
         // A wrapping u32 sum would equal the reported total of three.
         let mut overflow = r.clone();

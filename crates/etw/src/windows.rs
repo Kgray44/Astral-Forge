@@ -163,47 +163,85 @@ fn task(id: u32, thread: bool) -> Option<(u32, u64)> {
     }
 }
 
+const REGION: usize = 1025;
+
 #[repr(C)]
 struct Properties {
     prop: EVENT_TRACE_PROPERTIES,
-    strings: [u16; 2048],
+    strings: [u16; REGION * 2],
 }
 impl Properties {
     fn new() -> Self {
+        let mut slot = Self::inventory();
+        slot.prop.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+        slot.prop.LogFileNameOffset = 0;
+        slot
+    }
+
+    // QueryAllTracesW takes a different input contract from StartTraceW.
+    fn inventory() -> Self {
         let mut prop = EVENT_TRACE_PROPERTIES::default();
         prop.Wnode.BufferSize = size_of::<Self>() as u32;
-        prop.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
         prop.LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+        prop.LogFileNameOffset = prop.LoggerNameOffset + 2 * REGION as u32;
         Self {
             prop,
-            strings: [0; 2048],
+            strings: [0; REGION * 2],
         }
+    }
+
+    fn logger(&self) -> Result<String, Fault> {
+        let start = size_of::<EVENT_TRACE_PROPERTIES>();
+        let end = self.prop.Wnode.BufferSize as usize;
+        let file = self.prop.LogFileNameOffset as usize;
+        if self.prop.LoggerNameOffset as usize != start
+            || end <= start
+            || end > size_of::<Self>()
+            || (file != 0
+                && (file <= start
+                    || file > start + REGION * 2
+                    || !file.is_multiple_of(2)
+                    || file > end - 2))
+        {
+            return Err(Fault::Invalid);
+        }
+        let bound = if file == 0 { end } else { file };
+        let region = &self.strings[..((bound - start) / 2).min(REGION)];
+        let n = region.iter().position(|&c| c == 0).ok_or(Fault::Invalid)?;
+        let name = String::from_utf16(&region[..n]).map_err(|_| Fault::Invalid)?;
+        if name.trim().is_empty() || name.chars().any(|c| c < ' ') {
+            return Err(Fault::Invalid);
+        }
+        Ok(name.trim().to_lowercase())
     }
 }
 
-// T4 reserves AF- for its randomized PresentMon session names. Query
-// only for overlap. No logger names or identifiers leave this preflight.
-fn overlaps(name: &[u16]) -> bool {
-    let prefix = |s: &str| {
-        name.len() >= s.len()
-            && s.bytes()
-                .zip(name)
-                .all(|(a, &b)| b <= 127 && a.eq_ignore_ascii_case(&(b as u8)))
-    };
-    prefix("AF-") || prefix(NAME)
+fn inventory_names(slots: &[Properties]) -> Result<(), Fault> {
+    if slots.is_empty() {
+        return Err(Fault::Invalid);
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for slot in slots {
+        let key = slot.logger()?;
+        if key.starts_with("af-")
+            || key.starts_with(&NAME.to_ascii_lowercase())
+            || key.contains("presentmon")
+        {
+            return Err(Fault::Conflict);
+        }
+        if !names.insert(key) {
+            return Err(Fault::Invalid);
+        }
+    }
+    Ok(())
 }
 
+// Only called at idle boundaries. No raw logger or file names leave this check.
 pub(crate) fn check_conflicts() -> Result<(), Fault> {
-    let mut slots: Vec<_> = (0..128)
-        .map(|_| {
-            let mut props = Properties::new();
-            props.prop.LogFileNameOffset = props.prop.LoggerNameOffset + 2048;
-            props
-        })
-        .collect();
+    let mut slots: Vec<_> = (0..64).map(|_| Properties::inventory()).collect();
     let mut ptrs: Vec<_> = slots
         .iter_mut()
-        .map(|p| std::ptr::from_mut(p).cast())
+        .map(|p| std::ptr::from_mut(p).cast::<EVENT_TRACE_PROPERTIES>())
         .collect();
     let mut count = 0;
     let code = unsafe { QueryAllTracesW(ptrs.as_mut_ptr(), ptrs.len() as u32, &mut count) };
@@ -211,15 +249,13 @@ pub(crate) fn check_conflicts() -> Result<(), Fault> {
         return Err(Fault::Exhausted);
     }
     check(code)?;
-    for slot in &slots[..count as usize] {
-        if slot.prop.LoggerNameOffset as usize != size_of::<EVENT_TRACE_PROPERTIES>() {
+    let rows = &slots[..count as usize];
+    for (slot, &pointer) in rows.iter().zip(&ptrs) {
+        if !std::ptr::eq(&slot.prop, pointer) {
             return Err(Fault::Invalid);
         }
-        if overlaps(&slot.strings) {
-            return Err(Fault::Conflict);
-        }
     }
-    Ok(())
+    inventory_names(rows)
 }
 
 // Keep the first failure even if Drop succeeds on a later cleanup attempt.
@@ -440,10 +476,8 @@ impl Consumer {
         } else {
             d.Id
         };
-        if !aggregate::filter(source, self.aggregate.is_some())
-            .1
-            .contains(&id)
-        {
+        let reduced = self.aggregate.as_ref().is_some_and(|(_, c)| !c.full_faults);
+        if !aggregate::filter(source, reduced).1.contains(&id) {
             if let Some(t) = &mut self.traffic {
                 t.excluded(source, id, d.Version);
             }
@@ -518,12 +552,13 @@ pub(crate) fn guarded_record(
     host: &dyn Fn() -> Stamp,
     codes: &mut Codes,
     signal: Option<ReadySignal>,
+    proof: Option<&mut diagnostic::FullFaults>,
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
     access::require_process_identity()?;
     let mut lease = lease::Lease::start(c.duration_ms)?;
-    let result = record_with_lease(c, cancel, host, codes, Some(&mut lease), signal);
+    let result = record_with_lease(c, cancel, host, codes, Some(&mut lease), signal, proof);
     let cleanup = lease.finish();
     codes.insert("watchdog.confirmed".into(), u32::from(cleanup.is_ok()));
     cleanup?;
@@ -537,7 +572,7 @@ fn record(
     host: &dyn Fn() -> Stamp,
     codes: &mut Codes,
 ) -> Result<timeline::Capture, Fault> {
-    record_with_lease(c, cancel, host, codes, None, None)
+    record_with_lease(c, cancel, host, codes, None, None, None)
 }
 
 pub(crate) fn monitor(ms: u32) -> Result<(), Fault> {
@@ -558,6 +593,7 @@ fn record_with_lease(
     codes: &mut Codes,
     mut lease: Option<&mut lease::Lease>,
     signal: Option<ReadySignal>,
+    mut proof: Option<&mut diagnostic::FullFaults>,
 ) -> Result<timeline::Capture, Fault> {
     c.validate()?;
     cancel.check()?;
@@ -598,6 +634,10 @@ fn record_with_lease(
     // Sentinel subscriptions, rolling capture and CLI replay stay unchanged.
     let aggregate = signal.is_some() && aggregate::enabled(c.profile);
     let short = aggregate && c.profile == Profile::Faults;
+    let expanded = proof.is_some();
+    if expanded && (!short || lease.is_none()) {
+        return Err(Fault::Denied);
+    }
     let setup_tick = if short { Some(qpc()?) } else { None };
     let interval = aggregate.then(|| Arc::new(aggregate::Interval::default()));
     let reader_interval = interval.clone();
@@ -609,7 +649,7 @@ fn record_with_lease(
         .spawn(move || {
             let mut ctx = Consumer {
                 traffic: short.then(faults::Traffic::default),
-                aggregate: reader_interval.map(|span| (span, aggregate::Counts::default())),
+                aggregate: reader_interval.map(|span| (span, aggregate::Counts::for_scope(expanded))),
                 clock,
                 ring: Ring::new(c),
                 full: saturation,
@@ -660,7 +700,21 @@ fn record_with_lease(
         if let Some(notify) = signal {
             if short {
                 let span = interval.as_ref().ok_or(Fault::Invalid)?;
-                lease.as_deref_mut().ok_or(Fault::Dependency)?.alive()?;
+                let watchdog = lease.as_deref_mut().ok_or(Fault::Dependency)?;
+                if let Some(control) = proof.as_deref_mut() {
+                    faults::switch(&mut owned, control, faults::Phase::Enter, || {
+                        watchdog.alive()?;
+                        faults::admit(
+                            cancel,
+                            reader.is_finished(),
+                            full.load(Ordering::Acquire),
+                            Instant::now(),
+                            outer,
+                        )
+                        .map(|_| ())
+                    })?;
+                }
+                watchdog.alive()?;
                 let begin = qpc()?;
                 let now = Instant::now();
                 deadline = faults::admit(
@@ -707,6 +761,12 @@ fn record_with_lease(
                 break;
             }
         }
+        if expanded {
+            if let Err(e) = faults::verify_active(&mut owned) {
+                setup = Err(e);
+                break;
+            }
+        }
         if aggregate
             && !short
             && !flushed
@@ -732,6 +792,24 @@ fn record_with_lease(
         span.end.store(t, Ordering::Release);
     }
     let early = reader.is_finished();
+    // Only a healthy interval can request the closing update. Never short
+    // circuit the owned stop, reader drain or CloseTrace on an update error.
+    // An incomplete control proof vetoes success while preserving counts.
+    if let Some(control) = proof {
+        if setup.is_ok() && activation.is_some() && ended.is_ok() && !early {
+            let _ = faults::switch(&mut owned, control, faults::Phase::Leave, || {
+                cancel.check()?;
+                if reader.is_finished() {
+                    return Err(Fault::Disconnected);
+                }
+                if Instant::now() >= outer {
+                    return Err(Fault::Timeout);
+                }
+                lease.as_deref_mut().ok_or(Fault::Dependency)?.alive()
+            });
+        }
+    }
+    let early = early || reader.is_finished();
     let stopped = owned.stop();
     let stop_at = Instant::now();
     // Normal stop flushes partial buffers. CloseTrace before that drain
@@ -956,6 +1034,57 @@ mod tests {
     }
 
     #[test]
+    fn full_keeps_setup_and_teardown_traffic_in_the_same_budget() {
+        let span = Arc::new(aggregate::Interval::default());
+        let mut reader = Consumer {
+            traffic: Some(faults::Traffic::default()),
+            aggregate: Some((span.clone(), aggregate::Counts::for_scope(true))),
+            ring: Ring::new(diagnostic::config(Profile::Faults).unwrap()),
+            clock: Clock {
+                qpc: 1,
+                hz: 1_000_000,
+                uncertainty_us: 1,
+            },
+            full: Arc::new(AtomicBool::new(false)),
+        };
+        let mut event = EVENT_RECORD {
+            UserContext: std::ptr::addr_of_mut!(reader).cast(),
+            ..Default::default()
+        };
+        event.EventHeader.ProviderId = GUID::from_u128(Source::Fault.guid());
+        event.EventHeader.EventDescriptor.Version = 2;
+        event.EventHeader.EventDescriptor.Opcode = 128;
+        unsafe { callback(&mut event) };
+        span.begin.store(100, Ordering::Release);
+        let mut data = [0u8; 24];
+        event.UserData = data.as_mut_ptr().cast();
+        event.UserDataLength = data.len() as u16;
+        event.EventHeader.TimeStamp = 120;
+        event.EventHeader.EventDescriptor.Opcode = 98;
+        unsafe { callback(&mut event) };
+        span.end.store(180, Ordering::Release);
+        // Delayed free, then a filtered boundary burst.
+        event.EventHeader.EventDescriptor.Opcode = 99;
+        unsafe { callback(&mut event) };
+        event.EventHeader.EventDescriptor.Opcode = 129;
+        unsafe { callback(&mut event) };
+        let mut codes = Codes::new();
+        reader.traffic.unwrap().report(&mut codes);
+        let (_, counts) = reader.aggregate.unwrap();
+        let s = counts
+            .finish(reader.ring, &span, reader.clock, &mut codes)
+            .unwrap();
+        assert_eq!(codes["aggregate.callbacks"], 4);
+        assert_eq!(codes["faults.before_begin"], 1);
+        assert_eq!(codes["faults.after_end"], 2);
+        assert_eq!(codes["faults.filtered.page_128_v2"], 1);
+        assert_eq!(codes["faults.filtered.page_129_v2"], 1);
+        assert_eq!(s.counts["memory.virtual_alloc"], 1);
+        assert_eq!(s.counts["memory.virtual_free"], 1);
+        assert!(!s.loss.incomplete());
+    }
+
+    #[test]
     fn buffered_faults_and_filtered_callbacks_still_charge_the_raw_limit() {
         let config = diagnostic::config(Profile::Faults).unwrap();
         let span = Arc::new(aggregate::Interval::default());
@@ -1033,11 +1162,59 @@ mod tests {
         assert_eq!(codes["ControlTraceW.stop"], 1314);
     }
 
+    fn inventory_slot(label: &str) -> Properties {
+        let mut slot = Properties::inventory();
+        assert_eq!(slot.prop.Wnode.Flags, 0);
+        assert_eq!(slot.prop.Wnode.BufferSize as usize, size_of::<Properties>());
+        assert_eq!(
+            slot.prop.LogFileNameOffset,
+            slot.prop.LoggerNameOffset + 2 * REGION as u32
+        );
+        for (c, u) in slot.strings.iter_mut().zip(label.encode_utf16()) {
+            *c = u;
+        }
+        slot
+    }
+
+    #[test]
+    fn idle_inventory_accepts_only_complete_distinct_nonconflicting_names() {
+        for name in ["af-example", NAME, " RzPrEsEnTmOn.Helper", "AstralForge.Sentinel.T5-x"] {
+            assert_eq!(inventory_names(&[inventory_slot(name)]), Err(Fault::Conflict));
+        }
+        let a = inventory_slot("one");
+        let b = inventory_slot(" ONE ");
+        assert_eq!(inventory_names(&[a, b]), Err(Fault::Invalid));
+        assert_eq!(inventory_names(&[]), Err(Fault::Invalid));
+        let mut max = inventory_slot(&"a".repeat(1024));
+        max.strings[REGION..REGION + 3].copy_from_slice(&[65, 70, 45]);
+        inventory_names(&[max]).unwrap();
+        for label in ["  ", "a\nb", &"x".repeat(REGION)] {
+            assert!(inventory_slot(label).logger().is_err());
+        }
+        let mut slot = inventory_slot("ok");
+        slot.prop.LogFileNameOffset += 2;
+        assert!(slot.logger().is_err());
+        slot.prop.LogFileNameOffset = 0;
+        assert_eq!(slot.logger().unwrap(), "ok");
+        slot.strings[..REGION].fill(97);
+        assert!(slot.logger().is_err());
+        let mut slot = inventory_slot("ok");
+        slot.prop.LogFileNameOffset = slot.prop.LoggerNameOffset + 4;
+        assert!(slot.logger().is_err());
+        slot.prop.LogFileNameOffset += 3;
+        assert!(slot.logger().is_err());
+        slot.prop.LogFileNameOffset = 0;
+        slot.prop.LoggerNameOffset += 2;
+        assert!(slot.logger().is_err());
+        let mut slot = inventory_slot("ok");
+        slot.strings[0] = 0xd800;
+        assert!(slot.logger().is_err());
+        slot.prop.Wnode.BufferSize = u32::MAX;
+        assert!(slot.logger().is_err());
+    }
+
     #[test]
     fn errors_are_actionable() {
-        assert!(overlaps(&"af-example".encode_utf16().collect::<Vec<_>>()));
-        assert!(overlaps(&name()));
-        assert!(!overlaps(&"unrelated".encode_utf16().collect::<Vec<_>>()));
         assert_eq!(check(ERROR_ACCESS_DENIED), Err(Fault::Denied));
         assert_eq!(
             check(ERROR_WMI_INSTANCE_NOT_FOUND),
