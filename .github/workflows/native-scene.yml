@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/native-scene.yml'
       - 'probe/hosted_scene.py'
+      - 'probe/scene_activity.py'
       - 'probe/hosted_recovery.js'
       - 'ui/feedRequests.ts'
       - 'probe/scene_swap.py'
@@ -88,7 +89,7 @@ jobs:
       - name: Build hosted desktop without optional workers
         if: steps.admit.outputs.eligible == 'true'
         run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
-      - name: Correlate renderer submissions, then verify three native restores
+      - name: Correlate renderer submissions, then measure three minimize and restore cycles
         if: steps.admit.outputs.eligible == 'true'
         timeout-minutes: 3
         env:

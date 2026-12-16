@@ -31,6 +31,8 @@ $lab = '.\qualification\target\debug\lab.exe'
 & $lab replay crates/sentinel/tests/fixtures/psapi-process-count.json
 ```
 
+The offline audit compares the declared license of each npm lockfile entry to the [source inventory](licenses.json) alongside its version and integrity value. A declaration change on the same bytes also requires review. See the [distribution holds](LICENSES.md) before packaging.
+
 For Echo schema 3, run the two upstream checks as well. Keep all earlier timeout counts in the evidence.
 
 ```powershell
@@ -127,6 +129,8 @@ For [T10's hosted controller at 8aa7938](https://github.com/Kgray44/Astral-Forge
 Expect 18 windows, each with 18 work units over a nominal six seconds. Each minimized arm (3, 5, 7) needs its own prior suspension acknowledgment. A visible arm needs a positive callback rate and interval. Check the reported policy before comparing runs. The output includes the input SHA-256, acknowledgment delays in seconds, normalized process-tree CPU percent and endpoint RSS MiB as mean and sample SD over three windows per mode. Keep missing CPU deltas, failed or partial jobs, duplicates and receipts predating the handshake as exclusions. Never use the hosted controller on the physical laptop.
 
 The [hosted receipt](../docs/evidence/qualification-t8-hosted-windows.txt) contains the 30 timestamped cost events from Windows job 152246824266, in order, with LF endings. Recompute it with `python -B qualification/hosted_windows.py docs/evidence/qualification-t8-hosted-windows.txt`.
+
+The [merged desktop receipt](../docs/evidence/qualification-t8-windows-0546283.txt) retains the 30 public cost events from job 153223235644 with LF endings. Run `python -B qualification/hosted_windows.py docs/evidence/qualification-t8-windows-0546283.txt`. The reader hashes the input bytes. For a checkout with CRLF endings, compare the LF-normalized digest as in `test_merged_desktop`. The `within_rotation` results subtract the Spatial observation in each rotation from the Flat or Minimized observation in that same rotation. CPU uses percentage points, RSS uses MiB, and `compile_ms` uses each window's median time to execute one reference compile unit. Report all three differences, their mean and sample standard deviation. Baseline, collector and closed windows fall outside this rotation.
 
 ## Offline Fusion restart
 

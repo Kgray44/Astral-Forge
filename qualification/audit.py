@@ -9,7 +9,16 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 
-def locked(root, *, staged=False):
+def npm_inputs(packages, covered):
+    for path, pkg in packages.items():
+        if path:
+            key = ("npm", path.split("node_modules/")[-1], pkg["version"], pkg["integrity"])
+            if key not in covered or pkg.get("license") != covered[key]:
+                raise ValueError("npm identity or license declaration needs review")
+            yield key
+
+
+def locked(root, covered, *, staged=False):
     pins = json.loads((HERE / "stack/revisions.json").read_text(encoding="utf8"))
     crates = set(pins) - {"explorer", "phase1", "fusion"}
     paths = [root / "qualification/stack/Cargo.lock"]
@@ -35,14 +44,7 @@ def locked(root, *, staged=False):
             elif not pkg["name"].startswith("astral-"):
                 raise ValueError("unreviewed local package")
     npm = json.loads((root / "package-lock.json").read_text(encoding="utf8"))
-    for path, pkg in npm["packages"].items():
-        if path:
-            yield (
-                "npm",
-                path.split("node_modules/")[-1],
-                pkg["version"],
-                pkg["integrity"],
-            )
+    yield from npm_inputs(npm["packages"], covered)
     if staged:
         return
     for line in (root / "requirements.txt").read_text().splitlines():
@@ -60,9 +62,9 @@ def check(stage=None):
         if key in covered or expression not in licenses:
             raise ValueError("unknown license or duplicate entry")
         covered[key] = expression
-    observed = set(locked(ROOT))
+    observed = set(locked(ROOT, covered))
     if stage is not None:
-        observed.update(locked(Path(stage), staged=True))
+        observed.update(locked(Path(stage), covered, staged=True))
     if observed - covered.keys():
         raise ValueError("dependency change requires license review")
     return len(covered)
