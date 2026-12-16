@@ -133,7 +133,10 @@ impl Report {
         };
         // The previous worker emitted only the total. If a breakdown is
         // present, require the complete partition, including zero buckets.
-        let fields = d.keys().filter(|k| k.starts_with("faults.filtered.")).count();
+        let fields = d
+            .keys()
+            .filter(|k| k.starts_with("faults.filtered."))
+            .count();
         let consistent = fields == 0
             || (fields == FILTERED.len() && total(&FILTERED) == Some(u64::from(excluded)));
         let arrivals = total(&["faults.before_begin", "faults.after_end"]);
@@ -402,7 +405,9 @@ mod tests {
             assert_eq!(bad.outcome(), "Incomplete");
         }
         let mut extra = r.clone();
-        extra.diagnostics.insert("faults.filtered.unknown".into(), 0);
+        extra
+            .diagnostics
+            .insert("faults.filtered.unknown".into(), 0);
         assert_eq!(extra.outcome(), "Incomplete");
         extra.diagnostics.remove(FILTERED[0]);
         assert_eq!(extra.outcome(), "Incomplete");
@@ -410,7 +415,9 @@ mod tests {
         unrelated.counts.clear();
         unrelated.counts.insert("process.start".into(), 2048);
         unrelated.diagnostics.remove("header.Fault.10.v2");
-        unrelated.diagnostics.insert("header.Process.1.v4".into(), 2048);
+        unrelated
+            .diagnostics
+            .insert("header.Process.1.v4".into(), 2048);
         assert_eq!(unrelated.outcome(), "MissingEvents");
         for (key, value) in [
             ("faults.other_id", 4),
