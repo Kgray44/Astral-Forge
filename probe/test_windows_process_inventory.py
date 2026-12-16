@@ -243,7 +243,12 @@ class ProcessContract(unittest.TestCase):
                         child.kill()
                         child.wait(timeout=5)
         finally:
-            wts_boundary(wts, ct, owner)
-            toolhelp(kernel, ct, owner)
-            etw_inventory.confirm(reference)
+            # A failing boundary must not suppress the other independent checks.
+            try:
+                wts_boundary(wts, ct, owner)
+            finally:
+                try:
+                    toolhelp(kernel, ct, owner)
+                finally:
+                    etw_inventory.confirm(reference)
         print("Windows process witnesses and fixed ETW inventory passed")

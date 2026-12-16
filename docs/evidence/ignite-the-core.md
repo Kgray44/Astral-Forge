@@ -17,7 +17,7 @@
 
 The [public Windows run](https://github.com/Kgray44/Astral-Forge/actions/runs/49849070293/job/153603077448) exercised keyboard navigation in the production interface with a synthetic feed. Tab and Shift+Tab moved focus through Astral and Emberwild. Escape returned focus to the gallery opener. The test also checked selection across Core, Atlas, Signals and History. It ran at 1440 × 900 at scale 1 and 1028 × 780 at scale 1.5 with forced colors. Both runs used reduced motion. Screen reader behavior and physical display performance remain open.
 
-The hosted harness checks the window owner and requires two identical reads. The [title reader](../../probe/emberwild_titles.py) validates the types and number of fields before the harness accepts a report. The hosted journey compared 158 Core records and saved 160 records including two gap markers, with no reported drops or faults. The earlier malformed title still has no established cause.
+The hosted harness checks the window owner and requires two identical reads. The [title reader](../../probe/emberwild_titles.py) validates the types and number of fields before the harness accepts a report. Of 158 compared Core records, two carried gap markers. One marked the initial sample and one marked a new generation. Echo reported 160 saves, zero drops and zero faults. The earlier malformed title still has no established cause.
 
 ### Source and packaging review at the full Faults revision
 
