@@ -53,6 +53,7 @@ const batches=RECORDING;
 let i=0;
 Date.now=()=>batches.at(-1).utc;
 window.__TAURI_INTERNALS__={invoke:async (cmd,arg)=>{
+  if(cmd==="snapshot" && window.minimized)return {minimized:true};
   if(cmd==="snapshot")return {latest:batches[Math.min(i++,batches.length-1)],age:0,
     paused:false,days:1,mib:16,faults:0,storage:"Recorded · simulated IPC",saved:batches.length,dropped:0};
   if(cmd==="history")return {points:batches.filter(b=>b.utc>=arg.start&&b.utc<=arg.end)
@@ -102,6 +103,9 @@ def review(args):
         page.add_init_script(
             ipc
             + """
+          // The simulated HWND can be iconic while the document stays visible.
+          window.addEventListener('forge-suspend',()=>{window.minimized=true;});
+          window.addEventListener('forge-restore',()=>{window.minimized=false;});
           localStorage.setItem('ignition.preference','Instant');
           window.addEventListener('DOMContentLoaded',()=>{
             const tag=document.createElement('div');tag.innerText='BADGE';
@@ -474,17 +478,58 @@ def review(args):
         capture("narrow-bench", 750)
         button("Sanctuary").click()
         page.set_viewport_size(size)
-        page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+        # A foreground timer may keep polling the simulated native snapshot
+        # when document.hidden is false. Neither a failure nor a minimized
+        # reply may wake the canvas, replace its sample or advance the count.
+        page.evaluate("""() => {
+            const ipc=window.__TAURI_INTERNALS__, original=ipc.invoke;
+            window.holdStats={failed:0, minimized:0};
+            ipc.invoke=async (method,args)=>{
+                if(method==="snapshot" && window.minimized && !holdStats.failed) {
+                    holdStats.failed++;
+                    throw Error("Simulated interrupted IPC");
+                }
+                const result=await original(method,args);
+                if(method==="snapshot" && result.minimized) holdStats.minimized++;
+                return result;
+            };
+            window.stopHold=()=>{
+                ipc.invoke=original;
+                delete window.holdStats;
+                delete window.stopHold;
+            };
+            dispatchEvent(new Event("forge-suspend"));
+        }""")
         page.wait_for_selector('[data-lifecycle="suspended"]', timeout=3000)
-        frozen = page.locator(".ew-canvas canvas").get_attribute("data-frame")
+        shell = page.locator(".native")
+        seq = int(shell.get_attribute("data-publication"))
+        canvas = page.locator(".ew-canvas canvas")
+        frozen = canvas.get_attribute("data-frame")
         page.wait_for_timeout(2150)
-        assert page.locator(".ew-canvas canvas").get_attribute("data-frame") == frozen
-        page.evaluate("window.dispatchEvent(new Event('forge-restore'))")
+        page.wait_for_function("holdStats.failed === 1 && holdStats.minimized >= 1")
+        assert canvas.get_attribute("data-frame") == frozen
+        assert int(shell.get_attribute("data-publication")) == seq
+        assert shell.get_attribute("data-visible") == "false"
+        page.evaluate("() => {stopHold(); dispatchEvent(new Event('forge-restore'))}")
         page.wait_for_selector('[data-lifecycle="on demand"]')
+        assert int(shell.get_attribute("data-publication")) > seq
         page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
         page.wait_for_selector('[data-lifecycle="suspended"]')
-        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.evaluate("""() => {
+            window.minimized=false;
+            document.dispatchEvent(new Event("visibilitychange"));
+        }""")
         page.wait_for_selector('[data-lifecycle="on demand"]')
+        # If the native restore notification is lost altogether, only a
+        # newly requested, non-minimized snapshot may bring the view back.
+        page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+        page.wait_for_selector('[data-lifecycle="suspended"]')
+        seq = int(shell.get_attribute("data-publication"))
+        page.evaluate("window.minimized=false")
+        page.wait_for_selector('[data-lifecycle="on demand"]')
+        assert int(shell.get_attribute("data-publication")) > seq
+        assert shell.get_attribute("data-visible") == "true"
+        print("Minimized failure, held reply and missed restore checks passed", flush=True)
         # Only the disposable browser fixture collects post-GC observations.
         # Release Playwright handles too, or the test retains the old canvases.
         profiler = ctx.new_cdp_session(page) if args.hosted else None

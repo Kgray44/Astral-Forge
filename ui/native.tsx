@@ -24,6 +24,7 @@ import {
 import { Title, ParticleBar } from "motion-kit";
 import { WindowControls } from "./window";
 import { Explorer } from "./explorer/Explorer";
+import { feedRequests } from "./feedRequests";
 import { graphicsView, type GraphicsView } from "./graphics";
 import { Session } from "./explorer/session";
 import { Archive } from "./history";
@@ -121,29 +122,22 @@ function useFeed(session: Session) {
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   useEffect(() => {
-    let pending = false,
-      received = performance.now(),
-      active = true,
-      suspended = false,
-      generation = 0,
-      wakeAfterPending = false,
-      minimized = false,
+    let received = performance.now(),
+      held = false,
       prev: Batch | undefined;
-    const poll = async () => {
-      if (document.hidden || suspended || !active) return;
-      tick(performance.now() - received);
-      if (pending) return;
-      pending = true;
-      const ticket = generation,
-        requested = performance.now();
-      const current = () =>
-        active && ticket === generation && !suspended && !document.hidden;
-      try {
+    const hide = () => {
+      held = true;
+      show(false);
+    };
+    const requests = feedRequests(
+      () => document.hidden,
+      hide,
+      async (current) => {
+        const requested = performance.now();
         const next = await invoke<Snapshot>("snapshot");
         if (!current()) return;
-        minimized = !!next.minimized;
-        if (minimized) {
-          show(false);
+        if (next.minimized) {
+          hide();
           return;
         }
         // Native age excludes the time waiting on IPC.
@@ -171,8 +165,10 @@ function useFeed(session: Session) {
         // projection is pending. Charge the full round trip to its batch.
         received = requested;
         tick(performance.now() - requested);
-        // Wake rendering with the replacement publication, never with the
-        // suspended batch. A genuinely stale replacement stays stale.
+        // A native minimize may leave document.hidden false. Even if the
+        // restore event was lost, a new foreground reply can recover the view.
+        if (held) blur(!document.hasFocus());
+        held = false;
         published(({ count }) => ({
           count: count + 1,
           transit: Math.ceil(transit),
@@ -215,45 +211,21 @@ function useFeed(session: Session) {
           ...a.filter((f) => f.t < frame.t && f.t > frame.t - 30),
           frame,
         ]);
-      } catch {
-        if (!current()) return;
-        if (!minimized) show(true);
+      },
+      () => {
         session.fail("Sentinel unavailable");
         fail("Sentinel unavailable · retrying");
-      } finally {
-        pending = false;
-        if (wakeAfterPending) {
-          wakeAfterPending = false;
-          void poll();
-        }
-      }
-    };
-    const visibility = () => {
-      if (document.hidden || suspended) {
-        // Also invalidate a response still in transit if the window is
-        // restored before it resolves. Coalesce any number of wake events.
-        generation++;
-        wakeAfterPending = false;
-        show(false);
-      } else if (pending) {
-        tick(performance.now() - received);
-        wakeAfterPending = true;
-      } else void poll();
-    };
+      },
+    );
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     media.onchange = () => motion(media.matches);
-    function suspend() {
-      suspended = true;
-      visibility();
-    }
     function resumeView(unfocused: boolean) {
       blur(unfocused);
-      // Ordinary resizes also deliver a native visibility update. They
-      // must never accelerate the shared snapshot or projection cadence.
-      if (!suspended && !minimized) return;
-      suspended = false;
-      minimized = false;
-      visibility();
+      // A resize on an already visible window should not accelerate the
+      // feed. On a real restore retire any outstanding minimized read.
+      if (!held || document.hidden) return;
+      held = false;
+      requests.restore();
     }
     function restore() {
       resumeView(false);
@@ -262,12 +234,6 @@ function useFeed(session: Session) {
       // A visible second monitor and the open tray menu still need
       // live numbers and control state, even with ambient motion stopped.
       resumeView(true);
-    }
-    function documentVisibility() {
-      // Showing a hidden HWND can restore WebView visibility without a
-      // resize or a new Focused(true). Confirm it with a native snapshot.
-      if (!document.hidden) suspended = false;
-      visibility();
     }
     function diagnostics() {
       if (location.hash === "#diagnostics") {
@@ -281,21 +247,25 @@ function useFeed(session: Session) {
     }
     diagnostics();
     window.addEventListener("hashchange", diagnostics);
-    window.addEventListener("forge-suspend", suspend);
+    window.addEventListener("forge-suspend", requests.suspend);
     window.addEventListener("forge-blur", loseFocus);
     window.addEventListener("forge-restore", restore);
-    document.addEventListener("visibilitychange", documentVisibility);
-    const timer = setInterval(poll, 1000);
-    void poll();
+    document.addEventListener("visibilitychange", requests.visibility);
+    const timer = setInterval(() => {
+      // The displayed sample still ages while the next reply is pending.
+      if (!document.hidden) tick(performance.now() - received);
+      void requests.poll();
+    }, 1000);
+    void requests.poll();
     return () => {
-      active = false;
+      requests.close();
       clearInterval(timer);
       media.onchange = null;
       window.removeEventListener("hashchange", diagnostics);
-      window.removeEventListener("forge-suspend", suspend);
+      window.removeEventListener("forge-suspend", requests.suspend);
       window.removeEventListener("forge-blur", loseFocus);
       window.removeEventListener("forge-restore", restore);
-      document.removeEventListener("visibilitychange", documentVisibility);
+      document.removeEventListener("visibilitychange", requests.visibility);
     };
   }, [session]);
   return {
