@@ -39,7 +39,11 @@ pub struct FullFaults {
     pub after_end: Option<u32>,
     pub restore_status: Option<u32>,
     pub restored: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub leave_fault: Option<Fault>,
 }
 
@@ -169,7 +173,11 @@ pub struct Report {
     pub temporary_enable: bool,
     pub restored: bool,
     pub session_clear: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub full_faults_v1: Option<FullFaults>,
     #[serde(deserialize_with = "unique_counts")]
     pub diagnostics: BTreeMap<String, u32>,
