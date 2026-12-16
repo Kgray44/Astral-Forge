@@ -39,13 +39,13 @@ export function scanPayload(base, normal, relief) {
   return maps;
 }
 
-export async function prepareScans(budget, isCurrent) {
+export async function prepareScans(budget, canBuild) {
   if (!budget.textures) return null;
   const [base, normal] = await Promise.all([
     payload("grove-color.js"),
     budget.textures > 1 ? payload("grove-relief.js") : null,
   ]);
-  if (!isCurrent()) return null;
+  if (!(await canBuild())) return null;
   const maps = scanPayload(base, normal, budget.textures > 1);
   const images = {};
   await Promise.all(
@@ -58,7 +58,7 @@ export async function prepareScans(budget, isCurrent) {
       images[id] = pic;
     }),
   );
-  if (!isCurrent()) return null;
+  if (!(await canBuild())) return null;
   // Write the decoded bytes directly. Array.from with a mapping callback
   // builds a temporary element list for the entire HDR during each switch.
   const raw = atob(base.sky);

@@ -20,7 +20,8 @@ import {
   sharpDistance,
 } from "./universes/emberwild/lens.js";
 import { sightline } from "./universes/emberwild/sightline.js";
-import { scanPayload } from "./universes/emberwild/fieldLight.js";
+import { prepareScans, scanPayload } from "./universes/emberwild/fieldLight.js";
+import { mount } from "./universes/emberwild/renderer.js";
 import {
   canopyProjection,
   surface,
@@ -30,6 +31,90 @@ import { grove, shelf } from "./universes/emberwild/relics.js";
 
 import { sockets } from "./universes/emberwild/relics-instruments.js";
 import { brook, bank, river } from "./universes/emberwild/woodlandAir.js";
+
+test("hidden grove startup waits for both visibility signals and cancels on release", async (t) => {
+  const doc = { hidden: true };
+  globalThis.document = doc;
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.cancelAnimationFrame;
+  });
+  let contexts = 0;
+  const failures = [];
+  const start = () => {
+    const canvas = {
+      dataset: {},
+      closest: () => ({ removeAttribute() {} }),
+      getContext() {
+        contexts++;
+        // End this startup at the software consent boundary.
+        return {
+          getExtension: () => ({ loseContext() {} }),
+          getParameter: () => "SwiftShader",
+        };
+      },
+    };
+    const state = { visible: false, preferences: {}, data: {} };
+    const fail = (message) => failures.push(message);
+    const handle = mount(canvas, state, {}, assert.fail, fail);
+    return {
+      canvas,
+      ...handle,
+      show: () => handle.update({ ...state, visible: true }),
+    };
+  };
+  const first = start();
+  first.show();
+  await new Promise(setImmediate);
+  assert.equal(first.canvas.dataset.lifecycle, "suspended");
+  assert.equal(contexts, 0);
+  doc.hidden = false;
+  first.show();
+  await new Promise(setImmediate);
+  assert.equal(contexts, 1);
+  assert.match(failures[0], /Software rendering/);
+  const second = start();
+  await new Promise(setImmediate);
+  assert.equal(contexts, 1);
+  second.dispose();
+  second.show();
+  await new Promise(setImmediate);
+  assert.equal(second.canvas.dataset.lifecycle, "released");
+  assert.equal(contexts, 1);
+  assert.equal(failures.length, 1);
+});
+
+test("scan loading can stop before image decode or HDR expansion", async (t) => {
+  const image = "data:image/jpeg;base64,AA==";
+  globalThis.document = {
+    createElement: () => ({ remove() {} }),
+    head: {
+      append(script) {
+        script.maps = { bark: image, stone: image, floor: image, sky: "!" };
+        script.onload();
+      },
+    },
+  };
+  let decoded = 0;
+  globalThis.Image = class {
+    width = 1024;
+    height = 1024;
+    async decode() {
+      decoded++;
+    }
+  };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.Image;
+  });
+  const budget = { textures: 1 };
+  assert.equal(await prepareScans(budget, async () => false), null);
+  assert.equal(decoded, 0);
+  // The invalid HDR payload would throw if processing proceeded after disposal.
+  assert.equal(await prepareScans(budget, async () => decoded === 0), null);
+  assert.equal(decoded, 3);
+});
 
 test("weathered masonry does not share its lichen shader with forest soil", () => {
   const grain = new T.Texture(),

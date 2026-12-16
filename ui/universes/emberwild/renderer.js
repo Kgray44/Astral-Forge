@@ -197,9 +197,23 @@ export function mount(canvas, input, budget, report, fail) {
     dirty = true,
     changed = true;
   const listen = new AbortController();
+  // Setup has one sequential consumer. A fresh visible scene input is its
+  // only wake-up, so a document show cannot bypass a native minimize.
+  let resumeSetup;
+  async function canBuild() {
+    while (!stopped && (!input.visible || document.hidden)) {
+      canvas.dataset.lifecycle = "suspended";
+      await new Promise((resolve) => {
+        resumeSetup = resolve;
+      });
+      resumeSetup = undefined;
+    }
+    return !stopped;
+  }
   function dispose() {
     if (stopped) return;
     stopped = true;
+    resumeSetup?.();
     host.removeAttribute("data-manuscript");
     clearTimeout(wakeup);
     cancelAnimationFrame(request);
@@ -319,6 +333,7 @@ export function mount(canvas, input, budget, report, fail) {
       request = wakeup = last = next = 0;
       canvas.dataset.lifecycle = "suspended";
     } else {
+      if (!document.hidden) resumeSetup?.();
       if (returning) {
         last = next = 0;
         data = undefined;
@@ -346,6 +361,7 @@ export function mount(canvas, input, budget, report, fail) {
   }
 
   async function setup() {
+    if (!(await canBuild()) || stopped) return;
     gl = canvas.getContext("webgl2", {
       alpha: true,
       // Use the bounded pixel scale for supersampling. Context-wide MSAA
@@ -383,8 +399,8 @@ export function mount(canvas, input, budget, report, fail) {
     const on = (type, fn) =>
       canvas.addEventListener(type, fn, { signal: listen.signal });
     on("webglcontextlost", () => abort("Graphics context lost"));
-    const scans = await prepareScans(budget, () => !stopped);
-    if (stopped) return;
+    const scans = await prepareScans(budget, canBuild);
+    if (!(await canBuild()) || stopped) return;
     canvas.dataset.surface = scans
       ? scans.bark.normal
         ? "relief"
@@ -481,7 +497,7 @@ export function mount(canvas, input, budget, report, fail) {
     // landmarks are installed. A switch can dispose this partial scene.
     if (clock() - build > 8) {
       await new Promise((resolve) => setTimeout(resolve, 0));
-      if (stopped) return;
+      if (!(await canBuild()) || stopped) return;
     }
     relics = createRelics(scene, budget, shade, forest.canopy);
     landmarks = createLandmarks(scene);
