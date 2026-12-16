@@ -711,8 +711,8 @@
     },
     {
       "pr": 4,
-      "stream": "Governance",
-      "scope": "The owner approved the Universal Telemetry Program. It preserves separate physical qualification and visual acceptance.",
+      "stream": "Phase 1",
+      "scope": "Governance review for Phase 1 and the provider teams. The owner approved the Universal Telemetry Program. Physical qualification and visual acceptance remain separate.",
       "evidence": "docs/governance/telemetry-program.md",
       "revision": "8767a468a8ade298a94ce5eaae9b91a139642292",
       "base": "main",
