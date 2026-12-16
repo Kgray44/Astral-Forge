@@ -795,7 +795,8 @@ def review(args):
                     for (const [name, refs] of Object.entries(retiredViews)) {
                         const nodes = refs.map(r => r.deref()).filter(Boolean);
                         counts[name] = nodes.length;
-                        if (nodes.some(n => n.isConnected)) throw Error("Retired view reattached");
+                        if (nodes.some(n => n.isConnected))
+                            throw Error("Retired view reattached: " + name);
                     }
                     return counts;
                 };
@@ -841,8 +842,6 @@ def review(args):
                     assert page.evaluate("""() => {
                         const el = window.retiring;
                         delete window.retiring;
-                        const a = document.querySelector(".native .camera");
-                        retiredViews.astral.push(new WeakRef(a));
                         return !el.isConnected && el.dataset.lifecycle === "released";
                     }""")
                 else:
@@ -886,6 +885,12 @@ def review(args):
                     retiredViews.bareGl.push(new WeakRef(gl));
                     gl.getExtension("WEBGL_lose_context").loseContext();
                     c.remove();
+                    // The positive control observes the outgoing grove while
+                    // Astral is still active. Track its camera for retirement
+                    // only at the switch back, before collecting either view.
+                    const camera = document.querySelector(".native .camera");
+                    if (!camera?.isConnected) throw Error("Missing active Astral camera");
+                    retiredViews.astral.push(new WeakRef(camera));
                 }""", cycle)
             select("emberwild")
             rendered()
