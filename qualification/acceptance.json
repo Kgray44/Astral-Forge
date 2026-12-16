@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-16",
-  "main": "c19d6c6f7de1d471b7b70987bdc2a33ebfa14a89",
-  "scope": "GitHub disposition through #55. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 and the separate draft #36 are outside the tested product. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
+  "main": "29b9c74ce3980c73181be6029c50dfbba0e5b492",
+  "scope": "GitHub disposition through #57. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 is recorded separately from product tests. The separate presentation work in #36 remains outside this snapshot. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
   "states": [
     "implemented",
     "contract_verified",
@@ -256,7 +256,7 @@
       "conflict": null
     }
   ],
-  "checkedUtc": "2026-12-16T08:48:12Z",
+  "checkedUtc": "2026-12-16T13:43:01Z",
   "followups": [
     {
       "stream": "T5",
@@ -695,6 +695,39 @@
       "revision": "40834f4094e7a3327d1ebb63ab05c509a8ef67f3",
       "base": "main",
       "merge": "c19d6c6f7de1d471b7b70987bdc2a33ebfa14a89",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 56,
+      "stream": "Phase 1",
+      "scope": "Extended cold restart coverage to the updated frontend paths. The dedicated hosted Windows restart passed. The two earlier capacity refusals remain excluded.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "ffcb5abc245666df1b6f4dfdac4848fbe2e8d5c6",
+      "base": "main",
+      "merge": "903e3fe53ff35142c7d9ca667a1e83846096be89",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 4,
+      "stream": "Phase 1",
+      "scope": "Governance review for Phase 1 and the provider teams. The owner approved the Universal Telemetry Program. Physical qualification and visual acceptance remain separate.",
+      "evidence": "docs/governance/telemetry-program.md",
+      "revision": "8767a468a8ade298a94ce5eaae9b91a139642292",
+      "base": "main",
+      "merge": "4cfa1b5aa1507d3911bbb76b5e73b47101579ed0",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 57,
+      "stream": "T5",
+      "scope": "The December 16 full Faults attempt reached the raw callback limit. Hosted tests cover a narrower count-only page fault check. Its hardware result and the full recording remain separate.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "9590d06d3b77f7f0fbd30e353b278b8a4b00207c",
+      "base": "main",
+      "merge": "29b9c74ce3980c73181be6029c50dfbba0e5b492",
       "state": "merged",
       "conflict": null
     }
