@@ -52,6 +52,22 @@ Only Spatial, Flat and Minimized rotated together. The three minimized measureme
 
 Both jobs also compared the isolated Standard Core tray process against pause with the window closed. Across three alternating pairs, collection added 0.077 percentage points of CPU (sample SD 0.033) on the merged job and 0.104 (SD 0.011) before merge. These comparisons exclude optional workers and disk-backed history.
 
+### Residual renderer activity while minimized
+
+In the [Windows Server 2022 job at 484112aa](https://github.com/Kgray44/Astral-Forge/actions/runs/49748470119/job/153253753272), the public Standard desktop used WebView2 131.0.2903.86 at 1028 × 780, DPR 1. The [first 20 seconds](https://github.com/Kgray44/Astral-Forge/pull/54) linked all 1,276 selected renderer submissions to compositor acknowledgments. Submission spacing had median 14.984 ms, p95 25.131 ms and maximum 33.878 ms. Acknowledgment spacing had median 15.098 ms, p95 19.886 ms and maximum 26.061 ms. Neither measures scanout or input latency.
+
+The same desktop then ran three separate minimize and restore cycles. Each cell counts submissions from its original renderer during the three seconds beginning 500 ms after the corresponding start mark. Each hold lasted at least four seconds. The largest observed gap spanning adjacent native state checks was 132.91 ms. Every cycle used one moving cloud layer in both visible windows and one accepted foreground request on restore.
+
+| Cycle | Visible | Minimized | Restored |
+|---|---:|---:|---:|
+| 1 | 169 | 3 | 188 |
+| 2 | 191 | 3 | 192 |
+| 3 | 192 | 3 | 192 |
+
+At each minimized acknowledgment, the document reported visible, the app had removed the canvas and cloud motion had stopped. Core sampling advanced. The six within-window intervals between minimized submissions ranged from 972.553 to 1,021.432 ms. The trace identifies residual submissions without identifying the cause. The app exited cleanly, its process group emptied and the closed Echo file passed integrity checks. Counts cannot establish GPU sleep, battery drain or licensed laptop behavior.
+
+Two earlier attempts remain excluded. The [first reader](https://github.com/Kgray44/Astral-Forge/actions/runs/49746160506/job/153246190980) stopped on a missing pipeline payload. The [next attempt](https://github.com/Kgray44/Astral-Forge/actions/runs/49747239251/job/153249729330) lost scene verification in the first cycle and could not confirm shutdown. The revised reader checks flow records separately and closes the trace stream on observation errors.
+
 ### Dependency review
 
 At [d93ed4af](https://github.com/Kgray44/Astral-Forge/tree/d93ed4afc756e903cfc3be0f906e203d6f84af70), all 431 external Cargo identities across eleven lockfiles, 76 npm identities and five direct Python pins matched the [reviewed source inventory](../../qualification/licenses.json). The other four entries cover Python transitives. Cargo checksums and npm integrity values were compared. Python pins have no artifact hashes. The dependency manifests, locks and public artwork matched the [licensed desktop inputs](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a). Changes to native code require a fresh package comparison before shipping. Through [the #53 merge](https://github.com/Kgray44/Astral-Forge/tree/054628315df85dc8f82db9ce321e745f7529afdf), the dependency locks, manifests, inventory and artwork stayed unchanged. All 76 npm license expressions matched the lockfile. No installer or vendor binary is cleared for public distribution here.
