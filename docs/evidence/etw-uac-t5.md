@@ -163,10 +163,42 @@ Start, query, enable, open, stop, processing and close succeeded. The worker res
 
 ## Page fault diagnostic scope
 
-**Source and fixtures only.** The aggregate Faults diagnostic now requests both page faults and hard faults with Process context. It omits the [virtual allocation flag](https://learn.microsoft.com/en-us/windows/win32/etw/system-providers) and excludes allocation and free opcodes 98 and 99 at the consumer. Any such callback that still arrives consumes the raw budget and enters the excluded PageFault remainder. The worker retains paging reads (32), page faults (10–15) and Process events (1–4). At least one decoded `fault.*` event is required. Neither a paging read alone nor process activity suffices. Reducing callback volume is a hypothesis pending a separate attended test.
+The [first attended result](#attended-page-fault-check-on-december-16-2026) follows the design below. The aggregate Faults diagnostic requests both page faults and hard faults with Process context. It omits the [virtual allocation flag](https://learn.microsoft.com/en-us/windows/win32/etw/system-providers) and excludes allocation and free opcodes 98 and 99 at the consumer. Any such callback that still arrives consumes the raw budget and enters the excluded PageFault remainder. The worker retains paging reads (32), page faults (10–15) and Process events (1–4). At least one decoded `fault.*` event is required. Neither a paging read alone nor process activity suffices. The effect of removing the flag on callback volume has not been isolated.
 
 The native review describes the narrower scope before approval. The current worker records the requested ceiling as `faults.page_faults_only.window_us = 100000`, replacing `faults.window_us` within the 64-key limit. Actual duration, both overrun counters, 2 s setup-inclusive budget, 131,072 raw threshold, loss checks, cancellation and cleanup still apply. The scope key records intent even on denial. A clean report must reconcile each accepted versioned header with a decoded family and include all four exclusion counters. Mixed, unknown or partial scopes fail. A current same-image worker cannot omit its scope and fall back to a legacy interpretation.
 
 An older installed service can still use the previous broader flags and review text. It cannot supply the new scope. Historical short receipts with the old ceiling and earlier unlabelled receipts retain their own interpretation. Do not substitute them for a current scoped check. No service update is part of this change.
 
-An `Observed` result here would establish fault-family delivery only. The [full-profile gate](ignite-the-core.md) still requires a clean admitted run with virtual allocation and free enabled inside the existing limits. Ordinary Sentinel subscriptions retain all three memory flags, allocation and free decoding, and their original duration and timeline. No new physical result, overhead comparison or integrated qualification is claimed.
+An `Observed` result here would establish fault-family delivery only. The [full-profile gate](ignite-the-core.md) still requires a clean admitted run with virtual allocation and free enabled inside the existing limits. Ordinary Sentinel subscriptions retain all three memory flags, allocation and free decoding, and their original duration and timeline. The comparison below does not establish overhead or integrated qualification.
+
+## Attended page fault check on December 16, 2026
+
+**The worker observed 190 page faults. The complete run failed its final inventory check.** Keep the profile count at eight of nine. The AERO X16 stayed on AC. The owner reviewed the single Faults request and the Windows prompt. The [03cf8c35 worker](https://github.com/Kgray44/Astral-Forge/commit/03cf8c35021845b5dc6482023639fc36479b93e5) used temporary approval. The installed service remained stopped.
+
+### What the worker measured
+
+The request set `faults.page_faults_only.window_us` to 100,000. It excluded virtual allocation and free events. The active interval began after 536 µs of setup. It lasted 80,306 µs, ending at 80,842 µs inside the two-second outer limit. Stop took 1,102 µs. The controller reported a 4,117 ms attempt including work outside capture.
+
+| Count or check | Result |
+|---|---|
+| Raw callbacks | 244 of 131,072. All arrived after the active interval ended. |
+| Outside the selected set | Six other sources, zero excluded IDs or opcodes. All four exclusion counters were zero. |
+| Selected events | 238, including 190 timestamped inside the interval and 48 outside by subtraction. |
+| Decoded page faults | 188 demand-zero, one hard fault and one transition. All 190 headers matched. |
+| Loss and timing | Zero Windows losses, recorder drops, rejections, rotations, clock steps and overruns. The early target was not met. |
+
+Arrival time is distinct from the event timestamp. No timeline was retained. Comparing 244 callbacks here with 177,987 in the earlier full attempt cannot isolate the effect of the flag change.
+
+### How the run closed
+
+Five consecutive admission samples passed. The highest of 17 CPU observations was 32.122%. The fresh postapproval sample was 24.118%. The functional probe completed. The controller and supervisor both exited 0. The worker report and supervisor status together confirm privilege restoration, trace closure, watchdog confirmation, sensor shutdown, final acknowledgment and lease release. Both inventories reported 36 sessions and the supervisor’s parity check passed.
+
+The additional shell `logman query -ets` returned `0x80071068` ([Windows error 4200](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--4000-5999-)). The nonzero exit invalidated the six-line result. The code does not identify a particular session or cause. The wrapper exited 1, which excludes the run. A subsequent independent check obtained a complete inventory with no conflicts, verified the three private records and found no remaining worker, controller job or held lease. The service was stopped with PID and both exit codes zero. This later check establishes cleanup only.
+
+### Which executable was used
+
+The [Windows job](https://github.com/Kgray44/Astral-Forge/actions/runs/49817989666/job/153492353755) passed 53 library and three CLI tests. One opt-in logger test was skipped. On the laptop, Cargo exited 0 but the build job still contained a verified Microsoft `vctip.exe` helper at the 225-second limit. The supervisor stopped the owned job and verified zero active processes. That build attempt remains excluded.
+
+A separate frozen verification reused the saved outputs. All 22 artifacts across 15 packages were current. The only changes across 1,044 paths were 27 registry usage timestamps. All 215 target files were identical. Cargo and the waiting process exited 0 and the job drained naturally. Independent review confirmed the separate executable copy and its hashes. This establishes cached verification only. The offline rehearsal accepted two timing cases and rejected 91 invalid receipts before the attended check. Private records remain local.
+
+For this worker, an independent reviewer matched 15 private notice files (15,714 bytes) against all 13 locked registry archives and their extracted sources. The set includes the MIT texts, the Unicode license for unicode-ident and the COPYING file for memchr. Local crates, compiler, SDK, runtime and the desktop package require separate review. No distribution approval follows from this check.
