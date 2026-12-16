@@ -177,18 +177,26 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
     } else {
         let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
         #[cfg(feature = "smoke")]
-        let restart = std::env::var("AF_HOSTED_RESTART").as_deref() == Ok("1")
-            && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+        let hosted_disk = std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
             && std::env::var("ASTRAL_RUNNER_KIND").as_deref() == Ok("github-hosted")
             && std::env::var_os("AF_SMOKE_MEMORY").is_none()
             && std::env::var_os("AF_DIRECTORY_OUTPUT").is_none()
             && std::env::var_os("AF_COST_OUTPUT").is_none();
+        #[cfg(feature = "smoke")]
+        let restart = hosted_disk && std::env::var("AF_HOSTED_RESTART").as_deref() == Ok("1");
+        #[cfg(feature = "smoke")]
+        let scene = hosted_disk
+            && std::env::var_os("AF_HOSTED_RESTART").is_none()
+            && std::env::var("AF_HOSTED_SCENE").as_deref() == Ok("1");
         #[cfg(feature = "smoke")]
         let builder = builder
             .initialization_script(if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
                 include_str!("../../probe/directory_smoke.js")
             } else if std::env::var_os("AF_COST_OUTPUT").is_some() {
                 include_str!("../../probe/hosted_cost.js")
+            } else if scene {
+                // Measure the public UI with real IPC, without the smoke driver.
+                ""
             } else if restart {
                 concat!(
                     "window.__AF_DISK_RESTART__ = true;\n",
@@ -213,10 +221,10 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
             {
                 view.state::<Engine>().stop_trace();
             }
-            // The hosted restart supervisor closes its own HWND. Use the same
+            // Hosted disk supervisors close their own HWND. Use the same
             // normal shutdown as tray Exit. native_ci tests the menu separately.
             #[cfg(feature = "smoke")]
-            if restart && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            if (restart || scene) && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                 view.app_handle().exit(0);
             }
             if matches!(

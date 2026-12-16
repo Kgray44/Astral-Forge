@@ -67,3 +67,12 @@ class Pipeline(unittest.TestCase):
                 join(events)
         with self.assertRaises(ValueError):
             join(frame(0) + frame(1) + [dict(frame(0)[0], pid=3)])
+
+    def test_field_eight(self):
+        events = frame(0) + frame(1)
+        first = events[1]["args"][PIPE]
+        first["aggregated_frames_ids"] = first.pop(MEMBERS)
+        self.assertEqual(join(events), join(frame(0) + frame(1)))
+        first[MEMBERS] = first["aggregated_frames_ids"]
+        with self.assertRaises(ValueError):
+            join(events)

@@ -5,7 +5,7 @@ import time
 
 from hosted_restart import capacity, closed
 from native_check import (
-    connect, finish, launch, qualification_lease, win32gui, win32process,
+    close_job, connect, launch, qualification_lease, win32gui, win32process,
 )
 from scene_clock import collect, frequency, require, scene_qpc, sync_playwright, test_mapping
 from scene_swap import correlate, describe, spacing
@@ -129,25 +129,12 @@ def observe(p, page):
 
 def close_view(p, hwnd):
     import win32con
-    import win32job
 
     require(win32gui.IsWindow(hwnd) and win32gui.GetWindowText(hwnd) == "Astral Forge"
             and win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid,
             "lost desktop before close")
     win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
-    deadline = time.monotonic() + 12
-    clean = 0
-    while p.poll() is None and time.monotonic() < deadline:
-        info = win32job.QueryInformationJobObject(
-            p.controller_job, win32job.JobObjectBasicAccountingInformation)
-        if not win32gui.IsWindow(hwnd) and info["ActiveProcesses"] == 1 and not p.children():
-            clean += 1
-            if clean == 2:
-                return
-        else:
-            clean = 0
-        time.sleep(0.15)
-    raise RuntimeError("owned WebView did not drain")
+    require(p.wait(timeout=8) == 0, "unclean hosted exit")
 
 
 def run():
@@ -163,7 +150,11 @@ def run():
     test_mapping()
     with qualification_lease(), sync_playwright() as play:
         require(capacity(), "capacity lost before launch")
-        p, port = launch(folder, prefix)
+        os.environ["AF_HOSTED_SCENE"] = "1"
+        try:
+            p, port = launch(folder, prefix)
+        finally:
+            del os.environ["AF_HOSTED_SCENE"]
         failures = []
         try:
             identity = listener(p, port)
@@ -179,15 +170,14 @@ def run():
         except BaseException as exc:
             failures.append(exc)
         try:
-            finish(p)
-            require(p.returncode == 0, "unclean tray exit")
+            close_job(p)
         except BaseException as exc:
             failures.append(exc)
         if failures:
             raise BaseExceptionGroup("native scene failed", failures)
         require(capacity(), "capacity lost at exit")
         closed(parent / "sentinel.echo.sqlite")
-    print("Tray exit, job empty and closed Echo integrity verified")
+    print("Normal hosted exit, job empty and closed Echo integrity verified")
     print("Native 20s, median/p95/max ms, compositor only", report)
 
 

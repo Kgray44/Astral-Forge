@@ -83,9 +83,9 @@ jobs:
       - name: Verify joins on known and invalid pipeline events
         if: steps.admit.outputs.eligible == 'true'
         run: python -B -m unittest discover -s probe -p test_scene_swap.py -v
-      - name: Build standard desktop without smoke hooks or optional workers
+      - name: Build hosted desktop without optional workers
         if: steps.admit.outputs.eligible == 'true'
-        run: cargo build --locked --manifest-path native/Cargo.toml --bin astral-forge
+        run: cargo build --locked --manifest-path native/Cargo.toml --features smoke --bin astral-forge
       - name: Correlate renderer submissions and swap acknowledgments
         if: steps.admit.outputs.eligible == 'true'
         timeout-minutes: 3

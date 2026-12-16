@@ -12,6 +12,7 @@ ACK = "STEP_SWAP_BUFFERS_ACK"
 SURFACE = "surface_frame_trace_id"
 DISPLAY = "display_trace_id"
 MEMBERS = "aggregated_surface_frame_trace_ids"
+LEGACY = "aggregated_frames_ids"  # Same ChromeGraphicsPipeline field 8 in older schemas.
 PIPE = "chrome_graphics_pipeline"
 
 
@@ -45,24 +46,8 @@ def describe(events, renderer, gpu):
     for e, d, step in pipeline(events):
         who = "renderer" if e["pid"] == renderer else "gpu" if e["pid"] == gpu else "other"
         phase = e["ph"] if e["ph"] in ("X", "B", "E", "I", "i") else "?"
-        shapes[(who, step, phase, DISPLAY in d, isinstance(d.get(MEMBERS), list),
-                len(e["args"]), tuple(sorted((k if k in (DISPLAY, MEMBERS, SURFACE, "step")
-                    else k if re.fullmatch(r"[a-z_]{1,64}", k) else "other",
-                    type(v).__name__) for k, v in d.items())))] += 1
-    field_counts = Counter()
-    for _, d, step in pipeline(events):
-        if step == AGGREGATE:
-            for field, values in d.items():
-                if type(values) is list:
-                    field_counts[(len(field), len(values), field.startswith("aggregated"),
-                                  field.endswith("ids"), all(type(v) is int for v in values))] += 1
-    print("Aggregate key lengths, list sizes, prefix, suffix, numeric", dict(field_counts))
-    ends = Counter((e["ph"] if e.get("ph") in ("f", "s", "t", "X") else "?",
-                    "gpu" if e.get("pid") == gpu else "other",
-                    "id" in e, "id2" in e, MEMBERS in e.get("args", {}).get(PIPE, {}))
-                   for e in events if e.get("name") == "Graphics.Pipeline" or
-                   "graphics.pipeline" in e.get("cat", "").split(","))
-    print("Pipeline flow and end field shapes", dict(ends))
+        shapes[(who, step, phase, DISPLAY in d, MEMBERS in d, LEGACY in d,
+                len(e["args"]))] += 1
     print("Pipeline role, step, phase, display ID, members, argument count", dict(shapes))
 
 
@@ -101,7 +86,9 @@ def correlate(events, renderer, gpu, begin, end, selected):
     for display, steps in stages.items():
         if AGGREGATE not in steps:
             continue
-        members = steps[AGGREGATE][1].get(MEMBERS, [])
+        data = steps[AGGREGATE][1]
+        require(not (MEMBERS in data and LEGACY in data), "ambiguous aggregation schema")
+        members = data.get(MEMBERS, data.get(LEGACY, []))
         require(isinstance(members, list), "invalid aggregation list")
         ids = [identifier(n) for n in members]
         require(len(ids) == len(set(ids)), "duplicate aggregate member")
