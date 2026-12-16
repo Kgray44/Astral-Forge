@@ -181,5 +181,57 @@
     "independentAcceptance": "PENDING",
     "ownerVisualReview": "OWNER_ACCEPTED",
     "visualScope": "Licensed presentation only. Physical pacing, recovery and measurement remain open."
+  },
+  "telemetryProgram": {
+    "roadmap": "docs/roadmap/telemetry-plan.md",
+    "governance": "docs/governance/telemetry-program.md",
+    "status": "IN_PROGRESS",
+    "statusBasis": "Each reference points to the existing package record. Integrated acceptance is tracked separately under telemetryFusion.",
+    "phases": [
+      {
+        "id": "T0",
+        "record": "#/sentinelContract"
+      },
+      {
+        "id": "T1",
+        "record": "#/nativeWindows"
+      },
+      {
+        "id": "T2",
+        "record": "#/hardwareTelemetry"
+      },
+      {
+        "id": "T3",
+        "record": "#/graphicsTelemetry"
+      },
+      {
+        "id": "T4",
+        "record": "#/sentinelGraphics"
+      },
+      {
+        "id": "T5",
+        "record": "#/etwDiagnostics"
+      },
+      {
+        "id": "T6",
+        "record": "#/sentinelProfiling"
+      },
+      {
+        "id": "T7",
+        "record": "#/echoAnalytics"
+      },
+      {
+        "id": "T8",
+        "record": "#/telemetryQualification"
+      },
+      {
+        "id": "T9",
+        "record": "#/phases/1/telemetryExplorer"
+      },
+      {
+        "id": "T10",
+        "record": "#/telemetryFusion"
+      }
+    ]
   }
 }

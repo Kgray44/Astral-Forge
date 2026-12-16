@@ -69,6 +69,8 @@ Your readings stay on your PC. **[Sentinel](docs/design/sentinel-v1.md)** collec
 | **In progress** | Measuring frame pacing and battery impact on real hardware, checking accessibility and recovery after sleep or interruption, and reducing sample loss in very large inventories. The [verification ledger](docs/evidence/ignite-the-core.md) separates checks on the laptop from hosted Windows tests. The public preview ships as source. |
 | **Next · Phase 2** | Crucible will add repeatable workload recipes and controlled performance comparisons. Automatic tuning is a later goal. Observation profiles leave hardware settings unchanged. |
 
+The [telemetry roadmap](docs/roadmap/telemetry-plan.md) describes how Sentinel, Echo and the Explorer fit together. The [qualification guide](docs/design/telemetry-qualification.md) explains how to check a provider on real hardware.
+
 ## Get started
 
 **Windows desktop preview** · [Download the source](https://github.com/Kgray44/Astral-Forge/archive/1b5154c4f28e38e5e9e29dd7e706498eedcef09a.zip) or browse [the preview revision](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a). This is a source build for Windows x64. Follow the [Windows prerequisites](docs/operations/ignite-the-core.md) and [desktop and worker setup](docs/operations/fusion-t10.md#build-and-reproduce). The public version builds without a React Bits Pro license.
