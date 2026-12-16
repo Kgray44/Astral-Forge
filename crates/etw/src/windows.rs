@@ -436,7 +436,7 @@ impl Consumer {
             .contains(&id)
         {
             if let Some(t) = &mut self.traffic {
-                t.other_id = t.other_id.saturating_add(1);
+                t.excluded(source, id, d.Version);
             }
             return;
         }
@@ -860,6 +860,69 @@ mod tests {
     }
 
     #[test]
+    fn filtered_headers_are_partitioned_even_after_saturation() {
+        let span = Arc::new(aggregate::Interval::default());
+        span.begin.store(100, Ordering::Release);
+        span.end.store(160, Ordering::Release);
+        let mut reader = Consumer {
+            traffic: Some(faults::Traffic::default()),
+            aggregate: Some((span.clone(), aggregate::Counts::default())),
+            ring: Ring::new(diagnostic::config(Profile::Faults).unwrap()),
+            clock: Clock {
+                qpc: 1,
+                hz: 1_000_000,
+                uncertainty_us: 1,
+            },
+            full: Arc::new(AtomicBool::new(false)),
+        };
+        reader.ring.seen = 131071;
+        let mut event = EVENT_RECORD {
+            UserContext: std::ptr::addr_of_mut!(reader).cast(),
+            ..Default::default()
+        };
+        // Process uses Id. Classic PageFault uses Opcode. Null payloads are
+        // deliberate, and the same opcodes from another GUID do not count.
+        for (source, id, opcode, version) in [
+            (Source::Process, 17, 128, 2),
+            (Source::Fault, 1, 128, 2),
+            (Source::Fault, 1, 129, 2),
+            (Source::Fault, 1, 129, 2),
+            (Source::Fault, 1, 128, 3),
+            (Source::Fault, 1, 129, 0),
+            (Source::Fault, 128, 100, 2),
+            (Source::Disk, 1, 128, 2),
+        ] {
+            event.EventHeader.ProviderId = GUID::from_u128(source.guid());
+            let d = &mut event.EventHeader.EventDescriptor;
+            d.Id = id;
+            d.Opcode = opcode;
+            d.Version = version;
+            unsafe { callback(&mut event) };
+        }
+        let mut codes = Codes::new();
+        reader.traffic.unwrap().report(&mut codes);
+        assert_eq!(codes["faults.after_end"], 8);
+        assert_eq!(codes["faults.other_source"], 1);
+        assert_eq!(codes["faults.other_id"], 7);
+        assert_eq!(codes["faults.filtered.process"], 1);
+        assert_eq!(codes["faults.filtered.page_128_v2"], 1);
+        assert_eq!(codes["faults.filtered.page_129_v2"], 2);
+        assert_eq!(codes["faults.filtered.page_other"], 3);
+        let (_, counts) = reader.aggregate.unwrap();
+        let summary = counts
+            .finish(reader.ring, &span, reader.clock, &mut codes)
+            .unwrap();
+        assert!(reader.full.load(Ordering::Acquire));
+        assert!(summary.limit_reached);
+        assert!(!summary.loss.incomplete());
+        assert!(summary.counts.is_empty());
+        assert_eq!(codes["aggregate.callbacks"], 131079);
+        assert_eq!(codes["aggregate.headers"], 0);
+        assert_eq!(codes["aggregate.decoded"], 0);
+        assert_eq!(codes["aggregate.target_met"], 0);
+    }
+
+    #[test]
     fn buffered_faults_and_filtered_callbacks_still_charge_the_raw_limit() {
         let config = diagnostic::config(Profile::Faults).unwrap();
         let span = Arc::new(aggregate::Interval::default());
@@ -910,6 +973,7 @@ mod tests {
         assert_eq!(codes["faults.after_end"], 2);
         assert_eq!(codes["faults.other_source"], 1);
         assert_eq!(codes["faults.other_id"], 1);
+        assert_eq!(codes["faults.filtered.page_other"], 1);
         assert_eq!(codes["aggregate.callbacks"], 131073);
         assert_eq!(codes["aggregate.headers"], 1);
         assert_eq!(summary.counts["fault.transition"], 1);

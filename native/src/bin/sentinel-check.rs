@@ -79,8 +79,13 @@ fn replay(input: impl Read) -> Result<Vec<Batch>, &'static str> {
     Ok(rows)
 }
 
+mod window;
+
 fn main() {
     let mode = env::args().nth(1).unwrap_or_default();
+    if mode == "collector-window" {
+        return window::run();
+    }
     assert!(matches!(mode.as_str(), "compare" | "collector" | "replay"));
     let input = if mode == "replay" {
         let path = env::args_os().nth(2).expect("Expected native.jsonl");

@@ -1,7 +1,7 @@
 {
-  "asOf": "2026-12-15",
-  "main": "99ff7261b51874260c725463cab2943710f06f1b",
-  "scope": "Pinned PR snapshot. A string identifies only the evidenced scope at a gate. Null indicates no claim. Physical entries include explicitly scoped source-owner observations. Production integration requires a working host path. See registry.json for independent device gates and docs/evidence/qualification-t8.md for tested revisions and exclusions. Newer live, test and integration evidence is scoped by revision in docs/evidence/qualification-t8-cost.md. Closed means closed without merge. The compatibility stack advances only the hardware pin in this update. Historical runs retain their tested revisions.",
+  "asOf": "2026-12-16",
+  "main": "d93ed4afc756e903cfc3be0f906e203d6f84af70",
+  "scope": "GitHub disposition through #50. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 and the separate draft #36 are outside the tested product. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
   "states": [
     "implemented",
     "contract_verified",
@@ -21,19 +21,19 @@
       "revision": "94606746ab49afe3ea68a17befb2f04e5d1c6089",
       "base": "main",
       "merge": null,
-      "state": "draft",
+      "state": "closed",
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/94606746ab49afe3ea68a17befb2f04e5d1c6089/docs/evidence/ignite-the-core.md",
       "implemented": "Native collector, tray and WebView. 7770d5c separates offline review and adds an identified GPU check to existing live safeguards. bad425c distinguishes direct collection_seconds from publisher expiry for display. 50cd982 adds an offline continuity check.",
       "contract_verified": "Native v1 decoder parity at 34db439",
       "synthetic_verified": "Lifecycle and replay harness",
       "recorded_data_verified": "Three interrupted native sequences, 20 retained batches with 1080 observations and 155 nulls. Reopened across two catalog epochs each. Exclude from benchmark results.",
-      "physically_verified": "8e1c5e4 on AERO, 54 native fields with gaps and unsupported values. Licensed Standard 2e9ee19 and 6f6e58c opened normally for the owner on AERO. No controlled measurement or recorded Dashboard anchor.",
+      "physically_verified": "8e1c5e4 on AERO, 54 native fields with gaps and unsupported values. Licensed Standard 2e9ee19 and 6f6e58c opened normally for the owner on AERO. No controlled measurement or recorded Dashboard anchor. A later licensed Standard pair at 1b5154c passed the scoped Dashboard restart check in #45.",
       "production_integrated": "Hosted Windows at 61ec4d1. AERO debug 8043907 reached Signals. Three displayed memory values matched the persisted batch at screen precision. History API step not reached.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Fan and CPU die absent on original path",
-      "blocked": "Exclude pre-d9b3b54 network rates and the interrupted licensed walkthrough. Visual acceptance for previously viewed builds is separate. Current integrated motion, repeatable cost and restart qualification remain open.",
-      "conflict": false
+      "blocked": "Pre-d9b3b54 network rates and interrupted walkthroughs remain excluded. Visual acceptance and the normal app restart are recorded. Physical pacing, overhead, battery impact, GPU sleep and full Faults delivery remain open.",
+      "conflict": null
     },
     {
       "stream": "T0",
@@ -60,9 +60,9 @@
       "pr": 12,
       "revision": "42d5695a600892cbb9b5b3e623482b77df91c725",
       "base": "main",
-      "merge": null,
-      "state": "draft",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/42d5695a600892cbb9b5b3e623482b77df91c725/docs/evidence/windows-native.md",
+      "merge": "027ec0123596b826d6759c875ca45fa8aa680148",
+      "state": "merged",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/027ec0123596b826d6759c875ca45fa8aa680148/docs/evidence/windows-native.md",
       "implemented": "12 isolated Windows groups and T0 policy registration",
       "contract_verified": "Initialization, cancellation and stop",
       "synthetic_verified": "Access, malformed data and recovery fixtures",
@@ -73,7 +73,7 @@
       "owner_accepted": null,
       "unsupported": "Compressed Page Size unavailable in owner run",
       "blocked": "Other live groups, physical host limits, privileged sources and overlap policy",
-      "conflict": false
+      "conflict": null
     },
     {
       "stream": "T2",
@@ -81,7 +81,7 @@
       "revision": "43db9c66b2f801ddd0aa98c8c87f7d6276481091",
       "base": "main",
       "merge": null,
-      "state": "draft",
+      "state": "closed",
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/43db9c66b2f801ddd0aa98c8c87f7d6276481091/docs/evidence/hardware-t2.md",
       "implemented": "Battery, storage and read-only sensor adapters",
       "contract_verified": "T0 descriptors and resource intersections",
@@ -93,7 +93,7 @@
       "owner_accepted": null,
       "unsupported": "Battery temperature unavailable in owner run",
       "blocked": "No per-field freshness or uncertainty proof. SM2 reports shared publisher age. First Light separately times its own collection call. The two anomalous constants remain excluded. No independent CPU safety source.",
-      "conflict": false
+      "conflict": null
     },
     {
       "stream": "T3",
@@ -101,7 +101,7 @@
       "revision": "7db0855d3b1ebe1dba6eb37018acd348c53a0505",
       "base": "main",
       "merge": null,
-      "state": "draft",
+      "state": "closed",
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/7db0855d3b1ebe1dba6eb37018acd348c53a0505/docs/evidence/gpu-t3.md",
       "implemented": "Nine graphics sources plus XRT import",
       "contract_verified": "Nine lifecycle checks without discovery at 76e5af0",
@@ -113,16 +113,16 @@
       "owner_accepted": null,
       "unsupported": "Intel IGCL on this inventory",
       "blocked": "Engine quality included invalid samples. No independent D3 safety feed, wake attribution, power or matched performance qualification.",
-      "conflict": false
+      "conflict": null
     },
     {
       "stream": "T4",
       "pr": 11,
       "revision": "a7af83a65e4aff3e6caba5e5425afa6e63106530",
       "base": "main",
-      "merge": null,
-      "state": "open",
-      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/a7af83a65e4aff3e6caba5e5425afa6e63106530/docs/evidence/graphics-t4.md",
+      "merge": "95587e2c59472b9a6486be466c0ce1ef9ec4b73d",
+      "state": "merged",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/95587e2c59472b9a6486be466c0ce1ef9ec4b73d/docs/evidence/graphics-t4.md",
       "implemented": "PresentMon and frame analysis",
       "contract_verified": "T4 parser through T0 and Echo",
       "synthetic_verified": "QPC, attribution, ambiguity, PID reuse and loss. On a7af83a exclude both members on late conflict, cleanup failure, lease release failure or partial publication. Paired recording reader at 98ec217 via draft #19.",
@@ -133,7 +133,7 @@
       "owner_accepted": null,
       "unsupported": "No optical or generated-frame validation",
       "blocked": "Trailing coverage, process visibility warning, routing, presentation accuracy and measurement overhead remain unresolved.",
-      "conflict": false
+      "conflict": null
     },
     {
       "stream": "T5",
@@ -152,7 +152,7 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Several kernel profiles were denied under the ordinary token. Attended one-shot results do not grant ordinary access.",
-      "blocked": "Original File and Scheduling losses retained. Lifecycle, Disk and File exceeded 2 s. The first service review was thermally denied. Faults then reached the limit and dropped 1004, controller exit 1. No full-duration or cost qualification. Further Faults-only preflight stopped on contention before service start.",
+      "blocked": "Original File and Scheduling losses retained. Lifecycle, Disk and File exceeded 2 s. The first service review was thermally denied. Faults then reached the limit and dropped 1004, controller exit 1. No full-duration or cost qualification. Further Faults-only preflight stopped on contention before service start. Later attempts dropped 397 and 2,288 selected events respectively. The latter received 186,627 callbacks in all, exceeding the 131,072 limit. Eight profiles have scoped functional observations. Faults remains incomplete.",
       "conflict": null
     },
     {
@@ -187,7 +187,7 @@
       "contract_verified": "Catalog identity, cursor, checked windows and recovery",
       "synthetic_verified": "Capacity, migration, interruption and restart. #15 repeat had two paced read timeouts. #18 four matched arms at 10000 active saw 50/5462 timeouts on schema 2 and 0/4998 on schema 3. Repeated expiry checked separately.",
       "recorded_data_verified": "T8 independently verified all eight private inputs through schema 3 reopen at 232e516 with 10502 samples. Three public inputs used memory. Bounded native writer, flush, drain and separate process readback on three interrupted Phase 1 inputs at 38569f4. Three queued restart checks at 2e9ee19 covering 20 Phase 1 batches and 1080 samples with 155 nulls, counted once within the eight private inputs.",
-      "physically_verified": "Closed 8043907 history on AERO. 42 checksummed batches, three epochs, 2080 samples, 481 nulls. Interrupted journey.",
+      "physically_verified": "Closed 8043907 history on AERO. 42 checksummed batches, three epochs, 2080 samples, 481 nulls. Interrupted journey. At 1b5154c two readers checked closed Echo copies and an exact Dashboard point across normal app restart in #45.",
       "production_integrated": "Hosted Windows at 61ec4d1. AERO debug 8043907 reached Signals. Three displayed memory values matched the persisted batch at screen precision. History API step not reached.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
@@ -198,22 +198,22 @@
     {
       "stream": "T8",
       "pr": 13,
-      "revision": "b9457de2208fc63b385f6ffef4de5aa80c80314b",
+      "revision": "c550b31831c7d0db5b6fe224bd62d7b55e5dfb54",
       "base": "main",
-      "merge": null,
-      "state": "draft",
-      "evidence": "docs/evidence/qualification-t8.md",
+      "merge": "73cfef720ff1807a3de1233adf68e4c6dc2cd47a",
+      "state": "merged",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/73cfef720ff1807a3de1233adf68e4c6dc2cd47a/docs/evidence/qualification-t8.md",
       "implemented": "Independent lab, pinned readers, cross-process exclusion and matched-window review",
       "contract_verified": "Registry, evidence, SDK, paired trials",
       "synthetic_verified": "Five-mode pipeline, faults and Windows controller contention. At 864abc9 each hosted platform completed 45 trials across 5 catalogs and 16, 64 and 256 active IDs. Separate T10 limits exposed immediate eviction starting at the 32768 tier. 3f661f0 and 516f55c reproduced all pressure and retention counts on both hosted platforms. At f95996f both platforms matched the earlier 45 trial shapes and eight controls. All dispatched samples survived checked delivery to in-memory Echo. See docs/evidence/qualification-t8-delivery.json. The cost observer and comparison tests use synthetic processes only.",
       "recorded_data_verified": "Native, SDK, T3 receipts, interrupted and completed T4, battery and both SM2 tapes. Eight independent private history checks. Original interruptions remain excluded. Cumulative checkpoints audited for both Standard desktop attempts and the licensed walkthrough. Separate controller and per-profile service outcomes and hosted suspension checks in docs/evidence/qualification-t8-cost.md.",
-      "physically_verified": "Read-only Windows OS comparison only",
+      "physically_verified": "Read-only Windows OS comparison. Separately, the controller on the laptop stopped five real sleeping children on injected failures in #49. These tests measure shutdown after a scripted observation.",
       "production_integrated": null,
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
       "blocked": "Exclusive physical measurements, long stability and release review",
-      "conflict": false
+      "conflict": null
     },
     {
       "stream": "T9",
@@ -227,12 +227,12 @@
       "contract_verified": "Sentinel envelopes, native and First Light reader",
       "synthetic_verified": "WebView2 directory and selected subscription at 61ec4d1 up to 100000 descriptors. T8 Node model tested separately.",
       "recorded_data_verified": "Three SDK tapes, native, First Light, T4, battery and SM2. Live-cache projections checked against recorded stamps and synthetic silence at 232e516.",
-      "physically_verified": "Signals hid all three stale memory values at sample 29. Sample 37 matched retained values. No complete walkthrough.",
+      "physically_verified": "Signals hid all three stale memory values at sample 29. Sample 37 matched retained values. No complete walkthrough. At 1b5154c the new Dashboard run showed the exact prior memory point after normal exit. See #45.",
       "production_integrated": "Hosted Windows at 61ec4d1. AERO debug 8043907 reached Signals. Three displayed memory values matched the persisted batch at screen precision. History API step not reached.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Whole-catalog recording view above 8192. Directory path assessed separately",
-      "blocked": "PR #9 closed without merge. Explorer integration is evidenced separately on #23. Visible Dashboard to prior Echo after a full desktop restart, presentation and owner acceptance of that workflow remain open.",
+      "blocked": "PR #9 closed without merge. Later integration reached the visible Dashboard and replayed the exact prior point in #45. Independent presentation measurements and full workflow acceptance remain open.",
       "conflict": null
     },
     {
@@ -240,23 +240,23 @@
       "pr": 16,
       "revision": "f604de96a0ae1da6275b817aae4e3053d1dae589",
       "base": "main",
-      "merge": null,
-      "state": "draft",
-      "evidence": "docs/evidence/qualification-t8.md",
+      "merge": "9476f01ebee28a5e883f1852f5f532b19f841b20",
+      "state": "merged",
+      "evidence": "https://github.com/Kgray44/Astral-Forge/blob/9476f01ebee28a5e883f1852f5f532b19f841b20/docs/evidence/qualification-t8.md",
       "implemented": "Native Fusion, UI subscriber and Echo linkage in source. See the pinned T10 audit.",
       "contract_verified": "Production reader at 61ec4d1. Whole pages, cursor, epochs and history boundaries.",
       "synthetic_verified": "Worker failures, rollback, queue saturation and expiry at 232e516. T8 verified the 6695135 writer and reader together across seven simulated publication outcomes. Combined 5e141f6 jobs reproduced the pressure losses. Separate #23 at 1886817. At 100000 descriptors, 64 active and Fusion limits, 49 of 192 were skipped, all 143 commits survived Echo and 58 were visible immediately. Eight native scenarios passed on 1f60f74. T8 checked 18 complete intervals on hosted Windows at 8aa7938. Three minimized windows followed arm-specific suspension acknowledgments. No physical timing claim.",
       "recorded_data_verified": "T8 independently reran 232e516. Eight private inputs reopened through Echo and Explorer, 141 batches, 10502 samples, 590 nulls. Of 3020 cached series, simulated silence newly hid 905 values. T8 independently repeated the three public and eight private cases on 1f60f74. All private counts and hashes matched. At 38569f4 T8 also verified child writer and parent series readback on 20 Phase 1 batches and 1080 samples.",
-      "physically_verified": "AERO Standard debug 8043907 and 7cbce2f. T8 checked both interrupted receipts, 42 Echo batches, stale masking and sample 37 against the captured display.",
+      "physically_verified": "AERO Standard debug 8043907 and 7cbce2f. T8 checked both interrupted receipts, 42 Echo batches, stale masking and sample 37 against the captured display. The 1b5154c restart in #45 used distinct processes and runs. Independent readers matched the same typed sample on both closed copies.",
       "production_integrated": "Hosted Windows through 5e141f6 including T8 d43e53d. Display snapshot, policy transitions, ETW denial, memory equality, WebView2 and tray. Volatile desktop history logged 85 saved with no drops or faults. Separate offline disk replay. Partial AERO Signals and persisted data match at 8043907. #23 2e9ee19 combines 43db9c6 hardware and 7db0855 GPU trees, #26 and #27. Hosted checks and separate offline replays passed. Scope is passive PnP and bounded optional provider routes.",
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": null,
-      "blocked": "Do not use 4e214ce or legacy native_display.py. Interrupted 7cbce2f walkthrough stopped at the old Dashboard selector. Writer delivery fixed separately in #23, hot retention gaps still possible. New #28 build, exact Dashboard-to-Echo relaunch, thermal and power evidence, cross-login and physical performance remain open. Minimized arms through 38569f4 lack pre-timing suspension confirmation.",
-      "conflict": false
+      "blocked": "Exclude 4e214ce and legacy native_display.py. The interrupted 7cbce2f walkthrough stopped at an old selector. Earlier minimized arms through 38569f4 lacked pre-timing suspension confirmation. Hot retention gaps, crash recovery, cross-login behavior and physical performance remain open.",
+      "conflict": null
     }
   ],
-  "checkedUtc": "2026-12-15T14:21:44Z",
+  "checkedUtc": "2026-12-16T05:20:30Z",
   "followups": [
     {
       "stream": "T5",
@@ -308,8 +308,8 @@
       "revision": "e9b9297b26f9c86ca3f9f5d5e32a41f2de739c98",
       "base": "codex/fusion-t10",
       "merge": null,
-      "state": "draft",
-      "conflict": false,
+      "state": "closed",
+      "conflict": null,
       "scope": "Ordered paired reader and exporter on Fusion. Synthetic replay and historical recordings only. Separate from active desktop integration.",
       "evidence": "https://github.com/Kgray44/Astral-Forge/blob/e9b9297b26f9c86ca3f9f5d5e32a41f2de739c98/docs/evidence/graphics-t4.md"
     },
@@ -330,8 +330,8 @@
       "revision": "90be3f7a80df1c44504f043c8e5f598d642984e0",
       "base": "codex/fusion-t10",
       "merge": null,
-      "state": "draft",
-      "conflict": false,
+      "state": "closed",
+      "conflict": null,
       "scope": "Paired graphics reader, NDIS filter, corrected Dashboard selector and cadence visibility. T8 checked all 7 binaries and 17 inputs. No 90be3f7 AERO walkthrough.",
       "evidence": "docs/evidence/qualification-t8.md"
     },
@@ -352,8 +352,8 @@
       "revision": "2e9ee1904c8d4e9cf78bd384f9a8a14e38531967",
       "base": "codex/fusion-t10",
       "merge": null,
-      "state": "draft",
-      "conflict": false,
+      "state": "closed",
+      "conflict": null,
       "scope": "Checked tick delivery at 1886817. The separate 1f60f74 counter changes leave Sentinel and the Fusion dispatcher unchanged. No physical release evidence. T8 independently verified the seven binaries and 17 inputs and reran the offline cases on 1f60f74. Added the 38569f4 queued restart test and the 8aa7938 hosted suspension handshake. See docs/evidence/qualification-t8.md. T8 checked all three suspension acknowledgments and 18 windows independently in hosted job 152246824266. Merge 366106a adds #24 via 2bdb9e8. T8 checked the new 7 images, 17 inputs, 8 private and 3 public replays, and 3 queued restarts. Prior timings remain tied to the older packages. Separate d4e6d5d overlay and 0933476 fixture checked offline. No live approval. At 2e9ee19 T8 reviewed the separately staged public and private licensed variants. Eight private inputs covered 141 batches, 10502 samples, 590 nulls. Three queued replays reuse Phase 1 inputs.",
       "evidence": "docs/evidence/qualification-t8-delivery.json"
     },
@@ -398,19 +398,19 @@
       "revision": "15c6cf61a2e1644784ac3b1c265cf6d7505e00d9",
       "base": "codex/fusion-t10",
       "merge": null,
-      "state": "draft",
-      "conflict": false
+      "state": "closed",
+      "conflict": null
     },
     {
       "pr": 28,
       "stream": "Phase 1",
-      "scope": "Follow-up on #23. Licensed owner review at 6f6e58c was ordinary interactive use. The later 3deef43 source adds prior-session and Windows work. Awaiting independent stage and live proof.",
+      "scope": "Follow-up on #23. Ordinary licensed review at 6f6e58c and prior-session work at 3deef43. The final 5023814 package was checked separately. See #35 and #45 for the later licensed build and verified restart.",
       "evidence": "docs/evidence/qualification-t8-cost.md",
-      "revision": "3deef43faa3ac220564952af5a4885c693fbfabc",
+      "revision": "50238140961d43bb3d7f6f1bb777a551bb3ee45e",
       "base": "codex/fusion-t10-delivery",
       "merge": null,
-      "state": "draft",
-      "conflict": false
+      "state": "closed",
+      "conflict": null
     },
     {
       "pr": 29,
@@ -420,6 +420,226 @@
       "revision": "56bc80b5fda44f544afd7c3d62742e2a868c0f53",
       "base": "main",
       "merge": "99ff7261b51874260c725463cab2943710f06f1b",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 30,
+      "stream": "T4",
+      "scope": "Offline comparison of closed frame recordings. The merge went to the integration branch.",
+      "evidence": "crates/graphics/docs/pacing.md",
+      "revision": "53149553dde029c08b0777e816808332ff728476",
+      "base": "codex/phase1-fusion-review",
+      "merge": "50238140961d43bb3d7f6f1bb777a551bb3ee45e",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 31,
+      "stream": "Phase 1",
+      "scope": "Homepage tour only.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "975c56c9b0fbfd0664580405a894909d1de0d4fc",
+      "base": "main",
+      "merge": "4cf7b62ef5f526c6966aae2524bf173fd5abb00e",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 32,
+      "stream": "Phase 1",
+      "scope": "Integrated the native desktop on main. Earlier observations still belong to their individual builds.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "4cba68fe8778cca2cceef6f2f94c4f2064bce9b7",
+      "base": "main",
+      "merge": "c85ca8d81c96ded9fa40eb33ab175146d8598d3b",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 33,
+      "stream": "T9",
+      "scope": "Hosted memory selection and replay. The later disk-backed process restart has separate evidence.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "4a8d397cb2ff6c7090ba1cafb0e5b825f6f35a75",
+      "base": "main",
+      "merge": "9b5dbf5d15c1ed9ec3fc353d5332dbec9b554629",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 34,
+      "stream": "T10",
+      "scope": "Three hosted active and paused tray pairs using Core without optional PnP and with in-memory Echo.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "6293b21b38bc918726e4ed5aad15c8a169e19ca5",
+      "base": "main",
+      "merge": "c7cd15d9003995449709bf94fb83bf160335f28a",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 35,
+      "stream": "Phase 1",
+      "scope": "Spatial rendering and optical materials. The licensed Standard package is the reference for the later laptop restart.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "1b5154c4f28e38e5e9e29dd7e706498eedcef09a",
+      "base": "main",
+      "merge": "8608848beeddeb6569df75f9c42389627bd2d260",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 37,
+      "stream": "Phase 1",
+      "scope": "Spatial usage guide and evidence scope.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "c96bbb7b90d0fbc08d5cea59521f285fc6930ac4",
+      "base": "main",
+      "merge": "bd255f40e6b1303641060a0860ddec56f1e26da8",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 38,
+      "stream": "T8",
+      "scope": "Offline discharge analysis and synthetic bounds. No measured battery pair.",
+      "evidence": "docs/evidence/qualification-t8-sessions.md",
+      "revision": "8adc970bd6a1c067dc816bb222e995007ffaf422",
+      "base": "main",
+      "merge": "9cbee63a8be7cc4839d5c7ebc7023baea4b56ddc",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 39,
+      "stream": "T4",
+      "scope": "Hosted clock mapping and renderer submission spacing. No physical presentation claim.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "d6a6b3db453fed85422123e01841399cf421791d",
+      "base": "main",
+      "merge": "26add2521a1ed75db97be8046fff101b3466215b",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 40,
+      "stream": "T4",
+      "scope": "Independent reader and paired receipt fixtures. No matched device trial.",
+      "evidence": "crates/graphics/docs/pacing.md",
+      "revision": "cc103bbac3ce5d6537fa193b4c787c1c70fe6108",
+      "base": "main",
+      "merge": "f7ee23726242960a2777bfaa45cf5e20e0478b2a",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 41,
+      "stream": "T9",
+      "scope": "Hosted disk-backed restart and visible prior-session match on Windows Server 2022.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "707c4d4429f740dbb9556fcc1592665d2c20cdd4",
+      "base": "main",
+      "merge": "c79509488df0416ba39298ff0d96ab40ec24ace5",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 42,
+      "stream": "T5",
+      "scope": "The attended Faults-only CPU check admits up to 45 percent. Other profiles retain the existing limit.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "b27e21e7fa27ccaae80b19f33135b1a7a777da85",
+      "base": "main",
+      "merge": "3d18302972e50ca6e568fd1dc7e4bcb3e1f88328",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 43,
+      "stream": "T5",
+      "scope": "At most 100 ms active inside the setup-inclusive two-second plan. Callback and loss limits unchanged.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "a3ed5cc9aaa44e4f0622930b086f6a872b43f9a5",
+      "base": "main",
+      "merge": "723de3682e98ee083d9d0780eb0e29ef9afc6e89",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 44,
+      "stream": "T5",
+      "scope": "Single supervised Faults request with Windows approval. The attended run remained incomplete.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "dc358ff0d0609f4e3a70daef67ceb7d5c29bf564",
+      "base": "main",
+      "merge": "6e92177e1f8f19164c183cd359c41508787b67f9",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 45,
+      "stream": "Phase 1",
+      "scope": "Licensed laptop restart at 1b5154c. Exact prior sample in the visible Dashboard and in two independently checked closed Echo copies.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "71fc476b35c92bf77d4045c864e9394642949218",
+      "base": "main",
+      "merge": "575368e1dd05b2a3a717ff900f2be9c09e55ef02",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 46,
+      "stream": "T2",
+      "scope": "Offline replay of four private inputs. Batch timing cannot establish the age of individual physical measurements.",
+      "evidence": "docs/evidence/qualification-t8-sessions.md",
+      "revision": "d9a7f93cfc116da45abf701f1e9a99822bc5721e",
+      "base": "main",
+      "merge": "bc9846bb735a4f5b612be3f3068929919432618f",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 47,
+      "stream": "T8",
+      "scope": "Three hosted standalone Core pairs with real Echo storage. CPU time unresolved on that runner.",
+      "evidence": "docs/evidence/qualification-t8-sessions.md",
+      "revision": "f544cca30bb5a577c422467b7f4a7626679c04f5",
+      "base": "main",
+      "merge": "3292bc1dad20b09c79050db423f70ecb2a7c0313",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 48,
+      "stream": "T4",
+      "scope": "Hosted native WebView2 compositor chain. All 1,110 selected submissions linked through acknowledgment.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "816f4e4333e9d3ad087c0c3e67d04b5b3e4d675c",
+      "base": "main",
+      "merge": "f1121357777a51a4a502bdc9882f5f4252cedcd9",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 49,
+      "stream": "T8",
+      "scope": "Five controlled fault injections on Windows with actual child shutdown and empty jobs. Sensor age remains unmeasured.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "16cd29502f153a25dd5e840e45cfb76110d4730a",
+      "base": "main",
+      "merge": "7d149224eee4b9ee2a8104caab991337c95c5da5",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 50,
+      "stream": "T5",
+      "scope": "Four header counters partition excluded event IDs and opcodes for future traces. The earlier stream lacks this split.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "850fc358caf675dff4405b6c34bc18d62cfcdb00",
+      "base": "main",
+      "merge": "d93ed4afc756e903cfc3be0f906e203d6f84af70",
       "state": "merged",
       "conflict": null
     }

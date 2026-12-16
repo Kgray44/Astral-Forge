@@ -48,6 +48,12 @@ fn enrolled(job: &str, slot: &str) -> Result<Option<OwnedHandle>, Fault> {
     }
 }
 
+/// A measurement child must already be inside the active native job.
+/// Keep the qualification object alive. This confers no admission on its own.
+pub fn require_controller() -> Result<OwnedHandle, Fault> {
+    enrolled(JOB, QUALIFICATION_NAME)?.ok_or(Fault::Denied)
+}
+
 pub struct Ownership {
     _observation: QualificationLease,
     _outer: Option<QualificationLease>,

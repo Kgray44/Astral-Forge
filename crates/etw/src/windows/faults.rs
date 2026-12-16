@@ -33,7 +33,8 @@ pub(super) struct Traffic {
     before: u32,
     after: u32,
     pub(super) other_source: u32,
-    pub(super) other_id: u32,
+    other_id: u32,
+    filtered: [u32; diagnostic::FILTERED.len()],
 }
 
 impl Traffic {
@@ -45,7 +46,25 @@ impl Traffic {
         }
     }
 
+    // Called only after the provider GUID matched and the ID was excluded.
+    // Count numeric PageFault v2 header matches only. They are candidates
+    // for virtual allocation rundown. Never parse excluded payloads.
+    pub(super) fn excluded(&mut self, source: Source, id: u16, version: u8) {
+        self.other_id = self.other_id.saturating_add(1);
+        let slot = match (source, id, version) {
+            (Source::Process, _, _) => 0,
+            (Source::Fault, 128, 2) => 1,
+            (Source::Fault, 129, 2) => 2,
+            (Source::Fault, _, _) => 3,
+            _ => return, // Unexpected source leaves the partition incomplete.
+        };
+        self.filtered[slot] = self.filtered[slot].saturating_add(1);
+    }
+
     pub(super) fn report(&self, codes: &mut Codes) {
+        for (key, count) in diagnostic::FILTERED.into_iter().zip(self.filtered) {
+            codes.insert(key.into(), count);
+        }
         codes.extend([
             ("faults.before_begin".into(), self.before),
             ("faults.after_end".into(), self.after),

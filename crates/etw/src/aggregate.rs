@@ -35,7 +35,7 @@ impl Interval {
 // This closed mapping is applied only AFTER payload validation. Unknown
 // versions and short records contribute a header and a rejection, never
 // proof of family delivery. IDs are opcodes for classic providers.
-fn family(source: Source, id: u16) -> Option<&'static str> {
+pub(super) fn family(source: Source, id: u16) -> Option<&'static str> {
     Some(match (source, id) {
         (Source::Process, 1) => "process.start",
         (Source::Process, 2) => "process.stop",
@@ -66,7 +66,7 @@ fn family(source: Source, id: u16) -> Option<&'static str> {
     })
 }
 
-const MAX_HEADERS: usize = 24;
+pub(super) const MAX_HEADERS: usize = 24;
 const TARGET: u32 = 2048;
 
 #[derive(Default)]

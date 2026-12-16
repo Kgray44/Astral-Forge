@@ -1,0 +1,185 @@
+"""Disposable Windows only. Public Standard Core, disk Echo, actual WebView2."""
+import os
+from pathlib import Path
+import time
+
+from hosted_restart import capacity, closed
+from native_check import (
+    close_job, connect, launch, qualification_lease, win32gui, win32process,
+)
+from scene_clock import collect, frequency, require, scene_qpc, sync_playwright, test_mapping
+from scene_swap import correlate, describe, spacing
+
+
+def children(p):
+    return [c for c in p.children(recursive=True)
+            if c.name().lower() == "msedgewebview2.exe"]
+
+
+def listener(p, port):
+    deadline = time.monotonic() + 12
+    while p.poll() is None and time.monotonic() < deadline:
+        hits = [(c.pid, c.create_time(), s.laddr.ip) for c in children(p)
+                for s in c.net_connections(kind="tcp4")
+                if s.status == "LISTEN" and s.laddr.port == port]
+        if hits:
+            require(len(hits) == 1 and hits[0][-1] == "127.0.0.1", "unexpected listener")
+            return hits[0]
+        time.sleep(0.1)
+    raise RuntimeError("no owned WebView listener")
+
+
+def owners(p, page):
+    windows = []
+
+    def visit(hwnd, _):
+        if (win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid
+                and win32gui.GetWindowText(hwnd) == "Astral Forge"):
+            windows.append(hwnd)
+
+    win32gui.EnumWindows(visit, None)
+    require(len(windows) == 1 and win32gui.IsWindowVisible(windows[0])
+            and not win32gui.IsIconic(windows[0]) and win32gui.GetForegroundWindow() == windows[0],
+            "native desktop not in foreground")
+    require(len(page.context.pages) == 1 and page.context.pages[0] == page, "unexpected target")
+    roles = {"gpu-process": {}, "renderer": {}}
+    for child in children(p):
+        for role, members in roles.items():
+            if "--type=" + role in child.cmdline():
+                members[child.pid] = child.create_time()
+    require(len(roles["gpu-process"]) == 1 and roles["renderer"], "missing WebView roles")
+    return windows[0], roles
+
+
+def checkpoint(page):
+    result = page.evaluate("""async () => {
+        const s = await window.__TAURI_INTERNALS__.invoke('snapshot');
+        if (!window.sceneActive() || s.observation?.profile !== 'Standard' ||
+            s.paused !== false || s.dropped !== 0 || s.faults !== 0 || !s.latest) return null;
+        const {run, seq, mono} = s.latest;
+        if (![run, seq, mono, s.saved, s.age].every(n => Number.isSafeInteger(n) && n >= 0)
+            || s.age >= 3100 || !s.saved) return null;
+        return [run, seq, mono, s.saved];
+    }""")
+    require(result, "inactive scene or unhealthy snapshot")
+    return result
+
+
+def observe(p, page):
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("""() => {
+        localStorage.setItem("ignition.preference", "Instant");
+        localStorage.setItem("ignition.depth", "spatial");
+        localStorage.setItem("ignition.centerpiece", "globe");
+    }""")
+    page.reload(wait_until="domcontentloaded", timeout=15000)
+    errors = []
+    page.on("pageerror", lambda _: errors.append(True))
+    page.wait_for_selector(".native .status .on", timeout=25000)
+    page.wait_for_timeout(10000)
+    mode = page.evaluate("""() => {
+        const visible = '.app.native:not(.still)[data-render=spatial][data-visible=true]';
+        const el = selector => document.querySelector(visible + ' ' + selector);
+        const view = () => [innerWidth, innerHeight, devicePixelRatio,
+          !!document.querySelector(visible + '.compact'), !!el('.world[data-ready]')];
+        const initial = JSON.stringify(view());
+        const active = () => document.hasFocus() && !document.hidden &&
+            !!el('.status .on') && !!el('.space:not(.flat) .node') &&
+            !!el('.sun.shell') && initial === JSON.stringify(view());
+        let failed = !active();
+        const interrupt = () => { failed = true; };
+        for (const event of ['blur','resize','pagehide']) window.addEventListener(event, interrupt);
+        document.addEventListener('visibilitychange', interrupt);
+        const watch = new MutationObserver(() => { if (!active()) interrupt(); });
+        for (const node of document.querySelectorAll('.app,.space,.status strong,.world'))
+            watch.observe(node, {attributes:true,
+                attributeFilter:['class','data-render','data-visible','data-ready']});
+        window.sceneActive = () => !failed && active();
+        return view();
+    }""")
+    print("Hosted WebView", page.context.browser.version, "width height DPR compact WebGL", mode)
+    owner = owners(p, page)
+    before = checkpoint(page)
+    events, marks = collect(page.context, page)
+    after = checkpoint(page)
+    require(owners(p, page) == owner and not errors, "WebView changed or script error")
+    require(before[0] == after[0] and all(x < y for x, y in zip(before[1:], after[1:])),
+            "collection did not advance")
+    hz = frequency()
+    ticks, start, stop, error = scene_qpc(events, marks, hz)
+    anchors = {e["name"]: e for e in events if e.get("name") in marks}
+    renderer = anchors["forgeA4"]["pid"]
+    require(renderer in owner[1]["renderer"], "unknown renderer")
+    gpu = next(iter(owner[1]["gpu-process"]))
+    describe(events, renderer, gpu)
+    mask = [start <= n < stop for n in ticks]
+    pairs, gaps = correlate(events, renderer, gpu, anchors["forgeA4"]["ts"],
+                            anchors["forgeB0"]["ts"], mask)
+    print("Submit count, exact links, unmatched", sum(mask), len(pairs), gaps)
+    require(len(pairs) >= 2 and len(pairs) + sum(gaps.values()) == sum(mask),
+            "no linked swap interval")
+    begin = anchors["forgeA4"]["ts"] + 1_000_000
+    require(pairs[0][0] < begin + 1_000_000 and pairs[-1][0] >= begin + 19_000_000,
+            "incomplete linked endpoints")
+    selected = [t for t, take in zip(ticks, mask) if take]
+    return dict(submits=len(selected), linked=len(pairs), unmatched=gaps, bound_us=error,
+                submit_ms=spacing([t * 1_000_000 / hz for t in selected]),
+                ack_ms=spacing([t for _, t in pairs]), saved_delta=after[-1] - before[-1])
+
+
+def close_view(p, hwnd):
+    import win32con
+
+    require(win32gui.IsWindow(hwnd) and win32gui.GetWindowText(hwnd) == "Astral Forge"
+            and win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid,
+            "lost desktop before close")
+    win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+    require(p.wait(timeout=8) == 0, "unclean hosted exit")
+
+
+def run():
+    require(capacity(), "insufficient hosted capacity")
+    folder = Path("native/target/debug")
+    parent = Path(os.environ["LOCALAPPDATA"]) / "com.astralforge.observatory"
+    prefix = Path(os.environ["RUNNER_TEMP"]) / "af-native-scene"
+    require(not any(parent.glob("sentinel*")) and not os.path.lexists(prefix)
+            and sorted(f.name for f in folder.glob("*.exe")) == ["astral-forge.exe"]
+            and not any(k.startswith(("AF_", "WEBVIEW2_")) or k in ("ASTRAL_MIB", "ASTRAL_DAYS")
+                        for k in os.environ), "nonempty hosted configuration")
+    prefix.mkdir()
+    test_mapping()
+    with qualification_lease(), sync_playwright() as play:
+        require(capacity(), "capacity lost before launch")
+        os.environ["AF_HOSTED_SCENE"] = "1"
+        try:
+            p, port = launch(folder, prefix)
+        finally:
+            del os.environ["AF_HOSTED_SCENE"]
+        failures = []
+        try:
+            identity = listener(p, port)
+            page = connect(play, port)
+            require(listener(p, port) == identity, "listener changed")
+            try:
+                report = observe(p, page)
+                require(p.poll() is None and listener(p, port) == identity, "lost ownership")
+            except BaseException as exc:
+                failures.append(exc)
+            hwnd, _ = owners(p, page)
+            close_view(p, hwnd)
+        except BaseException as exc:
+            failures.append(exc)
+        try:
+            close_job(p)
+        except BaseException as exc:
+            failures.append(exc)
+        if failures:
+            raise BaseExceptionGroup("native scene failed", failures)
+        require(capacity(), "capacity lost at exit")
+        closed(parent / "sentinel.echo.sqlite")
+    print("Normal hosted exit, job empty and closed Echo integrity verified")
+    print("Native 20s, median/p95/max ms, compositor only", report)
+
+
+if __name__ == "__main__":
+    run()

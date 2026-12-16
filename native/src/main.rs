@@ -200,12 +200,17 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
     } else {
         let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
         #[cfg(feature = "smoke")]
-        let restart = std::env::var("AF_HOSTED_RESTART").as_deref() == Ok("1")
-            && std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+        let hosted_disk = std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
             && std::env::var("ASTRAL_RUNNER_KIND").as_deref() == Ok("github-hosted")
             && std::env::var_os("AF_SMOKE_MEMORY").is_none()
             && std::env::var_os("AF_DIRECTORY_OUTPUT").is_none()
             && std::env::var_os("AF_COST_OUTPUT").is_none();
+        #[cfg(feature = "smoke")]
+        let restart = hosted_disk && std::env::var("AF_HOSTED_RESTART").as_deref() == Ok("1");
+        #[cfg(feature = "smoke")]
+        let scene = hosted_disk
+            && std::env::var_os("AF_HOSTED_RESTART").is_none()
+            && std::env::var("AF_HOSTED_SCENE").as_deref() == Ok("1");
         #[cfg(feature = "smoke")]
         let builder = builder
             .initialization_script(if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
@@ -216,6 +221,9 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 include_str!("../../probe/emberwild_native_review.js")
             } else if std::env::var_os("AF_COST_OUTPUT").is_some() {
                 include_str!("../../probe/hosted_cost.js")
+            } else if scene {
+                // Measure the public UI with real IPC, without the smoke driver.
+                ""
             } else if restart {
                 concat!(
                     "window.__AF_DISK_RESTART__ = true;\n",
@@ -240,10 +248,10 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
             {
                 view.state::<Engine>().stop_trace();
             }
-            // The hosted restart supervisor closes its own HWND. Use the same
+            // Hosted disk supervisors close their own HWND. Use the same
             // normal shutdown as tray Exit. native_ci tests the menu separately.
             #[cfg(feature = "smoke")]
-            if restart && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+            if (restart || scene) && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                 view.app_handle().exit(0);
             }
             if matches!(
@@ -280,12 +288,57 @@ fn reopen(app: &AppHandle, diagnostics: bool) {
         }
     });
 }
+// A hosted disk supervisor must never inherit another journey's driver or
+// shutdown path. Check presence before creating Tauri, a store or a session.
+#[cfg(any(feature = "smoke", test))]
+fn ambiguous_driver(present: impl Fn(&str) -> bool) -> bool {
+    let disk = present("AF_HOSTED_SCENE") || present("AF_HOSTED_RESTART");
+    (disk && present("AF_SMOKE_MEMORY"))
+        || [
+            "AF_DIRECTORY_OUTPUT",
+            "AF_COST_OUTPUT",
+            "AF_EMBERWILD_OUTPUT",
+            "AF_EMBERWILD_REVIEW",
+            "AF_HOSTED_SCENE",
+            "AF_HOSTED_RESTART",
+        ]
+        .iter()
+        .filter(|name| present(name))
+        .nth(1)
+        .is_some()
+}
+
+#[test]
+fn hosted_disk_never_combines_with_another_driver() {
+    for disk in ["AF_HOSTED_SCENE", "AF_HOSTED_RESTART"] {
+        assert!(!ambiguous_driver(|name| name == disk));
+        for other in [
+            "AF_DIRECTORY_OUTPUT",
+            "AF_COST_OUTPUT",
+            "AF_EMBERWILD_OUTPUT",
+            "AF_EMBERWILD_REVIEW",
+            "AF_SMOKE_MEMORY",
+        ] {
+            assert!(ambiguous_driver(|name| name == disk || name == other));
+        }
+    }
+    assert!(ambiguous_driver(|name| name.starts_with("AF_HOSTED_")));
+    let review = ["AF_EMBERWILD_REVIEW", "AF_SMOKE_MEMORY"];
+    assert!(!ambiguous_driver(|name| review.contains(&name)));
+    assert!(!ambiguous_driver(|_| false));
+}
+
 fn main() {
     // No Tauri, plugins, database or background collector in either child.
     if let Some(code) =
         astral_etw::diagnostic::worker_exit(&std::env::args().skip(1).collect::<Vec<_>>())
     {
         std::process::exit(i32::from(code));
+    }
+    #[cfg(feature = "smoke")]
+    if ambiguous_driver(|name| std::env::var_os(name).is_some()) {
+        eprintln!("Conflicting smoke drivers");
+        std::process::exit(2);
     }
     let builder = tauri::Builder::default().manage(Directory::default());
     #[cfg(feature = "smoke")]
