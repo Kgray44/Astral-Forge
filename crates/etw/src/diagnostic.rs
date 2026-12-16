@@ -18,6 +18,15 @@ pub const PROFILES: [Profile; 9] = [
 pub const DURATION_MS: u32 = 2000;
 pub(crate) const FAULTS_WINDOW_US: u32 = 100_000;
 
+// The four subsets of faults.other_id use the remaining diagnostic keys
+// with 24 versioned headers and 36 other fields. Keep the wire limit at 64.
+pub(crate) const FILTERED: [&str; 4] = [
+    "faults.filtered.process",
+    "faults.filtered.page_128_v2",
+    "faults.filtered.page_129_v2",
+    "faults.filtered.page_other",
+];
+
 pub fn config(profile: Profile) -> Result<Config, Fault> {
     if !PROFILES.contains(&profile) {
         return Err(Fault::Denied);
@@ -95,12 +104,26 @@ impl Report {
             limit_reached: false,
         }
     }
+
+    // Previously installed workers may predate these counters. Require all
+    // four on the current worker and on receipt from a same-image child.
+    #[cfg(any(windows, test))]
+    pub(crate) fn require_current_filters(&mut self) {
+        if self.profile == Profile::Faults
+            && self.fault.is_none()
+            && !FILTERED.iter().all(|k| self.diagnostics.contains_key(*k))
+        {
+            self.fault = Some(Fault::Invalid);
+        }
+    }
+
     fn complete_faults_window(&self) -> bool {
         let d = &self.diagnostics;
-        let (Some(&setup), Some(&elapsed), Some(&raw)) = (
+        let (Some(&setup), Some(&elapsed), Some(&raw), Some(&excluded)) = (
             d.get("faults.setup_us"),
             d.get("faults.elapsed_us"),
             d.get("aggregate.callbacks"),
+            d.get("faults.other_id"),
         ) else {
             return false;
         };
@@ -108,6 +131,14 @@ impl Report {
             keys.iter()
                 .try_fold(0u64, |sum, key| Some(sum + u64::from(*d.get(*key)?)))
         };
+        // The previous worker emitted only the total. If a breakdown is
+        // present, require the complete partition, including zero buckets.
+        let fields = d
+            .keys()
+            .filter(|k| k.starts_with("faults.filtered."))
+            .count();
+        let consistent = fields == 0
+            || (fields == FILTERED.len() && total(&FILTERED) == Some(u64::from(excluded)));
         let arrivals = total(&["faults.before_begin", "faults.after_end"]);
         let selected = total(&[
             "faults.other_source",
@@ -132,6 +163,7 @@ impl Report {
             && elapsed <= DURATION_MS * 1000
             && d.contains_key("faults.stop_us")
             && d.contains_key("faults.drain_us")
+            && consistent
             && arrivals.is_some_and(bounded)
             && selected.is_some_and(bounded)
             && d.get("OpenTraceW") == Some(&0)
@@ -345,8 +377,51 @@ mod tests {
         ] {
             r.diagnostics.insert(key.into(), value);
         }
+        // Old receipts do not identify the excluded opcodes.
         assert_eq!(r.outcome(), "Observed");
+        let mut current = r.clone();
+        current.require_current_filters();
+        assert_eq!(current.fault, Some(Fault::Invalid));
+        assert_eq!(current.diagnostics, r.diagnostics);
+        let mut denied = r.clone();
+        denied.fault = Some(Fault::Denied);
+        denied.require_current_filters();
+        assert_eq!(denied.outcome(), "Denied");
+        for (key, value) in FILTERED.into_iter().zip([0, 1, 2, 0]) {
+            r.diagnostics.insert(key.into(), value);
+        }
+        r.require_current_filters();
+        assert_eq!(r.outcome(), "Observed");
+        // A wrapping u32 sum would equal the reported total of three.
+        let mut overflow = r.clone();
+        overflow.diagnostics.insert(FILTERED[0].into(), u32::MAX);
+        overflow.diagnostics.insert(FILTERED[3].into(), 1);
+        assert_eq!(overflow.outcome(), "Incomplete");
+        for key in FILTERED {
+            let mut bad = r.clone();
+            bad.diagnostics.remove(key);
+            assert_eq!(bad.outcome(), "Incomplete");
+            bad.diagnostics.insert(key.into(), u32::MAX);
+            assert_eq!(bad.outcome(), "Incomplete");
+        }
+        let mut extra = r.clone();
+        extra
+            .diagnostics
+            .insert("faults.filtered.unknown".into(), 0);
+        assert_eq!(extra.outcome(), "Incomplete");
+        extra.diagnostics.remove(FILTERED[0]);
+        assert_eq!(extra.outcome(), "Incomplete");
+        let mut unrelated = r.clone();
+        unrelated.counts.clear();
+        unrelated.counts.insert("process.start".into(), 2048);
+        unrelated.diagnostics.remove("header.Fault.10.v2");
+        unrelated
+            .diagnostics
+            .insert("header.Process.1.v4".into(), 2048);
+        assert_eq!(unrelated.outcome(), "MissingEvents");
         for (key, value) in [
+            ("faults.other_id", 4),
+            ("faults.other_id", 2),
             ("aggregate.callbacks", 131072),
             ("aggregate.callbacks", 150000),
             ("faults.overrun_us", 1),
