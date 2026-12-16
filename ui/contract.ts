@@ -85,6 +85,24 @@ export function status(s: Snapshot | undefined, elapsed: number) {
     ? "Stale"
     : "Live";
 }
+// Windows can leave document.hidden false while the scene is suspended.
+// Keep evaluating freshness, but avoid changing the age text every second.
+export function sampleLabel(
+  visible: boolean,
+  s: Snapshot | undefined,
+  elapsed: number,
+  graphicsAgeUs?: number,
+) {
+  if (!visible) {
+    if (!s?.latest) return "Waiting";
+    const stamp = new Date(s.latest.utc).toISOString().slice(11, 19);
+    return "Core " + stamp + " UTC";
+  }
+  if (graphicsAgeUs != null)
+    return (graphicsAgeUs / 1e6).toFixed(1) + " s at last check";
+  if (!s?.latest) return "Waiting";
+  return ((s.age + elapsed) / 1000).toFixed(1) + " s at last check";
+}
 export function moving(
   visible: boolean,
   reduce: boolean,

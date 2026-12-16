@@ -30,6 +30,7 @@ import { Session } from "./explorer/session";
 import { Archive } from "./history";
 import {
   status,
+  sampleLabel,
   moving,
   type Batch,
   type Metric,
@@ -989,12 +990,7 @@ function App() {
                     : "−30 s"}
                 </span>
                 <span>
-                  {gpu?.ages[focus] != null
-                    ? (gpu.ages[focus] / 1e6).toFixed(1) + " s at last check"
-                    : b
-                      ? ((s!.age + elapsed) / 1000).toFixed(1) +
-                        " s at last check"
-                      : "Waiting"}
+                  {sampleLabel(visible, s, elapsed, gpu?.ages[focus])}
                 </span>
               </div>
               {n.key === "gpu" && power?.temperature && (
