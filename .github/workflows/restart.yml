@@ -4,6 +4,10 @@ on:
     paths:
       - '.github/workflows/restart.yml'
       - 'probe/hosted_restart.py'
+      - 'probe/native_check.py'
+      - 'ui/native.tsx'
+      - 'ui/contract.ts'
+      - 'ui/feedRequests.ts'
       - 'probe/smoke.js'
       - 'native/src/archive.rs'
       - 'native/src/main.rs'
