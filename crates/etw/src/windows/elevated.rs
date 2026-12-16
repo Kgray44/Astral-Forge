@@ -1044,6 +1044,7 @@ mod tests {
             after_end: Some(u32::MAX),
             restore_status: Some(u32::MAX),
             restored: Some(u32::MAX),
+            leave_fault: Some(Fault::Disconnected),
         });
         for id in [98, 99] {
             let name = aggregate::family(Source::Fault, id, true).unwrap();

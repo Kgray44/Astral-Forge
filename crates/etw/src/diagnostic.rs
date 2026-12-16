@@ -39,11 +39,23 @@ pub struct FullFaults {
     pub after_end: Option<u32>,
     pub restore_status: Option<u32>,
     pub restored: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub leave_fault: Option<Fault>,
+}
+
+// Absence is compatible with older messages. An explicit null extension is not.
+fn present<'de, D, T>(input: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(input).map(Some)
 }
 
 impl FullFaults {
     fn complete(&self) -> bool {
-        self.baseline == Some(BASE_MASK)
+        self.leave_fault.is_none()
+            && self.baseline == Some(BASE_MASK)
             && self.enable_status == Some(0)
             && self.before_begin == Some(FULL_MASK)
             && self.after_end == Some(FULL_MASK)
@@ -157,7 +169,7 @@ pub struct Report {
     pub temporary_enable: bool,
     pub restored: bool,
     pub session_clear: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub full_faults_v1: Option<FullFaults>,
     #[serde(deserialize_with = "unique_counts")]
     pub diagnostics: BTreeMap<String, u32>,
@@ -317,10 +329,9 @@ impl Report {
         ) {
             (Some(&FAULTS_WINDOW_US), None, None, None) => true,
             (None, Some(&FAULTS_WINDOW_US), None, None) => false,
-            (None, None, Some(&FAULTS_WINDOW_US), Some(proof)) => {
-                if !proof.complete() || !self.full_consistent() {
-                    return false;
-                }
+            (None, None, Some(&FAULTS_WINDOW_US), Some(proof))
+                if proof.complete() && self.full_consistent() =>
+            {
                 true
             }
             _ => return false,
@@ -614,6 +625,7 @@ mod tests {
             after_end: Some(FULL_MASK),
             restore_status: Some(0),
             restored: Some(BASE_MASK),
+            leave_fault: None,
         });
         r
     }
@@ -700,6 +712,9 @@ mod tests {
             bad.diagnostics.insert(key.into(), n);
             assert_eq!(bad.outcome(), "Incomplete");
         }
+        let mut failed = full_report();
+        failed.full_faults_v1.as_mut().unwrap().leave_fault = Some(Fault::Disconnected);
+        assert_eq!(failed.outcome(), "Incomplete");
         let mut privileged = full_report();
         privileged.privilege_before = Some(Privilege::Enabled);
         privileged.temporary_enable = false;
@@ -710,6 +725,9 @@ mod tests {
         loss.loss.as_mut().unwrap().dropped = 1;
         assert_eq!(loss.outcome(), "Incomplete");
         let raw = serde_json::to_string(&full_report()).unwrap();
+        let mut json = serde_json::to_value(scoped_faults()).unwrap();
+        json["full_faults_v1"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<Report>(json).is_err());
         for field in ["baseline", "aggregate.callbacks", "fault.transition"] {
             let tag = format!("\"{field}\":");
             let duplicate = raw.replace(&tag, &format!("{tag}7,{tag}"));

@@ -798,7 +798,7 @@ fn record_with_lease(
     // An incomplete control proof vetoes success while preserving counts.
     if let Some(control) = proof {
         if setup.is_ok() && activation.is_some() && ended.is_ok() && !early {
-            let _ = faults::switch(&mut owned, control, faults::Phase::Leave, || {
+            let result = faults::switch(&mut owned, control, faults::Phase::Leave, || {
                 cancel.check()?;
                 if reader.is_finished() {
                     return Err(Fault::Disconnected);
@@ -808,6 +808,7 @@ fn record_with_lease(
                 }
                 lease.as_deref_mut().ok_or(Fault::Dependency)?.alive()
             });
+            control.leave_fault = result.err();
         }
     }
     let early = early || reader.is_finished();
