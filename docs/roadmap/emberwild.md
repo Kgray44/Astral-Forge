@@ -19,6 +19,8 @@ Parallel ownership within ui/universes/emberwild is woodland.js for environment,
 
 ## Delivery record
 
+Following 4144d4e, [main through #51](https://github.com/Kgray44/Astral-Forge/pull/51) is integrated. The hosted disk supervisor and Emberwild drivers are mutually exclusive. Check a delayed snapshot across suspension, a new publication before redraw, freshness through profile changes, light across the engraved walls and the new leaf silhouettes. Preserve all failed runs alongside any repeats. The first Windows run, repeat and separate shadow study are recorded in [the evidence](../evidence/emberwild.md#restore-and-lighting-at-4144d4e).
+
 The 4564538 review exposed a layer of pale stone lichen across the soil. Its follow-up separates the materials, adds local mist and grounds the leaf drifts, deadfall and pier foundations. Check camera parallax, filtered direct shadows, soft indirect occlusion, surface response and crystal brightness at inspection distance. Compare the selected face during lift and after release. A drag returning to its origin must not open a device. The existing settings and read-only acquisition boundaries remain in effect.
 
 The review after 1f896da adds a milled amber shell, worn gate stones and overhanging branches, a shared wheel and stream contact model, an alert fitting and changing groove depth. Check the cut both at rest and in motion. Compare the settled software ceiling with the earlier opt-in run. The synthetic journey must show the matched temperature warning, withdrawal on stale data and recovery. Inspect global browser resources after six settled remounts alongside the separate owned-listener review. Keep the earlier package and live opening distinct from this evidence.

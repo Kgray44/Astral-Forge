@@ -325,6 +325,7 @@ export function mount(canvas, input, budget, report, fail) {
   }
 
   function hit(e) {
+    if (!landmarks) return null;
     const r = canvas.getBoundingClientRect();
     pointer.set(
       ((e.clientX - r.left) * 2) / r.width - 1,
@@ -420,7 +421,7 @@ export function mount(canvas, input, budget, report, fail) {
     on("pointerleave", () => {
       drag = null;
       glance.set(0, 0);
-      relics.pick(null);
+      relics?.pick(null);
       canvas.dataset.hover = "";
       invalidate();
     });
@@ -468,7 +469,15 @@ export function mount(canvas, input, budget, report, fail) {
       scene.environment = environment.texture;
     }
     const shade = budget.occlusion ? createRelicShade() : null;
+    const build = clock();
     forest = createWoodland(scene, budget, scans, shade);
+    // On a slow rebuild let pending snapshot replies and visibility events
+    // through before constructing the instruments. Nothing draws until the
+    // landmarks are installed. A switch can dispose this partial scene.
+    if (clock() - build > 8) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (stopped) return;
+    }
     relics = createRelics(scene, budget, shade);
     landmarks = createLandmarks(scene);
     observer = new ResizeObserver(invalidate);

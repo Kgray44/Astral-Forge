@@ -233,6 +233,40 @@ def review(args):
             assert not errors, errors
             return
         if args.hosted:
+            # Trap one publication across a full hide/show and hold the next
+            # request too. The old response cannot wake a canvas or publish.
+            page.evaluate("""() => {
+                const ipc=window.__TAURI_INTERNALS__, original=ipc.invoke;
+                window.held=[];
+                ipc.invoke=async (method, args)=>{
+                    const value=await original(method,args);
+                    if(method==="snapshot" && held.length<2) {
+                        if(!held.length) value.age=60000;
+                        await new Promise(resolve=>held.push(resolve));
+                    }
+                    return value;
+                };
+                window.endHold=()=>{ipc.invoke=original;delete window.held;delete window.endHold;};
+            }""")
+            page.wait_for_function("held.length === 1")
+            host = page.locator(".native")
+            publication = host.get_attribute("data-publication")
+            page.evaluate("window.dispatchEvent(new Event('forge-suspend'))")
+            page.wait_for_selector('[data-lifecycle="suspended"]')
+            page.evaluate("""() => {
+                for (let i=0;i<3;i++) dispatchEvent(new Event("forge-restore"));
+                held[0]();
+            }""")
+            page.wait_for_function("held.length === 2")
+            page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+            assert host.get_attribute("data-publication") == publication
+            assert host.get_attribute("data-visible") == "false"
+            assert page.locator('[data-lifecycle="suspended"]').count() == 1
+            page.evaluate("() => {held[1]();endHold()}")
+            page.wait_for_selector('.native[data-visible="true"] .status .on')
+            page.wait_for_selector('[data-lifecycle="running"]')
+            assert int(host.get_attribute("data-publication")) > int(publication)
+            print("Restore rejected the retired response and resumed on a new publication", flush=True)
             page.evaluate("window.dispatchEvent(new Event('forge-blur'))")
             page.wait_for_selector('[data-lifecycle="on demand"]')
             assert page.locator('.native[data-visible="true"] .status .on').count()

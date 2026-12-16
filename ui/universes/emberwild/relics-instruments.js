@@ -62,10 +62,10 @@ export function instrument(family, slot, detail) {
   const base = new T.Color(stone),
     lip = new T.Color(tint),
     light = new T.Color(gem);
-  const dial = carving(),
-    cast = carving(),
-    ore = carving(),
-    rotor = carving();
+  const dial = carving({ indexed: true }),
+    cast = carving({ indexed: true }),
+    ore = carving({ textured: false }),
+    rotor = carving({ indexed: true });
   const n = 32 + detail * 8,
     next = random(97 + slot * 269);
   // A convex, chased insert at the center. The cut runs across curved geometry
@@ -546,7 +546,22 @@ export function instrument(family, slot, detail) {
     const bend = (position.getX(i) / w) ** 2;
     uv.setY(i, uv.getY(i) + (uv.getY(i) - 0.5) * bend * 0.36);
   }
-  return [face, cast.geometry(), ore.geometry(), rotor.geometry()];
+  // Project bronze grain over the returns as well as the front. The
+  // offset stays with each mounting through a camera or rotor turn.
+  function hardware(batch) {
+    const geometry = batch.geometry();
+    const { uv, position } = geometry.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      const z = position.getZ(i);
+      uv.setXY(
+        i,
+        uv.getX(i) + 0.62 * z + slot * 0.273,
+        uv.getY(i) - 0.41 * z - slot * 0.416,
+      );
+    }
+    return geometry;
+  }
+  return [face, hardware(cast), ore.geometry(), hardware(rotor)];
 }
 
 export const sockets = [
@@ -559,8 +574,8 @@ export const sockets = [
 // The lower cup and upper trunnions share the same bronze socket. The tall
 // inner standards lean over the nearer instruments, leaving a clear aisle.
 export function stands(parent, grove, materials, detail) {
-  const rock = carving(),
-    metal = carving(),
+  const rock = carving({ indexed: true }),
+    metal = carving({ indexed: true }),
     next = random(5587);
   const group = new T.Group();
   parent.add(group);

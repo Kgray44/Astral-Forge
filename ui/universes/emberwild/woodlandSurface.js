@@ -163,7 +163,22 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
           "grovePos = (modelMatrix * p).xyz;",
           "groveUp = dot(transformedNormal, viewMatrix[1].xyz) / max(length(transformedNormal),0.00001);",
           plant
-            ? "transformed.x += sin(1.8*groveTime + 1.27*grovePos.x + 0.72*grovePos.z) * (0.018 + 0.052 * breeze) * max(0.0,position.y);"
+            ? `
+              // A slow gust travels across the clearing. Flexible tips
+              // follow the higher frequency while the stem stays seated.
+              float phase=dot(grovePos.xz,vec2(.88,.43));
+              float gust=sin(groveTime*1.39+phase);
+              float flutter=sin(groveTime*3.13+phase*2.61+grovePos.y*.97);
+              float stiffness=max(0.,position.y);
+              float flex=stiffness*(.017+.038*breeze);
+              #ifdef USE_SHADOWMAP
+                // Shadow maps are cached between updates. Keep projected
+                // sway small enough to stay within the soft penumbra.
+                flex*=.56;
+              #endif
+              transformed.x+=flex*(gust+flutter*.28*stiffness);
+              transformed.z+=flex*(.39*gust-.26*flutter);
+            `
             : "",
         ].join("\n"),
       );
@@ -181,18 +196,19 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
         "#include <map_fragment>",
         `
         float midrib = abs(veinUv.x-.5);
-        float width = fwidth(midrib);
-        // Vein contrast falls away when a leaf covers only a few pixels.
-        float visible = 1.-smoothstep(.036,.19,width);
-        float veins = abs(fract(veinUv.y*7.-midrib*(2.2+midrib)-veinUv.x*.36)-.5);
-        float central = 1.-smoothstep(.009,.024+width,midrib);
-        float thin = 1.-smoothstep(.012,.085+width,veins);
-        float edge = smoothstep(.34,.49,midrib);
-        float slope = veinUv.y*(1.-veinUv.y);
-        diffuseColor.rgb *= .81+.69*slope+.15*veinUv.y;
-        diffuseColor.rgb *= mix(vec3(1.),vec3(1.09,1.,.74),veinUv.y);
-        diffuseColor.rgb += diffuseColor.g * vec3(.48,.33,.085)
-          * (central+.47*thin+.42*edge)*visible;
+        // Filter both axes so veins disappear cleanly at grazing angles.
+        vec2 footprint=fwidth(veinUv);
+        float visible=1.-smoothstep(.032,.159,max(footprint.x,footprint.y));
+        float central=1.-smoothstep(.009,.029+footprint.x,midrib);
+        float veins=abs(fract(veinUv.y*6.7-midrib*(1.27+2.2*midrib)
+                          -veinUv.x*.48)-.5);
+        float thin=1.-smoothstep(.019,.093+footprint.y,veins);
+        float rim=smoothstep(.28,.46,midrib);
+        float slope=4.*veinUv.y*(1.-veinUv.y);
+        diffuseColor.rgb*=vec3(.81,.87,.83)+slope*vec3(.19,.16,.09);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.18,1.04,.76),veinUv.y);
+        diffuseColor.rgb+=diffuseColor.g*vec3(.37,.29,.099)*
+          (central+.48*thin+.28*rim)*visible;
       `,
       );
     }
@@ -324,7 +340,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
           /* glsl */ [
             "#include <emissivemap_fragment>",
             plant
-              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(vec3(west*1.46-.73,.76,-.6)))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.3,1.,.45)*(.036+day*(.14+through*.7))*(1.-.64*rain);"
+              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(vec3(west*1.46-.73,.76,-.6)))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.16,1.,.55)*(.048+day*(.117+through*(.36+.23*rim+.21*up)))*(1.-.64*rain);"
               : "",
           ].join("\n"),
         );

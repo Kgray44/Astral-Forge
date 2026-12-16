@@ -132,9 +132,37 @@
           attributes: true,
           attributeFilter: ["data-frame"],
         });
+      let priorCheck = begin,
+        firstMiss;
       const monitor = setInterval(() => {
+        const t = now();
         invalid ||= issue();
-        if (!visible()) unavailable++;
+        if (!visible()) {
+          unavailable++;
+          // Only an allowlisted status and bounded timings leave the worker.
+          const status = find(".native .status strong")?.textContent;
+          const ms = (v) =>
+            Number.isFinite(Number(v))
+              ? Math.min(999999, Math.max(0, Math.round(Number(v))))
+              : -1;
+          firstMiss ??= [
+            [
+              "Stale",
+              "Disconnected",
+              "Waiting",
+              "Paused",
+              "Dormant",
+              "Incompatible",
+            ].includes(status)
+              ? status
+              : "Unknown",
+            ms(t - begin),
+            ms(app()?.dataset.displayedAgeMs),
+            ms(app()?.dataset.transitMs),
+            ms(t - priorCheck),
+          ];
+        }
+        priorCheck = t;
       }, 250);
       step = "measure" + arm;
       show("EW", arm, profile, kind, setup);
@@ -167,6 +195,10 @@
         unavailable,
       );
       await sleep(900);
+      if (firstMiss) {
+        show("EW", "miss", arm, ...firstMiss);
+        await sleep(900);
+      }
       step = "fresh" + arm;
       await wait(visible);
     }
@@ -174,6 +206,7 @@
     async function background() {
       step = "minimize";
       const before = await snapshot(),
+        publication = Number(app().dataset.publication),
         prior = canvas(),
         kind = mode();
       await new Promise((resolve, reject) => {
@@ -216,7 +249,11 @@
       });
       step = "restore";
       await wait(
-        () => mode() === kind && (kind === "folio" || canvas() === prior),
+        () =>
+          visible() &&
+          Number(app().dataset.publication) > publication &&
+          mode() === kind &&
+          (kind === "folio" || canvas() === prior),
       );
       const after = await snapshot();
       ensure(after.latest.seq >= before.latest.seq + 2);

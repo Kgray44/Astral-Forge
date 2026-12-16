@@ -616,13 +616,15 @@ function trees(bark, stone, sprays, budget, terrainHeight, contacts) {
       for (let k = 0; k < spraysPerLimb; k++) {
         // Every shoot begins on the actual branch centerline.
         const u =
-          (0.46 + (0.54 * (k + foliage())) / spraysPerLimb) * (limb.length - 1);
+          (0.39 +
+            0.61 * ((k + 0.16 + 0.78 * foliage()) / spraysPerLimb) ** 0.78) *
+          (limb.length - 1);
         const n = Math.floor(u);
         const p = limb[n].map((v, i) => v + (limb[n + 1][i] - v) * (u - n));
-        const size = (near ? 1.16 : 2.42) + foliage() * 1.34;
+        const size = (near ? 1.09 : 2.26) + foliage() * (near ? 1.03 : 1.28);
         const tilt =
           (k % 2 ? -1 : 1) * (0.68 + foliage() * (index < 2 ? 0.65 : 1.5));
-        const shade = [0x7f9444, 0x3d633a, 0x9aab59, 0x467e53][
+        const shade = [0x80934c, 0x426644, 0x91a052, 0x52794b][
           Math.floor(foliage() * 4)
         ];
         sprays.push([
@@ -775,17 +777,26 @@ function trees(bark, stone, sprays, budget, terrainHeight, contacts) {
         wood,
       );
       for (let k = 0; k < 3 + budget.plants; k++) {
-        const root = knot.clone().lerp(tip, wood());
-        const length = min(max(root.y - 5.15, 0.12), 0.49 + wood() * 0.88);
+        // Distribute successive shoots around the actual fork. The
+        // spring growth at its end is shorter and more upright.
+        const along = (k + 0.83 * wood()) / (3 + budget.plants);
+        const root =
+          along < 0.36
+            ? at.clone().lerp(knot, 0.54 + along * 1.27)
+            : knot.clone().lerp(tip, (along - 0.36) / 0.64);
+        const length = min(
+          max((root.y - 5.15) * 1.36, 0.13),
+          (0.76 + wood() * 0.69) * (1.12 - 0.28 * along),
+        );
         sprays.push([
           ...root.toArray(),
           length,
           length,
           length,
-          wood() * PI,
-          wood() * 0.86 - 0.43,
-          (k % 2 ? -1 : 1) * (1.49 + wood() * 1.62),
-          wood() < 0.47 ? 0x59793c : 0x8b9b4b,
+          k * 2.39996 + side * 0.6 + wood() * 0.39,
+          wood() * 0.76 - 0.42,
+          side * (2.6 - along * 1.14 + wood() * 0.43),
+          wood() < 0.47 ? 0x587641 : 0x899854,
         ]);
       }
     }
@@ -1170,6 +1181,17 @@ function undergrowth(
         contacts?.stamp(x, z, half, half, 0.51);
       }
     }
+  }
+  // Give each shoot a slight variation in spread, inclination and
+  // length at mount. The coordinate phase is independent of draw order.
+  for (const spray of sprays) {
+    const phase = spray[0] * 2.61 + spray[1] * 1.13 + spray[2] * 3.71;
+    const tilt = sin(phase);
+    const reach = cos(phase * 1.79);
+    spray[3] *= 0.96 + 0.16 * tilt;
+    spray[4] *= 1.01 + 0.12 * reach;
+    spray[5] *= 0.97 - 0.14 * tilt;
+    spray[7] += reach * 0.12;
   }
   const sprayGeo = shoot(budget.plants, buds);
   instances(scene, boulder(0, rand), rockMaterial, stones, budget.shadows);

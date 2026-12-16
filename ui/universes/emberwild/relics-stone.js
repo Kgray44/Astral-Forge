@@ -131,6 +131,9 @@ function inscription({ grain, lamp }, width, height, index) {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   const material = finish(grain);
+  // Roughness follows the same section as the diffuse minerals. Use the
+  // green channel of that lookup instead of sampling the stone twice.
+  material.roughnessMap = null;
   const mask = new T.CanvasTexture(canvas);
   // Filter premultiplied dye and coverage together. Keeping the packed
   // channels raw avoids a black halo around the text on smaller mip levels.
@@ -139,14 +142,23 @@ function inscription({ grain, lamp }, width, height, index) {
   material.emissive.set(0xffffff);
   material.emissiveIntensity = 0.93;
   const seam = new T.Vector2(0.381 * index + 0.19, 0.217 * index + 0.41);
+  const angle = index * 2.39996 + 0.48;
+  const section = new T.Vector4(
+    cos(angle),
+    sin(angle),
+    1.25 / 0.602,
+    0.9 / 0.431,
+  );
   material.onBeforeCompile = (shader) => {
     shader.uniforms.readingLamp = { value: lamp };
     shader.uniforms.stoneOffset = { value: seam };
+    shader.uniforms.stoneSection = { value: section };
     // Use the normal map's former three forward differences for the two
     // sides of the engraving and a second section through the stone.
     shader.fragmentShader =
       `uniform vec3 readingLamp;
        uniform vec2 stoneOffset;
+       uniform vec4 stoneSection;
       ` +
       shader.fragmentShader
         .replace(
@@ -167,63 +179,78 @@ function inscription({ grain, lamp }, width, height, index) {
       float bite = 1., contact = 0., chips = 0.;
       /* trace digit */
       vec2 face = vEmissiveMapUv - .5;
-      // The broad folds and hairline seams cross the smaller grain at an
-      // oblique angle. Alternate pyrite and oxidized patches along a fault.
-      vec4 bed = texture2D(map, mat2(.48, .38, -.16, 1.29) * face + stoneOffset);
-      float pores = texture2D(map, vMapUv * 2.9 - stoneOffset).r;
-      float fault = abs(bed.a - .46 + .09 * (rock.a - .5));
+      // Cut each slab across the bedding at a different angle. The pale
+      // mineral and the darker seam share a winding, interrupted edge.
+      vec2 axis = stoneSection.xy;
+      vec2 along = mat2(axis, vec2(-axis.y, axis.x)) * face;
+      vec4 bed = texture2D(map, along * vec2(.53,1.42) + stoneOffset);
+      vec4 pits = texture2D(map, vMapUv * 2.9 - stoneOffset);
+      float fault = abs(bed.a - .46 + .117 * (rock.a - .5) + .039 * (pits.a - .5));
       float crack = 1. - smoothstep(.002, .027, fault);
-      float quartz = 1. - smoothstep(.003, .013, abs(fault - .037));
-      float boundary = smoothstep(.025, .19, dot(face, face));
-      float ore = quartz * smoothstep(.33, .68, rock.a) * (.25 + .75 * boundary);
-      float wear = .35 * rock.r + .25 * pores + .4 * bed.r;
+      float quartz = 1. - smoothstep(.004, .021, abs(fault - .033));
+      float radius = length(face * stoneSection.zw);
+      float boundary = smoothstep(.48, .98, radius);
+      float ore = quartz * smoothstep(.31, .7, rock.a) * (.23 + .77 * boundary);
+      float wear = .35 * rock.r + .25 * pits.r + .4 * bed.r;
       float polish = smoothstep(.26, .76, bed.a);
-      vec3 jade = vec3(.035, .091, .071);
-      diffuseColor.rgb = mix(diffuseColor.rgb, jade, .43 * polish * boundary);
-      diffuseColor.rgb *= (.32 + .66 * wear + .23 * face.y) * (1. - .53 * crack);
-      diffuseColor.rgb += vec3(.137, .073, .024) * ore * wear;
+      float bloom = smoothstep(.43,.79,pits.a + .29 * (rock.g - .5));
+      float chalk = bloom * (.53 * quartz + .47 * boundary);
+      float copper = boundary * polish * smoothstep(.18,.72,rock.a);
+      diffuseColor.rgb *= (.73 + .81 * wear + .21 * face.y) * (1. - .58 * crack);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.038,.143,.106), .68 * copper);
+      diffuseColor.rgb += vec3(.129,.118,.087) * chalk
+                        + vec3(.196,.088,.024) * ore * wear;
 
-      // Follow the actual rake of the inspection light across this face.
-      // The lamp-side lip casts a thin shadow, the opposite wall catches it.
-      vec2 rake = (viewMatrix * vec4(readingLamp, 1.)).xy + vViewPosition.xy;
+      // Within reach of the lamp its position steers the lit wall of a
+      // groove. Across the clearing the bevel follows the outdoor key.
+      vec3 lamp = (viewMatrix * vec4(readingLamp, 1.)).xyz + vViewPosition;
+      vec2 rake = lamp.xy;
+      #if NUM_DIR_LIGHTS > 0
+        rake = mix(lamp.xy, directionalLights[0].direction.xy,
+                   smoothstep(2.45, 3.8, length(lamp)));
+      #endif
       rake *= inversesqrt(dot(rake, rake) + .05);
-      vec2 reach = dFdx(vEmissiveMapUv) * rake.x + dFdy(vEmissiveMapUv) * rake.y;
-      float nearLip = texture2D(emissiveMap, vEmissiveMapUv + reach).a;
-      float farLip = texture2D(emissiveMap, vEmissiveMapUv - reach).a;
+      vec2 dx = dFdx(vEmissiveMapUv), dy = dFdy(vEmissiveMapUv);
+      vec2 reach = dx * rake.x + dy * rake.y;
+      float nearLip = textureGrad(emissiveMap, vEmissiveMapUv + reach, dx, dy).a;
+      float farLip = textureGrad(emissiveMap, vEmissiveMapUv - reach, dx, dy).a;
       float litWall = max(nearLip - farLip, 0.) * bite;
       float shade = max(farLip - nearLip, 0.) * bite;
       float wall = min(1., fwidth(cut));
       // The guide is visible immediately. Only the completed stroke
       // displaces the normal and darkens the inner bevel of the cut.
       float groove = cut * bite;
-      // Displacement in world units. Keep changes in the visible
-      // normal proportional to stone grain rather than screen pixels.
-      float relief = .009 * wear - .004 * crack + .0016 * ore
-                   + .0026 * wall * contact - .010 * groove;
-      vec2 slope = vec2(dFdx(relief), dFdy(relief));
+      // Three normalizes the two screen tangents. Convert the physical
+      // depth to a slope over each pixel before perturbing the normal.
+      float burr = max(nearLip, farLip) * (1. - cut) * contact;
+      float relief = .0027 * wear - .0018 * crack + .0008 * ore
+                   + .0011 * burr - .0035 * groove;
+      vec2 footprint = vec2(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));
+      vec2 slope = clamp(vec2(dFdx(relief), dFdy(relief)) / max(footprint, vec2(.002)),
+                         vec2(-.72), vec2(.72));
       normal = perturbNormalArb(-vViewPosition, normal, slope, faceDirection);
-      float grazing = 1. - clamp(dot(normal, normalize(vViewPosition)),0.,1.);
-      float patina = boundary * smoothstep(.27,.76,pores+.23*bed.r-.13);
-      diffuseColor.rgb *= mix(1.,.74,patina);
-      diffuseColor.rgb += vec3(.034,.061,.024) * patina * (1.-polish);
-      // Catch cool skylight along the curved rim beyond the lettering.
-      diffuseColor.rgb += vec3(.046,.075,.083)*boundary*grazing*grazing;
-      roughnessFactor = mix(clamp(.29 + .32 * roughnessFactor - .07 * polish
-                               + .13 * crack - .11 * ore, .23, .75), .31, groove);
+      roughnessFactor = mix(clamp(.29 + .34 * roughnessFactor * rock.g - .08 * polish
+                               + .16 * crack - .13 * ore + .11 * chalk, .26, .78), .35, groove);
+      metalnessFactor = mix(metalnessFactor, .42, max(ore,groove));
       diffuseColor.rgb *= (1. - cut * .97) * (1. - .86 * shade);
-      // The top wall occludes the lamp. The narrow opposing edge and
-      // the core of the inlay catch separate reflections under the light.
+      // Real light and shadow color the recessed metal and the opposing
+      // lip. Keep only the low-light reading guide and cutter self-lit.
+      diffuseColor.rgb += gold * gold * groove * (.24 - .17 * shade)
+                        + vec3(.35,.19,.062) * litWall * (1. - .8 * cut);
       float floorLight = .79 + .23 * wear - .54 * shade + .34 * litWall;
-      totalEmissiveRadiance *= gold * gold * cut * mix(.52, floorLight, bite);
-      totalEmissiveRadiance += vec3(.21, .108, .026) * litWall * (1. - .8 * cut);
+      totalEmissiveRadiance *= gold * gold * cut * mix(.52, .95 * floorLight, bite);
       totalEmissiveRadiance += vec3(3.1,1.23,.12) * contact * (.94*cut+.56*wall)
                              + vec3(2.2,1.09,.18) * chips;
-      totalEmissiveRadiance += diffuseColor.rgb * .115;
     `,
         );
   };
   return {
     material,
+    fit(family) {
+      const [, , , w, h] = foundry[family];
+      section.z = 2.4 / w;
+      section.w = 1.6 / h;
+    },
     paint(draw) {
       ctx.setTransform(width / 600, 0, 0, height / 400, 0, 0);
       draw(ctx);
@@ -267,6 +294,7 @@ export function createTablet(parent, budget, materials, slot) {
     }
     if (shape !== data.family) {
       shape = data.family;
+      label.fit(shape);
       const geometry = instrument(shape, slot, budget.detail);
       parts.forEach((part, i) => {
         part.geometry.dispose();
@@ -279,6 +307,7 @@ export function createTablet(parent, budget, materials, slot) {
     const active = selected || hover === data.id;
     const key = [
       data.id,
+      shape,
       data.label,
       data.quality,
       data.reading,
@@ -383,7 +412,7 @@ function leaf(slot, a, r, z) {
   return vec(0.602 * dx, 0.431 * dy, z + pitch * dx + roll * dy + depth);
 }
 function rosette(parent, materials) {
-  const metal = carving();
+  const metal = carving({ indexed: true });
   const hub = vec(0, 0, -0.085);
   const gold = new T.Color(0xdba663),
     tarnish = new T.Color(0x548478);

@@ -164,6 +164,70 @@ test("Emberwild relics", async (t) => {
     },
   );
   await t.test(
+    "the eight mountings retain 24 depth casters and compact lit faces",
+    () => {
+      const { scene, input, update, relics } = create(1);
+      const parts = scene
+        .getObjectsByProperty("type", "Mesh")
+        .filter((mesh) => mesh.userData.relicId != null);
+      assert.equal(parts.filter((part) => part.castShadow).length, 24);
+      for (const row of input.data.relics) {
+        const housing = parts.filter(
+          (part) => part.userData.relicId === row.id,
+        );
+        assert.equal(housing.length, 4);
+        for (const part of housing) {
+          assert.equal(part.castShadow, !part.name.endsWith(" mechanism"));
+          assert.ok(
+            part.receiveShadow &&
+              part.material.depthTest &&
+              part.material.depthWrite,
+          );
+          const { index, attributes } = part.geometry;
+          if (part.name.endsWith(" mineral")) {
+            assert.equal(attributes.uv, undefined);
+            continue;
+          }
+          assert.ok(index.array.every((i) => i < attributes.position.count));
+          assert.equal(attributes.normal.count, attributes.position.count);
+          assert.equal(attributes.uv.count, attributes.position.count);
+          if (!part.name.endsWith(" inlay")) continue;
+          const bytes = Object.values(attributes).reduce(
+            (sum, attr) => sum + attr.array.byteLength,
+            index.array.byteLength,
+          );
+          // The same eight bands of forty quads, formerly six 44-byte
+          // position/color/normal/uv records per quad.
+          assert.equal(index.count, 8 * 40 * 6);
+          assert.ok(bytes < index.count * 44 * 0.75);
+          assert.equal(part.material.roughnessMap, null);
+        }
+      }
+      const face = scene.getObjectByName("cpu inlay");
+      const shader = {
+        fragmentShader: T.ShaderLib.standard.fragmentShader,
+        uniforms: {},
+      };
+      face.material.onBeforeCompile(shader);
+      const section = shader.uniforms.stoneSection.value;
+      const oldWidth = section.z;
+      assert.match(shader.fragmentShader, /length\(dFdx\(vViewPosition\)\)/);
+      assert.doesNotMatch(
+        shader.fragmentShader,
+        /totalEmissiveRadiance \+= diffuseColor/,
+      );
+      input.data.relics[0].family = "network";
+      update();
+      assert.notEqual(section.z, oldWidth);
+      assert.ok(
+        face.material.emissiveMap.image.words.includes(
+          input.data.relics[0].reading,
+        ),
+      );
+      relics.dispose();
+    },
+  );
+  await t.test(
     "each supported tier exposes eight distinct targets in both arrangements",
     () => {
       for (let tier = 0; tier < 4; tier++) {

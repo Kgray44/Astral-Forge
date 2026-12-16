@@ -69,6 +69,40 @@ test("Distant slopes stay below the middle canopy at coarse spacing", () => {
     for (let x = -26; x <= 26; x += 2) assert.ok(level(x, z) < 3.3);
 });
 
+test("Canopy blades reproduce their curved normals within the original face budget", () => {
+  for (const tier of [0, 1, 2, 3]) {
+    const original = shoot(tier, seeded(327));
+    const repeat = shoot(tier, seeded(327));
+    try {
+      assert.ok(original.index.count / 3 <= [34, 44, 54, 64][tier]);
+      for (const key of ["position", "normal", "uv", "color"]) {
+        assert.deepEqual(
+          original.getAttribute(key).array,
+          repeat.getAttribute(key).array,
+        );
+      }
+      const n = original.getAttribute("normal"),
+        uv = original.getAttribute("uv");
+      const vector = new T.Vector3();
+      let cupped = 0;
+      for (let i = 0; i < n.count; i++) {
+        vector.fromBufferAttribute(n, i);
+        assert.ok(Math.abs(vector.length() - 1) < 1e-5);
+        // Distinct normals across each pair of margins supply the smooth
+        // curvature between the true outline and the centre vein.
+        if (uv.getX(i) < 0.49 && uv.getY(i) > 0.01 && uv.getX(i + 1) > 0.51) {
+          const opposite = new T.Vector3().fromBufferAttribute(n, i + 1);
+          if (vector.dot(opposite) < 0.995) cupped++;
+        }
+      }
+      assert.ok(cupped >= 5);
+    } finally {
+      original.dispose();
+      repeat.dispose();
+    }
+  }
+});
+
 test("Leaf strips keep nonzero area and bounded instance costs", () => {
   const a = new T.Vector3(),
     b = new T.Vector3(),

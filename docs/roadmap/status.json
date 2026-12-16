@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "asOf": "2026-12-15",
+  "asOf": "2026-12-16",
   "implementationStarted": true,
   "presentationUniverses": {
     "package": "U0, E0–E8",
@@ -10,7 +10,7 @@
     "plan": "docs/roadmap/emberwild.md",
     "design": "docs/design/presentation-universes.md",
     "evidence": "docs/evidence/emberwild.md",
-    "integration": "PR #36 includes Spatial materials, tray comparison and tour from #35, #34 and #37, integrated through pacing work in #40",
+    "integration": "PR #36 incorporates main through #51, including hosted scene and disk restart checks. Physical performance and owner review remain open.",
     "ownerVisualReview": "PENDING",
     "physicalPerformance": "EXTERNAL_BLOCKED"
   },

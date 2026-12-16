@@ -11,28 +11,46 @@ export function random(seed) {
 
 // Pack all chips, bindings and facets of one finish into a single draw.
 // Coordinates use +Z for the face. A turn through -pi/2 makes it a plinth.
-export function carving() {
+export function carving({ indexed = false, textured = true } = {}) {
   const position = [],
     color = [],
     uv = [];
+  const indices = indexed ? [] : null;
   function point(p, tint) {
-    position.push(...p);
+    position.push(p.x, p.y, p.z);
     color.push(tint.r, tint.g, tint.b);
-    uv.push(0.5 + p.x / 2.4, 0.5 + p.y / 1.6);
+    if (textured) uv.push(0.5 + p.x / 2.4, 0.5 + p.y / 1.6);
   }
   function tri(a, b, c, tint) {
+    if (indices) {
+      const i = position.length / 3;
+      indices.push(i, i + 1, i + 2);
+    }
     point(a, tint);
     point(b, tint);
     point(c, tint);
   }
   function quad(a, b, c, d, tint) {
+    // Weld the diagonal within a hammered face. A neighboring bevel keeps
+    // its own normals and color, so its crease stays sharp.
+    if (indices) {
+      const i = position.length / 3;
+      indices.push(i, i + 1, i + 2, i + 2, i + 3, i);
+      point(a, tint);
+      point(b, tint);
+      point(c, tint);
+      point(d, tint);
+      return;
+    }
     tri(a, b, c, tint);
     tri(c, d, a, tint);
   }
   // Each section is [radius, height, stone color]. Rim displacement is
   // correlated across adjacent edges to leave clean incisions between bands.
   function lathe(profile, segments, map, start = 0, arc = TAU, ends = false) {
-    const colors = profile.map(([, , tint]) => new T.Color(tint));
+    const colors = profile.map(([, , tint]) =>
+      tint?.isColor ? tint : new T.Color(tint),
+    );
     let prev;
     for (let i = 0; i <= segments; i++) {
       const a = start + (arc * i) / segments;
@@ -80,12 +98,10 @@ export function carving() {
   }
   function geometry() {
     const g = new T.BufferGeometry();
-    for (const [k, v, n] of [
-      ["position", position, 3],
-      ["color", color, 3],
-      ["uv", uv, 2],
-    ])
-      g.setAttribute(k, new T.Float32BufferAttribute(v, n));
+    g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+    if (textured) g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    if (indices) g.setIndex(indices);
     g.computeVertexNormals();
     return g;
   }
@@ -111,21 +127,31 @@ export function granite(size, strata = false) {
   const field = new Float32Array(size * size);
   const px = new Uint8ClampedArray(field.length * 4);
   const next = random(417);
+  // Refill one lattice at consecutive powers of two. The non-power-of-two
+  // 384px profile still ends on a 256-point lattice.
+  const edge = 2 ** Math.floor(Math.log2(size));
+  const samples = new Float32Array(edge * edge);
   for (let k = 4; k <= size; k *= 2) {
-    const samples = Float32Array.from({ length: k * k }, () => next() - 0.5);
-    const at = (x, y) => samples[(x % k) + (y % k) * k];
+    for (let i = 0; i < k * k; i++) samples[i] = next() - 0.5;
     const a = (4 / k) ** 0.22;
-    for (let i = 0; i < field.length; i++) {
-      const x = ((i % size) * k) / size,
-        y = (Math.floor(i / size) * k) / size;
-      const u = x | 0,
+    for (let row = 0; row < size; row++) {
+      const y = (row * k) / size,
         v = y | 0,
-        dx = x - u,
         dy = y - v;
-      field[i] +=
-        a *
-        ((1 - dy) * (at(u, v) * (1 - dx) + at(u + 1, v) * dx) +
-          dy * (at(u, v + 1) * (1 - dx) + at(u + 1, v + 1) * dx));
+      const top = v * k,
+        bottom = ((v + 1) & (k - 1)) * k;
+      for (let col = 0; col < size; col++) {
+        const x = (col * k) / size,
+          u = x | 0,
+          dx = x - u;
+        const right = (u + 1) & (k - 1);
+        field[row * size + col] +=
+          a *
+          ((1 - dy) *
+            (samples[top + u] * (1 - dx) + samples[top + right] * dx) +
+            dy *
+              (samples[bottom + u] * (1 - dx) + samples[bottom + right] * dx));
+      }
     }
     if (strata && k === 16)
       for (let i = 0; i < field.length; i++)
@@ -163,16 +189,31 @@ export function finish(grain, metal = false) {
     // Dark pits in the grain should be rough, never little mirrors.
     // The same low-frequency stone field breaks up the bronze patina.
     material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <roughnessmap_fragment>",
-        `
-        #include <roughnessmap_fragment>
-        float oxide = smoothstep(.56, .84, sampledDiffuseColor.a);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.038, .102, .076),
-                               oxide * .49);
-        roughnessFactor = .67 - .31 * roughnessFactor + .12 * oxide;
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
+        // A second, elongated section makes the tool marks cross the
+        // broader stains. Reuse the stock roughness lookup for this.
+        vec4 fileMarks = texture2D(roughnessMap,
+          mat2(2.81, .38, -1.17, .97) * vRoughnessMapUv + .28);
+        float oxide = smoothstep(.53, .78, sampledDiffuseColor.a
+                                + .18 * (fileMarks.a - .5));
+        float rub = smoothstep(.49, .91, fileMarks.g) * (1. - oxide);
+        float pitting = 1. - smoothstep(.04,.34,sampledDiffuseColor.g);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.027, .106, .077),
+                               oxide * (.32 + .48 * fileMarks.g));
+        diffuseColor.rgb *= .87 + .38 * rub;
+        float roughnessFactor = .56 + .17 * oxide + .12 * pitting - .19 * rub;
       `,
-      );
+        )
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `
+        #include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor + .16 * rub, .12, oxide);
+      `,
+        );
     };
   }
   return material;

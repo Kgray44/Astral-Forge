@@ -17,6 +17,7 @@ export class Batch {
   uv = [];
   indices = [];
   seams = [];
+  surfaceNormals = [];
   vertex(x, y, z, color, gain, u, v) {
     this.xyz.push(x, y, z);
     this.rgb.push(color.r * gain, color.g * gain, color.b * gain);
@@ -33,6 +34,21 @@ export class Batch {
     geo.setAttribute("uv", new T.Float32BufferAttribute(this.uv, 2));
     geo.setIndex(this.indices);
     geo.computeVertexNormals();
+    // Use the blade derivatives at narrow leaf tips. Blend the radial
+    // direction into broad trunks while retaining the fluted relief.
+    if (this.surfaceNormals.length) {
+      const n = geo.getAttribute("normal");
+      const blended = new T.Vector3();
+      for (const [index, normal, weight] of this.surfaceNormals) {
+        const value = weight
+          ? blended
+              .fromBufferAttribute(n, index)
+              .lerp(normal, weight)
+              .normalize()
+          : normal;
+        n.setXYZ(index, value.x, value.y, value.z);
+      }
+    }
     // A wrapped bark UV needs two vertices but only one lighting normal.
     if (this.seams.length) {
       const normals = geo.getAttribute("normal");
@@ -80,10 +96,15 @@ export function branch(batch, path, radii, sides, color, rand) {
       // Long ridges fork and drift with the trunk. Preserve the seam
       // position through the full turn and soften narrow branch joints.
       const ridge = sin(3 * a + 0.64 * i + grainPhase) * cos(2 * a - 0.33 * i);
-      const f =
-        0.95 +
-        (flutes[j % sides] - 0.94) * (trunk ? 0.63 : 0.4) +
-        (trunk ? 0.113 : 0.047) * ridge;
+      const raw = flutes[j % sides] - 0.94;
+      // Broad, continuous lobes at the cambium. Neighbouring sections
+      // carry part of each ridge around the circumference.
+      const lobe = trunk
+        ? 0.5 * raw +
+          0.25 *
+            (flutes[(j + sides - 1) % sides] + flutes[(j + 1) % sides] - 1.88)
+        : raw;
+      const f = 0.95 + 0.43 * lobe + (trunk ? 0.096 : 0.039) * ridge;
       const r =
         radii[i] *
         f *
@@ -100,6 +121,20 @@ export function branch(batch, path, radii, sides, color, rand) {
           0.037 * sin(i * 0.84 + angle + grainPhase),
         distance * 0.76 + 0.053 * cos(a * 2 + grainPhase),
       );
+      if (trunk) {
+        const before = Math.max(0, i - 1),
+          after = Math.min(i + 1, pts.length - 1);
+        const taper =
+          (radii[before] - radii[after]) /
+          Math.max(0.001, pts[before].distanceTo(pts[after]));
+        const n = axis
+          .clone()
+          .multiplyScalar(cos(a))
+          .addScaledVector(other, sin(a))
+          .addScaledVector(tangent, taper)
+          .normalize();
+        batch.surfaceNormals.push([idx, n, 0.42]);
+      }
       if (i && j) batch.quad(idx - sides - 2, idx - 1, idx, idx - sides - 1);
     }
   }
@@ -386,90 +421,122 @@ export function boulder(detail, random) {
   return geo;
 }
 
-// Each leaf is a bent strip. Offset shoulders, a raised back and a
-// curling point give it a silhouette even when viewed from the side.
-// u is the distance across the blade, v follows the midrib.
-function blade(batch, color, light, root, reach, width, curl, twist) {
+// Three cross-sections give the blade a rounded shoulder and a narrowing
+// nose. Fern pinnae retain their smaller two-section profile. The same
+// opaque geometry defines the silhouette in both light and shadow.
+const oval = [0.146, 0.4, 0.702];
+const lance = [0.225, 0.59];
+function blade(
+  batch,
+  color,
+  light,
+  root,
+  reach,
+  width,
+  curl,
+  twist,
+  profile = lance,
+) {
   const [x, y, z] = root;
   const [dx, dy, dz] = reach;
   const span = Math.hypot(dx, dz);
-  const wx = (-dz * width) / span,
-    wz = (dx * width) / span;
-  const foot = batch.vertex(x, y, z, color, light * 0.53, 0.5, 0);
-  for (const t of [0.24, 0.61]) {
-    for (const sign of [-1, 1]) {
-      const s = t + sign * (t < 0.5 ? 0.043 : -0.024);
-      const edge = sign * (t < 0.5 ? 0.82 : 0.94);
-      batch.vertex(
-        x + dx * s + wx * edge,
-        y + dy * s + curl * 4 * s * (1 - s) + edge * twist,
-        z + dz * s + wz * edge,
-        color,
-        light * (0.85 + 0.34 * s + 0.086 * sign),
-        0.5 + edge * 0.5,
-        s,
-      );
-    }
+  const ux = -dz / span,
+    uz = dx / span;
+  const lean = twist * 0.42;
+  const cup = width * (profile === oval ? 0.24 : 0.155);
+  const roll = twist / width;
+  function point(t, edge) {
+    const arch = 4 * t * (1 - t);
+    const offset = lean * arch + edge * width;
+    const fold = cup * edge * edge;
+    const index = batch.vertex(
+      x + dx * t + ux * offset,
+      y + dy * t + curl * arch + fold + twist * edge * (0.36 + t),
+      z + dz * t + uz * offset,
+      color,
+      light * (0.63 + 0.48 * t + 0.17 * arch - 0.12 * edge * edge),
+      0.5 + 0.5 * edge,
+      t,
+    );
+    // Surface tangents along the midrib and across the curled margins.
+    // Their cross product varies smoothly through the blade's twist.
+    const slope = 4 - 8 * t;
+    const tangent = new T.Vector3(
+      dx + ux * lean * slope,
+      dy + curl * slope + twist * edge,
+      dz + uz * lean * slope,
+    );
+    const normal = new T.Vector3(
+      ux,
+      (2 * cup * edge) / width + roll * (0.36 + t),
+      uz,
+    )
+      .cross(tangent)
+      .normalize();
+    batch.surfaceNormals.push([index, normal]);
+    return index;
   }
-  const tip = batch.vertex(x + dx, y + dy, z + dz, color, light * 1.14, 0.5, 1);
-  batch.indices.push(foot, foot + 2, foot + 1);
-  batch.quad(foot + 1, foot + 2, foot + 4, foot + 3);
-  batch.indices.push(foot + 3, foot + 4, tip);
+  const base = point(0, 0);
+  let previous;
+  for (const t of profile) {
+    const left = t - 0.018 - 0.018 * roll,
+      right = t + 0.024 - 0.018 * roll;
+    // A soft, asymmetrical ovate profile with the widest part below
+    // the midpoint. Fold and taper are independent of projected size.
+    const outline = (s) => Math.sqrt(4 * s * (1 - s)) * (1 - 0.32 * s);
+    const a = point(left, -outline(left));
+    const b = point(right, outline(right));
+    if (previous == null) batch.indices.push(base, b, a);
+    else batch.quad(previous, previous + 1, b, a);
+    previous = a;
+  }
+  const tip = point(1, 0);
+  batch.indices.push(previous, previous + 1, tip);
 }
 
-// Opposite leaf pairs turn as the stem bends. Each emerges from its
-// own point on the stem, ending in a smaller, upturned terminal bud.
+// Allocate the same face budget to fewer, fuller leaves. Attach each
+// petiole along the actual stem segments and turn the next one toward
+// the light through the golden angle.
 export function shoot(tier, rand) {
   const batch = new Batch(),
-    twig = new T.Color(0x796341);
-  const color = new T.Color(0xffffff);
-  const nodes = 3 + tier;
-  let previous, origin;
-  const phase = rand() * PI;
-  for (let j = 0; j <= nodes; j++) {
-    const t = j / nodes;
-    const x = 0.12 * t * t + 0.028 * sin(t * 5.8);
-    const y = 0.52 * t - 0.065 * t * t;
-    const z = 0.086 * sin(t * 4.24);
-    const radius = 0.007 - 0.005 * t;
-    const stem = batch.vertex(x - radius, y, z, twig, 0.56, 0, 0);
-    batch.vertex(x + radius, y, z, twig, 0.79, 1, 0);
-    if (j) {
-      batch.quad(previous, previous + 1, stem + 1, stem);
-      for (const side of [-1, 1]) {
-        const angle = phase + j * 1.21 + rand() * 0.41;
-        const length = (0.154 + rand() * 0.076) * (1.07 - 0.34 * t * t);
-        const lift = 0.019 + rand() * 0.068 + 0.027 * t;
-        const gain = (0.43 + 0.51 * t) * (0.76 + 0.34 * rand());
-        const node =
-          side < 0
-            ? origin.map((v, i) => v + ([x, y, z][i] - v) * 0.61)
-            : [x, y, z];
-        blade(
-          batch,
-          color,
-          gain,
-          node,
-          [side * cos(angle) * length, lift, side * sin(angle) * length],
-          length * (0.232 + 0.095 * rand()),
-          length * (0.13 + 0.12 * rand()),
-          length * (rand() - 0.5) * 0.33,
-        );
-      }
-      if (j === nodes)
-        blade(
-          batch,
-          color,
-          1.16,
-          [x, y, z],
-          [0.078, 0.121, -0.037],
-          0.035,
-          0.019,
-          0.009,
-        );
-    }
-    previous = stem;
-    origin = [x, y, z];
+    twig = new T.Color(0x786342);
+  const color = new T.Color();
+  const sections = [2, 3, 3, 4][tier];
+  const leaves = [5, 6, 8, 9][tier];
+  const phase = rand() * TAU;
+  const stem = [];
+  for (let j = 0; j <= sections; j++) {
+    const t = j / sections;
+    const x = 0.115 * t * t + 0.028 * sin(t * 5.8);
+    const y = 0.46 * t - 0.063 * t * t;
+    const z = 0.068 * sin(t * 4.24);
+    const radius = 0.006 - 0.0047 * t;
+    const index = batch.vertex(x - radius, y, z, twig, 0.53, 0, 0);
+    batch.vertex(x + radius, y, z, twig, 0.72, 1, 0);
+    if (j) batch.quad(index - 2, index - 1, index + 1, index);
+    stem.push([x, y, z]);
+  }
+  for (let j = 0; j < leaves; j++) {
+    const t = j / (leaves - 1);
+    const u = (0.16 + 0.84 * t) * sections;
+    const n = Math.min(sections - 1, Math.floor(u));
+    const node = stem[n].map((v, i) => v + (stem[n + 1][i] - v) * (u - n));
+    const angle = phase + j * 2.39996 + 0.31 * (rand() - 0.5);
+    const length = (0.163 + 0.071 * rand()) * (1.11 - 0.43 * t * t);
+    const lift = length * (0.65 * t + 0.46 * rand() - 0.29);
+    const gain = (0.55 + 0.43 * t) * (0.85 + 0.29 * rand());
+    color.setRGB(0.83 + 0.17 * t, 0.94 + 0.06 * rand(), 0.8 + 0.2 * rand());
+    blade(
+      batch,
+      color,
+      gain,
+      node,
+      [cos(angle) * length, lift, sin(angle) * length],
+      length * (0.26 + 0.118 * rand()),
+      length * (0.105 + 0.072 * rand()),
+      length * (rand() - 0.5) * 0.215,
+      oval,
+    );
   }
   return batch.geometry();
 }

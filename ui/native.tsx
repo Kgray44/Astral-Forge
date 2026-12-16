@@ -112,6 +112,7 @@ function useFeed(session: Session) {
   const [s, set] = useState<Snapshot>();
   const [graphics, project] = useState<GraphicsView>();
   const [elapsed, tick] = useState(0);
+  const [publication, published] = useState({ count: 0, transit: 0 });
   const [frames, record] = useState<Frame[]>([]);
   const [error, fail] = useState("");
   const [visible, show] = useState(!document.hidden);
@@ -124,6 +125,8 @@ function useFeed(session: Session) {
       received = performance.now(),
       active = true,
       suspended = false,
+      generation = 0,
+      wakeAfterPending = false,
       minimized = false,
       prev: Batch | undefined;
     const poll = async () => {
@@ -131,13 +134,18 @@ function useFeed(session: Session) {
       tick(performance.now() - received);
       if (pending) return;
       pending = true;
-      const requested = performance.now();
+      const ticket = generation,
+        requested = performance.now();
+      const current = () =>
+        active && ticket === generation && !suspended && !document.hidden;
       try {
         const next = await invoke<Snapshot>("snapshot");
-        if (!active || suspended) return;
+        if (!current()) return;
         minimized = !!next.minimized;
-        show(!minimized && !document.hidden);
-        if (minimized || document.hidden) return;
+        if (minimized) {
+          show(false);
+          return;
+        }
         // Native age excludes the time waiting on IPC.
         const transit = performance.now() - requested;
         session.ingest({ ...next, age: next.age + Math.ceil(transit) });
@@ -151,7 +159,7 @@ function useFeed(session: Session) {
           !next.paused
         ) {
           await session.pull();
-          if (!active || suspended || minimized || document.hidden) return;
+          if (!current()) return;
           if (session.overview && session.book.live && !session.pending)
             view = graphicsView(
               session.live,
@@ -163,6 +171,13 @@ function useFeed(session: Session) {
         // projection is pending. Charge the full round trip to its batch.
         received = requested;
         tick(performance.now() - requested);
+        // Wake rendering with the replacement publication, never with the
+        // suspended batch. A genuinely stale replacement stays stale.
+        published(({ count }) => ({
+          count: count + 1,
+          transit: Math.ceil(transit),
+        }));
+        show(true);
         project(view);
         set(next);
         fail("");
@@ -201,15 +216,29 @@ function useFeed(session: Session) {
           frame,
         ]);
       } catch {
+        if (!current()) return;
+        if (!minimized) show(true);
         session.fail("Sentinel unavailable");
         fail("Sentinel unavailable · retrying");
       } finally {
         pending = false;
+        if (wakeAfterPending) {
+          wakeAfterPending = false;
+          void poll();
+        }
       }
     };
     const visibility = () => {
-      show(!document.hidden && !minimized && !suspended);
-      void poll();
+      if (document.hidden || suspended) {
+        // Also invalidate a response still in transit if the window is
+        // restored before it resolves. Coalesce any number of wake events.
+        generation++;
+        wakeAfterPending = false;
+        show(false);
+      } else if (pending) {
+        tick(performance.now() - received);
+        wakeAfterPending = true;
+      } else void poll();
     };
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     media.onchange = () => motion(media.matches);
@@ -282,6 +311,7 @@ function useFeed(session: Session) {
         ? "Disconnected"
         : status(s, elapsed),
     elapsed,
+    publication,
   };
 }
 type Metrics = Record<string, Metric>;
@@ -383,6 +413,7 @@ function App() {
     frames: history,
     error,
     elapsed,
+    publication,
     graphics,
   } = useFeed(session);
   const [page, go] = useState(0),
@@ -684,6 +715,9 @@ function App() {
       data-wild-page={wild ? page : undefined}
       data-profile={p.profile}
       data-visible={visible}
+      data-publication={publication.count}
+      data-transit-ms={publication.transit}
+      data-displayed-age-ms={s?.latest ? Math.ceil(s.age + elapsed) : undefined}
       style={{ ...atmosphere, "--ew-scale": p.scale / 100 } as CSSProperties}
       data-release={film.report?.renderer?.residual?.geometries}
       data-textures={film.report?.renderer?.residual?.textures}

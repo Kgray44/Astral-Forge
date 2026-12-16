@@ -117,6 +117,19 @@ def run():
                     f"EW draw {arm}"
                 )
                 interruptions += int(unavailable)
+                if int(unavailable):
+                    _, _, (state, offset, age, transit, spacing) = stage(f"EW miss {arm}")
+                    assert state in (
+                        "Stale", "Disconnected", "Waiting", "Paused",
+                        "Dormant", "Incompatible", "Unknown",
+                    )
+                    row["first_miss"] = dict(
+                        state=state,
+                        offset_ms=int(offset),
+                        displayed_age_ms=int(age),
+                        last_snapshot_transit_ms=int(transit),
+                        check_interval_ms=int(spacing),
+                    )
                 row.update(
                     arm=arm,
                     requested=profile,
