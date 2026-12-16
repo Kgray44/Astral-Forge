@@ -4,7 +4,21 @@ from scene_swap import PIPE, SUBMIT, SURFACE, identifier, require, spacing
 STATES = ("visible", "minimized", "restored")
 
 
-def activity(events, renderer, cycle, brackets):
+def check_visits(visits, lo, hi):
+    """Bound the unobserved time using full spans, including both mark calls."""
+    require(len(visits) >= 2 and visits[0][1] <= lo < hi <= visits[-1][0],
+            "unbracketed window checks")
+    prev = 0
+    for start, end in visits:
+        require(type(start) is int and type(end) is int and 0 < start <= end
+                and prev <= start, "unordered window checks")
+        prev = end
+    gap = max(b[1] - a[0] for a, b in zip(visits, visits[1:]))
+    require(gap <= 500_000_000, "window checks stalled")
+    return gap
+
+
+def activity(events, renderer, cycle, brackets, visits):
     """Trace microseconds for counts. Host nanoseconds cross-check the marks."""
     require(type(cycle) is int and 1 <= cycle <= 3 and type(renderer) is int
             and renderer > 0, "bad activity identity")
@@ -12,6 +26,7 @@ def activity(events, renderer, cycle, brackets):
     names = [prefix + state + edge for state in STATES for edge in ("Start", "End")]
     require(list(brackets) == names, "incorrect mark sequence")
     marks, stamps, seen = {}, [], set()
+    flows = dict(s=0, t=0, f=0)
     for e in events:
         name = e.get("name", "")
         if name.startswith("forgeCycle"):
@@ -22,7 +37,22 @@ def activity(events, renderer, cycle, brackets):
             marks[name] = e
         if name != "Graphics.Pipeline" or e.get("pid") != renderer:
             continue
-        data = e["args"][PIPE]
+        phase, args = e.get("ph"), e.get("args", {})
+        require(isinstance(args, dict), "invalid pipeline arguments")
+        if PIPE not in args:
+            # Chrome exports separate start/step/finish flow arrows alongside
+            # the actual complete events. Only ignore unambiguous bare arrows.
+            graphics = "graphics.pipeline" in e.get("cat", "").split(",")
+            flow_id = "id" in e or "id2" in e
+            if phase not in flows or args or not graphics or not flow_id:
+                label = phase if phase in ("X", "B", "E", "s", "t", "f", "I") else "other"
+                raise ValueError(f"unclassified pipeline {label} graphics={graphics} "
+                                 f"args={bool(args)} flow_id={flow_id}")
+            flows[phase] += 1
+            continue
+        data = args[PIPE]
+        require(isinstance(data, dict) and isinstance(data.get("step"), str)
+                and data["step"].startswith("STEP_"), "unknown pipeline step")
         if data["step"] != SUBMIT:
             continue
         frame = identifier(data[SURFACE])
@@ -58,8 +88,11 @@ def activity(events, renderer, cycle, brackets):
         left, right = begin + 500_000, begin + 3_500_000
         times = [ts for ts in stamps if left <= ts < right]
         if state != "minimized":
-            require(len(times) >= 2 and times[0] - left < 500_000
-                    and right - times[-1] < 500_000, "missing visible controls")
-        report[state] = dict(submits=len(times),
+            points = [left, *times, right]
+            require(all(b - a < 500_000 for a, b in zip(points, points[1:])),
+                    "missing visible controls")
+        gap = check_visits(visits[state], brackets[prefix + state + "Start"][0],
+                           brackets[prefix + state + "End"][1])
+        report[state] = dict(submits=len(times), check_gap_ns=gap,
                              spacing_ms=spacing(times) if len(times) >= 2 else None)
-    return dict(cycle=cycle, offset_width_ns=width, windows=report)
+    return dict(cycle=cycle, offset_width_ns=width, windows=report, flow_arrows=flows)

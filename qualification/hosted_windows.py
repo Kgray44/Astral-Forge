@@ -29,6 +29,24 @@ def stats(rows, field):
     return [statistics.mean(values), statistics.stdev(values)]
 
 
+def rotation_differences(groups):
+    """Each full rotation has exactly one observation of each desktop state."""
+    result = {}
+    for mode in ("flat", "minimized"):
+        fields = {}
+        for field in ("cpu", "rss", "compile_ms"):
+            values = [
+                current[field] - visible[field]
+                for current, visible in zip(groups[mode], groups["spatial"], strict=True)
+            ]
+            fields[field] = dict(
+                differences=values, mean=statistics.mean(values),
+                sample_sd=statistics.stdev(values),
+            )
+        result[mode + "_minus_spatial"] = fields
+    return result
+
+
 def review(raw):
     require(0 < len(raw) <= LIMIT)
     lines = (STAMP.sub("", s.strip()) for s in raw.decode("utf-8-sig").splitlines())
@@ -96,6 +114,7 @@ def review(raw):
         "ack_seconds": delays,
         "collector_saved": int(engine),
         "desktop_saved": int(desktop),
+        "within_rotation": rotation_differences(groups),
         "mean_and_sample_sd": {
             mode: {field: stats(rows, field) for field in ("cpu", "rss")}
             for mode, rows in groups.items()

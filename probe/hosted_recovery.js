@@ -3,12 +3,13 @@
   // notifications without synthesizing lifecycle events or changing visibility.
   const app = document.querySelector(".app.native");
   const sky = app.querySelector(".canopy") || app.querySelector(".camera");
-  const planes = app.classList.contains("compact") ? ["::before"] : ["::before", "::after"];
+  const compact = app.classList.contains("compact");
+  const planes = compact ? ["::before"] : ["::before", "::after"];
   const styles = () => planes.map(p => getComputedStyle(sky, p));
   const stopped = () => app.dataset.visible === "false" &&
     app.dataset.render === "suspended" && !app.querySelector("canvas") &&
     styles().every(s => s.animationName === "none");
-  const active = () => document.hasFocus() && !document.hidden &&
+  const active = () => window.sceneProfile() && document.hasFocus() && !document.hidden &&
     app.dataset.visible === "true" && app.dataset.render === "spatial" &&
     !!app.querySelector(".status .on") && !!app.querySelector("canvas.world[data-ready]") &&
     styles().every(s => s.animationName !== "none" && s.animationPlayState === "running");
@@ -32,17 +33,18 @@
     restores++;
   };
   function guard() {
-    if (!app.isConnected || !sky.isConnected ||
+    if (app.classList.contains("compact") !== compact || !app.isConnected || !sky.isConnected ||
         (phase === "held" && !stopped()) ||
         (phase === "stable" && !active())) lost = true;
   }
   const observer = new MutationObserver(guard);
   observer.observe(app, {subtree:true, childList:true, attributes:true,
-    attributeFilter:["data-visible", "data-render", "data-ready"]});
+    attributeFilter:["class", "data-visible", "data-render", "data-ready"]});
   window.addEventListener("forge-suspend", onSuspend);
   window.addEventListener("forge-restore", onRestore);
   document.addEventListener("visibilitychange", guard);
   window.addEventListener("blur", guard);
+  window.addEventListener("resize", guard);
   window.recovery = {
     sample() {
       if (lost || !active()) throw Error("scene inactive");

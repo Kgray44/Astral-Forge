@@ -1,6 +1,6 @@
 import unittest
 
-from scene_activity import STATES, activity
+from scene_activity import STATES, activity, check_visits
 from scene_swap import (
     ACK, AGGREGATE, DISPLAY, MEMBERS, PIPE, SEND, SUBMIT, SURFACE,
     correlate, identifier, spacing,
@@ -83,8 +83,13 @@ class Activity(unittest.TestCase):
     def setUp(self):
         self.events = []
         self.brackets = {}
+        self.visits = {}
         for i, state in enumerate(STATES):
             start = 1_000_000 + 6_000_000 * i
+            self.visits[state] = [
+                (v * 1000, v * 1000 + 50)
+                for v in range(start - 100_000, start + 4_300_000, 100_000)
+            ]
             for edge, stamp in [("Start", start), ("End", start + 4_100_000)]:
                 name = "forgeCycle1." + state + edge
                 self.brackets[name] = (stamp * 1000 - 500, stamp * 1000 + 500)
@@ -94,17 +99,22 @@ class Activity(unittest.TestCase):
                 self.submit(start + 500_000)
                 self.submit(start + 3_499_999)
 
+        self.edges = len(self.events)
+        for start in (1_000_000, 13_000_000):
+            for i in range(1, 10):
+                self.submit(start + 500_000 + 300_000 * i)
+
     def submit(self, ts):
         self.events.append(dict(frame(len(self.events))[0], ts=ts))
 
     def report(self):
-        return activity(self.events[::-1], 1, 1, self.brackets)["windows"]
+        return activity(self.events[::-1], 1, 1, self.brackets, self.visits)["windows"]
 
     def test_silent_only_with_both_visible_controls(self):
         a = self.report()
-        self.assertEqual([a[k]["submits"] for k in STATES], [2, 0, 2])
+        self.assertEqual([a[k]["submits"] for k in STATES], [11, 0, 11])
         self.assertIsNone(a["minimized"]["spacing_ms"])
-        for pos in (2, 3, 8, 9):
+        for pos in (self.edges, self.edges + 4, self.edges + 9, self.edges + 13):
             old = self.events[pos]
             self.events[pos] = dict(old, pid=5)
             with self.assertRaises(ValueError):
@@ -114,7 +124,8 @@ class Activity(unittest.TestCase):
     def test_minimized_activity_is_reported(self):
         for ts in (7_499_999, 7_500_000, 10_500_000):
             self.submit(ts)
-        self.assertEqual(self.report()["minimized"], dict(submits=1, spacing_ms=None))
+        self.assertEqual(self.report()["minimized"]["submits"], 1)
+        self.assertIsNone(self.report()["minimized"]["spacing_ms"])
         self.submit(7_525_000)
         self.assertEqual(self.report()["minimized"]["spacing_ms"], [25, 25, 25])
 
@@ -150,5 +161,35 @@ class Activity(unittest.TestCase):
                 self.report()
             self.events.pop()
         self.submit(self.events[2]["ts"])
+        with self.assertRaises(ValueError):
+            self.report()
+
+    def test_edges_alone_do_not_establish_motion(self):
+        del self.events[self.edges:]
+        with self.assertRaises(ValueError):
+            self.report()
+
+    def test_native_gaps_include_transition_edges(self):
+        visits = self.visits["visible"]
+        lo, hi = 1_000_000_000 - 500, 5_100_000_000 + 500
+        self.assertEqual(check_visits(visits, lo, hi), 100_000_050)
+        for invalid in ([], visits[1:], visits[:-1], visits[:2] + visits[6:],
+                        visits[1::-1] + visits[2:]):
+            with self.assertRaises(ValueError):
+                check_visits(invalid, lo, hi)
+
+    def test_flow_arrows_are_not_submissions(self):
+        arrow = dict(self.events[2], ts=8_000_000, args={}, id="0x2")
+        self.events.extend(dict(arrow, ph=p) for p in ("s", "t", "f"))
+        result = activity(self.events, 1, 1, self.brackets, self.visits)
+        self.assertEqual(result["flow_arrows"], dict(s=1, t=1, f=1))
+        self.assertEqual(result["windows"]["minimized"]["submits"], 0)
+        for change in (dict(ph="X"), dict(ph="s", args={SURFACE: 4}),
+                       dict(ph="t", cat="other"), dict(args={PIPE: {}})):
+            self.events.append(dict(arrow, **change))
+            with self.assertRaises(ValueError):
+                self.report()
+            self.events.pop()
+        self.events.append(dict(self.events[2], ph="s", args={}))
         with self.assertRaises(ValueError):
             self.report()

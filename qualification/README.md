@@ -128,6 +128,8 @@ Expect 18 windows, each with 18 work units over a nominal six seconds. Each mini
 
 The [hosted receipt](../docs/evidence/qualification-t8-hosted-windows.txt) contains the 30 timestamped cost events from Windows job 152246824266, in order, with LF endings. Recompute it with `python -B qualification/hosted_windows.py docs/evidence/qualification-t8-hosted-windows.txt`.
 
+The [merged desktop receipt](../docs/evidence/qualification-t8-windows-0546283.txt) retains the 30 public cost events from job 153223235644 with LF endings. Run `python -B qualification/hosted_windows.py docs/evidence/qualification-t8-windows-0546283.txt`. The `within_rotation` results subtract the Spatial observation in each rotation from the Flat or Minimized observation in that same rotation. CPU uses percentage points, RSS uses MiB, and `compile_ms` uses each window's median time to execute one reference compile unit. Report all three differences, their mean and sample standard deviation. Baseline, collector and closed windows fall outside this rotation.
+
 ## Offline Fusion restart
 
 Run `python -B qualification/restart.py` to check the three public inputs at 232e516 and the [recorded totals](../docs/evidence/qualification-t8-restart.json). Supply the eight original private paths as positional arguments to independently recompute all input counts. Order is immaterial. Use the three native JSONL streams, battery tape, two SM2 tapes and two exported PresentMon tapes. Only the exact bounded inputs in the receipt are accepted. A successful recount alone says nothing about whether the desktop or database passed.

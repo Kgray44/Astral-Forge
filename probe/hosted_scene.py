@@ -165,9 +165,10 @@ def switch_windows(p, page, owner, peer, renderer):
 
     def dwell(state):
         # No DevTools calls into the document inside a measured interval.
-        mark(state, "Start")
-        begin = time.monotonic()
-        while time.monotonic() - begin < 4.05:
+        visits[state] = []
+
+        def check():
+            begin_check = time.perf_counter_ns()
             win32gui.PumpWaitingMessages()
             if state == "minimized":
                 require(iconic() and win32gui.GetForegroundWindow() == peer,
@@ -175,8 +176,17 @@ def switch_windows(p, page, owner, peer, renderer):
             else:
                 require(not iconic() and win32gui.IsWindowVisible(hwnd)
                         and win32gui.GetForegroundWindow() == hwnd, "lost visible state")
+            visits[state].append((begin_check, time.perf_counter_ns()))
+
+        check()
+        mark(state, "Start")
+        begin = time.perf_counter()
+        check()
+        while time.perf_counter() - begin < 4.05:
             page.wait_for_timeout(100)
+            check()
         mark(state, "End")
+        check()
 
     def foreground(state, previous):
         first = moving()
@@ -242,10 +252,11 @@ def switch_windows(p, page, owner, peer, renderer):
     prior = moving()
     for cycle in range(1, 4):
         print("Starting hosted recovery", cycle, flush=True)
-        brackets = {}
+        brackets, visits = {}, {}
         events, (prior, row) = trace(page.context, page, compare)
         require(owners(p, page) == owner, "changed ownership during trace")
-        intervals.append(activity(events, renderer, cycle, brackets))
+        page.evaluate("() => { recovery.sample(); }")
+        intervals.append(activity(events, renderer, cycle, brackets, visits))
         rows.append(row)
         del events
     return rows, intervals
@@ -280,6 +291,8 @@ def observe(p, page, hwnd):
         for (const node of document.querySelectorAll('.app,.space,.status strong,.world'))
             watch.observe(node, {attributes:true,
                 attributeFilter:['class','data-render','data-visible','data-ready']});
+        window.sceneProfile = () => initial === JSON.stringify(view()) &&
+            !!el('.space:not(.flat) .node') && !!el('.sun.shell');
         window.sceneActive = () => !failed && active();
         return view();
     }""")

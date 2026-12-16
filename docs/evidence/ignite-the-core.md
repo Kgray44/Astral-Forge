@@ -34,6 +34,24 @@ The compositor trial used the public Standard Core desktop, real disk-backed Ech
 
 The clock mapping bound was 996 µs under the common-rate assumption. Each row describes a separate distribution of adjacent intervals. Subtracting the percentiles would not give frame latency. Earlier attempts that missed a field name or a tray popup are excluded.
 
+### Hosted recovery and overhead on the same desktop revision
+
+On [the #53 test merge](https://github.com/Kgray44/Astral-Forge/actions/runs/49736831944/job/153215847456), the public compact scene recovered three times after minimization. Each cycle recorded four suspend and four restore notifications. Windows accepted one foreground request per cycle from the test's second window. The original desktop regained focus, showed data newer than a fresh native snapshot and resumed motion. The document reported visible at every minimized acknowledgment. These were assisted restores on a hosted worker. The licensed laptop attempts above remain excluded.
+
+The [merged job](https://github.com/Kgray44/Astral-Forge/actions/runs/49739101337/job/153223235644) used the same source tree to compare resource use with public assets and in-memory Echo. The test measured three six-second windows per mode, with 18 reference compile units per window. Each table entry gives the mean and sample standard deviation. CPU is normalized to the host's logical processor count. Memory is summed process working set at the end of each window and may count shared pages more than once.
+
+| Mode | Process tree CPU (%) | Endpoint RSS (MiB) |
+|---|---:|---:|
+| Collector alone | 0.087 ± 0.038 | 20.59 ± 0.27 |
+| Spatial | 1.518 ± 0.150 | 497.68 ± 14.37 |
+| Flat | 0.542 ± 0.164 | 476.16 ± 22.91 |
+| Minimized | 0.759 ± 0.334 | 472.43 ± 8.01 |
+| Window closed | 0.152 ± 0.099 | 48.00 ± 0.35 |
+
+Only Spatial, Flat and Minimized rotated together. The three minimized measurements began after verified suspension and a separate settling period. Acknowledgments took 56, 58 and 57 ms. [Replaying the public events](../../qualification/README.md#hosted-windows-cost-log) gave minimized minus Spatial CPU differences of −0.390, −1.301 and −0.585 percentage points, mean −0.759 with sample SD 0.480. The same comparison in [the pre-merge job](https://github.com/Kgray44/Astral-Forge/actions/runs/49736832202/job/153215881057) gave +0.195, −0.781 and −0.195 points. Both jobs used the emulated motion policy. The size and even the sign of the difference varied. These results do not establish a guaranteed saving or identify how much of the CPU time went to rendering.
+
+Both jobs also compared the isolated Standard Core tray process against pause with the window closed. Across three alternating pairs, collection added 0.077 percentage points of CPU (sample SD 0.033) on the merged job and 0.104 (SD 0.011) before merge. These comparisons exclude optional workers and disk-backed history.
+
 ### Dependency review
 
 At [d93ed4af](https://github.com/Kgray44/Astral-Forge/tree/d93ed4afc756e903cfc3be0f906e203d6f84af70), all 431 external Cargo identities across eleven lockfiles, 76 npm identities and five direct Python pins matched the [reviewed source inventory](../../qualification/licenses.json). The other four entries cover Python transitives. Cargo checksums and npm integrity values were compared. Python pins have no artifact hashes. The dependency manifests, locks and public artwork matched the [licensed desktop inputs](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a). Changes to native code require a fresh package comparison before shipping. No installer or vendor binary is cleared for public distribution here.
