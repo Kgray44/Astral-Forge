@@ -1,0 +1,401 @@
+/* The luminous seed opens the gallery. The engraved name and the live
+   place below it form one handle for moving a borderless window. */
+.app.native.emberwild {
+  --mark: clamp(246px, min(25vw, 40vh), 398px);
+  --lamp: clamp(161px, min(16vw, 25vh), 250px);
+  --stem: calc(var(--lamp)/212);
+}
+.app.native.emberwild .ew-heading {
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: var(--mark);
+  height: calc(var(--mark) * 0.29);
+  padding: 0 0 0 calc(var(--mark) * 0.269);
+  background: url("./crest.svg") left top/100% auto no-repeat;
+  filter: drop-shadow(0 3px 4px #0209009e);
+}
+.app.native.emberwild .ew-rim .ew-heading h1 {
+  position: absolute;
+  top: 63%;
+  width: max-content;
+  font: italic calc(var(--mark) * 0.061)/1.14 var(--leaf);
+  letter-spacing: 0.01em;
+  color: #ffedc4;
+}
+.app.native.emberwild .ew-heading .ew-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.app.native.emberwild .ew-sprig {
+  position: absolute;
+  display: block;
+  width: 59%;
+  top: 90%;
+  opacity: 0.94;
+}
+.app.native.emberwild header .universe {
+  position: absolute;
+  left: calc(var(--mark) * 0.04);
+  top: calc(var(--mark) * 0.039);
+}
+.app.native.emberwild header .universe:before {
+  content: none;
+}
+.app.native.emberwild header .universe > button {
+  background: transparent;
+  width: calc(var(--mark) * 0.19);
+  height: calc(var(--mark) * 0.22);
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+}
+.app.native.emberwild header .universe > button:hover {
+  box-shadow:
+    inset 0 0 24px #ffc75e73,
+    0 0 23px #ffbf5387;
+}
+.app.native.emberwild header .universe > button svg {
+  display: none;
+}
+.app.native.emberwild
+  header
+  .universe
+  > button:is(:hover, :focus-visible):before {
+  content: "Change universe";
+  color: #ffe29b;
+  text-shadow: var(--smoke);
+  font: 16px var(--leaf);
+  position: absolute;
+  top: 125%;
+  left: 2px;
+  width: max-content;
+}
+.app.native.emberwild .caption {
+  right: 20px;
+  top: 3px;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  align-items: start;
+}
+.app.native.emberwild .caption button {
+  position: relative;
+  border: 1.7px solid transparent;
+  background:
+    radial-gradient(circle at 35% 15%, #4c5937, #132d22 61%, #16190c)
+      padding-box,
+    var(--gilt) border-box;
+  border-radius: 52% 38% 51% 50%;
+  box-shadow:
+    inset 0 0 0 2px #192016,
+    0 2px 6px #120904b0;
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  margin-top: 6px;
+}
+.app.native.emberwild .caption button:before {
+  content: "";
+  position: absolute;
+  bottom: 97%;
+  left: 51%;
+  background: var(--gilt);
+  width: 4px;
+  height: 20px;
+}
+.app.native.emberwild .caption button:nth-child(2) {
+  margin-top: 12px;
+}
+.app.native.emberwild .caption button:hover {
+  filter: brightness(1.4);
+}
+.app.native.emberwild .caption button:last-child:hover {
+  background:
+    radial-gradient(#953c22, #43140c) padding-box,
+    var(--gilt) border-box;
+}
+.app.native.emberwild .status {
+  right: 20px;
+  top: 58px;
+  align-items: end;
+  font: italic 13px var(--leaf);
+  color: #ffe3a3;
+  gap: 1px;
+}
+.app.native.emberwild .status strong {
+  font: small-caps 600 15px var(--leaf);
+  letter-spacing: 0.15em;
+  text-transform: none;
+}
+.app.native.emberwild .status strong:before {
+  border-radius: 70% 10% 70% 10%;
+  transform: rotate(-30deg);
+  height: 10px;
+  width: 7px;
+  vertical-align: 0;
+}
+.app.native.emberwild .status span {
+  display: block;
+}
+/* A ruby warning set into the two ends of a cut strip of red leather.
+   The actual warning stays selectable, wrapping even at large text. */
+.app.native.emberwild .ew-alert {
+  width: max-content;
+  max-width: 44vw;
+  padding: 11px 38px;
+  font: 600 15px/1.32 var(--leaf);
+  color: #fff1d7;
+  background:
+    linear-gradient(
+      180deg,
+      #341609,
+      #f9c375 3%,
+      #853517 6%,
+      transparent 11% 88%,
+      #582413 93%,
+      #df984b 96%,
+      #341609
+    ),
+    repeating-linear-gradient(171deg, #ffbe6610 0 1px, transparent 2px 4px),
+    radial-gradient(ellipse, #52140e, #8b3019 70%, #31170c);
+  border-radius: 32px 9px / 73% 21%;
+  box-shadow:
+    0 5px 11px #1b0e07a8,
+    inset 0 0 0 1px #e5ae70;
+}
+.app.native.emberwild .ew-alert::before,
+.app.native.emberwild .ew-alert::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffda89;
+  transform: translateY(-50%) rotate(45deg);
+  background: radial-gradient(
+    circle at 30% 38%,
+    #fff7b3,
+    #fa502d 39%,
+    #790f0a 75%
+  );
+  box-shadow:
+    0 0 0 2px #411806,
+    0 0 9px #ff9947;
+}
+.app.native.emberwild .ew-alert::after {
+  left: auto;
+  right: 14px;
+}
+.app.native.emberwild header .ew-lamp {
+  position: absolute;
+  width: var(--lamp);
+  height: calc(var(--stem) * 178);
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  background: url("./lantern.svg") center/contain no-repeat;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px #010802af);
+}
+.app.native.emberwild header .ew-lamp button {
+  position: absolute;
+  left: 56%;
+  top: 15%;
+  width: 34%;
+  height: 62%;
+  border-radius: 42%;
+  display: block;
+  pointer-events: auto;
+  background: none;
+}
+.app.native.emberwild header .ew-lamp button:hover {
+  box-shadow:
+    0 0 35px #ffc44269,
+    inset 0 0 23px #ffc44252;
+}
+.app.native.emberwild header .ew-lamp button:is(:hover, :focus-visible):after {
+  content: "Workshop";
+  position: absolute;
+  top: 37%;
+  right: 108%;
+  font: italic 17px var(--leaf);
+  color: #ffe29f;
+  text-shadow: var(--smoke);
+}
+.app.native.emberwild .filmControls {
+  display: contents;
+}
+.app.native.emberwild .filmControls > button {
+  position: absolute;
+  bottom: calc(var(--stem) * 16);
+  right: calc(var(--stem) * 102);
+  z-index: 6;
+}
+.app.native.emberwild :is(.filmControls > button, .ew-pause, footer summary) {
+  width: clamp(30px, calc(var(--stem) * 33), 40px);
+  height: clamp(30px, calc(var(--stem) * 33), 40px);
+  min-width: 0;
+  min-height: 0;
+  border-radius: 50% 33% 49% 42%;
+}
+.app.native.emberwild .filmControls > button:first-child {
+  bottom: calc(var(--stem) * 25);
+  right: calc(var(--stem) * 147);
+}
+.app.native.emberwild header .ew-pause {
+  bottom: calc(var(--stem) * 10);
+  right: calc(var(--stem) * 57);
+}
+.app.native.emberwild footer > details {
+  bottom: calc(var(--stem) * 17);
+  right: calc(var(--stem) * 12);
+}
+.app.native.emberwild .ew-choices {
+  right: calc(var(--stem) * 100);
+  bottom: calc(var(--stem) * 72);
+  z-index: 5;
+  gap: 4px;
+  align-items: end;
+}
+.app.native.emberwild .ew-choices label {
+  flex-direction: column;
+  gap: 0;
+  font: italic calc(15px * var(--ew-scale)) var(--leaf);
+}
+.app.native.emberwild .ew-choices label > span {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+.app.native.emberwild .ew-choices label select {
+  appearance: none;
+  max-width: 120px;
+  padding: 3px 6px;
+  text-align: right;
+  background: none;
+  border: 0;
+  color: #f5dc8a;
+  font-size: inherit;
+}
+.app.native.emberwild .ew-choices label select:hover {
+  text-decoration: underline;
+}
+.app.native.emberwild .ew-choices label:before {
+  content: "✧";
+  position: absolute;
+  left: -14px;
+  top: 3px;
+}
+.app.native.emberwild .ew-choices button {
+  font: italic 16px var(--leaf);
+}
+.app.native.emberwild .ew-banner .ew-choices,
+.app.native.emberwild .ew-view[data-route="4"] .ew-choices,
+.app.native.emberwild .ew-with-book .ew-choices {
+  bottom: calc(var(--stem) * 68);
+}
+.app.native.emberwild .ew-choices button:first-child:not(:only-child) {
+  position: fixed;
+  bottom: 6vh;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+}
+.app.native.emberwild .ew-flow button {
+  margin-left: 8px;
+}
+.app.native.emberwild .ew-shelf {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 0.25em;
+}
+.app.native.emberwild .ew-compass select {
+  appearance: none;
+  text-align: center;
+  max-width: min(23vw, 245px);
+  border-color: #d8b86791;
+  padding-inline: 14px;
+  background: radial-gradient(ellipse, #081608d6 15%, transparent 76%);
+  text-overflow: ellipsis;
+}
+.app.native.emberwild .ew-compass select:hover {
+  border-color: #ffe39b;
+}
+.app.native.emberwild .ew-compass label {
+  min-width: 0;
+}
+.app.native.emberwild .ew-shelf > button[aria-label$="artifacts"] {
+  color: #ffc974;
+}
+.app.native.emberwild .ew-shelf > button[aria-label$="artifacts"] svg {
+  width: 22px;
+  height: 22px;
+}
+@media (max-width: 920px), (max-height: 659px) {
+  .app.native.emberwild .ew-choices {
+    bottom: calc(var(--stem) * 66);
+  }
+  .app.native.emberwild .status span {
+    display: none;
+  }
+  .app.native.emberwild .ew-choices button,
+  .app.native.emberwild .ew-choices label {
+    font-size: 14px;
+  }
+  .app.native.emberwild .ew-compass {
+    max-width: calc(100vw - 305px);
+    font-size: 14px;
+    gap: 3px 0.38em;
+  }
+  .app.native.emberwild .ew-flow label {
+    flex-direction: column;
+    font-size: 0;
+  }
+  .app.native.emberwild .ew-flow label select {
+    font-size: 14px;
+  }
+  .app.native.emberwild .ew-flow button {
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .app.native.emberwild .ew-folio .ew-index {
+    width: 72vw;
+    height: 54vh;
+  }
+  .app.native.emberwild .ew-notices {
+    top: max(64px, 11vh);
+    width: 74vw;
+    gap: 3px;
+  }
+  .app.native.emberwild .ew-notices > :is(.ew-alert, .ew-failure, small) {
+    font-size: 12px;
+    padding-block: 5px;
+  }
+  .app.native.emberwild .ew-folio:has(.ew-notices > .ew-alert + .ew-failure)
+    .ew-index {
+    top: 55%;
+    height: 44vh;
+  }
+}
+
+@media (max-width: 800px) {
+  .app.native.emberwild .ew-compass .ew-shelf > button {
+    padding: 4px 0;
+  }
+  .app.native.emberwild .ew-compass > button[aria-pressed]:first-child {
+    padding-inline: 9px;
+  }
+  .app.native.emberwild .ew-compass .ew-shelf > select {
+    padding-inline: 3px;
+    max-width: 19vw;
+  }
+}

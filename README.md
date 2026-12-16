@@ -13,6 +13,12 @@
 
 > **Phase 1 · Ignite the Core** is in development. The Windows desktop is now on `main`. You can build the public preview from source and explore live signals and saved sessions. The licensed presentation stays private.
 
+## Presentation universes
+
+Choose **Presentation universe** beside the logo to switch between **Astral** and **Emberwild**. Both use the same live Sentinel session and Echo history. Astral retains Spatial and Flat. Emberwild places the readings in a woodland sanctuary with an amber Heart, engraved stones, a ruined archive, a river, a chronicle and an artificer's workshop. Use the artifact selector or click a stone, then open Details for precise readings. With motion enabled, drag in Sanctuary or Archive to look around an instrument. Release to return to the resting view. Press Escape to step back from inspection. Use the compass or Alt+1 through Alt+5 to travel. Click the water clock to unroll the signal register, or open Chronicle to scrub the ink trace. The amber seed in the Emberwild crest reopens the gallery.
+
+The Windows build steps are unchanged. Emberwild starts at Balanced with audio off. If it detects a software renderer, it opens Folio to conserve CPU and offers **Enable 3D this session**. Choose Eco for lower cost, Gaming for on-demand draws or Folio to release the 3D renderer. Workshop remembers lighting, simulated weather, season, resource limits and accessibility preferences. Diagnostics separates drawing costs from acquisition. Review [the architecture and asset register](docs/design/presentation-universes.md) and [verification limits](docs/evidence/emberwild.md) before treating a frame limit as an achievable rate. The [completion ledger](docs/roadmap/emberwild.md#completion-ledger) separates working features from checks still needed on the reference laptop. The walkthrough film includes scripted jumps and capture stalls. The separate six-second camera study uses fixed time steps. Neither measures live display smoothness.
+
 ## A tour of your machine
 
 **System Core** opens on a map of your hardware against drifting star clouds. Select a component to see its readings in the live inspector. Double-click a component to enter **Hardware Atlas**, or choose **Explore in Atlas** from the inspector. Isolate one disk’s traffic or see the individual logical processors behind the CPU average.
@@ -29,7 +35,7 @@
 
 ## Make the view yours
 
-Open **Startup settings** in the header. Mix either centerpiece with either layout.
+In Astral, open **Startup settings** in the header. In Emberwild, use the sliders below the lantern. Mix either Astral centerpiece with either layout.
 
 | Setting | Version 1 · Default | Version 2 |
 |---|---|---|

@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 95" width="330" height="95" role="img" aria-labelledby="ew-crest-name">
+  <title id="ew-crest-name">Astral Forge</title>
+  <defs>
+    <linearGradient id="ew-ore" x1="0" y1="0" x2=".18" y2="1">
+      <stop stop-color="#ffe6a2"/><stop offset=".15" stop-color="#fffad2"/>
+      <stop offset=".44" stop-color="#ffdf93"/><stop offset=".56" stop-color="#d89947"/>
+      <stop offset=".63" stop-color="#ffdf95"/><stop offset=".9" stop-color="#ffedb5"/>
+      <stop offset="1" stop-color="#ab682d"/>
+    </linearGradient>
+    <linearGradient id="ew-bronze" x1="0" y1=".04" x2=".8" y2=".84">
+      <stop stop-color="#583413"/><stop offset=".19" stop-color="#edc06a"/>
+      <stop offset=".34" stop-color="#fff4bc"/><stop offset=".56" stop-color="#ac6624"/>
+      <stop offset=".75" stop-color="#ffcb69"/><stop offset="1" stop-color="#724119"/>
+    </linearGradient>
+    <linearGradient id="ew-bark" x1=".32" y1=".02" x2=".52" y2=".98">
+      <stop stop-color="#99734a"/><stop offset=".19" stop-color="#4b3620"/>
+      <stop offset=".45" stop-color="#2f2318"/><stop offset=".78" stop-color="#775032"/>
+      <stop offset="1" stop-color="#160f0a"/>
+    </linearGradient>
+    <linearGradient id="ew-leaf-light" x1=".85" y1=".13" x2=".16" y2=".93">
+      <stop stop-color="#dfdb7e"/><stop offset=".4" stop-color="#828637"/>
+      <stop offset=".74" stop-color="#384322"/><stop offset="1" stop-color="#17291c"/>
+    </linearGradient>
+    <radialGradient id="ew-aura">
+      <stop stop-color="#fff4a0" stop-opacity=".78"/><stop offset=".38" stop-color="#ff9e10" stop-opacity=".55"/>
+      <stop offset=".72" stop-color="#fc6212" stop-opacity=".16"/><stop offset="1" stop-color="#e45808" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ew-resin" cx=".43" cy=".52" r=".56">
+      <stop stop-color="#ffffd2"/><stop offset=".2" stop-color="#ffe963"/>
+      <stop offset=".52" stop-color="#fca40d"/><stop offset=".8" stop-color="#c54b09"/>
+      <stop offset="1" stop-color="#681809"/>
+    </radialGradient>
+    <path id="ew-spark" d="M0-5 Q.28-.66 3.6 0 Q.35.47 0 5 Q-.4.6-3.6 0 Q-.4-.4 0-5Z"/>
+    <g id="ew-leaf">
+      <path d="M0 0C-1.1-6.4.9-11.7 5.5-15.5L5.9-13.8C7.1-16.2 10.9-17.1 13.8-20.6C13.1-15.7 16.5-10.5 11.5-6.6L13.4-6.8C10.6-1.8 4.9-.8 0 0Z" fill="url(#ew-leaf-light)" stroke="#172218" stroke-width="1.35"/>
+      <path d="M.7-.7Q9.4-5.1 13.2-19Q7.6-9.7.7-.7Z" fill="#260e04" opacity=".35"/>
+      <path d="M-1 1Q7.2-9.4 12.7-18.3M3.6-4.7Q7.3-6 9.7-5.8M6.5-8.8Q5.5-11.2 6.6-13.4" fill="none" stroke="#d6b767" stroke-width=".77"/>
+      <path d="M.3-5Q.5-10 4.9-14M7.5-15Q11-17 13-19" stroke="#ede292" fill="none" stroke-width=".68"/>
+    </g>
+    <g id="ew-shoot">
+      <path d="M0 0Q8-5 17-16" fill="none" stroke="#231e0d" stroke-width="1.6"/>
+      <use href="#ew-leaf" transform="translate(7 -6) rotate(-42) scale(.55)"/>
+      <use href="#ew-leaf" transform="translate(8 -7) rotate(67) scale(.57)"/>
+      <use href="#ew-leaf" transform="translate(12 -11) rotate(12) scale(.64)"/>
+    </g>
+    <!-- The initial A is cut through by the spur of the adjoining branch.
+         The smaller letters have their own wedge serifs and open counters. -->
+    <path id="ew-r" fill-rule="evenodd" d="M0 0H9.1C15.3-.1 17.1 3.6 16.7 7.2C16.4 10.6 14.2 12.2 11.1 13.2Q14.6 18.3 17.7 22.6Q19.2 24.8 21.6 25.3L21.7 26.1Q14.4 26.4 12.1 22.6L6.8 14.1H5.9V22.2Q5.9 24.7 8.8 25V26H.1V25Q2.5 24.7 2.5 22V4Q2.5 1.5 0 1ZM5.9 2.2V12.4C11.6 12.6 13.3 10.4 13.1 6.9Q12.9 1.5 5.9 2.2Z"/>
+    <g id="ew-name" fill-rule="evenodd">
+      <path d="M87.6 52.1C92 50.1 92.5 47.4 94.3 43.3L103.6 19.2L105.3 16.6C104.8 21 108.6 28.6 110.3 33.8L115.4 47.8Q116.5 50.8 119.9 51.6V52.6H107.1V51.5Q111.1 51.3 110.1 48.1L107.2 40Q103.1 39.2 98.2 41.2L95.9 47.9Q94.7 51 99.3 51.4V52.6H87.6ZM99.1 38.2Q102.6 36.8 106.5 37.7L102.9 26.8Z"/>
+      <path d="M88.1 45.3Q91.3 37.4 103.1 37.4Q111.6 37.2 116 33.6Q113.3 39.1 103.8 39.6Q94.5 39.6 88.1 45.3Z"/>
+      <path d="M131.1 26.3Q130.4 29.5 130.5 33H129.5C128.3 26.7 121.2 27 120.8 31.2C120.5 34.3 123.8 35.5 127.2 37.8C134.9 42.6 132.2 52.7 124.3 53Q120.1 53 117.5 51.1L117.9 44.6H119.1C119.4 52.1 127.9 53.3 128.5 47C128.7 43.8 125.4 42.1 121.6 39.3C114.9 34.6 117.9 26.2 124.6 26.2Q128.8 26.1 131.1 26.3Z"/>
+      <path d="M132.7 25.1Q134.6 26.8 137.3 26.6H147.4Q150 26.6 151.9 25.1L151.2 33.1H150.2Q149.2 28.7 145.8 28.7H144.1V48.1Q144.1 51.1 147.6 51.6V52.6H137.6V51.6Q140.5 51.2 140.5 48V28.7H138.6Q135 28.7 133.7 33.1H132.6Z"/>
+      <use href="#ew-r" x="152.5" y="26.6"/>
+      <path d="M170.4 52.6V51.5Q172.5 50.9 173.7 47.8L181.6 25.2H182.4L190.6 48.6Q191.6 51.1 193.5 51.5V52.6H184V51.5Q187.1 51.2 186.3 48.7L184.6 43.6H177.5L175.8 48.4Q175 50.8 178 51.5V52.6ZM178.2 41.4H184L181.2 32.7Z"/>
+      <path d="M192.4 26.6H202.6V27.6Q199.1 28 199.1 30.8V48.1Q199.1 50.7 201.8 50.7Q207 50.7 208.3 45.9H209.4L208.6 52.6H192.4V51.6Q195.4 51.2 195.4 48.6V30.7Q195.4 28 192.4 27.6Z"/>
+      <path d="M209.5 20.2Q215.6 21 220.7 20.2Q230.8 18.8 235 16.3Q232.6 22.1 232.7 28.6H231.5Q230.6 22.5 226.6 22.9L219.1 23.5V35.6Q227.4 35.7 229.3 31.5H230.4L229.1 42.2H227.9Q228.2 37.6 219.1 38.3V47.1Q219.1 51 223.5 51.4V52.6H210V51.6Q214.6 50.9 214.6 47.1V26.3Q214.6 22.5 209.5 21.3Z"/>
+      <path d="M242.8 25.9C256.8 25.3 256.4 52.6 243.1 53.2C228.9 53.7 229 26.2 242.8 25.9ZM242.3 27.9C233.5 28.6 235.9 52 243.7 51.2C252.2 50.4 250.2 27.3 242.3 27.9Z"/>
+      <use href="#ew-r" x="254.1" y="26.6"/>
+      <path d="M292.8 27.7L292.3 34.6H291.2C289.9 26.8 281.4 25.9 278.5 32C274.6 40.3 279.2 54.2 288.9 50V44.1Q288.9 41.4 285.3 41V39.8H295.3V41Q292.6 41.7 292.6 44.6V50.9C285 55.7 274.2 53.2 273.6 40.6C273.1 30.6 279.7 22.9 292.8 27.7Z"/>
+      <path d="M296.6 26.6H311.1L313.2 25.4L312.7 32.8H311.6Q310.4 28.6 306.7 28.6H303V38.5H306.7Q309.5 38.5 310.5 35.6H311.6L310.8 43.6H309.8Q309.1 40.8 306.2 40.8H303V48Q303 50.5 306.3 50.5Q312 50.5 313.9 45.2H315L313.8 52.6H296.6V51.6Q299.2 51.1 299.2 48.7V30.3Q299.2 28.1 296.6 27.6Z"/>
+    </g>
+  </defs>
+
+  <!-- Old growth divides at the seed and reunites along the crown. -->
+  <!-- The seed sits in a split in the bough. Follow both sides of the
+       split with grain rather than extending a lintel across the window. -->
+  <path d="M-7-5L46-4Q67 24 125 19C187 12 194 32 248 19Q281 9 308-4L332-5Q325 13 301 20Q321 21 330 11Q322 24 300 24L288 34Q227 39 187 31C132 28 126 35 103 34Q86 35 87 50Q94 61 121 58Q174 56 208 57L198 61Q258 55 306 58Q289 60 279 67Q261 74 218 70Q197 66 161 69Q126 72 97 66Q71 59 54 73Q19 81 -5 95Z"
+    fill="url(#ew-bark)" stroke="#1c180e" stroke-width="2"/>
+  <path d="M-5 9Q19 1 48 20Q77 33 111 25Q145 19 196 25M236 27Q301 19 314-4M188 63Q246 58 280 63M76 67Q108 61 138 66L168 64M74 59Q92 57 106 62"
+    stroke="#1e180e" fill="none" stroke-linecap="round" stroke-width="2"/>
+  <path d="M0 13Q18 4 39 18M56 25Q89 32 124 24M233 26Q277 22 292 10M303 16Q312 9 316-1M89 65Q114 65 126 68M141 67Q189 60 217 66Q251 71 269 67"
+    stroke="#ad8246" fill="none" stroke-width=".93"/>
+  <path d="M23-3Q27 8 49 11L45 15Q61 11 79 17L78 14Q96 21 115 13L145 14L134 19Q122 18 105 24Q79 22 66 26L66 23Q16 12 -2 29V-3ZM234 21Q276 13 285-2H314Q309 3 297 10L297 7Q277 26 234 21"
+    fill="url(#ew-leaf-light)"/>
+  <use href="#ew-shoot" transform="translate(277 16) rotate(69) scale(.68)"/>
+  <use href="#ew-shoot" transform="translate(122 14) rotate(-41) scale(.54)"/>
+  <use href="#ew-leaf" transform="translate(14 9) rotate(142) scale(.76)"/>
+  <use href="#ew-leaf" transform="translate(13 5) rotate(100) scale(.65)"/>
+  <path d="M-3 93C15 84 7 67 8 53C9 35 22 21 36 15C57 6 86 15 106 9C86 20 63 11 44 19C19 29 14 52 26 69Q18 68 18 57Q23 77 6 94L-3 97Z" fill="url(#ew-bark)" stroke="#110f09" stroke-width="2.5"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M0 92Q16 82 12 57Q10 34 32 20C54 5 80 19 101 11M7 89C24 70 3 47 36 21M17 44Q17 63 23 66" stroke="#291c11" stroke-width="2"/>
+    <path d="M2 89Q13 79 9.5 59M9.5 53C10 26 34 11 59 12M13 65Q11 49 17 36M16 54Q15 26 46 17M9 87Q20 76 16 62" stroke="#c69951" stroke-width="1.1"/>
+    <path d="M18 76C3 66 5 55 15 46Q31 32 26 19Q24 12 17 16C12 19 17 23 19 20M26 25Q25 7 42 5Q59 3 66 16C74 32 95 20 110 15C144 4 156 23 178 20C197 18 200 6 222 11C240 16 253 21 274 16Q295 11 316 27" stroke="#23190d" stroke-width="3"/>
+    <path d="M18 76C3 66 5 55 15 46Q31 32 26 19Q24 12 17 16C12 19 17 23 19 20M26 25Q25 7 42 5Q59 3 66 16C74 32 95 20 110 15C144 4 156 23 178 20C197 18 200 6 222 11C240 16 253 21 274 16Q295 11 316 27" stroke="url(#ew-bronze)" stroke-width="1.1"/>
+    <path d="M95 18Q119 6 141 15Q157 20 176 16M185 18Q203 8 212 14Q222 19 224 12M238 13Q252 22 268 14Q280 8 298 14M314 25Q324 31 318 41" stroke="#dbad5d" stroke-width=".75"/>
+  </g>
+  <use href="#ew-shoot" transform="translate(18 33) scale(-.72 .82) rotate(13)"/>
+  <use href="#ew-leaf" transform="translate(31 19) rotate(-45) scale(.78)"/>
+  <use href="#ew-shoot" transform="translate(58 13) rotate(24) scale(.73)"/>
+  <use href="#ew-leaf" transform="translate(76 20) rotate(-41) scale(.56)"/>
+  <use href="#ew-shoot" transform="translate(106 15) rotate(31) scale(.49)"/>
+  <use href="#ew-leaf" transform="translate(143 15) rotate(-33) scale(.52)"/>
+  <use href="#ew-leaf" transform="translate(184 19) rotate(-1) scale(.62)"/>
+  <use href="#ew-leaf" transform="translate(197 14) rotate(-83) scale(.57)"/>
+  <use href="#ew-shoot" transform="translate(246 17) rotate(17) scale(.54)"/>
+  <use href="#ew-leaf" transform="translate(287 16) rotate(23) scale(.61)"/>
+  <use href="#ew-leaf" transform="translate(308 21) rotate(67) scale(.69)"/>
+  <use href="#ew-leaf" transform="translate(314 26) rotate(96) scale(.54)"/>
+
+  <g fill="none">
+    <circle cx="45" cy="51" r="30.4" stroke="#17140d" stroke-width="5"/>
+    <circle cx="45" cy="51" r="31.5" stroke="url(#ew-bronze)" stroke-width="1.7" stroke-dasharray="55 3 24 10 67 7 22 10"/>
+    <circle cx="45" cy="51" r="28.4" stroke="#c69951" stroke-width="1.7" stroke-dasharray=".83 3.63"/>
+    <path d="M19 51Q19 31 42 22M53 25Q71 32 71 51Q71 66 56 74" stroke="#ffdf91" stroke-width=".82"/>
+  </g>
+  <ellipse cx="45" cy="51" rx="32" ry="41" fill="url(#ew-aura)"/>
+  <!-- The two branches of the split leaf form the cradle. -->
+  <path d="M3 95C20 66 34 90 50 67Q65 46 55 31C70 52 52 66 48 74C61 68 67 56 68 45Q69 33 61 28C79 32 80 57 63 70Q56 77 40 82C30 86 14 80 3 95Z" fill="url(#ew-bark)" stroke="#18120c" stroke-width="2"/>
+  <path d="M51 91C50 77 28 80 19 69Q8 56 23 35C19 55 25 65 39 70Q28 59 31 45Q33 34 44 25Q26 50 48 72C55 79 56 84 51 91Z" fill="url(#ew-bark)" stroke="#211408" stroke-width="2"/>
+  <path d="M8 88C26 74 52 92 70 56Q77 42 65 32M19 79Q35 83 44 76M23 39Q13 69 44 73Q31 65 32 49M50 88C51 74 10 80 18 50M57 32Q72 59 44 76" fill="none" stroke="url(#ew-bronze)" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M22 55Q25 68 38 72M47 75Q67 70 70 48" fill="none" stroke="#ffdb78" stroke-width="1.2"/>
+  <use href="#ew-shoot" transform="translate(24 78) scale(-.78 .8) rotate(9)"/>
+  <use href="#ew-leaf" transform="translate(35 80) rotate(190) scale(.76)"/>
+  <use href="#ew-shoot" transform="translate(58 72) rotate(83) scale(.81)"/>
+  <use href="#ew-leaf" transform="translate(48 82) rotate(124) scale(.85)"/>
+  <use href="#ew-leaf" transform="translate(70 56) rotate(68) scale(.64)"/>
+  <use href="#ew-shoot" transform="translate(69 39) rotate(9) scale(.7)"/>
+
+  <!-- A cut, translucent seed suspended between the tips of the two shoots. -->
+  <path d="M45 22C42 34 31 42 32 52Q33 64 45 75Q60 64 59 51C59 42 50 35 45 22Z" fill="url(#ew-resin)" stroke="#5e2b09" stroke-width="2.3"/>
+  <path d="M45 23L41 46L32 51L37 39ZM45 75L40 57L32 51L37 66ZM50 55L57 43L59 52L54 63L45 74Z" fill="#9f360a" opacity=".69"/>
+  <path d="M45 25L42 47L50 42L57 45ZM33 52L40 56L44 71ZM45 73L57 56L50 59Z" fill="#ffc541" opacity=".76"/>
+  <path d="M45 24L54 44L49 56L45 74L40 56L36 44ZM33 52L45 42L58 52L45 61Z" fill="none" stroke="#ffe385" stroke-width=".83"/>
+  <path d="M45 29Q46 49 34 51Q45 52 45 70Q46 53 56 51Q46 49 45 29Z" fill="#ffffce"/>
+  <path d="M29 51H61M45 14V28M45 75V85" stroke="#ffdf88" stroke-width=".8"/>
+  <path d="M45 11L49 19L45 26L41 19Z" fill="url(#ew-bronze)" stroke="#463014" stroke-width="1.3"/>
+  <path d="M45 15L47 19L45 22L43 19Z" fill="#e7f3ce"/>
+  <use href="#ew-spark" transform="translate(27 41) scale(.84)" fill="#fffbc0"/>
+  <use href="#ew-spark" transform="translate(62 58) scale(.75)" fill="#ffffbc"/>
+  <use href="#ew-spark" transform="translate(80 45) scale(.86)" fill="#ffeaa0"/>
+  <use href="#ew-spark" transform="translate(159 18) scale(.84)" fill="#fff6bc"/>
+  <use href="#ew-spark" transform="translate(260 18) scale(.73)" fill="#ffed9e"/>
+
+  <!-- Deep cut shadow, copper bevel and exposed gold. -->
+  <g stroke-linejoin="round">
+    <use href="#ew-name" transform="translate(.3 1.7)" stroke="#141207" stroke-width="4.9" fill="#141207" opacity=".8"/>
+    <use href="#ew-name" stroke="#25180d" stroke-width="4.25" fill="#25180d"/>
+    <use href="#ew-name" stroke="#92542a" stroke-width="1.65" fill="#92542a"/>
+    <use href="#ew-name" transform="translate(0 -.35)" stroke="#eed08b" stroke-width=".34" fill="url(#ew-ore)"/>
+  </g>
+  <g fill="none" stroke="#fffac7" stroke-linecap="round" stroke-width=".67" opacity=".94">
+    <path d="M104.5 22L113.5 47M120.2 32Q119.3 29 123.9 27.5M141.1 30V48M155.7 29V48M181.9 29.5L188.2 48M196.1 29V48M215.6 24V48M215 21.6Q224 22 232 19M240.2 27.9Q234.5 31 235 40M257.4 29V48M281.6 28Q275.2 30.6 276.2 41M300 29V48"/>
+  </g>
+  <path d="M80 59Q90 52 102 56Q123 61 148 57L187 56M225 56Q264 56 289 58Q309 60 321 51" stroke="#251d0f" stroke-width="2.5" fill="none"/>
+  <path d="M80 59Q90 52 102 56Q123 61 148 57L187 56M225 56Q264 56 289 58Q309 60 321 51" stroke="url(#ew-bronze)" stroke-width="1.05" fill="none"/>
+  <path d="M182 56Q199 55 206 53Q212 55 229 56Q213 57 206 59Q199 57 182 56Z" fill="url(#ew-bronze)" stroke="#331b0b" stroke-width="1"/>
+  <path d="M201 56L206 54L211 56L206 58Z" fill="#ffed9e"/>
+</svg>

@@ -1187,3 +1187,63 @@ test("invalid second run, truncation, trailers, tampering and abort reject the w
   abort.abort();
   await assert.rejects(pending, { name: "AbortError" });
 });
+
+test("River never races the overview's awaited telemetry page or samples a replay", async () => {
+  const session = new Session();
+  const original = globalThis.window;
+  const after = [];
+  let release;
+  globalThis.window = {
+    __TAURI_INTERNALS__: {
+      invoke: async (name, request) => {
+        assert.equal(name, "telemetry");
+        after.push(request.after);
+        const seq = request.after + 1;
+        return {
+          version: 1,
+          body: {
+            run: "r",
+            cursor: seq,
+            more: false,
+            mono_us: seq * 1e6,
+            lost: 0,
+            skipped: 0,
+            dropped: 0,
+            providers: [],
+            frames: [
+              { catalog: seq === 1 ? catalog() : null, batch: batch(seq) },
+            ],
+          },
+        };
+      },
+    },
+  };
+  const stop = session.watchOverview();
+  try {
+    for (const seq of [1, 2, 3]) {
+      if (seq === 2) release = session.start();
+      if (seq === 3) {
+        release();
+        release = undefined;
+      }
+      session.ingest({
+        ...snapshot(seq),
+        observation: { profile: "Graphics" },
+      });
+      assert.equal(session.pending, false);
+      await session.pull();
+      assert.equal(session.stream.request().after, seq);
+      assert.deepEqual(
+        after,
+        Array.from({ length: seq }, (_, i) => i),
+      );
+    }
+    session.book = new Book(false);
+    await session.pull();
+    assert.deepEqual(after, [0, 1, 2]);
+  } finally {
+    release?.();
+    stop();
+    globalThis.window = original;
+  }
+});

@@ -33,6 +33,9 @@ The owner-approved charter and safety requirements govern implementation. Domain
 | [Adaptive optimization](design/nexus.md) | Overdrive, profiles and AutoTune |
 | [AI intelligence](design/oracle.md) | Oracle and API accounting |
 | [Experience design](design/experience.md) | Visual and motion system |
+| [Presentation universes](design/presentation-universes.md) | Shared desktop lifecycle, Emberwild design and asset register |
+| [Emberwild delivery](roadmap/emberwild.md) | Workstreams, integration and acceptance |
+| [Emberwild evidence](evidence/emberwild.md) | Rendering limits, reproducible checks, observations and open gates |
 | [Brand identity](design/brand-identity.md) | Starforge geometry, variants and colors |
 | [First Ignition](design/first-ignition.md) | Standalone preview, production and integration |
 | [First Ignition evidence](evidence/first-ignition.md) | Visual review, render and performance measurements |

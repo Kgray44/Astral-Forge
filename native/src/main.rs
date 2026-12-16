@@ -100,6 +100,29 @@ fn smoke_result(values: std::collections::BTreeMap<String, u64>) -> Result<(), F
     .map_err(|_| Fault::Failed)
 }
 
+// Only the separate hosted capture journey can export the woodland canvas.
+// No arbitrary destinations, overwrites, host screenshots or production IPC.
+#[cfg(feature = "smoke")]
+#[tauri::command]
+fn smoke_woodland(frame: u8, jpeg: String) -> Result<(), Fault> {
+    use std::io::Write;
+    let folder = std::env::var_os("AF_EMBERWILD_REVIEW").ok_or(Fault::Denied)?;
+    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true")
+        || std::env::var("ASTRAL_RUNNER_KIND").as_deref() != Ok("github-hosted")
+        || frame > 3
+        || !(8_192..=4_194_304).contains(&jpeg.len())
+        || !jpeg.starts_with("/9j/")
+        || !jpeg
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    {
+        return Err(Fault::Invalid);
+    }
+    std::fs::File::create_new(std::path::PathBuf::from(folder).join(format!("scene-{frame}.b64")))
+        .and_then(|mut file| file.write_all(jpeg.as_bytes()))
+        .map_err(|_| Fault::Failed)
+}
+
 #[tauri::command]
 async fn etw_once(
     app: AppHandle,
@@ -192,6 +215,10 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
         let builder = builder
             .initialization_script(if std::env::var_os("AF_DIRECTORY_OUTPUT").is_some() {
                 include_str!("../../probe/directory_smoke.js")
+            } else if std::env::var_os("AF_EMBERWILD_OUTPUT").is_some() {
+                include_str!("../../probe/emberwild_hosted.js")
+            } else if std::env::var_os("AF_EMBERWILD_REVIEW").is_some() {
+                include_str!("../../probe/emberwild_native_review.js")
             } else if std::env::var_os("AF_COST_OUTPUT").is_some() {
                 include_str!("../../probe/hosted_cost.js")
             } else if scene {
@@ -231,11 +258,15 @@ fn show(app: &AppHandle) -> tauri::Result<()> {
                 event,
                 tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
             ) {
-                let hidden = matches!(event, tauri::WindowEvent::Focused(false))
-                    || view.is_minimized().unwrap_or(true)
-                    || !view.is_visible().unwrap_or(false);
+                let hidden =
+                    view.is_minimized().unwrap_or(true) || !view.is_visible().unwrap_or(false);
                 let _ = view.eval(if hidden {
                     "window.dispatchEvent(new Event('forge-suspend'))"
+                } else if matches!(event, tauri::WindowEvent::Focused(false))
+                    || (matches!(event, tauri::WindowEvent::Resized(_))
+                        && !view.is_focused().unwrap_or(false))
+                {
+                    "window.dispatchEvent(new Event('forge-blur'))"
                 } else {
                     "window.dispatchEvent(new Event('forge-restore'))"
                 });
@@ -257,12 +288,57 @@ fn reopen(app: &AppHandle, diagnostics: bool) {
         }
     });
 }
+// A hosted disk supervisor must never inherit another journey's driver or
+// shutdown path. Check presence before creating Tauri, a store or a session.
+#[cfg(any(feature = "smoke", test))]
+fn ambiguous_driver(present: impl Fn(&str) -> bool) -> bool {
+    let disk = present("AF_HOSTED_SCENE") || present("AF_HOSTED_RESTART");
+    (disk && present("AF_SMOKE_MEMORY"))
+        || [
+            "AF_DIRECTORY_OUTPUT",
+            "AF_COST_OUTPUT",
+            "AF_EMBERWILD_OUTPUT",
+            "AF_EMBERWILD_REVIEW",
+            "AF_HOSTED_SCENE",
+            "AF_HOSTED_RESTART",
+        ]
+        .iter()
+        .filter(|name| present(name))
+        .nth(1)
+        .is_some()
+}
+
+#[test]
+fn hosted_disk_never_combines_with_another_driver() {
+    for disk in ["AF_HOSTED_SCENE", "AF_HOSTED_RESTART"] {
+        assert!(!ambiguous_driver(|name| name == disk));
+        for other in [
+            "AF_DIRECTORY_OUTPUT",
+            "AF_COST_OUTPUT",
+            "AF_EMBERWILD_OUTPUT",
+            "AF_EMBERWILD_REVIEW",
+            "AF_SMOKE_MEMORY",
+        ] {
+            assert!(ambiguous_driver(|name| name == disk || name == other));
+        }
+    }
+    assert!(ambiguous_driver(|name| name.starts_with("AF_HOSTED_")));
+    let review = ["AF_EMBERWILD_REVIEW", "AF_SMOKE_MEMORY"];
+    assert!(!ambiguous_driver(|name| review.contains(&name)));
+    assert!(!ambiguous_driver(|_| false));
+}
+
 fn main() {
     // No Tauri, plugins, database or background collector in either child.
     if let Some(code) =
         astral_etw::diagnostic::worker_exit(&std::env::args().skip(1).collect::<Vec<_>>())
     {
         std::process::exit(i32::from(code));
+    }
+    #[cfg(feature = "smoke")]
+    if ambiguous_driver(|name| std::env::var_os(name).is_some()) {
+        eprintln!("Conflicting smoke drivers");
+        std::process::exit(2);
     }
     let builder = tauri::Builder::default().manage(Directory::default());
     #[cfg(feature = "smoke")]
@@ -280,7 +356,8 @@ fn main() {
         explorer_catalog,
         explorer_live,
         smoke_directory,
-        smoke_result
+        smoke_result,
+        smoke_woodland
     ]);
     #[cfg(not(feature = "smoke"))]
     let builder = builder.invoke_handler(tauri::generate_handler![

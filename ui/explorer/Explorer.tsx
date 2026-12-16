@@ -1,4 +1,5 @@
 import {
+  type ComponentType,
   memo,
   useEffect,
   useMemo,
@@ -58,7 +59,15 @@ const icons = [
   Workflow,
   SlidersHorizontal,
 ];
+export type ExplorerNavigation = {
+  sections: readonly string[];
+  active: number;
+  laneCount: number;
+  available: number;
+  open: (index: number) => void;
+};
 type Props = {
+  navigation?: ComponentType<ExplorerNavigation>;
   session: Session;
   visible: boolean;
   animate: boolean;
@@ -67,6 +76,7 @@ type Props = {
   powerLane?: string;
 };
 export const Explorer = memo(function Explorer({
+  navigation: Navigation,
   session,
   visible,
   animate,
@@ -182,28 +192,42 @@ export const Explorer = memo(function Explorer({
     setRefresh(d.refresh);
     say("");
   }
+  const available = book.live ? tabs.length : tabs.indexOf("Overhead");
   return (
     <div className="explorer">
-      <div className="workspace" role="group" aria-label="Telemetry explorer">
-        {tabs.map((title, i) => {
-          const Icon = icons[i];
-          return (
-            <button
-              key={title}
-              aria-pressed={tab === i}
-              disabled={!book.live && i >= 5}
-              onClick={() => {
-                go(i);
-                say("");
-              }}
-            >
-              <Icon />
-              {title}
-              {i === 1 && <small>{keys.length}</small>}
-            </button>
-          );
-        })}
-      </div>
+      {Navigation ? (
+        <Navigation
+          sections={tabs}
+          active={tab}
+          laneCount={keys.length}
+          available={available}
+          open={(index) => {
+            go(index);
+            say("");
+          }}
+        />
+      ) : (
+        <div className="workspace" role="group" aria-label="Telemetry explorer">
+          {tabs.map((title, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={title}
+                aria-pressed={tab === i}
+                disabled={i >= available}
+                onClick={() => {
+                  go(i);
+                  say("");
+                }}
+              >
+                <Icon />
+                {title}
+                {i === 1 && <small>{keys.length}</small>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!book.live && (
         <div className="replaying">
           <span>

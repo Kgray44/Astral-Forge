@@ -3,6 +3,17 @@
   "baselineVersion": "1.0",
   "asOf": "2026-12-16",
   "implementationStarted": true,
+  "presentationUniverses": {
+    "package": "U0, E0–E8",
+    "status": "IN_PROGRESS",
+    "scope": "Native desktop gallery, Astral and Emberwild, shared Sentinel and Echo, procedural woodland, Folio and Workshop",
+    "plan": "docs/roadmap/emberwild.md",
+    "design": "docs/design/presentation-universes.md",
+    "evidence": "docs/evidence/emberwild.md",
+    "integration": "PR #36 retains the shared feed, disk restart and scoped Faults diagnostic. See the completion ledger for verification, source integration and owner review. Accelerated performance is pending.",
+    "ownerVisualReview": "PENDING",
+    "physicalPerformance": "EXTERNAL_BLOCKED"
+  },
   "sentinelContract": {
     "package": "T0",
     "version": 1,

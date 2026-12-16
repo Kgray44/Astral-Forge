@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { keyOf } from "./explorer/model.ts";
 import { graphicsView } from "./graphics.ts";
+import { graphicsQuery, retainedWindow } from "./graphicsHistory.ts";
 
 const summary = "graphics.engines.summary", power = "graphics.pnp",
   raw = "graphics.engines", dxgi = "graphics.dxgi";
@@ -87,6 +88,56 @@ test("A UI refresh never renews a stale reading or stitches over gaps", () => {
   stream.providers[0].status = "Active";
   stream.run = "run-2";
   assert.deepEqual(view().gauges,{});
+});
+test("A committed Graphics cursor survives suspension and partial coverage, but never follows a replacement", () => {
+  const {discrete, view, stream} = fixture();
+  const {run} = stream;
+  const series = discrete.load;
+  series.latest.raw = {stamp:{run, boot:"first"}};
+  series.raw = {provider_version:"v1", descriptor:{id:series.id, unit:series.unit}};
+  const lane = view().archive.gpu;
+  const {key} = graphicsQuery(lane,run);
+  const target = {id:"gpu",start:100,end:200,run,key};
+  const saved = {
+    ...target, index:0,
+    data:{points:[{utc:110,seq:1,run,gap:true},{utc:160,seq:2,run,gap:false}],
+      damaged:0,truncated:false},
+  };
+  assert.equal(retainedWindow(undefined,target),undefined);
+  assert.equal(retainedWindow(saved,target),saved);
+  const suspended = {...target,key:undefined};
+  assert.equal(retainedWindow(saved,suspended),saved);
+  assert.equal(retainedWindow(saved,{...suspended,run:""}),undefined);
+  assert.equal(retainedWindow(saved,{...suspended,run:"another"}),undefined);
+  assert.equal(retainedWindow(saved,{...suspended,run:undefined}),undefined);
+  assert.equal(retainedWindow(saved,{...suspended,id:"igpu"}),undefined);
+  assert.equal(retainedWindow(saved,{...suspended,start:99}),undefined);
+  assert.equal(retainedWindow(saved,{...suspended,end:201}),undefined);
+  discrete.complete.latest.number = 0;
+  series.latest.number = 47;
+  const partial = graphicsQuery(view().archive.gpu,run);
+  assert.equal(partial.key,key);
+  assert.equal(retainedWindow(saved,{...target,key:partial.key}).index,0);
+  for (const replacement of [
+    {...lane,divisor:1000},
+    {...lane,series:{...series,canonical:"changed"}},
+    {...lane,series:{...series,raw:{...series.raw,provider_version:"v2"}}},
+    {...lane,series:{...series,raw:{...series.raw,descriptor:{unit:"W"}}}},
+    {...lane,metric:{...lane.metric,name:"Different engine"}},
+    {...lane,metric:{...lane.metric,device:"luid.29"}},
+    {...lane,metric:{...lane.metric,source:"Other provider"}},
+    {...lane,metric:{...lane.metric,unit:"W"}},
+    {...lane,metric:{...lane.metric,quality:"Estimated"}},
+  ]) {
+    const next = graphicsQuery(replacement,run);
+    assert.equal(retainedWindow(saved,{...target,key:next.key}),undefined);
+  }
+  series.latest.raw.stamp.boot = "second";
+  const nextBoot = graphicsQuery(lane,run);
+  assert.equal(retainedWindow(saved,{...target,key:nextBoot.key}),undefined);
+  const core = {...saved,key:undefined,run:undefined};
+  assert.equal(retainedWindow(core,{...suspended,run:undefined}),core);
+  assert.equal(retainedWindow(core,target),undefined);
 });
 test("DXCore adapter residency, isolated KMT temperature and expiry", () => {
   const {view,add} = fixture(), device = "luid.17";
