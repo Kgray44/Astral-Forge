@@ -127,6 +127,29 @@ def observe(p, page):
                 ack_ms=spacing([t for _, t in pairs]), saved_delta=after[-1] - before[-1])
 
 
+def close_view(p, hwnd):
+    import win32con
+    import win32job
+
+    require(win32gui.IsWindow(hwnd) and win32gui.GetWindowText(hwnd) == "Astral Forge"
+            and win32process.GetWindowThreadProcessId(hwnd)[1] == p.pid,
+            "lost desktop before close")
+    win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+    deadline = time.monotonic() + 12
+    clean = 0
+    while p.poll() is None and time.monotonic() < deadline:
+        info = win32job.QueryInformationJobObject(
+            p.controller_job, win32job.JobObjectBasicAccountingInformation)
+        if not win32gui.IsWindow(hwnd) and info["ActiveProcesses"] == 1 and not p.children():
+            clean += 1
+            if clean == 2:
+                return
+        else:
+            clean = 0
+        time.sleep(0.15)
+    raise RuntimeError("owned WebView did not drain")
+
+
 def run():
     require(capacity(), "insufficient hosted capacity")
     folder = Path("native/target/debug")
@@ -146,8 +169,13 @@ def run():
             identity = listener(p, port)
             page = connect(play, port)
             require(listener(p, port) == identity, "listener changed")
-            report = observe(p, page)
-            require(p.poll() is None and listener(p, port) == identity, "lost ownership")
+            try:
+                report = observe(p, page)
+                require(p.poll() is None and listener(p, port) == identity, "lost ownership")
+            except BaseException as exc:
+                failures.append(exc)
+            hwnd, _ = owners(p, page)
+            close_view(p, hwnd)
         except BaseException as exc:
             failures.append(exc)
         try:

@@ -47,8 +47,16 @@ def describe(events, renderer, gpu):
         phase = e["ph"] if e["ph"] in ("X", "B", "E", "I", "i") else "?"
         shapes[(who, step, phase, DISPLAY in d, isinstance(d.get(MEMBERS), list),
                 len(e["args"]), tuple(sorted((k if k in (DISPLAY, MEMBERS, SURFACE, "step")
-                    else "indexed" if k.startswith(MEMBERS + "[") else "other",
+                    else k if re.fullmatch(r"[a-z_]{1,64}", k) else "other",
                     type(v).__name__) for k, v in d.items())))] += 1
+    field_counts = Counter()
+    for _, d, step in pipeline(events):
+        if step == AGGREGATE:
+            for field, values in d.items():
+                if type(values) is list:
+                    field_counts[(len(field), len(values), field.startswith("aggregated"),
+                                  field.endswith("ids"), all(type(v) is int for v in values))] += 1
+    print("Aggregate key lengths, list sizes, prefix, suffix, numeric", dict(field_counts))
     ends = Counter((e["ph"] if e.get("ph") in ("f", "s", "t", "X") else "?",
                     "gpu" if e.get("pid") == gpu else "other",
                     "id" in e, "id2" in e, MEMBERS in e.get("args", {}).get(PIPE, {}))
