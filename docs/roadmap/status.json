@@ -41,7 +41,8 @@
     "temporaryDiagnostic": "docs/evidence/etw-uac-t5.md",
     "integration": "T10 supports one-shot Windows approval and a separately enrolled service. T4 retains PresentMon. Integrated T8 qualification pending.",
     "functionalObservations": "Eight of nine profiles. The full Faults attempt on December 16 exceeded 131072 callbacks and dropped 2018 selected events. The narrower check observed 190 page faults without reported loss, but the final shell inventory failed. Cleanup was independently confirmed.",
-    "faultsScope": "The 03cf8c35 diagnostic excludes virtual allocation and free events. The worker reported Observed, the wrapper exited 1 and full-profile qualification remains open."
+    "faultsScope": "The narrow 03cf8c35 check omitted allocation and free events. The new full diagnostic at 64603ae1 requires both to be enabled throughout the measured interval. The laptop build stopped before a trial.",
+    "inventory": "Two independent read-only processes agreed on all 36 visible sessions on the laptop. An attended full run still needs matching inventories through cleanup."
   },
   "sentinelProfiling": {
     "package": "T6",
@@ -92,7 +93,8 @@
       "desktopIntegration": "The desktop includes the Spatial materials from #35. The public Windows and licensed laptop checks both matched a live Available memory reading after a full app restart. Independent review verified both closed laptop databases. Interrupted attempts remain excluded.",
       "hostedComparison": "The public #53 Windows build recovered in three assisted restores. The 18-window comparison used in-memory history. Laptop restoration, energy and matched hardware costs remain open.",
       "suspension": "On the licensed 1b5154c laptop build, the scene suspended while minimized and three consecutive Core samples began inside the four-second hold. The browser still reported a visible document. The separate physical restore attempts remain excluded.",
-      "homeCalibration": "EXTERNAL_BLOCKED"
+      "homeCalibration": "EXTERNAL_BLOCKED",
+      "keyboard": "The hosted public interface passed keyboard navigation and focus checks with reduced motion in standard and forced colors. Physical accessibility review remains open."
     },
     {
       "id": 2,
