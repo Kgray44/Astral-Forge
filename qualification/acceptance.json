@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-16",
-  "main": "054628315df85dc8f82db9ce321e745f7529afdf",
-  "scope": "GitHub disposition through #53. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 and the separate draft #36 are outside the tested product. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
+  "main": "c19d6c6f7de1d471b7b70987bdc2a33ebfa14a89",
+  "scope": "GitHub disposition through #55. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 and the separate draft #36 are outside the tested product. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
   "states": [
     "implemented",
     "contract_verified",
@@ -256,7 +256,7 @@
       "conflict": null
     }
   ],
-  "checkedUtc": "2026-12-16T07:44:36Z",
+  "checkedUtc": "2026-12-16T08:48:12Z",
   "followups": [
     {
       "stream": "T5",
@@ -673,6 +673,28 @@
       "revision": "4e940a81ced98e53baf18efa7acc3b43e078c26d",
       "base": "main",
       "merge": "054628315df85dc8f82db9ce321e745f7529afdf",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 54,
+      "stream": "Phase 1",
+      "scope": "Matched public renderer windows, public cost replay and npm declarations. Three submissions per three-second minimized window. Two initial attempts excluded.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "484112aaa74c787ea7f210b68f58e909d3addd22",
+      "base": "main",
+      "merge": "5a73245925003594ed49c5673a20097393a61cee",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 55,
+      "stream": "Phase 1",
+      "scope": "Static suspended Core timestamp and live freshness. One submission per three-second minimized window in a separate hosted run. No causal or hardware budget claim.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "40834f4094e7a3327d1ebb63ab05c509a8ef67f3",
+      "base": "main",
+      "merge": "c19d6c6f7de1d471b7b70987bdc2a33ebfa14a89",
       "state": "merged",
       "conflict": null
     }

@@ -68,6 +68,16 @@ At each minimized acknowledgment, the document reported visible, the app had rem
 
 Two earlier attempts remain excluded. The [first reader](https://github.com/Kgray44/Astral-Forge/actions/runs/49746160506/job/153246190980) stopped on a missing pipeline payload. The [next attempt](https://github.com/Kgray44/Astral-Forge/actions/runs/49747239251/job/153249729330) lost scene verification in the first cycle and could not confirm shutdown. The revised reader checks flow records separately and closes the trace stream on observation errors.
 
+### Chart freshness while suspended
+
+[The updated desktop](https://github.com/Kgray44/Astral-Forge/pull/55) shows the Core batch time in UTC while the application view is suspended. A changing relative age would otherwise update the same label every second. The polling interval, stale-data checks and collector stayed unchanged.
+
+A [separate hosted run](https://github.com/Kgray44/Astral-Forge/actions/runs/49751311696/job/153263166954) used the same measurement controller, WebView version, viewport and compact policy. In each of three cycles it counted 192 submissions while visible, **one while minimized** and 192 after restore, over three seconds per state. All three restores used an accepted foreground request. The document reported visible at each minimized acknowledgment. Core sampling advanced, the job emptied after normal exit and the closed database passed integrity checks. One submission gives no spacing estimate. Its cause remains unknown.
+
+The initial 20-second comparison linked all 1,280 selected submissions to compositor acknowledgments. Submission spacing had median 15.626 ms, p95 24.727 ms and maximum 26.621 ms. Acknowledgment spacing had median 15.518 ms, p95 19.786 ms and maximum 25.650 ms.
+
+The [test merge](https://github.com/Kgray44/Astral-Forge/actions/runs/49751311606/job/153263166412) and [main](https://github.com/Kgray44/Astral-Forge/actions/runs/49753935423/job/153271918797) had identical source trees. Their in-memory comparisons recorded markedly different Spatial CPU means of 8.046% and 3.165% (sample SD 5.038 and 0.457 percentage points). Minimized means were 0.824% and 0.716% (SD 0.418 and 0.284). Each mean covers three six-second observations with emulated motion. These separate hosts cannot isolate the effect of the change on CPU, energy or laptop performance. Both general jobs held their disk-backed Dashboard checks for lack of capacity.
+
 ### Dependency review
 
 At [d93ed4af](https://github.com/Kgray44/Astral-Forge/tree/d93ed4afc756e903cfc3be0f906e203d6f84af70), all 431 external Cargo identities across eleven lockfiles, 76 npm identities and five direct Python pins matched the [reviewed source inventory](../../qualification/licenses.json). The other four entries cover Python transitives. Cargo checksums and npm integrity values were compared. Python pins have no artifact hashes. The dependency manifests, locks and public artwork matched the [licensed desktop inputs](https://github.com/Kgray44/Astral-Forge/tree/1b5154c4f28e38e5e9e29dd7e706498eedcef09a). Changes to native code require a fresh package comparison before shipping. Through [the #53 merge](https://github.com/Kgray44/Astral-Forge/tree/054628315df85dc8f82db9ce321e745f7529afdf), the dependency locks, manifests, inventory and artwork stayed unchanged. All 76 npm license expressions matched the lockfile. No installer or vendor binary is cleared for public distribution here.
@@ -76,7 +86,7 @@ At [d93ed4af](https://github.com/Kgray44/Astral-Forge/tree/d93ed4afc756e903cfc3b
 
 The [matched measurements](../operations/qualification-t10.md#matched-performance-measurements) need an identified temperature source, a defensible age bound for each critical reading and enough thermal margin for the observed response time. A shared publisher tick cannot establish when each field changed. The [battery comparison](qualification-t8-sessions.md) still needs matched discharge intervals and an independent calibrated reference. The [GPU sleep study](gpu-d3-safety-t3.md) needs a safety source that can monitor the correct adapter without waking it. Prior D0 samples only describe the states observed at those checks.
 
-The [acceptance matrix](../../qualification/acceptance.json) identifies each PR and the scope of its evidence through #53. The [governance proposal](https://github.com/Kgray44/Astral-Forge/pull/4) awaits owner review. The separate [Emberwild draft](https://github.com/Kgray44/Astral-Forge/pull/36) is outside this build.
+The [acceptance matrix](../../qualification/acceptance.json) identifies each PR and the scope of its evidence through #55. The [governance proposal](https://github.com/Kgray44/Astral-Forge/pull/4) awaits owner review. The separate [Emberwild draft](https://github.com/Kgray44/Astral-Forge/pull/36) is outside this build.
 
 ## What survived a restart · 2026-12-15
 
