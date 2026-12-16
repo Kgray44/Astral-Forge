@@ -281,6 +281,83 @@ def verify_ring_lighting(browser, index):
             print("Stable ring pixels across six pointer frames", center, scale, flush=True)
 
 
+def verify_keyboard(browser, index):
+    """Exercise production navigation without calling click() or setting focus."""
+    for width, height, scale, colors in [
+        (1440, 900, 1, "none"),
+        (1028, 780, 1.5, "active"),
+    ]:
+        ctx = browser.new_context(
+            offline=True, viewport={"width": width, "height": height},
+            device_scale_factor=scale, forced_colors=colors, reduced_motion="reduce",
+        )
+        try:
+            page = ctx.new_page()
+            page.set_default_timeout(5000)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script(transport)
+            page.goto(index)
+            page.wait_for_selector('.native[data-universe="astral"][data-render="suspended"]')
+            page.wait_for_function("window.seq > 0")
+            assert page.evaluate("devicePixelRatio") == scale
+            assert page.evaluate('matchMedia("(prefers-reduced-motion: reduce)").matches')
+            assert page.evaluate('matchMedia("(forced-colors: active)").matches') == (colors == "active")
+
+            def button(name):
+                return page.get_by_role("button", name=name, exact=True)
+
+            def focused(control):
+                assert control.evaluate("""el => {
+                    const box = el.getBoundingClientRect();
+                    const css = getComputedStyle(el);
+                    return el === document.activeElement && el.matches(':focus-visible') &&
+                        css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) >= 1 &&
+                        box.width > 0 && box.height > 0 &&
+                        box.left >= 0 && box.top >= 0 &&
+                        box.right <= innerWidth && box.bottom <= innerHeight &&
+                        el.contains(document.elementFromPoint(
+                            box.left + box.width / 2, box.top + box.height / 2));
+                }"""), control
+
+            gallery = button("Presentation universe")
+            page.keyboard.press("Tab")
+            focused(gallery)
+            page.keyboard.press("Enter")
+            dialog = page.get_by_role("dialog", name="Choose a universe")
+            dialog.wait_for()
+            focused(button("Close gallery"))
+            for key in ("Tab", "Tab", "Shift+Tab"):
+                page.keyboard.press(key)
+                assert dialog.evaluate("el => el.contains(document.activeElement)")
+            page.keyboard.press("Escape")
+            dialog.wait_for(state="hidden")
+            focused(gallery)
+
+            nav = page.get_by_role("navigation", name="Observatory")
+            for name, heading, key in (
+                ("System Core", "System Core", "Enter"),
+                ("Hardware Atlas", "Hardware Atlas", "Space"),
+                ("Signals", "Telemetry Explorer", "Enter"),
+                ("History", "History", "Space"),
+            ):
+                page.keyboard.press("Tab")
+                target = nav.get_by_role("button", name=name, exact=True)
+                focused(target)
+                page.keyboard.press(key)
+                page.locator(".tools").get_by_role("heading", name=heading, exact=True, level=1).wait_for()
+                focused(target)
+                assert target.get_attribute("aria-pressed") == "true"
+                assert nav.locator('[aria-pressed="true"]').count() == 1
+                assert page.locator(".native").get_attribute("data-render") == "suspended"
+            page.keyboard.press("Shift+Tab")
+            focused(nav.get_by_role("button", name="Signals", exact=True))
+            assert not errors, errors
+            print("Keyboard journey passed", width, height, scale, colors, flush=True)
+        finally:
+            ctx.close()
+
+
 def run(args):
     out = Path("output/playwright") / ("t9-" + str(time.time_ns()))
     out.mkdir(parents=True)
@@ -298,6 +375,7 @@ def run(args):
             args=["--disk-cache-size=8388608"],
         )
         if args.hosted:
+            verify_keyboard(browser, Path("dist/native/index.html").resolve().as_uri())
             verify_graphics_history(browser, Path("dist/native/index.html").resolve().as_uri())
             verify_ring_lighting(browser, Path("dist/native/index.html").resolve().as_uri())
         viewport = {"width": 1440, "height": 900}

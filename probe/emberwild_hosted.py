@@ -12,6 +12,7 @@ import win32con
 import win32gui
 import win32process
 
+from emberwild_titles import fields as parse_fields, read_title, renderer
 from hosted_cost import suspend, window_title
 from machine_lease import qualification_lease
 from native_check import environment, enrolled_process, finish, observe_cost
@@ -48,8 +49,8 @@ def run():
         if app.poll() is not None or time.monotonic() - started > 210:
             raise InterruptedError("Hosted time limit or desktop stopped")
 
-    def stage(label, alternate=None):
-        expected = "AF test " + label
+    def stage(label, count, alternate=None):
+        expected = [(label, count)] if alternate is None else [(label, count), alternate]
         deadline = time.monotonic() + 48
         while time.monotonic() < deadline:
             check()
@@ -57,18 +58,23 @@ def run():
 
             def visit(hwnd, _):
                 if win32process.GetWindowThreadProcessId(hwnd)[1] == app.pid:
-                    title = win32gui.GetWindowText(hwnd)
+                    title = read_title(hwnd)
                     if title.startswith("AF test "):
                         hits.append((hwnd, title))
 
             win32gui.EnumWindows(visit, None)
+            if any(title.startswith("AF test failed EW ") for _, title in hits):
+                raise RuntimeError(f"Hosted smoke failed while awaiting {label}")
+            if len(hits) > 1:
+                raise RuntimeError("Ambiguous hosted smoke window")
             for hwnd, title in hits:
-                if title.startswith("AF test failed EW "):
-                    raise RuntimeError(title)
-                if alternate and title.startswith("AF test " + alternate + " "):
-                    return hwnd, title, title[len("AF test " + alternate) :].split()
-                if title == expected or title.startswith(expected + " "):
-                    return hwnd, title, title[len(expected) :].split()
+                for request, length in expected:
+                    values = parse_fields(title, request, length)
+                    if values is not None:
+                        if (win32process.GetWindowThreadProcessId(hwnd)[1] != app.pid
+                                or read_title(hwnd) != title):
+                            raise RuntimeError(f"Hosted window changed during {request}")
+                        return hwnd, title, values
             time.sleep(0.05)
         raise RuntimeError("Unconfirmed stage " + label)
 
@@ -91,12 +97,12 @@ def run():
         print("Hosted Emberwild", json.dumps(row, allow_nan=False), flush=True)
 
     try:
-        hwnd, title, fields = stage("EW policy", "EW automatic")
+        hwnd, title, fields = stage("EW policy", 2, ("EW automatic", 1))
         if title.startswith("AF test EW automatic "):
             row = sample("automatic Folio", hwnd, title)
             row.update(arm=-1, setup_ms=int(fields[0]), software_detected=True)
             receipt(row)
-            _, _, fields = stage("EW policy")
+            _, _, fields = stage("EW policy", 2)
         policy, entry = fields
         assert policy in ("emulated", "native")
         print("Hosted motion policy and entry ms", policy, int(entry), flush=True)
@@ -109,18 +115,17 @@ def run():
         ):
             for profile in sequence:
                 arm += 1
-                hwnd, title, (kind, setup) = stage(f"EW {arm} {profile}")
-                expected = "static" if profile == "Gaming" else "running"
-                assert kind in (expected, "folio")
+                hwnd, title, values = stage(f"EW {arm} {profile}", 2)
+                kind, setup = renderer(values, profile)
                 # Keep on-demand Gaming separate from a failed 3D context.
                 row = sample(profile if kind != "folio" else kind, hwnd, title)
-                _, _, fields = stage(f"EW draw {arm}")
+                _, _, fields = stage(f"EW draw {arm}", 8)
                 draws, p95, acquisition, software, unavailable, checks, age_max, transit_max = fields
                 assert 0 < int(checks) <= 25
                 assert 0 <= int(age_max) <= 999999 and 0 <= int(transit_max) <= 999999
                 interruptions += int(unavailable)
                 if int(unavailable):
-                    _, _, (state, offset, age, transit, spacing) = stage(f"EW miss {arm}")
+                    _, _, (state, offset, age, transit, spacing) = stage(f"EW miss {arm}", 5)
                     assert state in (
                         "Stale", "Disconnected", "Waiting", "Paused",
                         "Dormant", "Incompatible", "Unknown",
@@ -150,24 +155,24 @@ def run():
                 )
                 receipt(row)
                 if arm == 2:
-                    main, _, _ = stage("9 minimized")
+                    main, _, _ = stage("9 minimized", 0)
                     title, elapsed = suspend(app, main, 9)
                     row = sample("minimized", main, title, minimized=True)
                     row.update(suspension_ms=1000 * elapsed, prior_renderer=kind)
                     receipt(row)
                     win32gui.ShowWindow(main, win32con.SW_RESTORE)
-            _, _, (leave, back) = stage(f"EW switch {arm}")
+            _, _, (leave, back) = stage(f"EW switch {arm}", 2)
             print(
                 "Hosted switch ms to Astral and back", int(leave), int(back), flush=True
             )
-        _, _, fields = stage("EW series")
+        _, _, fields = stage("EW series", 10)
         proof_keys = (
             "compared", "marked", "initial", "new_generation", "irregular_interval",
             "clock_discontinuity", "no_predecessor", "unknown", "unavailable", "max_interval_ms",
         )
         proof = dict(zip(proof_keys, map(int, fields), strict=True))
         print("Hosted Core cross-check", json.dumps(proof), flush=True)
-        _, _, fields = stage("EW counts")
+        _, _, fields = stage("EW counts", 5)
         saved, dropped, faults, points, gaps = map(int, fields)
         print(
             "Hosted Echo saved dropped faults, contiguous Core records, gap markers",
