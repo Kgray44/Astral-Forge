@@ -40,8 +40,8 @@
     "permissions": "docs/evidence/etw-access-t5.md",
     "temporaryDiagnostic": "docs/evidence/etw-uac-t5.md",
     "integration": "T10 supports one-shot Windows approval and a separately enrolled service. T4 retains PresentMon. Integrated T8 qualification pending.",
-    "functionalObservations": "Eight of nine profiles. On 2026-12-16 the full Faults attempt at d93ed4af was incomplete with 177987 callbacks and 2018 recorder drops. Cleanup independently confirmed.",
-    "faultsScope": "The aggregate page fault diagnostic excludes virtual allocation and free. Its hardware check and the separate full-profile qualification remain open."
+    "functionalObservations": "Eight of nine profiles. The full Faults attempt on December 16 exceeded 131072 callbacks and dropped 2018 selected events. The narrower check observed 190 page faults without reported loss, but the final shell inventory failed. Cleanup was independently confirmed.",
+    "faultsScope": "The 03cf8c35 diagnostic excludes virtual allocation and free events. The worker reported Observed, the wrapper exited 1 and full-profile qualification remains open."
   },
   "sentinelProfiling": {
     "package": "T6",

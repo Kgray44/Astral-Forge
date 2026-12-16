@@ -1,7 +1,7 @@
 {
   "asOf": "2026-12-16",
-  "main": "29b9c74ce3980c73181be6029c50dfbba0e5b492",
-  "scope": "GitHub disposition through #57. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 is recorded separately from product tests. The separate presentation work in #36 remains outside this snapshot. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
+  "main": "8f09c12c2be6a8fff343b58b7309d4c3560125ab",
+  "scope": "GitHub disposition through #59. Each record identifies the original proposal and its final head. A merge refers to the named base. Closed means closed without merge. Observations retain their tested revisions. Followups identify later evidence in docs/evidence/ignite-the-core.md and the linked reports. See the preceding snapshot at 99ff7261 for earlier PR heads. Governance #4 is recorded separately from product tests. The separate presentation work in #36 retains its own review gates. Null indicates no claim. Visual acceptance is separate from integrated release acceptance.",
   "states": [
     "implemented",
     "contract_verified",
@@ -152,7 +152,7 @@
       "integrated_qualification_passed": null,
       "owner_accepted": null,
       "unsupported": "Several kernel profiles were denied under the ordinary token. Attended one-shot results do not grant ordinary access.",
-      "blocked": "Original File and Scheduling losses retained. Lifecycle, Disk and File exceeded 2 s. The first service review was thermally denied. Faults then reached the limit and dropped 1004, controller exit 1. No full-duration or cost qualification. Further Faults-only preflight stopped on contention before service start. Later attempts dropped 397 and 2,288 selected events respectively. The latter received 186,627 callbacks in all, exceeding the 131,072 limit. Eight profiles have scoped functional observations. Faults remains incomplete.",
+      "blocked": "Original File and Scheduling losses retained. Lifecycle, Disk and File exceeded 2 s. The first service review was thermally denied. Faults then reached the limit and dropped 1004, controller exit 1. No full-duration or cost qualification. Further Faults-only preflight stopped on contention before service start. Later attempts dropped 397 and 2,288 selected events respectively. The latter received 186,627 callbacks in all, exceeding the 131,072 limit. Eight profiles have scoped functional observations. Faults remains incomplete. At 03cf8c35 the page fault worker reported 190 faults without loss. The outer wrapper exited 1 on an unavailable supplemental inventory. Independent cleanup passed. Allocation and free were outside the scoped request.",
       "conflict": null
     },
     {
@@ -256,7 +256,7 @@
       "conflict": null
     }
   ],
-  "checkedUtc": "2026-12-16T13:43:01Z",
+  "checkedUtc": "2026-12-16T14:55:11Z",
   "followups": [
     {
       "stream": "T5",
@@ -728,6 +728,39 @@
       "revision": "9590d06d3b77f7f0fbd30e353b278b8a4b00207c",
       "base": "main",
       "merge": "29b9c74ce3980c73181be6029c50dfbba0e5b492",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 58,
+      "stream": "Phase 1",
+      "scope": "Reconciled evidence through #57 and recorded the separate governance approval.",
+      "evidence": "docs/evidence/ignite-the-core.md",
+      "revision": "dff313cd2d96409a06b4457e033d2d7a6ced1a00",
+      "base": "main",
+      "merge": "4385fb5c7640d1fb3a8fecf32c0990ef1b2b7fef",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 59,
+      "stream": "Phase 1",
+      "scope": "Updated four worker locks. All 17 hosted checks passed. The separate AERO diagnostic observed page faults but failed the final inventory gate.",
+      "evidence": "docs/evidence/etw-uac-t5.md",
+      "revision": "c598918e12df3c60010087c746cf970fe738a4ac",
+      "base": "main",
+      "merge": "03cf8c35021845b5dc6482023639fc36479b93e5",
+      "state": "merged",
+      "conflict": null
+    },
+    {
+      "pr": 36,
+      "stream": "Phase 1",
+      "scope": "Merged the presentation gallery and Emberwild after the worker updates. Hosted software tests do not establish laptop performance or owner approval.",
+      "evidence": "docs/evidence/emberwild.md",
+      "revision": "ae6a4d7c8581399b15e5570fc7cd0ac5b44c6768",
+      "base": "main",
+      "merge": "8f09c12c2be6a8fff343b58b7309d4c3560125ab",
       "state": "merged",
       "conflict": null
     }
