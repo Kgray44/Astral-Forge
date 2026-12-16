@@ -1,7 +1,38 @@
 """Count renderer submissions in matched intervals within one recovery trace."""
+import re
+
 from scene_swap import PIPE, SUBMIT, SURFACE, identifier, require, spacing
 
 STATES = ("visible", "minimized", "restored")
+
+
+# Renderer-side steps recognized for the Windows WebView trace. Refuse new
+# schema variants instead of counting them as idle time.
+OTHER_STEPS = {
+    "STEP_DID_NOT_PRODUCE_FRAME", "STEP_DID_NOT_PRODUCE_COMPOSITOR_FRAME",
+    "STEP_GENERATE_COMPOSITOR_FRAME", "STEP_GENERATE_RENDER_PASS",
+    "STEP_ISSUE_BEGIN_FRAME", "STEP_RECEIVE_COMPOSITOR_FRAME",
+    "STEP_RECEIVE_BEGIN_FRAME", "STEP_RECEIVE_BEGIN_FRAME_DISCARD",
+    "STEP_SEND_BEGIN_MAIN_FRAME",
+}
+
+
+def arrow_id(e):
+    """Allow one unsigned trace flow identifier, separate from surface IDs."""
+    if ("id" in e) == ("id2" in e):
+        return False
+    if "id" in e:
+        n = e["id"]
+    else:
+        scope = e["id2"]
+        if not isinstance(scope, dict) or set(scope) not in ({"local"}, {"global"}):
+            return False
+        n = next(iter(scope.values()))
+    if isinstance(n, str):
+        if not re.fullmatch(r"0x[0-9a-fA-F]{1,16}|0|[1-9][0-9]{0,19}", n):
+            return False
+        n = int(n, 0)
+    return type(n) is int and 0 <= n < 1 << 64
 
 
 def check_visits(visits, lo, hi):
@@ -43,7 +74,7 @@ def activity(events, renderer, cycle, brackets, visits):
             # Chrome exports separate start/step/finish flow arrows alongside
             # the actual complete events. Only ignore unambiguous bare arrows.
             graphics = "graphics.pipeline" in e.get("cat", "").split(",")
-            flow_id = "id" in e or "id2" in e
+            flow_id = arrow_id(e)
             if phase not in flows or args or not graphics or not flow_id:
                 label = phase if phase in ("X", "B", "E", "s", "t", "f", "I") else "other"
                 raise ValueError(f"unclassified pipeline {label} graphics={graphics} "
@@ -52,7 +83,7 @@ def activity(events, renderer, cycle, brackets, visits):
             continue
         data = args[PIPE]
         require(isinstance(data, dict) and isinstance(data.get("step"), str)
-                and data["step"].startswith("STEP_"), "unknown pipeline step")
+                and (data["step"] == SUBMIT or data["step"] in OTHER_STEPS), "unknown pipeline step")
         if data["step"] != SUBMIT:
             continue
         frame = identifier(data[SURFACE])

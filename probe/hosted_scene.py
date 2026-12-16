@@ -155,7 +155,7 @@ def switch_windows(p, page, owner, peer, renderer):
         latest, last = page.evaluate("() => recovery.sample()")
         require(initial[0] == latest[0] and len(first) == len(last) in (1, 2)
                 and all(a != b for a, b in zip(first, last)), "cloud motion stopped")
-        return latest
+        return latest, len(last)
 
     def mark(state, edge):
         key = f"forgeCycle{cycle}." + state + edge
@@ -189,17 +189,18 @@ def switch_windows(p, page, owner, peer, renderer):
         check()
 
     def foreground(state, previous):
-        first = moving()
+        first, planes = moving()
         require(first[0] == previous[0] and first[1] >= previous[1]
                 and first[2] >= previous[2], "changed visible run")
         dwell(state)
-        last = moving()
+        last, final_planes = moving()
+        require(planes == final_planes, "motion policy changed within interval")
         require(first[0] == last[0] and first[1] < last[1] and first[2] < last[2]
                 and owners(p, page) == owner, "stale visible control")
-        return last
+        return last, planes
 
     def compare():
-        start = foreground("visible", prior)
+        start, before_planes = foreground("visible", prior)
         # Place the peer behind the app without activating either window.
         win32gui.SetWindowPos(peer, hwnd, 0, 0, 0, 0,
                               win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
@@ -241,24 +242,30 @@ def switch_windows(p, page, owner, peer, renderer):
         require(reference[0] == hidden[0] and reference[1] > hidden[1]
                 and reference[2] > hidden[2], "collector reversed on restore")
         page.wait_for_function("x => recovery.ready(x)", arg=reference, timeout=5000)
+        page.evaluate("() => recovery.settling()")
+        page.wait_for_timeout(5100)
         signals = page.evaluate("() => recovery.settle()")
-        start = moving()
+        start, _ = moving()
         require(start[0] == reference[0] and start[1] > reference[1]
                 and start[2] > reference[2] and owners(p, page) == owner,
                 "lost restored reading")
-        return foreground("restored", start), [cycle, *signals, activation]
+        latest, after_planes = foreground("restored", start)
+        return latest, [cycle, *signals, activation], [before_planes, after_planes]
 
     rows, intervals = [], []
-    prior = moving()
+    prior, _ = moving()
     for cycle in range(1, 4):
         print("Starting hosted recovery", cycle, flush=True)
         brackets, visits = {}, {}
-        events, (prior, row) = trace(page.context, page, compare)
+        events, (prior, row, planes) = trace(page.context, page, compare)
         require(owners(p, page) == owner, "changed ownership during trace")
         page.evaluate("() => { recovery.sample(); }")
-        intervals.append(activity(events, renderer, cycle, brackets, visits))
+        result = activity(events, renderer, cycle, brackets, visits)
+        result.update(planes=planes, matched=planes[0] == planes[1])
+        intervals.append(result)
         rows.append(row)
         del events
+    require(sum(r["matched"] for r in intervals) >= 2, "insufficient matched controls")
     return rows, intervals
 
 
@@ -291,7 +298,8 @@ def observe(p, page, hwnd):
         for (const node of document.querySelectorAll('.app,.space,.status strong,.world'))
             watch.observe(node, {attributes:true,
                 attributeFilter:['class','data-render','data-visible','data-ready']});
-        window.sceneProfile = () => initial === JSON.stringify(view()) &&
+        const bounds = JSON.stringify(view().slice(0, 3));
+        window.sceneProfile = () => bounds === JSON.stringify(view().slice(0, 3)) &&
             !!el('.space:not(.flat) .node') && !!el('.sun.shell');
         window.sceneActive = () => !failed && active();
         return view();

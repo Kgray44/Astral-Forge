@@ -49,8 +49,9 @@ def trace(ctx, page, observe):
     """Bound one isolated WebView trace. Always detach, including on failure."""
     session = ctx.new_cdp_session(page)
     complete = []
-    session.on("Tracing.tracingComplete", lambda item: complete.append(item))
+    failures = []
     try:
+        session.on("Tracing.tracingComplete", lambda item: complete.append(item))
         session.send("Tracing.start", {
             "transferMode": "ReturnAsStream", "streamFormat": "json",
             "traceConfig": {
@@ -62,15 +63,25 @@ def trace(ctx, page, observe):
         try:
             page.wait_for_timeout(300)
             value = observe()
-        finally:
-            session.send("Tracing.end")
+        except BaseException as exc:
+            # A failed observation still owns the trace and its stream.
+            failures.append(exc)
+        session.send("Tracing.end")
         deadline = time.monotonic() + 10
         while not complete and time.monotonic() < deadline:
             page.wait_for_timeout(40)
         require(len(complete) == 1, "missing renderer trace")
-        return read_trace(session, complete[0]), value
+        events = read_trace(session, complete[0])
+    except BaseException as exc:
+        failures.append(exc)
     finally:
-        session.detach()
+        try:
+            session.detach()
+        except BaseException as exc:
+            failures.append(exc)
+    if failures:
+        raise BaseExceptionGroup("hosted trace failed", failures)
+    return events, value
 
 
 def collect(ctx, page):

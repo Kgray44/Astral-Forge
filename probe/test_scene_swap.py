@@ -1,6 +1,6 @@
 import unittest
 
-from scene_activity import STATES, activity, check_visits
+from scene_activity import STATES, activity, arrow_id, check_visits
 from scene_swap import (
     ACK, AGGREGATE, DISPLAY, MEMBERS, PIPE, SEND, SUBMIT, SURFACE,
     correlate, identifier, spacing,
@@ -193,3 +193,50 @@ class Activity(unittest.TestCase):
         self.events.append(dict(self.events[2], ph="s", args={}))
         with self.assertRaises(ValueError):
             self.report()
+
+    def test_flow_identity_and_unknown_steps(self):
+        for value in (0, 53, "0xffffffffffffffff", "123"):
+            self.assertTrue(arrow_id(dict(id=value)))
+            for scope in ("local", "global"):
+                self.assertTrue(arrow_id(dict(id2={scope: value})))
+        for bad in (None, False, -1, 1 << 64, "", "0x", {}, "x", "-1"):
+            self.assertFalse(arrow_id(dict(id=bad)))
+            self.assertFalse(arrow_id(dict(id2={"local": bad})))
+        for item in ({}, {"id2": {}}, {"id2": {"local": 5, "global": 5}},
+                     {"id2": {"unknown": 4}}, {"id": 4, "id2": {"global": 4}}):
+            self.assertFalse(arrow_id(item))
+        for step in ("STEP_", SUBMIT + "_V2", 9):
+            self.events.append(dict(self.events[2], args={PIPE: {"step": step}}))
+            with self.assertRaises(ValueError):
+                self.report()
+            self.events.pop()
+
+
+class TraceOwnership(unittest.TestCase):
+    def test_failed_observation_still_consumes_stream(self):
+        from scene_clock import trace
+        from unittest.mock import Mock
+
+        def fail():
+            raise ValueError("observation")
+
+        for lost in (False, True):
+            ctx, page, session = Mock(), Mock(), Mock()
+            ctx.new_cdp_session.return_value = session
+            calls = []
+
+            def send(method, *_):
+                calls.append(method)
+                if method == "Tracing.end":
+                    session.on.call_args.args[1](dict(stream="test", dataLossOccurred=lost))
+                elif method == "IO.read":
+                    return {"data": '{"traceEvents":[{}]}', "eof": True}
+
+            session.send.side_effect = send
+            with self.assertRaises(BaseExceptionGroup) as result:
+                trace(ctx, page, fail)
+            self.assertIsInstance(result.exception.exceptions[0], ValueError)
+            self.assertEqual(len(result.exception.exceptions), 2 if lost else 1)
+            expected = ["Tracing.start", "Tracing.end"]
+            self.assertEqual(calls, expected + ([] if lost else ["IO.read"]) + ["IO.close"])
+            session.detach.assert_called_once_with()
