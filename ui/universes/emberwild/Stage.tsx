@@ -27,12 +27,14 @@ export function Stage({
   const handle = useRef<SceneHandle | null>(null);
   const latest = useRef(input);
   const b = JSON.stringify(budget(input.preferences));
+  const folio = input.preferences.folio;
   const [attempt, retry] = useState(0);
   useLayoutEffect(() => {
     latest.current = input;
     handle.current?.update(input);
   }, [input]);
   useEffect(() => {
+    if (folio) return;
     let alive = true,
       failed = false;
     const canvas = document.createElement("canvas");
@@ -73,34 +75,41 @@ export function Stage({
       canvas.remove();
       notify((prev) => ({ mounted: false, released: prev.released + 1 }));
     };
-  }, [b, attempt, notify]);
+  }, [b, folio, attempt, notify]);
   return (
     <>
-      <div ref={host} aria-hidden="true" className="ew-canvas" />
-      {status.failure ? (
-        <div className="ew-failure" role="status">
-          {status.failure}. Folio available.
-          {status.failure.startsWith("Software rendering") ? (
-            <button
-              data-enable-software
-              onClick={async () => {
-                const { enableSoftware } = await import("./renderer.js");
-                enableSoftware();
-                retry((n) => n + 1);
-              }}
-            >
-              Enable 3D this session
-            </button>
-          ) : (
-            <button onClick={() => retry((n) => n + 1)}>Retry woodland</button>
-          )}
-        </div>
-      ) : (
-        !status.stats && (
-          <span className="ew-load" role="status">
-            Opening the grove…
-          </span>
-        )
+      {!folio && <div ref={host} aria-hidden="true" className="ew-canvas" />}
+      <div className="ew-notices">
+        {input.data.warnings.length > 0 && (
+          <div className="ew-alert" role="alert">
+            {input.data.warnings.join(" · ")}
+          </div>
+        )}
+        {!folio && status.failure && (
+          <div className="ew-failure" role="status">
+            {status.failure}. Folio available.
+            {status.failure.startsWith("Software rendering") ? (
+              <button
+                data-enable-software
+                onClick={async () => {
+                  const { enableSoftware } = await import("./renderer.js");
+                  enableSoftware();
+                  retry((n) => n + 1);
+                }}
+              >
+                Enable 3D this session
+              </button>
+            ) : (
+              <button onClick={() => retry((n) => n + 1)}>Retry woodland</button>
+            )}
+          </div>
+        )}
+        <Sound input={input} />
+      </div>
+      {!folio && !status.failure && !status.stats && (
+        <span className="ew-load" role="status">
+          Opening the grove…
+        </span>
       )}
     </>
   );

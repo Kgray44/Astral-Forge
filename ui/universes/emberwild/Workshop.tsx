@@ -206,6 +206,14 @@ export function Workshop({
               </p>
               {range("cap", "Frame cap", " FPS", 5)}
               {range("resolution", "Resolution", "%", 5)}
+              {range("exposure", "Film exposure", "%", 5)}
+              {range("depthOfField", "Depth of field", "%", 5)}
+              <p>
+                Depth of field softens the woods behind the Heart and inspected
+                stones in Immersive or Showcase. High contrast keeps every
+                distance sharp. Requires an HDR buffer.
+                {software && " Turn off environmental motion for software 3D."}
+              </p>
               {range("strength", "Telemetry effects", "%", 5)}
               {toggle("dynamic", "Adaptive resolution")}
               {range("textures", "Texture detail")}

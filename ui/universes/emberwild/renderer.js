@@ -10,10 +10,12 @@ import { prepareScans } from "./fieldLight.js";
 import { createWoodland } from "./woodland.js";
 import { createRelics } from "./relics.js";
 import { createRelicShade } from "./relic-shade.js";
+import { aperture, createOptics, sharpDistance } from "./lens.js";
+import { woodlandSun } from "./woodlandSurface.js";
 import { createLandmarks } from "./landmarks.js";
 import { manuscript } from "./manuscript.js";
 import { smooth } from "./bindings.ts";
-import { sameStill } from "./still.ts";
+import { pacingWindow, sameStill } from "./still.ts";
 
 // Low-resolution, analytic sky probe. The open canopy gives copper a broken rim.
 function probe(renderer, sky) {
@@ -163,11 +165,12 @@ export function mount(canvas, input, budget, report, fail) {
     target = new T.Vector3(),
     eye = new T.Vector3(),
     tint = new T.Color();
-  const intervals = [],
+  const pacing = pacingWindow(),
+    intervals = pacing.intervals,
     costs = [];
   const host = canvas.closest(".emberwild");
   const artifact = new T.Sphere(new T.Vector3(0, 2.52, 0), 0.95);
-  let desk;
+  let desk, optics;
   let renderer, environment, forest, relics, landmarks, timer, observer;
   let gl,
     fence,
@@ -205,6 +208,7 @@ export function mount(canvas, input, budget, report, fail) {
     try {
       if (fence) gl.deleteSync(fence);
       timer?.dispose();
+      optics?.dispose();
       const { geometry, materials, textures, instances } = resources(scene);
       for (const child of [forest, relics, landmarks]) child?.dispose();
       for (const obj of [...instances, ...geometry, ...materials, ...textures])
@@ -450,6 +454,7 @@ export function mount(canvas, input, budget, report, fail) {
       drag = null;
     });
     renderer.toneMapping = T.ACESFilmicToneMapping;
+    optics = createOptics(renderer);
     renderer.shadowMap.enabled = budget.shadows;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -519,7 +524,7 @@ export function mount(canvas, input, budget, report, fail) {
     sun.intensity = (0.44 + day * 3.01 + w * 0.76) * (1 - rain * 0.78) * light;
     // Move the key light with the break in the canopy. Sunset throws
     // longer shadows across the stream from the opposite bank.
-    sun.position.set((west - 0.5) * 18, 4 + day * 9, -4 + day * 2);
+    woodlandSun(sun.position, day, west);
     const r = p.shadowRange;
     if (sun.shadow.camera.right !== r) {
       Object.assign(sun.shadow.camera, {
@@ -584,9 +589,8 @@ export function mount(canvas, input, budget, report, fail) {
         : Math.max(t + 0.55 * period, Math.min(t, next || t) + period);
       last = t;
       if (motion) elapsed += dt;
-      if (delta > 0 && motion && !changed) {
-        intervals.push(delta);
-        if (intervals.length > 90) intervals.shift();
+      if (pacing.add(motion ? period : 0, delta, changed)) {
+        costs.length = levelTicks = reported = 0;
       }
       const scale = bufferScale(
         p,
@@ -674,10 +678,15 @@ export function mount(canvas, input, budget, report, fail) {
       aim.lerp(target, ease);
       camera.lookAt(aim);
       desk(frame, width, height);
+      renderer.toneMappingExposure = p.exposure / 100;
+      const amount = aperture(p, frame, budget);
+      const distance = amount ? sharpDistance(camera, aim, relics.instruments) : 0;
       const gpuMs = timer.sample(
-        () => renderer.render(scene, camera),
+        () => optics.draw(scene, camera, amount, distance),
         frames % 12 === 0,
       );
+      const focusMode = optics.mib ? "study" : "direct";
+      if (canvas.dataset.optics !== focusMode) canvas.dataset.optics = focusMode;
       fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       if (badShader) {
@@ -711,6 +720,9 @@ export function mount(canvas, input, budget, report, fail) {
         report({
           software,
           frames,
+          pacingSamples: intervals.length,
+          lensMiB: optics.mib,
+          lensUnavailable: optics.unavailable,
           frameMs,
           p95: quantile(intervals, 0.95),
           submitMs: quantile(costs, 0.5),

@@ -24,7 +24,7 @@ import { Title } from "motion-kit";
 import type { GraphicsView } from "../../graphics";
 import type { SceneInput, Change } from "../registry";
 import { hasHistory, instrumentCaption } from "./bindings";
-import { Stage, Sound, type StageState } from "./Stage";
+import { Stage, type StageState } from "./Stage";
 import { Quality, Workshop } from "./Workshop";
 import type { Relic } from "./types";
 
@@ -313,9 +313,7 @@ export function Experience(props: Props) {
       data-study={banner && !full}
     >
       <div className="ew-land">
-        {!p.folio && (
-          <Stage input={sceneInput} status={stage} notify={notify} />
-        )}
+        <Stage input={sceneInput} status={stage} notify={notify} />
         <div className="ew-rim">
           <div className="ew-heading" data-tauri-drag-region="deep">
             <span className="ew-name">
@@ -379,7 +377,6 @@ export function Experience(props: Props) {
             </button>
           </div>
         </div>
-        <Sound input={sceneInput} />
         {page === 2 && full && (
           <div className="ew-compass ew-flow">
             <label>

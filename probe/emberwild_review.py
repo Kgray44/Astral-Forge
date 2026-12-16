@@ -3,6 +3,7 @@ On Windows, wrap recorded replays in the project's bounded design controller.
 """
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -229,6 +230,8 @@ def review(args):
             toggle.click()
             page.locator(".ew-report").wait_for()
             capture("diagnostics")
+            details = page.locator("footer > details").text_content()
+            assert "Displayed batch age" in details and "Last snapshot round trip" in details
             resources()
             toggle.click()
         if args.quick:
@@ -465,6 +468,67 @@ def review(args):
                 "relief" if quality in {"Immersive", "Showcase"} else "grain"
             )
             resources()
+            if args.hosted and quality == "Immersive":
+                # Compare the same synthetic processor, lighting and camera.
+                # Ignore the timestamp and shell when measuring edge contrast.
+                page.evaluate("window.steady = 41")
+                page.wait_for_function("n => window.seq >= n + 2", arg=page.evaluate("window.seq"))
+                picker = page.get_by_label("Inspect artifact", exact=True)
+                target = page.locator(".ew-canvas canvas")
+                picker.select_option("busy")
+                capture("focus-direct", 1600)
+                assert target.get_attribute("data-optics") == "direct"
+                original = target.screenshot()
+                page.keyboard.press("Escape")
+
+                def depth(key):
+                    button("Workshop").click()
+                    button("Optics").click()
+                    page.locator(".ew-shop summary").click()
+                    slider = page.get_by_role("slider", name=re.compile("^Depth of field"))
+                    slider.press(key)
+                    assert slider.input_value() == ("100" if key == "End" else "0")
+                    button("Sanctuary").click()
+
+                depth("End")
+                picker.select_option("busy")
+                page.wait_for_selector('.ew-canvas canvas[data-optics="study"]')
+                capture("focus-study", 650)
+                assert picker.input_value() == "busy"
+                focused = target.screenshot()
+                edges = page.evaluate("""async images => {
+                    const result = [];
+                    for (const src of images) {
+                        const image = new Image();
+                        image.src = "data:image/png;base64," + src;
+                        await image.decode();
+                        const c = document.createElement("canvas");
+                        const w = c.width = image.width, h = c.height = image.height;
+                        const ctx = c.getContext("2d");
+                        ctx.drawImage(image, 0, 0);
+                        const pix = ctx.getImageData(0, 0, w, h).data;
+                        function energy(x0,y0,x1,y1) {
+                            let sum = 0, count = 0;
+                            for (let y=Math.floor(y0*h); y<y1*h; y++)
+                                for (let x=Math.floor(x0*w); x<x1*w; x++) {
+                                    const i=(y*w+x)*4+1;
+                                    sum += Math.abs(pix[i]-pix[i+4])+Math.abs(pix[i]-pix[i+4*w]);
+                                    count++;
+                                }
+                            return sum / count;
+                        }
+                        result.push({ stone: energy(.21,.39,.4,.6),
+                                      woods: energy(.14,.16,.86,.31) });
+                    }
+                    return result;
+                }""", [base64.b64encode(png).decode("ascii") for png in (original, focused)])
+                print("Study edge contrast", json.dumps(edges), flush=True)
+                assert edges[1]["stone"] > 0.85 * edges[0]["stone"] > 0
+                assert 0 < edges[1]["woods"] < edges[0]["woods"]
+                page.keyboard.press("Escape")
+                page.wait_for_selector('.ew-canvas canvas[data-optics="direct"]')
+                depth("Home")
+                page.evaluate("delete window.steady")
         page.reload()
         try:
             page.wait_for_selector('.native[data-universe="emberwild"][data-profile="Gaming"]')
@@ -497,6 +561,24 @@ def review(args):
                 arg=still_frame,
             )
             page.evaluate("delete window.steady")
+            # The Workshop doesn't display CPU or GPU dials. Publications
+            # continue in Gaming while the bench remains fixed.
+            button("Workshop").click()
+            page.wait_for_selector('.native[data-manuscript="bench"]')
+            page.wait_for_function("n => window.seq >= n + 2", arg=page.evaluate("window.seq"))
+            before = int(page.locator(".native").get_attribute("data-publication"))
+            held = canvas.get_attribute("data-frame")
+            page.wait_for_function(
+                """n => Number(document.querySelector('.native').dataset.publication) >= n + 2""",
+                arg=before,
+            )
+            assert canvas.get_attribute("data-frame") == held
+            print("Still Workshop held through two new publications", flush=True)
+            button("Sanctuary").click()
+            page.wait_for_function(
+                "f => document.querySelector('.ew-canvas canvas').dataset.frame !== f",
+                arg=held,
+            )
             cdp = ctx.new_cdp_session(page)
             cdp.send(
                 "Emulation.setDeviceMetricsOverride",
@@ -601,7 +683,30 @@ def review(args):
         page.wait_for_selector(".ew-failure")
         assert page.locator(".ew-index button").count()
         capture("fallback")
-        button("Retry woodland").click()
+        if args.hosted:
+            page.evaluate("window.thermal = 'warning'")
+            alert.wait_for()
+            retry = button("Retry woodland")
+            for width, height in [(1440, 900), (640, 600)]:
+                page.set_viewport_size({"width": width, "height": height})
+                retry.focus()
+                assert retry.evaluate("""node => {
+                    const a = document.querySelector('.ew-alert').getBoundingClientRect();
+                    const b = node.getBoundingClientRect();
+                    const hit = (r) => document.elementFromPoint(
+                        r.x + r.width / 2, r.y + r.height / 2
+                    );
+                    return document.activeElement === node && a.bottom <= b.top &&
+                        document.querySelector('.ew-alert').contains(hit(a)) &&
+                        node.contains(hit(b));
+                }"""), "The warning or keyboard retry control was obscured"
+            print("Warning and retry reachable at 1440 and 640", flush=True)
+            retry.press("Enter")
+            page.evaluate("window.thermal = null")
+            alert.wait_for(state="detached")
+            page.set_viewport_size(size)
+        else:
+            button("Retry woodland").click()
         page.wait_for_selector(".ew-canvas canvas[data-frame]")
         button("Folio").click()
         capture("folio")

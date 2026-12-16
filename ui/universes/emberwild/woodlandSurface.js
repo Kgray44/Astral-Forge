@@ -113,6 +113,12 @@ export function contactMap(tier) {
   return { map, stamp };
 }
 
+// The same vector drives the directional light and the canopy opening.
+// In particular, its horizontal components reverse at the two banks.
+export function woodlandSun(position, day, west) {
+  return position.set((west - 0.5) * 18, 4 + day * 9, -4 + day * 2);
+}
+
 export function surface(uniforms, grain, type, budget, contacts, scan) {
   const plant = type === "fern" || type === "oak";
   const material = new T.MeshStandardMaterial({
@@ -147,6 +153,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
         scan ? "uniform sampler2D albedo;" : "",
         plant ? "varying vec2 veinUv;" : "",
         "varying vec3 grovePos;",
+        "uniform vec3 groveSun;",
         "varying float groveUp;",
       ].join("\n") + "\n";
     shader.vertexShader =
@@ -317,8 +324,11 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
             plant
               ? "diffuseColor.rgb *= mix(vec3(.46,.57,.69),vec3(1.35,1.22,.83),smoothstep(.26,.74,spot)*(.35+.65*day));"
               : `
-              vec2 projected = grovePos.xz + vec2((.5-west)*1.36,.37)*grovePos.y;
-              vec2 veil = texture2D(map,projected*0.12+0.26).rg;
+              // Meet a common opening above the lower branches. A root
+              // and the earth beneath it now see the same patch of sky
+              // along one ray, even when the sun is low across the brook.
+              vec2 projected = grovePos.xz + max(0.,6.5-grovePos.y)*groveSun.xz/groveSun.y;
+              vec2 veil = texture2D(map,mat2(.105,.052,-.052,.105)*projected+.26).rg;
               float gap = dot(veil,vec2(0.62,0.38));
               float canopy = smoothstep(0.37,0.714,gap+0.14*(spot-0.5)+.11*(grainSample.g-.5));
               vec3 shade = vec3(0.51,0.598,0.70);
@@ -340,7 +350,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
           /* glsl */ [
             "#include <emissivemap_fragment>",
             plant
-              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(vec3(west*1.46-.73,.76,-.6)))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.16,1.,.55)*(.048+day*(.117+through*(.36+.23*rim+.21*up)))*(1.-.64*rain);"
+              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(groveSun))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.16,1.,.55)*(.048+day*(.117+through*(.36+.23*rim+.21*up)))*(1.-.64*rain);"
               : "",
           ].join("\n"),
         );

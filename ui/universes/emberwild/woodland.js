@@ -14,7 +14,7 @@ import {
   instances,
   seeded,
 } from "./woodlandForms.js";
-import { grainMap, contactMap, surface } from "./woodlandSurface.js";
+import { grainMap, contactMap, surface, woodlandSun } from "./woodlandSurface.js";
 import { brook, bank, river, shafts, falling } from "./woodlandAir.js";
 
 import { sockets } from "./relics-instruments.js";
@@ -1235,7 +1235,10 @@ export function createWoodland(scene, budget, scans, shade) {
       "heartGlow",
     ].map((k) => [k, { value: 0 }]),
   );
+  uniforms.groveSun = { value: new T.Vector3(0, 1, 0) };
+  const first = scene.children.length;
   const grain = grainMap(budget.textures, seeded(0x7020));
+  if (budget.software) grain.anisotropy = 1;
   const contacts = budget.occlusion ? contactMap(budget.textures) : null;
   if (contacts) {
     for (const side of [-1, 1]) {
@@ -1281,6 +1284,21 @@ export function createWoodland(scene, budget, scans, shade) {
   river(scene, uniforms, grain, budget, scans?.sky, terrainHeight);
   shafts(scene, uniforms, budget, seeded(0x16b), grain);
   const pool = falling(scene, uniforms, budget, seeded(0x88e));
+  if (budget.software) {
+    // Submit solid instruments and furniture before shading the grove
+    // behind them. Depth still decides every overlap. Leave the far sky
+    // (order 3), blended light, mist and particles in their own passes.
+    for (let i = first; i < scene.children.length; i++) {
+      const node = scene.children[i];
+      if (
+        node.isMesh &&
+        node.renderOrder === 0 &&
+        !node.material.transparent &&
+        node.material.depthWrite
+      )
+        node.renderOrder = node.isInstancedMesh ? 1 : 2;
+    }
+  }
   let active = 0,
     contact;
   return {
@@ -1321,6 +1339,7 @@ export function createWoodland(scene, budget, scans, shade) {
       uniforms.life.value = (data.activity ?? 0) * intensity;
       uniforms.warmth.value = weather.warmth;
       uniforms.west.value = weather.west ?? 0;
+      woodlandSun(uniforms.groveSun.value, weather.sun, uniforms.west.value);
       uniforms.haze.value = weather.fog;
       active =
         pool.motes +

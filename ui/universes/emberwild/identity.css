@@ -371,12 +371,19 @@
     width: 72vw;
     height: 54vh;
   }
-  .app.native.emberwild .ew-alert,
-  .app.native.emberwild .ew-failure {
-    top: 14vh;
-    width: max-content;
-    max-width: 74vw;
+  .app.native.emberwild .ew-notices {
+    top: max(64px, 11vh);
+    width: 74vw;
+    gap: 3px;
+  }
+  .app.native.emberwild .ew-notices > :is(.ew-alert, .ew-failure, small) {
     font-size: 12px;
+    padding-block: 5px;
+  }
+  .app.native.emberwild .ew-folio:has(.ew-notices > .ew-alert + .ew-failure)
+    .ew-index {
+    top: 55%;
+    height: 44vh;
   }
 }
 

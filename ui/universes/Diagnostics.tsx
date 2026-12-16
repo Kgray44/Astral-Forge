@@ -62,7 +62,8 @@ export function Diagnostics({
           <br />
           Last selection to draw submission {duration(s.selectionMs)}
           <br />
-          Draw interval median {duration(s.frameMs)} · p95 {duration(s.p95)}
+          Draw interval median {duration(s.frameMs)} · p95 {duration(s.p95)} ·{" "}
+          {s.pacingSamples} intervals
           <br />
           Main thread median {duration(s.submitMs)} · GPU timer{" "}
           {duration(s.gpuMs)}
@@ -75,6 +76,13 @@ export function Diagnostics({
           <br />
           Estimated arrays {s.geometryMiB.toFixed(1)} MiB · RGBA textures{" "}
           {s.textureMiB.toFixed(1)} MiB
+          <br />
+          Depth of field ·{" "}
+          {s.lensMiB
+            ? s.lensMiB.toFixed(1) + " MiB estimated color and depth"
+            : s.lensUnavailable
+              ? "HDR buffer unavailable"
+              : "inactive"}
         </p>
       )}
       <p>

@@ -37,3 +37,41 @@ These are structural limits for the grove at each profile ceiling. The triangle 
 | Showcase | 300,000 | 512 / 512 | 2.67 | 1,500 |
 
 Run `node --test ui/emberwild-woodland.test.mjs` for the CPU-side structural checks. They cover dry footing heights, the stream boundary, sampled gravel positions, instrument contact coordinates, six sightlines per instrument in both overview layouts, leaf area, deterministic shoot geometry, curved normals, masonry closure, bark seam continuity, geometry integrity, triangle budgets, seasonal resource reuse and particle limits. Shader compilation, rendered appearance, resident memory and frame timing require runtime review.
+
+### Light and focus
+
+The key and the canopy now share one world-space direction. Each point on
+the earth, wood or masonry samples an opening 6.5 units above the clearing
+along a ray toward that light. The projected pattern crosses the foot of a
+pier and the ground beneath it as the sun moves. The leaves catch the same
+backlight. This models broken light in the understorey. The directional
+shadow map still handles the actual stone and metal silhouettes where enabled.
+
+In Workshop → Optics → Rendering limits, film exposure adjusts the scene's
+ACES output from 70% to 130%. Depth of field defaults to zero. Immersive
+and Showcase can soften the distant grove during Heart and instrument
+inspection. High contrast, an open manuscript, overview and lower profiles
+keep the direct path. A software adapter allows this only for a still study
+after the existing session opt-in. The scene keeps the original projection
+and ray picker. The far edge of the sharp region follows the transformed
+bounding spheres of the current stone, hinges and secondary inscriptions.
+A ten-tap spiral widens with distance, rejecting samples across depth edges.
+
+An active study uses a linear half-float color texture and a depth texture.
+At 12 bytes per pixel before driver overhead, the 3.2 and 5.3 million
+pixel ceilings imply at most 36.7 and 60.7 MiB of additional target storage.
+Diagnostics reports this separately. Leaving the study releases both maps
+and the full-screen triangle. Missing float-buffer support or an incomplete
+framebuffer returns to the direct renderer. The timer and submission fence
+cover both passes. The two images in the synthetic journey compare the same
+inspection in still mode and sample local contrast in a stone and a woodland
+region. They cannot establish focus quality on every camera path.
+
+On software, the grove uses isotropic mip filtering and submits opaque
+foreground instruments before opaque woods so depth testing can reject
+hidden fragments. Blended mist and light retain their order. The lectern,
+bench and wheel are constructed on the first visit to their group of routes.
+An unchanged still Chronicle or Workshop skips redraws when unrelated
+readings arrive. Warnings remain live in the shared flow above recovery and
+audio controls. Graphics recovery and keyboard access are exercised together
+with an active warning at two window widths.

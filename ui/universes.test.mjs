@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sameStill } from "./universes/emberwild/still.ts";
+import { pacingWindow, sameStill } from "./universes/emberwild/still.ts";
 import {
   atmosphere,
   bufferScale,
@@ -214,4 +214,58 @@ test("Daylight travels across the stream in fixed, local and cycling skies", () 
     );
   }
   assert.equal(atmosphere({ ...defaults, hour: "Cycle" }, 0, 90).west, 0.25);
+});
+
+test("pacing drops hidden time, paused intervals and the first gap at each new cap", () => {
+  const p = pacingWindow();
+  assert.equal(p.add(33, 0, true), true);
+  p.add(33, 34, false);
+  assert.deepEqual(p.intervals, [34]);
+  p.add(0, 500, false);
+  p.add(0, 1000, false);
+  p.add(33, 42000, false);
+  assert.deepEqual(p.intervals, []);
+  p.add(33, 35, false);
+  assert.equal(p.add(67, 50, false), true);
+  p.add(67, 68, false);
+  assert.deepEqual(p.intervals, [68]);
+  p.add(67, 100, true);
+  assert.equal(p.intervals.length, 0);
+  for (let i = 1; i < 100; i++) p.add(67, i, false);
+  assert.equal(p.intervals.length, 90);
+  p.add(67, 0, false);
+  assert.equal(p.intervals.length, 0);
+});
+
+test("still Workshop and Chronicle ignore hidden dials but preserve weather and ink", () => {
+  for (const page of [3, 4]) {
+    const frame = {
+      preferences: defaults,
+      page,
+      motion: false,
+      selected: "",
+      data: { wind: 0.2, cpu: 0, activity: 0, warnings: [], relics: [] },
+      chapter: { name: "Point", line: "32%", stamp: "09:00" },
+    };
+    const next = { ...frame, data: { ...frame.data, cpu: 1, activity: 1 } };
+    assert.equal(sameStill(frame, next), true);
+    next.data.wind = 0.5;
+    assert.equal(sameStill(frame, next), false);
+    next.data.wind = 0.2;
+    next.chapter = { ...frame.chapter, line: "68%" };
+    assert.equal(sameStill(frame, next), page === 4);
+    next.preferences = { ...defaults, rain: true };
+    assert.equal(sameStill(frame, next), false);
+  }
+});
+
+test("exposure and background focus have bounded independent preferences", () => {
+  assert.equal(defaults.depthOfField, 0);
+  const raw = JSON.stringify({ depthOfField: 65, exposure: 115 });
+  const p = parsePreferences(raw);
+  assert.equal(p.depthOfField, 65);
+  assert.equal(p.exposure, 115);
+  const bad = parsePreferences('{"depthOfField":110,"exposure":3}');
+  assert.equal(bad.depthOfField, 0);
+  assert.equal(bad.exposure, 100);
 });

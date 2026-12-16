@@ -21,6 +21,24 @@ function payload(file) {
   });
 }
 
+// Check the complete set before starting a decode. A partial script can
+// finish loading successfully but leave a surface without its color map.
+export function scanPayload(base, normal, relief) {
+  if (typeof base?.sky !== "string" || !base.sky.length)
+    throw Error("Missing woodland light probe");
+  const maps = [];
+  for (const field of ["bark", "stone", "floor"]) {
+    for (const suffix of relief ? ["", "Normal"] : [""]) {
+      const key = field + suffix;
+      const url = (suffix ? normal : base)?.[key];
+      if (typeof url !== "string" || !/^data:image\/jpeg;base64,\S+$/.test(url))
+        throw Error("Missing woodland map " + key);
+      maps.push([key, url]);
+    }
+  }
+  return maps;
+}
+
 export async function prepareScans(budget, isCurrent) {
   if (!budget.textures) return null;
   const [base, normal] = await Promise.all([
@@ -28,18 +46,17 @@ export async function prepareScans(budget, isCurrent) {
     budget.textures > 1 ? payload("grove-relief.js") : null,
   ]);
   if (!isCurrent()) return null;
+  const maps = scanPayload(base, normal, budget.textures > 1);
   const images = {};
   await Promise.all(
-    Object.entries({ ...base, ...normal })
-      .filter(([k]) => k !== "sky")
-      .map(async ([id, url]) => {
-        const pic = new Image();
-        pic.src = url;
-        await pic.decode();
-        if (pic.width !== 1024 || pic.height !== 1024)
-          throw Error("Unexpected scan dimensions");
-        images[id] = pic;
-      }),
+    maps.map(async ([id, url]) => {
+      const pic = new Image();
+      pic.src = url;
+      await pic.decode();
+      if (pic.width !== 1024 || pic.height !== 1024)
+        throw Error("Unexpected scan dimensions");
+      images[id] = pic;
+    }),
   );
   if (!isCurrent()) return null;
   // Write the decoded bytes directly. Array.from with a mapping callback
@@ -48,6 +65,8 @@ export async function prepareScans(budget, isCurrent) {
   const data = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
   const hdr = new HDRLoader().parse(data.buffer);
+  if (hdr.width !== 1024 || hdr.height !== 512 || !hdr.data)
+    throw Error("Invalid woodland light probe");
   const sky = new T.DataTexture(
     hdr.data,
     hdr.width,
@@ -63,7 +82,7 @@ export async function prepareScans(budget, isCurrent) {
     const tex = new T.Texture(images[key]);
     if (!key.endsWith("Normal")) tex.colorSpace = T.SRGBColorSpace;
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    tex.anisotropy = budget.tier >= 2 ? 4 : 2;
+    tex.anisotropy = budget.software ? 1 : budget.tier >= 2 ? 4 : 2;
     tex.needsUpdate = true;
     return tex;
   }

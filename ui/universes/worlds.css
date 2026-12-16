@@ -562,9 +562,7 @@
 .ew-soft,
 .ew-load,
 .ew-wait,
-.ew-alert,
-.ew-failure,
-.ew-land > small[role="status"] {
+.ew-notices {
   position: absolute;
   z-index: 5;
   text-align: center;
@@ -582,32 +580,39 @@
 .ew-wait {
   top: 45%;
 }
-.ew-alert,
-.ew-failure,
-.ew-land > small[role="status"] {
-  top: 3vh;
-  max-width: 44%;
-  overflow-wrap: anywhere;
-  background: radial-gradient(
-    ellipse,
-    #371a0bf7,
-    #341c109c 54%,
-    transparent 80%
-  );
-  padding: 6px 22px;
-  font: 13px var(--mono);
-}
-.ew-failure {
-  font: 15px var(--leaf);
+/* A failed renderer must leave live warnings and recovery controls
+   reachable at the same time. Let the ribbons share a flow box. */
+.app.native.emberwild .ew-notices {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
   top: 2vh;
+  width: 44vw;
+  max-height: 24vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+.app.native.emberwild .ew-notices:empty {
+  display: none;
+}
+.app.native.emberwild .ew-notices > :is(.ew-alert, .ew-failure, small) {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.ew-notices > :is(.ew-failure, small) {
+  padding: 6px 16px;
+  background: radial-gradient(ellipse, #371a0bf7, #241007ed 79%, transparent);
+  font: 15px var(--leaf);
 }
 .ew-failure button {
   color: var(--ice);
   margin: 3px auto 0;
   text-decoration: underline;
-}
-.ew-land > small[role="status"] {
-  top: 11%;
 }
 /* Until the model submits a frame, a paper leaf backs the same accessible
    controls. This also covers Folio, initialization and lost WebGL contexts. */
@@ -1182,8 +1187,6 @@
   .app.native.emberwild .ew-failure,
   .app.native.emberwild .ew-alert {
     font-size: 12px;
-    max-width: 36%;
-    top: 8px;
     padding: 3px 8px;
   }
 }

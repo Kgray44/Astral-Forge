@@ -42,6 +42,7 @@ export type Binding = {
   warnings: string[];
 };
 export type Budget = {
+  software?: boolean; // detected at mount, never stored as a preference
   tier: number; // 0 eco, 1 balanced, 2 immersive, 3 showcase
   detail: number;
   plants: number;

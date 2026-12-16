@@ -13,7 +13,13 @@ import {
   tussock,
 } from "./universes/emberwild/woodlandForms.js";
 import { createWoodland, level } from "./universes/emberwild/woodland.js";
-import { surface } from "./universes/emberwild/woodlandSurface.js";
+import {
+  aperture,
+  createOptics,
+  sharpDistance,
+} from "./universes/emberwild/lens.js";
+import { scanPayload } from "./universes/emberwild/fieldLight.js";
+import { surface, woodlandSun } from "./universes/emberwild/woodlandSurface.js";
 import { grove, shelf } from "./universes/emberwild/relics.js";
 
 import { sockets } from "./universes/emberwild/relics-instruments.js";
@@ -389,3 +395,101 @@ for (const tier of [0, 1, 2, 3]) {
     },
   );
 }
+
+test("an incomplete scan script fails before creating any surface textures", () => {
+  const url = "data:image/jpeg;base64,AA==";
+  const color = { bark: url, floor: url, stone: url, sky: "AA==" };
+  const normal = { barkNormal: url, floorNormal: url, stoneNormal: url };
+  assert.equal(scanPayload(color, null, false).length, 3);
+  assert.equal(scanPayload(color, normal, true).length, 6);
+  for (const key of Object.keys(color))
+    assert.throws(() => scanPayload({ ...color, [key]: "" }, normal, true));
+  for (const key of Object.keys(normal))
+    assert.throws(() => scanPayload(color, { ...normal, [key]: null }, true));
+  assert.throws(() => scanPayload({ ...color, bark: "not an image" }, null, false));
+});
+
+test("software draws opaque instruments before the forest without moving the mist", () => {
+  const scene = new T.Scene();
+  const instrument = new T.Mesh();
+  scene.add(instrument);
+  const forest = createWoodland(scene, {
+    software: true, tier: 1, detail: 1, plants: 1, particles: 1, textures: 1,
+    shadows: false, water: true, reflections: false, occlusion: true,
+  });
+  try {
+    assert.equal(instrument.renderOrder, 0);
+    const grove = scene.children.slice(1);
+    assert.ok(grove.some((m) => m.isInstancedMesh && m.renderOrder === 1));
+    assert.ok(grove.some((m) => m.material.transparent));
+    for (const obj of grove) {
+      if (obj.material.transparent) assert.equal(obj.renderOrder, 0);
+      else assert.equal(obj.renderOrder, obj.isInstancedMesh ? 1 : 2);
+      if (obj.material.map?.isDataTexture)
+        assert.equal(obj.material.map.anisotropy, 1);
+    }
+  } finally {
+    forest.dispose();
+  }
+});
+
+test("a sun ray reaches one canopy gap across roots and earth", () => {
+  const sun = new T.Vector3();
+  const gap = (x, y, z) => {
+    const t = Math.max(0, 6.5 - y) / sun.y;
+    return new T.Vector2(x + t * sun.x, z + t * sun.z);
+  };
+  for (const west of [0, 0.5, 1]) {
+    for (const day of [0, 0.35, 1]) {
+      woodlandSun(sun, day, west);
+      const ground = gap(0, 0, 1);
+      const root = gap(sun.x * 0.03, sun.y * 0.03, 1 + sun.z * 0.03);
+      assert.ok(ground.distanceTo(root) < 1e-10);
+      assert.equal(Math.sign(ground.x), Math.sign(west - 0.5));
+    }
+  }
+});
+
+test("study lens follows the moving stone and protects the farthest hinge", () => {
+  const camera = new T.PerspectiveCamera(42, 1, 0.12, 95);
+  const aim = new T.Vector3(1, 3, 0);
+  camera.position.set(1, 3, 5);
+  camera.lookAt(aim);
+  const hinge = new T.Group();
+  const stone = new T.Mesh(new T.SphereGeometry(0.5, 12, 8));
+  hinge.add(stone);
+  hinge.scale.setScalar(1.6);
+  hinge.position.set(1, 3, -3);
+  assert.ok(sharpDistance(camera, aim, [stone]) >= 8.8);
+  hinge.position.z = 0;
+  assert.equal(sharpDistance(camera, aim, [stone]), 6.35);
+  stone.geometry.dispose();
+  stone.material.dispose();
+});
+
+test("only a requested close study may allocate the HDR pass", () => {
+  const p = { depthOfField: 65 };
+  const frame = { page: 0, selected: "cpu", motion: true };
+  const high = { tier: 2 };
+  const soft = { ...high, software: true };
+  assert.equal(aperture(p, frame, high), 0.65);
+  assert.equal(aperture(p, frame, soft), 0);
+  assert.equal(aperture(p, { ...frame, motion: false }, soft), 0.65);
+  assert.equal(aperture(p, { ...frame, selected: "", heart: true }, high), 0.65);
+  assert.equal(aperture(p, frame, { tier: 1 }), 0);
+  assert.equal(aperture({ ...p, contrast: true }, frame, high), 0);
+  for (const state of [{ page: 2 }, { selected: "" }, { sheet: "ledger" }])
+    assert.equal(aperture(p, { ...frame, ...state }, high), 0);
+  let draws = 0;
+  const lens = createOptics({
+    extensions: { has: () => false },
+    render: () => draws++,
+  });
+  lens.draw({}, {}, 0, 0);
+  assert.equal(lens.unavailable, false);
+  lens.draw({}, {}, 1, 5);
+  assert.equal(draws, 2);
+  assert.equal(lens.unavailable, true);
+  assert.equal(lens.mib, 0);
+  lens.dispose();
+});

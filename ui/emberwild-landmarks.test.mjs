@@ -370,3 +370,14 @@ test("Chronicle selection changes only the recorded leaf, including when motion 
   assert.ok(!record.image.words.includes(chapter.line));
   assert.equal(title.version, cover);
 });
+
+test("Sanctuary and Archive defer downstream construction and picking", (t) => {
+  const scene = new T.Scene();
+  const landmarks = createLandmarks(scene);
+  t.after(() => landmarks.dispose());
+  for (const page of [0, 1, 0]) {
+    landmarks.update({ page });
+    assert.equal(landmarks.pick(new T.Raycaster()), false);
+    assert.equal(scene.children.length, 0);
+  }
+});

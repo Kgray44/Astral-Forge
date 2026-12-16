@@ -298,6 +298,9 @@ export function createRelics(scene, budget, shade) {
           : null;
       return hover;
     },
+    get instruments() {
+      return targets;
+    },
     focus(id) {
       const slot = slots.find((s) => s.id === id);
       if (!slot || !id) return null;

@@ -22,6 +22,11 @@ export function sameStill(a: SceneInput, b: SceneInput) {
   const x = a.data,
     y = b.data;
   if (x === y) return true;
+  // The lectern and workbench hide the relics and the Heart reflection.
+  // Only the breeze can move their surrounding foliage in a still frame.
+  // Chapter, weather and route changes have already been checked above.
+  if (b.page === 3 || b.page === 4)
+    return (x.wind ?? 0) === (y.wind ?? 0);
   if (
     x.cpu !== y.cpu ||
     x.gpu !== y.gpu ||
@@ -69,4 +74,24 @@ export function sameStill(a: SceneInput, b: SceneInput) {
     }
     return true;
   });
+}
+
+// The frame before a pause, a rate change or a camera cut belongs to a
+// different timing window. The first draw seeds the next window.
+export function pacingWindow() {
+  let cadence: number | undefined;
+  const intervals: number[] = [];
+  return {
+    intervals,
+    add(period: number, delta: number, cut: boolean) {
+      const reset = cut || delta <= 0 || period !== cadence;
+      cadence = period;
+      if (reset) intervals.length = 0;
+      else if (period > 0) {
+        intervals.push(delta);
+        if (intervals.length > 90) intervals.shift();
+      }
+      return reset;
+    },
+  };
 }

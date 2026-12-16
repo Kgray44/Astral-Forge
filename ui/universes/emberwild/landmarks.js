@@ -494,7 +494,26 @@ function panel(parent, x, y, z, width, height, ink, paper, leaf) {
 }
 
 // The sluice, lectern and instrument share cast brass fittings and quartered oak.
+// Allocate the wheel, pages, brasswork and their canvas maps together
+// on the first visit downstream. Later visits share the same resources.
 export function createLandmarks(scene) {
+  let objects;
+  return {
+    update(frame) {
+      if (!objects && frame.page >= 2) objects = assemble(scene);
+      objects?.update(frame);
+    },
+    pick(ray) {
+      return objects?.pick(ray) ?? false;
+    },
+    dispose() {
+      objects?.dispose();
+      objects = undefined;
+    },
+  };
+}
+
+function assemble(scene) {
   const group = new T.Group();
   scene.add(group);
   function frame(parent, x = 0, y = 0, z = 0) {

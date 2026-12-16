@@ -95,6 +95,8 @@ export const defaults = {
   season: "Green" as (typeof seasons)[number],
   rain: false,
   light: 100,
+  exposure: 100,
+  depthOfField: 0,
   fog: 55,
   strength: 75,
   dynamic: true,
@@ -127,6 +129,8 @@ const enums = {
 };
 export const limits = {
   light: [50, 150],
+  exposure: [70, 130],
+  depthOfField: [0, 100],
   fog: [0, 100],
   strength: [0, 100],
   resolution: [50, 125],
@@ -195,6 +199,7 @@ export function cadence(p: Preferences) {
 export function softwareBudget(b: Budget): Budget {
   return {
     ...b,
+    software: true,
     detail: Math.min(b.detail, b.tier === 3 ? 2 : 1),
     plants: Math.min(b.plants, 1),
     particles: Math.min(b.particles, 1),
@@ -297,6 +302,9 @@ export type SceneInput = {
 export type SceneStats = {
   software: boolean;
   frames: number;
+  pacingSamples: number;
+  lensMiB: number;
+  lensUnavailable: boolean;
   frameMs: number;
   p95: number;
   submitMs: number;

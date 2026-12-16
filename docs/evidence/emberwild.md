@@ -134,3 +134,32 @@ A separate offline synthetic component test used the eight inlays, eight casting
 ## Follow-up checks
 
 The shared view now retires a pending snapshot across suspension. The integrated [request controller](../../ui/feedRequests.ts) retires old generations at suspension and on a pending restore. While the document is visible, the timer can discover a restored window even if its notification was lost. A failed request reports the error and keeps a suspended renderer asleep. Only a new non-minimized reply may resume drawing. Data that has aged through IPC and projection remains stale. A visible, unfocused window keeps its readings and drops ambient motion. The acquisition service keeps its own cadence. A synthetic transport holds two replies in sequence and checks that the first cannot republish or wake a suspended canvas. The hosted Windows probe requires a new visible publication after restore. It still fails on any non-live observation and records the first status, elapsed time, displayed age, previous IPC transit time and interval between checks. The probe uses a nine-second watch with 250 ms timers. The external six-second sample begins after one second of settling. Subsequent results belong to their own revision on [PR #36](https://github.com/Kgray44/Astral-Forge/pull/36).
+
+## Inspection and display cost at 1554093d
+
+The [synthetic journey](https://github.com/Kgray44/Astral-Forge/actions/runs/49748035660)
+stepped the selected CPU through 30% and 41%. At 6e8b6b5 an earlier frame
+had mixed both readings in two locations. The selected 3D picker now shows
+the instrument identity and quality. The stone carries the number, and the
+accessible reading continues to update on every publication. Both the
+browser and [Windows worker](https://github.com/Kgray44/Astral-Forge/actions/runs/49748035650)
+passed 127 frontend tests. The Windows worker also ran a live Standard
+journey, locked Rust tests and the Python suite (99 tests, five skips).
+
+On that four-logical-processor software worker, mean process-tree CPU was
+0.087% for the collector, 2.017% for automatic Folio and 17.372% for
+opt-in Balanced. Balanced added 762.6 MiB of summed RSS over the collector.
+Its mean per-window p95 submission interval was 1,057 ms. A minimized
+Emberwild stopped submitting after 56 ms. Echo reported 120 saves, zero
+drops and zero faults. The checked 115 consecutive records included a gap
+marker. The two six-second Balanced windows missed the provisional budget.
+These results do not establish power, thermal impact or accelerated cost.
+
+The next comparison keeps the paced workload and default optics unchanged.
+Check that the still Workshop holds through two actual publications,
+a warning leaves Retry reachable after context loss, and the study keeps
+the inscription sharp while reducing distant contrast. The diagnostic
+drawer now distinguishes acquisition, snapshot round trip and projected
+batch age. Pauses, camera cuts and rate changes retire the interval history.
+A new interval requires two submissions at the same cadence. Compare
+subsequent jobs by revision on [PR #36](https://github.com/Kgray44/Astral-Forge/pull/36).

@@ -814,11 +814,6 @@ function App() {
               }}
             />
           )}
-          {data && data.warnings.length > 0 && (
-            <div className="ew-alert" role="alert">
-              {data.warnings.join(" · ")}
-            </div>
-          )}
           <div className="tools" hidden={wild}>
             <div>
               <label>Ignite the Core &nbsp; / &nbsp; 0{page + 1}</label>
@@ -1157,6 +1152,16 @@ function App() {
               {b?.interval
                 ? (1000 / b.interval).toFixed(2) + " Hz"
                 : "Warming up"}
+              <br />
+              Last snapshot round trip ·{" "}
+              {publication.count ? publication.transit + " ms" : "—"}
+              <br />
+              Displayed batch age ·{" "}
+              {!visible
+                ? "Suspended"
+                : s?.latest
+                  ? Math.ceil(s.age + elapsed) + " ms"
+                  : "—"}
               <br />
               UTC {b && new Date(b.utc).toISOString()} · uptime {b?.mono} ms
               <br />
