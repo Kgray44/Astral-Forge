@@ -802,6 +802,12 @@ impl Drop for ProfilePrivilege {
 
 fn capture(c: Config, cancel: &Cancellation, pipe: Arc<Pipe>) -> Report {
     let mut report = Report::empty(c.profile);
+    if c.profile == Profile::Faults {
+        report.diagnostics.insert(
+            diagnostic::PAGE_FAULTS_WINDOW.into(),
+            diagnostic::FAULTS_WINDOW_US,
+        );
+    }
     report.restored = true;
     let run = (|| {
         check_conflicts()?;
@@ -929,7 +935,7 @@ mod tests {
             "faults.overrun_us",
             "faults.setup_us",
             "faults.stop_us",
-            "faults.window_us",
+            diagnostic::PAGE_FAULTS_WINDOW,
             "rejected",
             "retained",
             "rotated",
@@ -966,10 +972,10 @@ mod tests {
             rotated: u32::MAX,
             clock_step: false,
         });
-        assert_eq!(r.counts.len(), 13);
+        assert_eq!(r.counts.len(), 11);
         assert_eq!(r.diagnostics.len(), 64);
         let bytes = serde_json::to_vec(&r).unwrap();
-        assert_eq!(bytes.len(), 2828);
+        assert_eq!(bytes.len(), 2778);
         assert!(bytes.len() <= LIMIT);
         let parsed: Report = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(parsed.diagnostics, r.diagnostics);

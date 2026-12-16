@@ -14,6 +14,9 @@ pub(crate) fn filter(source: Source, aggregate: bool) -> (u64, &'static [u16]) {
         // Exclude system-wide operation-end traffic and driver rundown.
         (true, Source::File) => (source.filter().0, &[15, 16]),
         (true, Source::Image) => (0, &[]),
+        // Count page faults and paging reads. Stray allocation callbacks
+        // still consume raw capacity before this second-stage filter.
+        (true, Source::Fault) => (0, &[10, 11, 12, 13, 14, 15, 32]),
         _ => source.filter(),
     }
 }
@@ -37,10 +40,9 @@ impl Interval {
 // proof of family delivery. IDs are opcodes for classic providers.
 pub(super) fn family(source: Source, id: u16) -> Option<&'static str> {
     Some(match (source, id) {
-        (Source::Process, 1) => "process.start",
-        (Source::Process, 2) => "process.stop",
-        (Source::Process, 3) => "thread.start",
-        (Source::Process, 4) => "thread.stop",
+        (Source::Process | Source::Fault, _) => {
+            return diagnostic::faults_family(source, id).map(|(name, _)| name)
+        }
         (Source::Thread, 36) => "cpu.switch",
         (Source::Thread, 50) => "cpu.ready",
         (Source::File, 15) => "file.read",
@@ -53,15 +55,6 @@ pub(super) fn family(source: Source, id: u16) -> Option<&'static str> {
         (Source::Perf, 67) => "isr",
         (Source::Perf, 68) => "dpc",
         (Source::Perf, 69) => "dpc.timer",
-        (Source::Fault, 10) => "fault.transition",
-        (Source::Fault, 11) => "fault.demand_zero",
-        (Source::Fault, 12) => "fault.copy_on_write",
-        (Source::Fault, 13) => "fault.guard",
-        (Source::Fault, 14) => "fault.hard",
-        (Source::Fault, 15) => "fault.access_violation",
-        (Source::Fault, 32) => "paging.read",
-        (Source::Fault, 98) => "memory.virtual_alloc",
-        (Source::Fault, 99) => "memory.virtual_free",
         _ => return None,
     })
 }
@@ -186,6 +179,30 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn faults_diagnostic_preserves_process_context_and_omits_allocation() {
+        let sources = Profile::Faults.sources();
+        assert_eq!(sources, &[Source::Process, Source::Fault]);
+        assert_eq!(filter(Source::Process, true), (0x30, &[1, 2, 3, 4][..]));
+        assert_eq!(
+            filter(Source::Process, true),
+            filter(Source::Process, false)
+        );
+        assert_eq!(filter(Source::Fault, true).1, &[10, 11, 12, 13, 14, 15, 32]);
+        assert_eq!(
+            filter(Source::Fault, false).1,
+            &[10, 11, 12, 13, 14, 15, 32, 98, 99]
+        );
+        for id in [10, 11, 12, 13, 14, 15, 32] {
+            assert!(family(Source::Fault, id).is_some());
+        }
+        for id in [98, 99] {
+            assert!(family(Source::Fault, id).is_none());
+            // The normal timeline decoder continues to accept both opcodes.
+            assert!(header(Source::Fault, id, 2, 10).decode(&[0; 24]).is_some());
+        }
+    }
+
     #[test]
     fn preactivation_and_out_of_range_records_cannot_satisfy_a_probe() {
         let (mut r, mut c, span, clock) = fixture(Profile::Scheduling);

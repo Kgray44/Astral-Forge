@@ -231,6 +231,29 @@ fn status(codes: &mut Codes, operation: &str, code: u32) -> Result<(), Fault> {
     check(code)
 }
 
+fn system_flags(profile: Profile, aggregate: bool) -> u32 {
+    let mut flags = EVENT_TRACE_FLAG_NO_SYSCONFIG;
+    for source in profile.sources() {
+        flags |= match source {
+            Source::DiskIo => EVENT_TRACE_FLAG_DISK_IO | EVENT_TRACE_FLAG_DISK_IO_INIT,
+            Source::Thread => EVENT_TRACE_FLAG_CSWITCH | EVENT_TRACE_FLAG_DISPATCHER,
+            Source::Perf => EVENT_TRACE_FLAG_INTERRUPT | EVENT_TRACE_FLAG_DPC,
+            Source::Fault => {
+                let faults =
+                    EVENT_TRACE_FLAG_MEMORY_PAGE_FAULTS | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS;
+                if aggregate {
+                    faults
+                } else {
+                    faults | EVENT_TRACE_FLAG_VIRTUAL_ALLOC
+                }
+            }
+            Source::Image if !aggregate => EVENT_TRACE_FLAG_IMAGE_LOAD,
+            _ => 0,
+        };
+    }
+    flags
+}
+
 struct Owned<'a> {
     codes: &'a mut Codes,
     handle: CONTROLTRACE_HANDLE,
@@ -261,21 +284,7 @@ impl<'a> Owned<'a> {
         p.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
         if c.profile.system() {
             p.LogFileMode |= EVENT_TRACE_SYSTEM_LOGGER_MODE;
-            p.EnableFlags = EVENT_TRACE_FLAG_NO_SYSCONFIG;
-            for s in c.profile.sources() {
-                p.EnableFlags |= match s {
-                    Source::DiskIo => EVENT_TRACE_FLAG_DISK_IO | EVENT_TRACE_FLAG_DISK_IO_INIT,
-                    Source::Thread => EVENT_TRACE_FLAG_CSWITCH | EVENT_TRACE_FLAG_DISPATCHER,
-                    Source::Perf => EVENT_TRACE_FLAG_INTERRUPT | EVENT_TRACE_FLAG_DPC,
-                    Source::Fault => {
-                        EVENT_TRACE_FLAG_MEMORY_PAGE_FAULTS
-                            | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS
-                            | EVENT_TRACE_FLAG_VIRTUAL_ALLOC
-                    }
-                    Source::Image if !aggregate => EVENT_TRACE_FLAG_IMAGE_LOAD,
-                    _ => 0,
-                };
-            }
+            p.EnableFlags = system_flags(c.profile, aggregate);
         }
         let mut handle = CONTROLTRACE_HANDLE::default();
         status(codes, "StartTraceW", unsafe {
@@ -735,7 +744,6 @@ fn record_with_lease(
     if short {
         let drained = Instant::now();
         owned.codes.extend([
-            ("faults.window_us".into(), faults::micros(faults::WINDOW)),
             ("faults.stop_us".into(), faults::micros(stop_at - end_at)),
             ("faults.drain_us".into(), faults::micros(drained - stop_at)),
         ]);
@@ -860,6 +868,29 @@ mod tests {
     }
 
     #[test]
+    fn only_aggregate_faults_drops_the_virtual_allocation_flag() {
+        let expected = EVENT_TRACE_FLAG_NO_SYSCONFIG
+            | EVENT_TRACE_FLAG_MEMORY_PAGE_FAULTS
+            | EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS;
+        assert_eq!(system_flags(Profile::Faults, true), expected);
+        assert_eq!(
+            system_flags(Profile::Faults, false),
+            expected | EVENT_TRACE_FLAG_VIRTUAL_ALLOC
+        );
+        for profile in [
+            Profile::FrameContext,
+            Profile::Scheduling,
+            Profile::DiskRequests,
+        ] {
+            assert_eq!(system_flags(profile, true), system_flags(profile, false));
+        }
+        assert_eq!(
+            system_flags(Profile::Interrupts, true) ^ system_flags(Profile::Interrupts, false),
+            EVENT_TRACE_FLAG_IMAGE_LOAD
+        );
+    }
+
+    #[test]
     fn filtered_headers_are_partitioned_even_after_saturation() {
         let span = Arc::new(aggregate::Interval::default());
         span.begin.store(100, Ordering::Release);
@@ -890,6 +921,8 @@ mod tests {
             (Source::Fault, 1, 128, 3),
             (Source::Fault, 1, 129, 0),
             (Source::Fault, 128, 100, 2),
+            (Source::Fault, 10, 98, 2),
+            (Source::Fault, 11, 99, 3),
             (Source::Disk, 1, 128, 2),
         ] {
             event.EventHeader.ProviderId = GUID::from_u128(source.guid());
@@ -901,13 +934,13 @@ mod tests {
         }
         let mut codes = Codes::new();
         reader.traffic.unwrap().report(&mut codes);
-        assert_eq!(codes["faults.after_end"], 8);
+        assert_eq!(codes["faults.after_end"], 10);
         assert_eq!(codes["faults.other_source"], 1);
-        assert_eq!(codes["faults.other_id"], 7);
+        assert_eq!(codes["faults.other_id"], 9);
         assert_eq!(codes["faults.filtered.process"], 1);
         assert_eq!(codes["faults.filtered.page_128_v2"], 1);
         assert_eq!(codes["faults.filtered.page_129_v2"], 2);
-        assert_eq!(codes["faults.filtered.page_other"], 3);
+        assert_eq!(codes["faults.filtered.page_other"], 5);
         let (_, counts) = reader.aggregate.unwrap();
         let summary = counts
             .finish(reader.ring, &span, reader.clock, &mut codes)
@@ -916,7 +949,7 @@ mod tests {
         assert!(summary.limit_reached);
         assert!(!summary.loss.incomplete());
         assert!(summary.counts.is_empty());
-        assert_eq!(codes["aggregate.callbacks"], 131079);
+        assert_eq!(codes["aggregate.callbacks"], 131081);
         assert_eq!(codes["aggregate.headers"], 0);
         assert_eq!(codes["aggregate.decoded"], 0);
         assert_eq!(codes["aggregate.target_met"], 0);
