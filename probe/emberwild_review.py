@@ -19,6 +19,26 @@ fixture = (
     transport
     + """
 window.ewPublicFixture = true;
+{
+  const key = 'astral.universes.v1';
+  try {
+    window.ewAtBoot = {raw: localStorage.getItem(key)};
+  } catch (e) {
+    window.ewAtBoot = {error: e.name};
+  }
+  if (window.name === 'fail-one-preference-read') {
+    window.name = '';
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (id) {
+      if (id === key && this === localStorage) {
+        Storage.prototype.getItem = read;
+        window.ewReadBlocked = true;
+        throw new DOMException('Synthetic preference read failure', 'SecurityError');
+      }
+      return read.call(this, id);
+    };
+  }
+}
 const original=window.__TAURI_INTERNALS__.invoke;
 window.__TAURI_INTERNALS__.invoke=async(method,args)=>{
   const r=await original(method,args);
@@ -628,11 +648,26 @@ def review(args):
                 visible('.ew-canvas canvas[data-optics="direct"]')
                 depth("Home")
                 page.evaluate("delete window.steady")
+        preference = "localStorage.getItem('astral.universes.v1')"
+        if args.hosted:
+            before = page.evaluate(preference)
+            saved = json.loads(before or "{}")
+            expected = dict(universe="emberwild", profile="Gaming", hour="Midday", season="Winter")
+            selection = {k: saved.get(k) for k in expected}
+            print("Synthetic choice before reload", selection, flush=True)
+            assert selection == expected, selection
         page.reload()
         try:
+            if args.hosted:
+                boot = page.evaluate("window.ewAtBoot")
+                print("Synthetic choice at boot", boot, flush=True)
+                assert boot == {"raw": before}, boot
             visible('.native[data-universe="emberwild"][data-profile="Gaming"]')
             visible(".status .on")
             rendered()
+            if args.hosted:
+                assert page.evaluate(preference) == before
+                print("Synthetic preferences identical through restart", flush=True)
         except Exception:
             if args.hosted:
                 page.screenshot(path=out / "restart-failure.jpg", quality=90)
@@ -945,6 +980,24 @@ def review(args):
         page.locator(".ew-index button").first.click()
         page.locator(".ew-ledger").scroll_into_view_if_needed()
         capture("large-type")
+        if args.hosted:
+            # Preserve the real selection through a single failed app read.
+            # The probe never rewrites or seeds the presentation key.
+            prior = page.evaluate(preference)
+            view = json.loads(prior)
+            assert view["universe"] == "emberwild" and view["folio"] and view["contrast"]
+            page.set_viewport_size(size)
+            page.evaluate("window.name = 'fail-one-preference-read'")
+            page.reload()
+            visible('.native[data-universe="astral"] .universe > small[role="alert"]')
+            assert page.evaluate("window.ewReadBlocked")
+            assert page.evaluate(preference) == prior
+            page.reload()
+            visible('.native.ew-contrast[data-universe="emberwild"] .ew-folio .ew-index button')
+            assert not page.locator(".ew-canvas").count()
+            assert page.evaluate(preference) == prior
+            assert not page.locator(".universe > small").count()
+            print("Unreadable settings preserved and Folio restored", flush=True)
         ctx.close()
         if args.hosted:
             lighting_study(browser, out)

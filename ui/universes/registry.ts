@@ -168,12 +168,32 @@ export function parsePreferences(raw: string | null): Preferences {
   return next;
 }
 export const storageKey = "astral.universes.v1";
-export function readPreferences() {
+// The store belongs to a single presentation session. Loading never writes.
+// If storage was unreadable, keep edits temporary until a fresh session can
+// see the previous settings. A write failure can recover on the next edit.
+export function presentationSettings(
+  storage: () => Pick<Storage, "getItem" | "setItem"> = () => localStorage,
+) {
+  let p = { ...defaults };
+  let unreadable = false;
   try {
-    return parsePreferences(localStorage.getItem(storageKey));
+    p = parsePreferences(storage().getItem(storageKey));
   } catch {
-    return { ...defaults };
+    unreadable = true;
   }
+  return {
+    initial: { p, failure: unreadable },
+    update(fields: Partial<Preferences>) {
+      p = { ...p, ...fields };
+      if (unreadable) return { p, failure: true };
+      try {
+        storage().setItem(storageKey, JSON.stringify(p));
+        return { p, failure: false };
+      } catch {
+        return { p, failure: true };
+      }
+    },
+  };
 }
 export function budget(p: Preferences): Budget {
   const tier = Math.min(3, profiles.indexOf(p.profile));

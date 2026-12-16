@@ -12,6 +12,8 @@ import {
   softwareBudget,
   softwareCap,
   parsePreferences,
+  presentationSettings,
+  storageKey,
   profiles,
   routes,
   seasons,
@@ -116,6 +118,68 @@ test("Broken or future preferences cannot override defaults with unsafe settings
   };
   assert.deepEqual(parsePreferences(JSON.stringify(chosen)), chosen);
 });
+test("Presentation edits compose and persist before a reload without startup writes", () => {
+  const values = new Map();
+  const open = () =>
+    presentationSettings(() => ({
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    }));
+  const first = open();
+  assert.equal(values.size, 0);
+  first.update({ universe: "emberwild", season: "Winter" });
+  const saved = first.update({ profile: "Gaming" });
+  assert.equal(saved.failure, false);
+  assert.equal(values.get(storageKey), JSON.stringify(saved.p));
+  assert.deepEqual(open().initial, {
+    p: {
+      ...defaults,
+      universe: "emberwild",
+      season: "Winter",
+      profile: "Gaming",
+    },
+    failure: false,
+  });
+});
+
+test("Inaccessible settings stay temporary and cannot erase an unread choice", () => {
+  let writes = 0;
+  const temporary = presentationSettings(() => ({
+    getItem() {
+      throw new Error("unavailable");
+    },
+    setItem() {
+      writes++;
+    },
+  }));
+  assert.deepEqual(temporary.initial, { p: defaults, failure: true });
+  assert.equal(temporary.update({ contrast: true }).failure, true);
+  assert.equal(temporary.update({ scale: 120 }).p.contrast, true);
+  assert.equal(writes, 0);
+});
+
+test("A deliberate edit retries a failed save with all session changes", () => {
+  let stored = null;
+  let blocked = true;
+  const settings = presentationSettings(() => ({
+    getItem: () => stored,
+    setItem(key, value) {
+      if (blocked) throw new Error("quota");
+      stored = value;
+    },
+  }));
+  assert.equal(settings.update({ universe: "emberwild" }).failure, true);
+  assert.equal(stored, null);
+  blocked = false;
+  const saved = settings.update({ hour: "Sunset" });
+  assert.equal(saved.failure, false);
+  assert.deepEqual(parsePreferences(stored), {
+    ...defaults,
+    universe: "emberwild",
+    hour: "Sunset",
+  });
+});
+
 test("Profile and operator limits can only lower the effective ceiling", () => {
   const chosen = profiles.map((profile) => ({
     ...defaults,

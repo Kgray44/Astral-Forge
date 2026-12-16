@@ -1,28 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Orbit, Trees, X, ChevronDown, Check } from "lucide-react";
 import {
   universes,
-  readPreferences,
-  storageKey,
+  presentationSettings,
   type Preferences,
   type Universe,
   type Change,
 } from "./registry";
 
 export function usePresentation() {
-  const [p, set] = useState(readPreferences);
-  const [failure, warn] = useState(false);
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(p));
-      warn(false);
-    } catch {
-      warn(true);
-    }
-  }, [p]);
-  const change: Change = (fields) =>
-    set((current) => ({ ...current, ...fields }));
-  return { p, change, failure };
+  const [settings] = useState(() => presentationSettings());
+  const [state, set] = useState(settings.initial);
+  const change: Change = (fields) => set(settings.update(fields));
+  return { ...state, change };
 }
 export function Gallery({
   p,
