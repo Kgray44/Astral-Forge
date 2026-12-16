@@ -122,20 +122,28 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
     map: plant ? null : grain,
     aoMap: contacts?.map ?? null,
     normalMap: scan?.normal ?? null,
-    normalScale: new T.Vector2(1.04, 1.04),
+    normalScale: new T.Vector2(0.83, 0.83),
     bumpMap: plant || budget.textures === 0 || scan?.normal ? null : grain,
-    bumpScale: scan ? 0.22 : type === "bark" ? 1.43 : 0.98,
+    bumpScale: scan
+      ? type === "bark"
+        ? 0.115
+        : 0.063
+      : type === "bark"
+        ? 0.21
+        : 0.09,
   });
   if (scan) material.albedo = scan.color;
   material.customProgramCacheKey = () =>
-    plant ? "grove-foliage" : scan ? "grove-scan" : "grove-weathering";
+    plant
+      ? "grove-foliage"
+      : (scan ? "grove-scan-" : "grove-weathering-") + type;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.uniforms.fluted = { value: type === "bark" ? 1 : 0 };
     if (scan) shader.uniforms.albedo = { value: scan.color };
     const varyings =
       /* glsl */ [
-        "uniform float groveTime, breeze, rain, snow, autumn, day, fluted, socketShade;",
+        "uniform float groveTime, breeze, rain, snow, autumn, day, fluted, socketShade, west, haze, warmth;",
         scan ? "uniform sampler2D albedo;" : "",
         plant ? "varying vec2 veinUv;" : "",
         "varying vec3 grovePos;",
@@ -236,6 +244,12 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
             float distanceShade=smoothstep(15.,38.,vFogDepth);
             vec3 shelter=vec3(.61,.66,.57)+.12*(spot-.5);
             gl_FragColor.rgb*=mix(vec3(1.),shelter,distanceShade);
+            // Cool successive tree lines and catch the sun on the upper
+            // bank. Fog is already in display space at this point.
+            float air = smoothstep(7.,28.,vFogDepth) * haze * (.21+.17*rain);
+            vec3 skyLight = mix(vec3(.12,.18,.27),vec3(.59,.71,.74),day);
+            skyLight = mix(skyLight, vec3(.83,.69,.47),warmth*.53);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, skyLight, air);
           #endif
         `,
         )
@@ -252,30 +266,50 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
                 ? `
                   float grit = texture2D(map,vMapUv*.37+.18).r;
                   float damp = 1.-smoothstep(.24,2.48,grovePos.y);
-                  float wetBark = fluted*(.33+.67*damp);
-                  float moss=smoothstep(.54,.79,.54*grit+.21*spot+.16*up+.16*grainSample.g+.21*wetBark);
+                  // Concave bark holds dampness. Sloping rock drains while
+                  // upward faces and sheltered cracks retain their moss.
+                  float basin = 1.-smoothstep(.18,.68,grainSample.r);
+                  float moisture = clamp(.36*damp+.34*basin+.27*up+.27*rain,0.,1.);
+                  float wetBark = fluted*(.24+.76*moisture);
+                  float moss=smoothstep(.50,.78,.36*grit+.14*spot+.12*up+.19*grainSample.g+.11*wetBark+.23*moisture);
                   float crevice = fluted*(1.-smoothstep(.28,.51,grainSample.a));
-                  float lichen = (1.-fluted)*smoothstep(.61,.79,
-                    .49*grainSample.g+.26*grainSample.b+.27*grit+.09*up);
-                  diffuseColor.rgb *= 1.-.28*crevice;
-                  diffuseColor.rgb += lichen*vec3(.076,.081,.048);
-                  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.63,1.4,.61),moss*(1.-snow));
-                  diffuseColor.rgb += vec3(.029,.052,.011)*moss*wetBark*grit;
+                  diffuseColor.rgb *= 1.-.32*crevice;
+                  float clump = grainSample.b*.49 + .51*grit;
+                  ${
+                    type === "floor"
+                      ? `
+                    // The eroded cart path is exposed humus, not a blanket
+                    // of the same pale lichen that grows on the ruin.
+                    float corridor = 1.-smoothstep(.18,1.28,abs(grovePos.x+.45*sin(grovePos.z*1.7)+.4*(grit-.5)));
+                    float humus = smoothstep(.21,.73,clump+.19*corridor-.26*moisture);
+                    vec3 litter = vec3(.092,.057,.032) * (.42+.58*grit);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, litter, .36*humus);
+                    moss *= (1.-.91*corridor) * (.35+.65*clump);
+                    diffuseColor.rgb += vec3(.022,.035,.011) * moss * grainSample.b;
+                  `
+                      : `
+                    float lichen = smoothstep(.62,.84,.35*grainSample.g+.28*clump+.25*grit+.16*up+.07*moisture);
+                    diffuseColor.rgb += lichen*vec3(.043,.047,.026)*(1.-.67*fluted);
+                  `
+                  }
+                  vec3 green = diffuseColor.rgb * vec3(.76,1.21,.65) + vec3(.017,.034,.009)*clump;
+                  diffuseColor.rgb=mix(diffuseColor.rgb,green,moss*(1.-snow)*(1.-.21*autumn));
+                  roughnessFactor = clamp(.83+.15*grit-.21*moisture+.15*moss,.48,1.);
                 `
                 : "float grit = texture2D(map, vMapUv * 0.39 + 0.18).r; diffuseColor.rgb *= 0.98 + 1.46*grit; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.107,0.17,0.067) * grit, smoothstep(0.37,0.8,grit*spot + up*0.27 + 0.14*grainSample.g) * (1.0-autumn*0.57));",
             "diffuseColor.rgb *= 1.0 - 0.31*rain;",
             plant
               ? "diffuseColor.rgb *= mix(vec3(.46,.57,.69),vec3(1.35,1.22,.83),smoothstep(.26,.74,spot)*(.35+.65*day));"
               : `
-              vec2 projected = grovePos.xz + vec2(0.72,0.37)*grovePos.y;
+              vec2 projected = grovePos.xz + vec2((.5-west)*1.36,.37)*grovePos.y;
               vec2 veil = texture2D(map,projected*0.12+0.26).rg;
               float gap = dot(veil,vec2(0.62,0.38));
-              float canopy = smoothstep(0.441,0.652,gap+0.14*(spot-0.5)+.11*(grainSample.g-.5));
-              vec3 shade = vec3(0.43,0.574,0.683);
-              vec3 patchLight = vec3(2.14,1.86,1.41);
+              float canopy = smoothstep(0.37,0.714,gap+0.14*(spot-0.5)+.11*(grainSample.g-.5));
+              vec3 shade = vec3(0.51,0.598,0.70);
+              vec3 patchLight = vec3(1.89,1.65,1.35);
               diffuseColor.rgb *= mix(shade,patchLight,canopy*(0.28+day*0.72)*(1.0-0.67*rain));
             `,
-            "roughnessFactor = mix(roughnessFactor, 0.18+spot*0.18, rain);",
+            "roughnessFactor = mix(roughnessFactor, .29+.18*spot, rain*(.54+.41*up));",
             "diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.72,0.79,0.89)*(0.65+0.34*spot),snow*up);",
             contacts
               ? `
@@ -290,7 +324,7 @@ export function surface(uniforms, grain, type, budget, contacts, scan) {
           /* glsl */ [
             "#include <emissivemap_fragment>",
             plant
-              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(vec3(-.58,.76,-.6)))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.3,1.,.45)*(.036+day*(.14+through*.7))*(1.-.64*rain);"
+              ? "float through=pow(max(0.,dot(normalize(grovePos-cameraPosition),normalize(vec3(west*1.46-.73,.76,-.6)))),4.); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.3,1.,.45)*(.036+day*(.14+through*.7))*(1.-.64*rain);"
               : "",
           ].join("\n"),
         );

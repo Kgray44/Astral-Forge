@@ -3,6 +3,8 @@ import { canopy } from "./fieldLight.js";
 import {
   Batch,
   block,
+  pier,
+  fallenLeaf,
   bracket,
   branch,
   fern,
@@ -120,21 +122,97 @@ function ruins(stone, bark, sprays, budget, terrainHeight, contacts) {
   for (const side of [-1, 1]) {
     const x = r * side,
       z = -4.66 + 0.35 * side;
-    for (let i = 0; i < 7; i++) {
-      const y = -0.22 + i * 0.54;
-      const w = i === 0 || i === 6 ? 1.53 : 1.12;
-      block(
-        stone,
-        rand,
-        [x + rand() * 0.03, y, z],
-        [w, 0.56, w * 1.16],
-        i === 6 ? edge : base,
-        0,
-        rand() * 0.06,
-      );
+    // Seat the lower moulding in the bank on either side of the breach.
+    // The foundation, split shafts and splayed capitals carry the arch.
+    const ground = terrainHeight(x, z + 0.7);
+    const plinth = min(1.36, ground + 0.28);
+    const bed = seeded(side + 0x8ad0);
+    block(
+      stone,
+      bed,
+      [x, plinth - 0.29, z],
+      [1.81, 0.69, 1.88],
+      dark,
+      0.021 * side,
+      -0.06,
+      -0.17,
+      0.79,
+    );
+    block(
+      stone,
+      bed,
+      [x, plinth + 0.056, z],
+      [1.51, 0.17, 1.71],
+      edge,
+      0.019 * side,
+      -0.06,
+      0,
+      0.67,
+    );
+    pier(stone, bed, x, z, plinth + 0.086, 2.93, side, base);
+    block(
+      stone,
+      bed,
+      [x, 2.86, z],
+      [1.46, 0.156, 1.58],
+      dark,
+      0,
+      -0.06,
+      0.21,
+      0.59,
+    );
+    block(
+      stone,
+      bed,
+      [x, 3.094, z],
+      [1.51, 0.432, 1.69],
+      base,
+      0.022 * side,
+      -0.062,
+      0.39,
+      0.55,
+    );
+    block(
+      stone,
+      bed,
+      [x, 3.36, z],
+      [1.72, 0.195, 1.89],
+      edge,
+      0.018 * side,
+      -0.059,
+      0,
+      0.73,
+    );
+    // Old stems have taken hold behind the lip and down the fault.
+    const creeper = [
+      [x + 0.71 * side, 3.39, z + 0.81],
+      [x + 0.62 * side, 3.13, z + 0.98],
+      [x + 0.59 * side, 2.73, z + 0.87],
+      [x + 0.36 * side, 2.46, z + 0.68],
+      [x + 0.42 * side, 2.22, z + 0.69],
+      [x + 0.4 * side, plinth + 0.38, z + 0.65],
+      [x + 0.65 * side, plinth + 0.04, z + 0.89],
+    ];
+    branch(
+      bark,
+      creeper,
+      [0.039, 0.041, 0.034, 0.031, 0.024, 0.019, 0.005],
+      4,
+      dark,
+      bed,
+    );
+    for (const j of [1, 2, 4, 5]) {
+      sprays.push([
+        ...creeper[j],
+        0.64,
+        0.71,
+        0.7,
+        bed() * 0.69,
+        0.14,
+        PI + side * (j % 2 ? 0.73 : -0.33),
+        j % 2 ? 0x547146 : 0x66713b,
+      ]);
     }
-    block(stone, rand, [x, 2.67, z], [1.36, 0.12, 1.57], dark);
-    block(stone, rand, [x, 3.36, z], [1.59, 0.17, 1.85], edge);
     // A crown of hart's tongue fern spills over the damp lintel.
     const cress = seeded(side + 138);
     for (let j = 0; j < 12; j++) {
@@ -158,18 +236,43 @@ function ruins(stone, bark, sprays, budget, terrainHeight, contacts) {
     for (let k = 0; k < 3; k++) {
       const sx = side * (6.59 + k * 1.96),
         sz = z - 1.47 * k;
-      const layers = side === 1 ? 8 - k * 2 : 3 + k * 2;
-      for (let j = 0; j < layers; j++) {
-        block(
-          stone,
-          rand,
-          [sx, j * 0.65, sz],
-          [1.21, 0.65, 1.44],
-          base,
-          rand() * 0.045,
-          rand() * 0.08,
-        );
-      }
+      const rise = (side === 1 ? 7.5 - k * 2 : 2.78 + k * 2) * 0.65;
+      const foot = terrainHeight(sx, sz) - 0.21;
+      if (rise <= foot + 0.42) continue;
+      const shoulder = foot + (rise - foot) * 0.54;
+      block(
+        stone,
+        bed,
+        [sx, (foot + shoulder) / 2, sz],
+        [1.39, shoulder - foot + 0.08, 1.51],
+        dark,
+        0.032 * side,
+        0.093,
+        -0.035,
+        0.74,
+      );
+      block(
+        stone,
+        bed,
+        [sx + 0.03 * side, (rise + shoulder) / 2, sz],
+        [1.2, rise - shoulder, 1.34],
+        base,
+        0.047 * side,
+        0.08,
+        -0.044,
+        0.96,
+      );
+      block(
+        stone,
+        bed,
+        [sx + 0.078 * side, rise, sz],
+        [1.32, 0.223, 1.38],
+        edge,
+        0.135 * side,
+        0.21,
+        0,
+        1,
+      );
     }
   }
   for (let j = 0; j < 23; j++) {
@@ -179,23 +282,27 @@ function ruins(stone, bark, sprays, budget, terrainHeight, contacts) {
       y = height + r * sin(a),
       z = -4.66 + 0.35 * cos(a);
     const t = a - PI / 2;
-    const thick = j === 11 ? 1.54 : 1.04 + rand() * 0.15;
+    const broken = j === 11 || j === 16;
+    // Hanging vegetation varies by quality. Keep the stones identical
+    // regardless of the number of shoots on the preceding voussoir.
+    const mason = seeded(0x8100 + j);
+    const thick = j === 11 ? 1.54 : 1.04 + mason() * 0.15;
     block(
       stone,
-      rand,
+      mason,
       [x, y, z],
-      [0.61, thick, 1.46],
+      [0.62, thick, broken ? 1.32 : 1.46],
       base,
       t,
       -0.08,
       0.066,
-      j === 11 || j === 16 ? 0.89 : 0.43,
+      broken ? 1 : 0.53,
     );
     block(
       stone,
-      rand,
+      mason,
       [x - cos(a) * 0.41, y - sin(a) * 0.41, z + 0.71],
-      [0.527, 0.14, 0.15],
+      [broken ? 0.31 : 0.56, broken ? 0.11 : 0.173, 0.18],
       edge,
       t,
       -0.08,
@@ -683,19 +790,154 @@ function trees(bark, stone, sprays, budget, terrainHeight, contacts) {
       }
     }
   }
-  // Fallen trunk beyond the left aisle.
-  branch(
-    bark,
+  // The roots surface and dive across the eroded bank. Record the
+  // contact under each exposed section without drawing a shadow plane.
+  const duff = seeded(0x3264);
+  function woodfall(points, radius, root = false) {
+    const widths = [],
+      path = [];
+    for (const [k, [x, z, lift]] of points.entries()) {
+      const t = k / (points.length - 1);
+      const width = radius * (0.035 + 0.965 * (1 - t) ** (root ? 1.37 : 0.88));
+      const y = terrainHeight(x, z) + lift * width;
+      path.push([x, y, z]);
+      widths.push(width);
+      const extent = 2 * width + 0.074;
+      contacts?.stamp(x, z, extent, extent, 0.84);
+      if (k > 0) {
+        const [a, , b] = path[k - 1];
+        contacts?.stamp((x + a) / 2, (z + b) / 2, extent, extent, 0.64);
+      }
+    }
+    branch(
+      bark,
+      path,
+      widths,
+      radius > 0.11 ? 6 : 4,
+      root ? timber : ash,
+      duff,
+    );
+    return path;
+  }
+
+  const right = woodfall(
     [
-      [-8.1, 0.49, -1.72],
-      [-6.58, 0.66, -1.4],
-      [-4.78, 0.36, -2.14],
-      [-3.98, 0.09, -2.32],
+      [7.12, -0.86, 0.3],
+      [6.54, -1.01, 0.66],
+      [5.98, -1.34, 0.31],
+      [5.34, -1.68, -0.13],
+      [4.85, -2.03, 0.32],
+      [4.14, -2.13, 0.45],
+      [3.56, -2.37, 0.02],
+      [2.91, -2.29, -1.1],
     ],
-    [0.37, 0.36, 0.23, 0.14],
-    8,
-    ash,
-    rand,
+    0.32,
+    true,
+  );
+  woodfall(
+    [
+      [right[4][0], right[4][2], 0.15],
+      [4.34, -1.57, 0.4],
+      [3.97, -1.36, 0.07],
+      [3.82, -0.81, -1.22],
+    ],
+    0.11,
+    true,
+  );
+  woodfall(
+    [
+      [-6.85, -0.91, 0.11],
+      [-6.19, -0.53, 0.32],
+      [-5.87, -0.04, 0.65],
+      [-5.51, 0.28, 0.04],
+      [-5.19, 0.61, 0.33],
+      [-4.97, 1.34, -1.07],
+    ],
+    0.26,
+    true,
+  );
+  woodfall(
+    [
+      [4.34, -10.18, 0.05],
+      [4.14, -9.43, 0.49],
+      [3.44, -8.66, 0.31],
+      [3.18, -7.84, 0.04],
+      [2.35, -7.14, 0.41],
+      [1.62, -6.43, 0.15],
+      [0.84, -6.28, -1.28],
+    ],
+    0.24,
+    true,
+  );
+
+  // The old trunk caught in the breach. Short snapped forks lie beyond
+  // the base of the gauges and in the gap beside the ring of paving.
+  woodfall(
+    [
+      [-8.13, -1.76, -0.48],
+      [-7.24, -1.34, 0.46],
+      [-6.61, -1.53, 0.61],
+      [-5.44, -1.91, 0.37],
+      [-4.81, -2.14, 0.48],
+      [-3.98, -2.32, -0.03],
+    ],
+    0.42,
+  );
+  woodfall(
+    [
+      [3.55, 0.92, -0.19],
+      [3.33, 0.53, 0.65],
+      [3.12, 0.46, 0.73],
+      [2.76, 0.11, 0.54],
+      [2.27, -0.27, 0.21],
+      [2.09, -0.51, 0.03],
+    ],
+    0.057,
+  );
+  woodfall(
+    [
+      [3.12, 0.46, 0.87],
+      [2.94, 0.49, 0.63],
+      [2.66, 0.37, 0.18],
+    ],
+    0.031,
+  );
+  woodfall(
+    [
+      [-2.42, 0.18, -0.12],
+      [-2.69, 0.35, 0.41],
+      [-3.22, 0.57, 0.73],
+      [-3.49, 0.89, 0.51],
+      [-3.87, 1.13, 0.11],
+    ],
+    0.039,
+  );
+  woodfall(
+    [
+      [-3.22, 0.57, 0.88],
+      [-3.54, 0.46, 0.64],
+      [-3.65, 0.19, 0.24],
+    ],
+    0.029,
+  );
+  woodfall(
+    [
+      [1.17, -4.31, -0.23],
+      [1.44, -4.17, 0.46],
+      [2.13, -4.28, 0.5],
+      [2.57, -4.12, 0.78],
+      [3.02, -3.92, 0.95],
+      [3.42, -3.98, 0.28],
+    ],
+    0.096,
+  );
+  woodfall(
+    [
+      [2.13, -4.28, 0.74],
+      [2.45, -4.62, 0.62],
+      [2.49, -4.88, 0.22],
+    ],
+    0.053,
   );
 }
 
@@ -844,6 +1086,91 @@ function undergrowth(
       buds() > 0.58 ? 0x778a39 : 0x4e783e,
     ]);
   }
+  // Dry leaves gather in small drifts at the sill, along the water and
+  // in the lee of each footing. Keep the old central path worn through.
+  const litter = [],
+    fall = seeded(0x8c7a);
+  const palette = [
+    0x78522c, 0x966437, 0xb87a38, 0x75412a, 0x77642e, 0x976536, 0x663927,
+  ];
+  const pockets = [
+    [3.13, 0.53],
+    [1.27, 1.36],
+    [0.55, 1.59],
+    [4.68, 0.96],
+    [2.27, -0.84],
+    [2.41, -1.83],
+    [3.74, -1.97],
+    [1.37, -2.73],
+    [2.49, -3.71],
+    [0.69, -4.76],
+    [3.69, -4.04],
+    [1.65, -6.54],
+  ];
+  for (const side of [-1, 1]) {
+    for (const [cx, cz] of pockets) {
+      const heading = TAU * fall();
+      const drift = (fall() - 0.5) * 0.39;
+      for (let i = 0; i < 7 + budget.detail * 3; i++) {
+        const angle = TAU * fall();
+        const spread = 0.085 + 0.67 * fall() ** 1.4;
+        const x = side * (cx + cos(angle) * spread) + drift;
+        const z = cz + sin(angle) * spread * 0.71;
+        const d = hypot(x, z);
+        if (
+          d < 1.41 ||
+          (d < 2.09 && z < 1.14) ||
+          z > brook(x) - bank(x) * 1.13 ||
+          sockets.some(([u, v]) => hypot(abs(x) - u, z - v) < 0.55)
+        )
+          continue;
+        const ground = terrainHeight(x, z);
+        const yaw = heading + (fall() - 0.5) * 4.6;
+        if (i % 5 === 2) {
+          // Embed flatter fragments between lifts of fallen leaves.
+          const r = 0.038 + 0.098 * fall() ** 2;
+          stones.push([
+            x,
+            ground - r * 0.079,
+            z,
+            r,
+            r * (0.45 + fall() * 0.36),
+            r * (0.68 + fall() * 0.57),
+            yaw,
+            fall() * 0.14,
+            fall() * 0.19,
+            fall() < 0.52 ? 0xc6bba7 : 0x998e7a,
+          ]);
+          contacts?.stamp(x, z, r * 1.62, r * 1.43, 0.86);
+          continue;
+        }
+        const length = 0.105 + fall() ** 1.45 * 0.157;
+        const depth = length * (0.77 + fall() * 0.47);
+        const half = length * 0.5;
+        const dx = cos(yaw) * half,
+          dz = -sin(yaw) * half;
+        const rise =
+          (terrainHeight(x + dx, z + dz) - terrainHeight(x - dx, z - dz)) /
+          length;
+        const cross =
+          (terrainHeight(x - dz, z + dx) - terrainHeight(x + dz, z - dx)) /
+          length;
+        litter.push([
+          x,
+          ground + 0.004,
+          z,
+          length,
+          length * (0.78 + 0.72 * fall()),
+          depth,
+          yaw,
+          -Math.atan(cross),
+          Math.atan(rise),
+          palette[Math.floor(fall() * palette.length)],
+        ]);
+        contacts?.stamp(x, z, half, half, 0.51);
+      }
+    }
+  }
   const sprayGeo = shoot(budget.plants, buds);
   instances(scene, boulder(0, rand), rockMaterial, stones, budget.shadows);
   instances(
@@ -862,10 +1189,11 @@ function undergrowth(
   );
   instances(scene, tussock(rand), plantMaterial, sedges);
   instances(scene, sprayGeo, oakMaterial, sprays, budget.shadows);
+  instances(scene, fallenLeaf(), plantMaterial, litter).name = "Leaf litter";
 }
 
 /** @param {T.Scene} scene @param {import("./types").Budget} budget */
-export function createWoodland(scene, budget, scans) {
+export function createWoodland(scene, budget, scans, shade) {
   const uniforms = Object.fromEntries(
     [
       "groveTime",
@@ -902,8 +1230,10 @@ export function createWoodland(scene, budget, scans) {
   const terrainHeight = floor(ground, budget);
   ruins(stone, bark, sprays, budget, terrainHeight, contacts);
   trees(bark, stone, sprays, budget, terrainHeight, contacts);
+  const soil = material("floor", contacts);
+  shade?.receive(soil);
   for (const [batch, mat] of [
-    [ground, material("floor", contacts)],
+    [ground, soil],
     [stone, rock],
     [bark, material("bark")],
   ]) {

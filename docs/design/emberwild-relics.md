@@ -47,6 +47,18 @@ Unchanged digits, separators and units remain steady. First samples, changed dev
 
 ## Materials and lifetime
 
+### Shadow and depth
+
+Each stone face, casting and crystal is an opaque depth-tested mesh. A channel lens or vine in front of it can hide the surface. The inscription travels in the face UV coordinates and receives the same perspective division as the mineral bed. The type has a bounded light contribution so a dark canopy does not hide a reading. The material outside the cut responds to incident lighting, grazing angle, moisture and mineral grain. The shaft sits in two bearings and the stones close at their own sockets.
+
+With shadows enabled on hardware, face, casting, crystal, stand and chipped masonry enter the directional shadow pass. Compared with 4564538 the eight castings, eight crystals, floating fragments and stand hardware can add up to eighteen caster draws per shadow refresh. The crystal shaders receive the same filtered shadow as the housings. Rapid movement may outrun the periodic directional refresh.
+
+With occlusion enabled, the [canopy model](../../ui/universes/emberwild/relic-shade.js) also follows up to eight actual world transforms. The soft darkening under each object broadens with height above a receiving vertex. The bright opening in the canopy changes direction through the day. The effect crosses sloping forest soil, rock cups and ledges, including during a camera move. It adds no shadow texture, draw or timer. This is an approximation of indirect light blockage. A software adapter omits the separate directional shadow map.
+
+Drag horizontally or vertically over the Sanctuary or Archive to change perspective. Let go to return to the settled view. A drag beyond the click threshold never activates a device, even if the pointer returns to the starting point. Reduced motion, a disabled effect and Gaming leave the camera steady. Ordinary keyboard selection still brings each device to the same inspection position.
+
+### Construction
+
 The [mesh tools](../../ui/universes/emberwild/relics-mesh.js) build radial profiles as packed triangle arrays. [The seal](../../ui/universes/emberwild/relics-heart.js) and the instruments share a seeded texture for diffuse grain, bump perturbation and roughness. The crystal shader approximates internal light with refracted coordinates, mineral striations, an edge term and a narrow glint. A point light hits nearby surfaces and an additive sprite softens the center.
 
 The opaque instruments pack a smooth layer of the stone into the grain texture's alpha before the fine pores accumulate. A different section through this layer on each insert produces broken dark seams, pale mineral deposits and oxidation. The insert shader reuses the three former bump samples for the two groove edges and this second stone section. Its normal comes from the combined relief. This preserves the texture dimensions, draw count and existing light rig. Shader arithmetic and actual frame time require measurement on the target renderer.

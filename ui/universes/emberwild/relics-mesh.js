@@ -53,13 +53,14 @@ export function carving() {
     }
   }
   // Tapered stem with faceted bark, also used for pins and bronze filaments.
-  function stem(a, b, r, s, tint, sides = 5) {
+  function stem(a, b, r, s, tint, sides = 5, cap = 0) {
     const axis = b.clone().sub(a).normalize();
     const x = axis
       .clone()
       .cross(Math.abs(axis.z) > 0.9 ? vec(0, 1, 0) : vec(0, 0, 1))
       .normalize();
     const y = axis.clone().cross(x);
+    const head = cap ? b.clone().addScaledVector(axis, cap) : null;
     let p, q;
     for (let i = 0; i <= sides; i++) {
       const angle = (TAU * i) / sides;
@@ -69,7 +70,10 @@ export function carving() {
         .addScaledVector(y, sin(angle));
       const u = a.clone().addScaledVector(d, r),
         v = b.clone().addScaledVector(d, s);
-      if (i) quad(p, u, v, q, tint);
+      if (i) {
+        quad(p, u, v, q, tint);
+        if (head) tri(q, v, head, tint);
+      }
       p = u;
       q = v;
     }
@@ -88,7 +92,12 @@ export function carving() {
   return { quad, tri, lathe, stem, geometry };
 }
 
-export function add(parent, geometry, material, shadows = false) {
+export function add(
+  parent,
+  geometry,
+  material,
+  shadows = !!material.isShaderMaterial,
+) {
   const mesh = new T.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.castShadow = shadows;
@@ -140,34 +149,54 @@ export function granite(size, strata = false) {
   return texture;
 }
 export function finish(grain, metal = false) {
-  return new T.MeshStandardMaterial({
+  const material = new T.MeshStandardMaterial({
     vertexColors: true,
     map: grain,
     bumpMap: grain,
-    bumpScale: metal ? 0.07 : 0.18,
+    bumpScale: metal ? 0.043 : 0.18,
     roughnessMap: grain,
-    roughness: metal ? 0.62 : 0.97,
-    metalness: metal ? 0.75 : 0.03,
+    roughness: metal ? 0.78 : 0.97,
+    metalness: metal ? 0.61 : 0.03,
     side: T.DoubleSide,
   });
+  if (metal) {
+    // Dark pits in the grain should be rough, never little mirrors.
+    // The same low-frequency stone field breaks up the bronze patina.
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <roughnessmap_fragment>",
+        `
+        #include <roughnessmap_fragment>
+        float oxide = smoothstep(.56, .84, sampledDiffuseColor.a);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.038, .102, .076),
+                               oxide * .49);
+        roughnessFactor = .67 - .31 * roughnessFactor + .12 * oxide;
+      `,
+      );
+    };
+  }
+  return material;
 }
 
 export function prism(mesh, x, y, z, r, h, lean, tint, rank = 0, root = 0) {
   const color = new T.Color(tint);
   // Independent crystal axes refract the warm vein in different directions.
-  const side = color.clone().multiplyScalar(0.35);
+  const side = color.clone().multiplyScalar(0.54);
+  const heel = vec(x - 0.07 * lean, y, z);
   for (let i = 0; i < 6; i++) {
     const base = (a, f) =>
       vec(x + r * cos(a) * f, y + root, z + r * sin(a) * f);
     const cut = (a) =>
-      base(a, 0.82).add(
-        vec(lean * 0.55, (h - root) * (0.54 + 0.16 * cos(3 * a + rank)), 0),
+      base(a, 0.76 + 0.094 * sin(2 * a + rank)).add(
+        vec(lean * 0.58, (h - root) * (0.61 + 0.083 * cos(3 * a + rank)), 0),
       );
     const a = (TAU * i) / 6 + rank,
       b = a + TAU / 6;
-    const c = color.clone().multiplyScalar(0.55 + 0.35 * cos(7 * a + rank));
+    const c = color.clone().multiplyScalar(0.6 + 0.26 * cos(7 * a + rank));
     mesh.quad(base(a, 1), cut(a), cut(b), base(b, 1), c);
-    if (root > 0) mesh.tri(base(b, 1), vec(x * 0.27, y, z), base(a, 1), c);
+    // Close the crystal at its own socket. Pulling off-axis heels toward
+    // the dial center produced long, unsupported triangles across the gap.
+    if (root > 0) mesh.tri(base(b, 1), heel, base(a, 1), side);
     mesh.tri(
       cut(a),
       vec(x + lean, y + h, z - 0.09 * r),
@@ -177,52 +206,111 @@ export function prism(mesh, x, y, z, r, h, lean, tint, rank = 0, root = 0) {
   }
 }
 
-// Polished facets have a second, offset internal caustic under the skin.
-// This is an opaque crystal approximation with no full-scene transmission pass.
-export function mineral(gold = false) {
+// The two minerals share the scene's shadow map. Keep the uniform objects
+// for the existing grain and animated values, cloning only Three's lights.
+export function crystalMaterial({
+  uniforms,
+  vertexShader,
+  fragmentShader,
+  ...options
+}) {
   return new T.ShaderMaterial({
+    ...options,
+    lights: true,
+    uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.lights), ...uniforms },
+    vertexShader: `
+      #include <common>
+      #include <shadowmap_pars_vertex>
+      varying vec3 facet, eye, stone;
+      #ifdef USE_COLOR
+        varying vec3 pigment;
+      #endif
+      ${vertexShader}
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.);
+        vec4 mvPosition = viewMatrix * worldPosition;
+        vec3 transformedNormal = normalMatrix * normal;
+        #include <shadowmap_vertex>
+        stone = position;
+        facet = normal;
+        eye = (cameraPosition - worldPosition.xyz) * mat3(modelMatrix);
+        #ifdef USE_COLOR
+          pigment = color;
+        #endif
+        orientCrystal();
+        gl_Position = projectionMatrix * mvPosition;
+      }`,
+    fragmentShader: `
+      #include <common>
+      #include <bsdfs>
+      #include <lights_pars_begin>
+      #include <shadowmap_pars_fragment>
+      #include <shadowmask_pars_fragment>
+      varying vec3 facet, eye, stone;
+      ${fragmentShader}`,
+  });
+}
+
+// Refract the eye through two crossing planes of inclusions. The outer
+// facets reflect the canopy while the narrow internal vein carries energy.
+export function mineral() {
+  return crystalMaterial({
     vertexColors: true,
     side: T.DoubleSide,
     uniforms: {
       energy: { value: 0 },
       heat: { value: 0 },
       time: { value: 0 },
-      heart: { value: gold ? 1 : 0 },
       fill: { value: 1 },
     },
     vertexShader: `
-      varying vec3 facet, eye, stone, pigment;
-      void main(){
-        vec4 view = modelViewMatrix*vec4(position,1.);
-        facet = normalMatrix*normal;
-        eye = -view.xyz;
-        stone = position;
-        pigment = color;
-        gl_Position = projectionMatrix*view;
+      varying vec3 viewNormal, viewEye;
+      void orientCrystal(){
+        viewNormal = normalMatrix * normal;
+        viewEye = -(modelViewMatrix * vec4(position, 1.)).xyz;
       }
     `,
     fragmentShader: `
-      uniform float energy, time, heart, heat, fill;
-      varying vec3 facet, eye, stone, pigment;
+      uniform float energy, time, heat, fill;
+      varying vec3 pigment, viewNormal, viewEye;
       void main(){
-        vec3 n = normalize(facet)*(gl_FrontFacing ? 1. : -1.);
-        vec3 e = normalize(eye);
-        float edge = pow(max(0.,1.-abs(dot(e,n))),3.);
-        vec3 p = stone + refract(-e,n,.62)*.14;
-        float fracture = p.x + .16*p.y + .08*abs(sin(7.*p.y+6.*p.z)) + .023*sin(23.*p.y+53.*p.z);
-        float band = abs(sin(31.*fracture + .1*sin(time*.32)));
-        float crack = 1.-smoothstep(.018,.157,band);
-        float vein = smoothstep(.13,.23,band)*(.6 + .4*abs(sin(79.*fracture)));
-        float ember = exp(-25.*abs(p.x + .025*sin(9.*p.y))) * heart;
-        float flash = pow(max(0.,dot(reflect(-e,n),normalize(vec3(-.6,.7,.5)))),49.);
-        float activeLight = step(abs(stone.x)*1.9,fill);
-        float ridge = .48 + .52*abs(dot(n,normalize(vec3(-.7,.15,1.))));
-        vec3 c = mix(pigment,vec3(1.,.044,.013),heat*.71);
-        c *= (.17 + activeLight*(.21 + .92*energy) + .47*edge) * ridge * (.48+.7*vein);
-        c += vec3(.95,.93,.7)*flash*.74;
-        c += vec3(1.,.36,.038)*ember*(1.2+energy*1.9);
-        c += mix(pigment,vec3(1.,.32,.026),heart)*crack*(.3+energy*.63);
-        c += vec3(1.,.55,.12)*edge*heart*.23;
+        float side = gl_FrontFacing ? 1. : -1.;
+        vec3 n = normalize(facet) * side, v = normalize(eye);
+        vec3 outer = normalize(viewNormal) * side;
+        vec3 reflection = reflect(-normalize(viewEye), outer);
+        float cosine = clamp(dot(v,n), 0., 1.);
+        float rim = .044 + .77 * pow(1. - cosine, 4.);
+        vec3 path = refract(-v,n,.636);
+        float thickness = .055 + .117 * cosine;
+        vec3 p = stone + path * thickness;
+        vec3 q = stone + path * (.39 * thickness);
+        float fold = .23 * sin(18.*p.x + 7.*p.z) + .1 * sin(27.*p.y);
+        float band = abs(sin(dot(p, vec3(14.,4.,9.)) + fold));
+        float fault = abs(sin(dot(q, vec3(11.,-7.,5.)) + .79 * band));
+        float vein = 1. - smoothstep(.022, .084 + fwidth(fault), fault);
+        float visible = getShadowMask();
+        float sunlight = .45;
+        vec3 key = normalize(vec3(-.5,.73,.38));
+        #if NUM_DIR_LIGHTS > 0
+          key = directionalLights[0].direction;
+          sunlight = clamp(.22 * directionalLights[0].color.r, .045, 1.);
+        #endif
+        float bounce = .12 + .39 * sunlight;
+        float direct = visible * sunlight;
+        float backlight = abs(dot(outer, key));
+        float flash = pow(max(0., dot(reflection, key)), 39.);
+        vec3 dye = mix(pigment, vec3(.7,.047,.015), heat * .74);
+        vec3 transmitted = exp(-thickness * (2.7 + 6. * (1. - dye)));
+        vec3 c = dye * transmitted * (.72 + .53 * band);
+        c *= bounce + direct * (.18 + .89 * backlight);
+        float charged = step(1.9 * abs(stone.x), fill) * clamp(energy, 0., 1.);
+        float pulse = .88 + .12 * sin(8. * q.y - .8 * time);
+        c += dye * charged * (.16 + .44 * vein * pulse);
+        c += sqrt(dye) * vein * (.086 + .145 * direct);
+        vec3 canopy = mix(vec3(.045,.063,.042), vec3(.42,.58,.65),
+                          smoothstep(.1, .79, reflection.y));
+        c = mix(c, canopy * (bounce + direct), rim);
+        c += vec3(.79, .73, .54) * flash * direct;
         gl_FragColor = vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

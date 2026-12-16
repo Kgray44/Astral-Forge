@@ -1,8 +1,62 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { millSite, river } from "./universes/emberwild/woodlandAir.js";
+import { millSite, river, shafts } from "./universes/emberwild/woodlandAir.js";
 import { createLandmarks } from "./universes/emberwild/landmarks.js";
+
+test("Current follows the bend, with matching distances on both banks", () => {
+  const scene = new T.Scene();
+  const contact = new T.Texture();
+  const floor = new T.Mesh(
+    new T.PlaneGeometry(),
+    new T.MeshStandardMaterial({ aoMap: contact }),
+  );
+  scene.add(floor);
+  for (const occlusion of [true, false]) {
+    river(scene, {}, null, { water: true, reflections: false, occlusion });
+    const stream = scene.children.at(-1);
+    const { uv, position } = stream.geometry.attributes;
+    const width = position.count / 2;
+    const center = (i) => (position.getZ(i) + position.getZ(i + width)) / 2;
+    let length = 0;
+    for (let i = 0; i < width; i++) {
+      if (i)
+        length += Math.hypot(
+          position.getX(i) - position.getX(i - 1),
+          center(i) - center(i - 1),
+        );
+      assert.equal(uv.getX(i), uv.getX(i + width));
+      assert.ok(Math.abs(uv.getX(i) - length) < 1e-4);
+    }
+    assert.ok(length > position.getX(width - 1) - position.getX(0));
+    assert.equal(
+      stream.material.uniforms.footprints.value,
+      occlusion ? contact : null,
+    );
+  }
+});
+
+test("Light shafts and low mist share the original plane budget at all detail levels", () => {
+  for (let detail = 0; detail <= 3; detail++) {
+    const scene = new T.Scene();
+    const haze = { value: 0.55 };
+    shafts(scene, { haze }, { detail }, () => 0.5, null);
+    assert.equal(scene.children.length, 1);
+    const layers = scene.children[0];
+    assert.equal(layers.count, 4 + 2 * detail);
+    assert.equal(layers.material.uniforms.haze, haze);
+    assert.equal(layers.material.depthWrite, false);
+    assert.equal(layers.material.depthTest, true);
+    const matrix = new T.Matrix4();
+    for (let i = 0; i < layers.count; i++) {
+      layers.getMatrixAt(i, matrix);
+      assert.ok(matrix.elements.every(Number.isFinite));
+      assert.ok(matrix.determinant() > 0);
+      if (i >= layers.material.defines.SHAFT_COUNT)
+        assert.ok(matrix.elements[13] < 2.2);
+    }
+  }
+});
 
 // Exercise the actual transforms and uniforms. The clock face is a stub,
 // and this CPU-side check does not compile shaders or claim GPU coverage.

@@ -205,6 +205,112 @@ export function block(
   }
 }
 
+// The pier was cut from one stone. A recessed face and a pair of raised
+// shoulders survive below the capital, interrupted by a diagonal fault.
+export function pier(batch, rand, x, z, bottom, top, side, color) {
+  const section = [
+    [-0.78, -1],
+    [0.71, -1],
+    [1, -0.68],
+    [1, 0.57],
+    [0.86, 0.92],
+    [0.62, 1],
+    [0.55, 0.86],
+    [0.45, 0.77],
+    [0.28, 0.75],
+    [0.22, 0.81],
+    [-0.23, 0.81],
+    [-0.35, 0.75],
+    [-0.52, 0.78],
+    [-0.61, 0.94],
+    [-0.87, 0.91],
+    [-1, 0.69],
+    [-1, -0.65],
+  ];
+  const height = top - bottom;
+  const split = side < 0 ? 0.42 : 0.68;
+  const edges = section.map(([u, v]) => ({
+    u: u * (0.965 + 0.067 * rand()),
+    v: v * (0.97 + 0.053 * rand()),
+    fault: 0.084 * side * u + 0.027 * (rand() - 0.5),
+    chip: 0.027 + 0.068 * rand(),
+  }));
+  const rings = [
+    [0, 1.16, 0.55],
+    [0.116, 1.09, 0.93],
+    [0.16, 1.02, 1],
+    [split - 0.029, 1, 0.82],
+    [split, 0.95, 0.35],
+    [split + 0.018, 0.992, 0.72],
+    [0.84, 0.965, 1],
+    [0.915, 1.13, 0.74],
+    [1, 1.18, 0.46],
+  ];
+  const start = batch.xyz.length / 3;
+  const stride = edges.length + 1;
+  for (const [i, [t, scale, light]] of rings.entries()) {
+    const crack = i >= 3 && i <= 5;
+    for (let j = 0; j < stride; j++) {
+      const { u, v, fault, chip } = edges[j % edges.length];
+      const r = scale - (i === 4 ? chip : 0);
+      const y = t + (crack ? fault : 0);
+      const idx = batch.vertex(
+        x + u * r * 0.559 + side * (0.051 * t + (i > 4 ? 0.027 : 0)),
+        bottom + height * y,
+        z + v * r * 0.693,
+        color,
+        light * (v > 0 && v < 0.85 ? 0.67 : 1),
+        j * 0.24,
+        y * height * 0.8,
+      );
+      if (i && j) batch.quad(idx - stride - 1, idx - 1, idx, idx - stride);
+    }
+  }
+  const foot = batch.vertex(x, bottom, z, color, 0.38, 0.5, 0.5);
+  const cap = batch.vertex(x, top, z, color, 0.7, 0.5, 0.5);
+  const upper = start + stride * (rings.length - 1);
+  for (let i = 0; i < edges.length; i++) {
+    batch.indices.push(
+      foot,
+      start + i,
+      start + i + 1,
+      cap,
+      upper + i + 1,
+      upper + i,
+    );
+  }
+}
+
+// A curled, shed leaf. The low central fold rests on the soil. Both
+// margins and the bent tip rise above it and cast their own silhouette.
+export function fallenLeaf() {
+  const batch = new Batch(),
+    color = new T.Color(0xffffff);
+  const base = batch.vertex(-0.5, 0.011, 0, color, 0.49, 0.5, 0);
+  for (const [x, width, lift] of [
+    [-0.25, 0.19, 0.075],
+    [0.12, 0.21, 0.046],
+  ]) {
+    batch.vertex(x + 0.028, lift, width, color, 0.88, 1, x + 0.5);
+    batch.vertex(x, 0, 0.013, color, 1.08, 0.5, x + 0.5);
+    batch.vertex(
+      x - 0.038,
+      lift * 1.54,
+      -width * 0.86,
+      color,
+      0.69,
+      0,
+      x + 0.5,
+    );
+  }
+  const end = batch.vertex(0.5, 0.117, -0.05, color, 1.09, 0.5, 1);
+  batch.indices.push(base, 1, 2, base, 2, 3);
+  batch.quad(1, 4, 5, 2);
+  batch.quad(2, 5, 6, 3);
+  batch.indices.push(4, end, 5, 5, end, 6);
+  return batch.geometry();
+}
+
 // Small overlapping bracket fungi grow from damp bark. The concentric
 // ridges turn under the narrow lip and return inside the parent trunk.
 export function bracket(batch, root, yaw, radius, phase) {

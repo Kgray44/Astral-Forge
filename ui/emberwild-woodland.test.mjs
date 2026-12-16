@@ -4,6 +4,8 @@ import * as T from "three";
 import {
   Batch,
   block,
+  pier,
+  fallenLeaf,
   branch,
   seeded,
   shoot,
@@ -11,10 +13,31 @@ import {
   tussock,
 } from "./universes/emberwild/woodlandForms.js";
 import { createWoodland, level } from "./universes/emberwild/woodland.js";
+import { surface } from "./universes/emberwild/woodlandSurface.js";
 import { grove, shelf } from "./universes/emberwild/relics.js";
 
 import { sockets } from "./universes/emberwild/relics-instruments.js";
 import { brook, bank } from "./universes/emberwild/woodlandAir.js";
+
+test("weathered masonry does not share its lichen shader with forest soil", () => {
+  const grain = new T.Texture(),
+    scan = { color: new T.Texture() };
+  const programs = ["stone", "bark", "floor"].map((kind) => {
+    const m = surface({}, grain, kind, { textures: 1 }, null, scan);
+    const shader = { ...T.ShaderLib.standard, uniforms: {} };
+    m.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /float moisture/);
+    const key = m.customProgramCacheKey();
+    m.dispose();
+    return { key, code: shader.fragmentShader };
+  });
+  assert.match(programs[0].code, /float lichen/);
+  assert.doesNotMatch(programs[2].code, /float lichen/);
+  assert.match(programs[2].code, /float humus/);
+  assert.notEqual(programs[2].key, programs[0].key);
+  grain.dispose();
+  scan.color.dispose();
+});
 
 // CPU-side resources only. No WebGL or rasterization claims.
 // Samples the text areas of the Sanctuary and Archive tablets in the
@@ -56,6 +79,7 @@ test("Leaf strips keep nonzero area and bounded instance costs", () => {
       [shoot(tier, rand), 12 * (tier + 3)],
       [fern(tier, rand), 10 * (tier + 5) * (tier + 4)],
       [tussock(rand), 30],
+      [fallenLeaf(), 8],
     ]) {
       try {
         const { position, uv } = geometry.attributes;
@@ -88,6 +112,17 @@ test("Worn masonry closes both caps and the wrapped wall seam", () => {
     0,
     1,
   );
+  for (const side of [-1, 1])
+    pier(
+      stone,
+      seeded(13 + side),
+      4.43 * side,
+      -4.66,
+      0.73,
+      2.93,
+      side,
+      new T.Color(0x777460),
+    );
   const geometry = stone.geometry();
   try {
     // Count welded edges. A UV seam duplicates positions in the buffer.
@@ -154,6 +189,19 @@ function gravelContacts(scene, ground) {
       hit &&
         Math.abs(hit.point.y - center.y - (0.019 + 0.135 * scale.x)) < 0.0001,
     );
+  }
+  const litter = scene.getObjectByName("Leaf litter");
+  assert.ok(litter?.isInstancedMesh && litter.count >= 8);
+  for (let i = 0; i < litter.count; i++) {
+    litter.getMatrixAt(i, matrix);
+    center.setFromMatrixPosition(matrix);
+    for (const [x, z] of sockets) {
+      assert.ok(Math.hypot(Math.abs(center.x) - x, center.z - z) > 0.549);
+    }
+    if (i % 17 !== 0) continue;
+    ray.ray.origin.set(center.x, 20, center.z);
+    const [hit] = ray.intersectObject(ground, false);
+    assert.ok(hit && Math.abs(hit.point.y + 0.004 - center.y) < 0.0001);
   }
 }
 

@@ -3,6 +3,7 @@ import {
   add,
   carving,
   cos,
+  crystalMaterial,
   prism,
   random,
   sin,
@@ -379,7 +380,7 @@ function kernel() {
 // One front-surface pass. Follow a bent ray through an ellipsoidal proxy
 // in object space so the suspended inclusions stay in the resin as it turns.
 function amber(grain) {
-  return new T.ShaderMaterial({
+  return crystalMaterial({
     uniforms: {
       strata: { value: grain },
       energy: { value: 0 },
@@ -390,21 +391,14 @@ function amber(grain) {
     },
     vertexShader: `
       uniform vec3 keyDirection;
-      varying vec3 stone, facet, eye, sunRay;
-      void main(){
-        vec4 world = modelMatrix * vec4(position, 1.);
-        stone = position;
-        facet = normal;
-        // The mount has a uniform scale. Multiplying on the left takes
-        // directions back to the kernel frame, up to normalization.
-        eye = (cameraPosition - world.xyz) * mat3(modelMatrix);
+      varying vec3 sunRay;
+      void orientCrystal(){
         sunRay = keyDirection * mat3(modelMatrix);
-        gl_Position = projectionMatrix * viewMatrix * world;
       }`,
     fragmentShader: `
       uniform sampler2D strata;
       uniform float energy, heat, time, daylight;
-      varying vec3 stone, facet, eye, sunRay;
+      varying vec3 sunRay;
 
       // A sparse layer of trapped bubbles. Resolve the bright lower rim
       // over a pixel even as the whole seed recedes into the grove.
@@ -444,11 +438,12 @@ function amber(grain) {
         float fleck = smoothstep(.70, .98, skin.r) * smoothstep(.6, .91, grain.r);
         float thread = 1. - smoothstep(.003, .016 + fwidth(fold), fold);
         float bark = smoothstep(.08,.21,grain.a) * smoothstep(.05,.38,resin.r);
-        float glow = .45 + .61 * energy;
+        float glow = .35 + .51 * energy;
+        float sunlit = getShadowMask();
         vec3 sap = vec3(.26,.038,.003) * (.42 + .84 * resin.a);
         sap += through * vec3(1.2, .64, .19) * (.23 + .62 * grain.a);
-        sap *= (.43 + .57 * bark) * (.66 + .36 * glow);
-        sap += vec3(.94, .42, .044) * (thread * (.14 + .39 * resin.r) + .65 * fleck);
+        sap *= (.43 + .57 * bark) * (.42 + .29 * glow + .28 * sunlit);
+        sap += vec3(.88, .37, .04) * (thread * (.11 + .31 * resin.r) + .47 * fleck);
 
         // A folded vein runs through a warm, hazy body. The light travels
         // along the vein, leaving the geometry of the inclusions fixed.
@@ -471,9 +466,9 @@ function amber(grain) {
         vec3 outside = mix(vec3(.026,.036,.018), vec3(.57,.76,.84), sky);
         float fresnel = .045 + .9 * pow(clamp(1. - dot(v,n), 0., 1.), 4.);
         float glint = max(0., dot(reflected, normalize(sunRay)));
-        vec3 color = mix(sap, outside * (.28 + daylight), fresnel);
-        color += vec3(1., .93, .72) * (.27 * pow(glint, 14.) + 3.7 * pow(glint, 120.))
-               * (.14 + daylight);
+        vec3 color = mix(sap, outside * (.28 + daylight * sunlit), fresnel);
+        color += vec3(1., .93, .72) * (.21 * pow(glint, 14.) + 1.82 * pow(glint, 92.))
+               * (.14 + daylight) * sunlit;
         gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -558,7 +553,7 @@ export function createHeart(root, budget, materials) {
       a,
     );
   }
-  const chips = add(root, fragments.geometry(), materials.rock);
+  const chips = add(root, fragments.geometry(), materials.rock, true);
   const halo = goldAir(root);
   const light = new T.PointLight(0xffaa4e, 4, 5, 2);
   light.position.set(0, 2.21, 0.54);

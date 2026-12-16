@@ -193,6 +193,21 @@ def review(args):
         rendered()
         capture("sanctuary", 860)
         assert page.locator(".ew-canvas canvas").get_attribute("data-surface") == "scans"
+        # Hold a new camera angle over the mountings. Returning the pointer
+        # to the exact origin before releasing must never select the CPU.
+        scene = page.locator(".ew-canvas canvas")
+        if scene.get_attribute("data-lifecycle") == "running":
+            area = scene.bounding_box()
+            origin = (area["x"] + area["width"] / 3, area["y"] + area["height"] * .276)
+            page.mouse.move(*origin)
+            page.mouse.down()
+            page.mouse.move(origin[0] + area["width"] * .26, origin[1] + 112, steps=5)
+            page.wait_for_selector('.ew-canvas canvas[data-view="glance"]')
+            capture("glance", 810)
+            page.mouse.move(*origin)
+            page.mouse.up()
+            page.wait_for_selector('.ew-canvas canvas:not([data-view])')
+            assert not page.get_by_label("Inspect artifact").input_value()
         button("Presentation universe").click()
         capture("wild-gallery")
         button("Close gallery").click()

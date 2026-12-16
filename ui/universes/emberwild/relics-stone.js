@@ -196,10 +196,18 @@ function inscription({ grain, lamp }, width, height, index) {
       // The guide is visible immediately. Only the completed stroke
       // displaces the normal and darkens the inner bevel of the cut.
       float groove = cut * bite;
-      float relief = .21 * wear - .15 * crack + .043 * ore
-                   + .29 * wall * contact - .91 * groove;
+      // Displacement in world units. Keep changes in the visible
+      // normal proportional to stone grain rather than screen pixels.
+      float relief = .009 * wear - .004 * crack + .0016 * ore
+                   + .0026 * wall * contact - .010 * groove;
       vec2 slope = vec2(dFdx(relief), dFdy(relief));
       normal = perturbNormalArb(-vViewPosition, normal, slope, faceDirection);
+      float grazing = 1. - clamp(dot(normal, normalize(vViewPosition)),0.,1.);
+      float patina = boundary * smoothstep(.27,.76,pores+.23*bed.r-.13);
+      diffuseColor.rgb *= mix(1.,.74,patina);
+      diffuseColor.rgb += vec3(.034,.061,.024) * patina * (1.-polish);
+      // Catch cool skylight along the curved rim beyond the lettering.
+      diffuseColor.rgb += vec3(.046,.075,.083)*boundary*grazing*grazing;
       roughnessFactor = mix(clamp(.29 + .32 * roughnessFactor - .07 * polish
                                + .13 * crack - .11 * ore, .23, .75), .31, groove);
       diffuseColor.rgb *= (1. - cut * .97) * (1. - .86 * shade);
@@ -240,8 +248,8 @@ export function createTablet(parent, budget, materials, slot) {
     cut = chisel(label.material, materials.paths);
   const jewel = mineral();
   const plate = add(group, new T.BufferGeometry(), label.material, true);
-  const edge = add(group, new T.BufferGeometry(), materials.bronze);
-  const ore = add(group, new T.BufferGeometry(), jewel);
+  const edge = add(group, new T.BufferGeometry(), materials.bronze, true);
+  const ore = add(group, new T.BufferGeometry(), jewel, true);
   const rotor = add(group, new T.BufferGeometry(), materials.bronze);
   const parts = [plate, edge, ore, rotor];
   let shape = "",

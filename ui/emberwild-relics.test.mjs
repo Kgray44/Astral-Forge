@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { createRelics } from "./universes/emberwild/relics.js";
+import { createRelicShade } from "./universes/emberwild/relic-shade.js";
 
 // Synthetic readings. Exercise real geometry, raycasts and texture invalidation.
 // Capture drawing commands in place of a DOM. No GPU or font claims here.
@@ -77,16 +78,20 @@ const camera = new T.PerspectiveCamera(42, 16 / 9, 0.12, 95);
 camera.position.set(0, 3.25, 10);
 camera.lookAt(0, 2.45, 0);
 camera.updateMatrixWorld();
-function create(tier) {
+function create(tier, shade) {
   const scene = new T.Scene(),
     ray = new T.Raycaster();
   const input = frame();
-  const relics = createRelics(scene, {
-    tier,
-    detail: tier,
-    textures: tier,
-    particles: tier,
-  });
+  const relics = createRelics(
+    scene,
+    {
+      tier,
+      detail: tier,
+      textures: tier,
+      particles: tier,
+    },
+    shade,
+  );
   function update() {
     relics.update(input);
     scene.updateMatrixWorld(true);
@@ -110,6 +115,54 @@ test("Emberwild relics", async (t) => {
     if (previous) globalThis.document = previous;
     else delete globalThis.document;
   });
+  await t.test(
+    "stone shade follows physical mountings and clears on a route change",
+    () => {
+      const shade = createRelicShade();
+      const { scene, input, update, relics } = create(1, shade);
+      const shader = { ...T.ShaderLib.standard, uniforms: {} };
+      shade.receive(new T.MeshStandardMaterial()).onBeforeCompile(shader);
+      assert.match(shader.vertexShader, /modelMatrix \* vec4\(transformed/);
+      assert.match(shader.fragmentShader, /outgoingLight \*= mix/);
+      const { casters, shadeStones, shadeDrift } = shader.uniforms;
+      const positions = shadeStones.value;
+      const plate = scene.getObjectByName("cpu inlay");
+      assert.equal(casters.value, 8);
+      assert.ok(
+        plate.castShadow &&
+          plate.receiveShadow &&
+          plate.material.depthWrite &&
+          plate.material.depthTest,
+      );
+      const match = () => {
+        const origin = plate.getWorldPosition(new T.Vector3());
+        const disc = positions[0];
+        assert.ok(
+          origin.distanceTo(new T.Vector3(disc.x, disc.y, disc.z)) < 1e-6,
+        );
+      };
+      match();
+      input.weather.west = 0;
+      input.selected = "0";
+      input.motion = true;
+      input.dt = 0.14;
+      const start = positions[0].clone();
+      update();
+      match();
+      assert.ok(positions[0].z > start.z && shadeDrift.value.x > 0);
+      input.dt = 0.35;
+      input.weather.west = 1;
+      update();
+      match();
+      assert.ok(shadeDrift.value.x < 0 && positions[0].w > start.w);
+      assert.equal(casters.value, 1);
+      input.page = 2;
+      update();
+      assert.equal(casters.value, 0);
+      assert.equal(shadeStones.value, positions);
+      relics.dispose();
+    },
+  );
   await t.test(
     "each supported tier exposes eight distinct targets in both arrangements",
     () => {

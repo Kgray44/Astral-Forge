@@ -26,8 +26,8 @@ export const foundry = {
   power: [0x493622, 0xcf8a32, 0xffb952, 0.741, 0.65],
   other: [0x524b41, 0xba9a61, 0xffdb82, 0.77, 0.62],
 };
-const gold = new T.Color(0xf0c27b),
-  bronze = new T.Color(0x98613c),
+const gold = new T.Color(0xd4ad74),
+  bronze = new T.Color(0x905936),
   oxide = new T.Color(0x436a58),
   charcoal = new T.Color(0x393a32);
 const polar = (a, r, z) => vec(cos(a) * r, sin(a) * r, z);
@@ -113,18 +113,20 @@ export function instrument(family, slot, detail) {
     n,
     map,
   );
-  band(cast, 0.987, 0.047, 0.184, lip, map, n);
+  band(cast, 0.987, 0.048, 0.184, lip, map, n);
   for (const k of [-1, 1]) {
-    const start = map(k * 0.5, 1, 0.165),
-      end = map(k * 0.25, 1.025, 0.202);
-    cast.stem(start, end, 0.021, 0.012, gold);
-    cast.stem(
-      map(Math.PI + k * 0.5, 1, 0.165),
-      map(Math.PI + k * 0.25, 1.025, 0.202),
-      0.021,
-      0.012,
-      gold,
-    );
+    // Four tapered claws fold over the bezel from behind the shoulder.
+    // Stop short of the inner writing surface, even on the narrow fork.
+    for (const a of [k * 0.43, Math.PI + k * 0.43]) {
+      cast.stem(
+        map(a, 1.091, 0.016),
+        map(a, 0.958, 0.21),
+        0.052,
+        0.018,
+        gold,
+        5,
+      );
+    }
   }
 
   // CPU: a meridian cage, shaft and engraved copper azimuth wheel.
@@ -138,39 +140,63 @@ export function instrument(family, slot, detail) {
       0,
       gold,
       (a, r, z) => vec(r * cos(a), r * 0.42 * sin(a), z - 0.33 - 0.19 * sin(a)),
-      n,
+      n / 2,
     );
+    // The transverse hoop is stepped back from the moving gear. A bearing
+    // at each end of the shaft seats it in the fixed outer frame.
+    for (const side of [-1, 1]) {
+      cast.stem(
+        vec(side * 0.992, 0, -0.349),
+        vec(side * 0.992, 0, -0.075),
+        0.046,
+        0.073,
+        oxide,
+        7,
+        0.018,
+      );
+      cast.stem(
+        vec(side * 0.944, 0, -0.085),
+        vec(side * 0.944, 0, 0.019),
+        0.088,
+        0.072,
+        bronze,
+        7,
+        0.014,
+      );
+    }
     for (let i = 0; i < 36; i++) {
       const a = (TAU * i) / 36;
       const major = i % 3 === 0;
       rotor.stem(
-        polar(a, 0.812, 0.067),
-        polar(a, major ? 0.934 : 0.877, 0.076),
-        major ? 0.023 : 0.013,
-        0.009,
+        polar(a, 0.833, 0.024),
+        polar(a, major ? 0.912 : 0.878, 0.044),
+        major ? 0.022 : 0.014,
+        0.01,
         major ? gold : lip,
         4,
       );
       if (i % 6 === 0)
         ore.stem(
-          polar(a, 0.934, -0.034),
-          polar(a, 0.953, 0.097),
-          0.053,
-          0.029,
+          polar(a, 0.941, -0.061),
+          polar(a, 0.944, 0.049),
+          0.046,
+          0.039,
           light,
-          6,
+          4,
+          0.043,
         );
     }
     for (const k of [-1, 1])
       cast.stem(
         vec(0.75 * k, 0, -0.12),
-        vec(1.055 * k, 0, -0.12),
+        vec(1.019 * k, 0, -0.12),
         0.088,
         0.048,
         bronze,
-        8,
+        5,
+        0.018,
       );
-    prism(ore, 0, 0.811, 0, 0.063, 0.239, 0.014, gem, 1, 0.1);
+    prism(ore, 0, 0.834, -0.029, 0.071, 0.207, 0.014, gem, 1, 0.096);
   } else if (family === "gpu" || family === "memory") {
     // Emerald seam through split obsidian, or a crown of amethyst prisms.
     const isGPU = family === "gpu";
@@ -179,21 +205,21 @@ export function instrument(family, slot, detail) {
       const u = (2 * i) / (count - 1) - 1,
         x = 0.767 * u;
       const height =
-        (isGPU ? 0.57 + 0.4 * sin(i * 3.91) : 0.61 + 0.22 * cos(3 * u)) *
+        (isGPU ? 0.558 + 0.324 * sin(i * 3.91) : 0.605 + 0.184 * cos(3 * u)) *
         (1 - 0.4 * Math.abs(u));
       const y = (isGPU ? 0.23 : 0.17) - 0.435 * u * u;
-      const lean = 0.32 * u + (isGPU ? 0.165 : 0);
+      const lean = 0.244 * u + (isGPU ? 0.099 : 0);
       prism(
         ore,
         x,
         y,
-        -0.07,
-        0.113 + next() * 0.071,
+        -0.137 + 0.057 * cos(i * 2.33),
+        0.091 + next() * 0.071,
         height + 0.126,
         lean,
         gem,
         i,
-        0.07,
+        0.108,
       );
       if (isGPU) {
         prism(
@@ -203,7 +229,7 @@ export function instrument(family, slot, detail) {
           -0.117,
           0.18,
           0.76 + 0.21 * next(),
-          0.221 * u,
+          0.15 * u,
           0x243632,
           i,
           0.223,
@@ -237,7 +263,27 @@ export function instrument(family, slot, detail) {
           gold,
         );
     }
-    band(rotor, 0.802, 0.04, -0.19, gold, polar, n / 2, 3.67, 2);
+    // The crystals sit in a shallow oxidized channel behind the dial.
+    // Spend a few sections of the hidden arc on its two upturned ends.
+    for (const s of [-1, 1]) {
+      cast.stem(
+        vec(0, 0.112, -0.149),
+        vec(s * 0.795, -0.175, -0.13),
+        0.061,
+        0.09,
+        oxide,
+        5,
+      );
+      cast.stem(
+        vec(s * 0.795, -0.175, -0.13),
+        vec(s * 0.878, 0.048, -0.073),
+        0.083,
+        0.042,
+        bronze,
+        5,
+      );
+    }
+    band(rotor, 0.802, 0.04, -0.176, gold, polar, n / 2 - 4, 3.67, 2);
   } else if (family === "storage") {
     // A capstan in a stack of split slate with offset bronze teeth.
     for (let i = 0; i < 5; i++) {
@@ -267,18 +313,18 @@ export function instrument(family, slot, detail) {
     }
     for (const k of [-1, 1]) {
       cast.stem(
-        vec(k * 0.69, -0.59, 0.12),
-        vec(k * 0.91, 0.42, 0.04),
-        0.043,
-        0.018,
+        vec(k * 0.792, -0.506, -0.021),
+        vec(k * 0.91, 0.406, 0.018),
+        0.058,
+        0.033,
         bronze,
       );
       for (const j of [-1, 1])
         prism(
           ore,
-          0.918 * k,
+          0.881 * k,
           0.135 * j - 0.148,
-          0.075,
+          0.036,
           0.069,
           0.183,
           0.027 * k,
@@ -290,11 +336,12 @@ export function instrument(family, slot, detail) {
   } else if (family === "network") {
     // A tuning fork anchored by the receive/send stones at opposing tips.
     for (const k of [-1, 1]) {
-      const pivot = vec(0.95 * k, -0.36, -0.12),
-        tip = vec(0.915 * k, 0.632, -0.08);
-      branch(cast, vec(0, -0.822, -0.21), pivot, tip, 0.078, lip);
-      cast.stem(pivot, tip, 0.058, 0.046, gold, 8);
-      prism(ore, tip.x, 0.445, tip.z, 0.112, 0.398, 0.04 * k, gem, k, 0.155);
+      const pivot = vec(0.933 * k, -0.327, -0.095),
+        tip = vec(0.894 * k, 0.596, -0.052);
+      branch(cast, vec(0, -0.737, -0.143), pivot, tip, 0.085, lip);
+      cast.stem(pivot, tip, 0.05, 0.046, gold, 5);
+      cast.stem(vec(0.912 * k, 0.329, -0.06), tip, 0.051, 0.119, oxide, 6);
+      prism(ore, tip.x, 0.502, tip.z, 0.113, 0.352, 0.037 * k, gem, k, 0.09);
       branch(
         cast,
         vec(0.56 * k, -0.544, -0.1),
@@ -310,7 +357,7 @@ export function instrument(family, slot, detail) {
         0.009,
         gold,
         polar,
-        n / 2,
+        n / 2 - 1,
         k === 1 ? 0.86 : 3.93,
         1.43,
       );
@@ -326,7 +373,7 @@ export function instrument(family, slot, detail) {
         [0.72, 0.029, oxide],
         [0.73, -0.13, bronze],
       ],
-      n,
+      n - 4,
       (a, r, z) =>
         crescent(
           a,
@@ -338,7 +385,14 @@ export function instrument(family, slot, detail) {
       true,
     );
     band(rotor, 0.795, 0.033, -0.119, gold, polar, n / 2, -1.135, 2.27);
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < 3; i++) {
+      cast.stem(
+        polar(0.6 - 0.26 * i, 0.633, -0.076),
+        vec(0.528 + 0.144 * i, 0.46 - i * 0.133, -0.034),
+        0.036,
+        0.063,
+        oxide,
+      );
       prism(
         ore,
         0.537 + 0.144 * i,
@@ -351,17 +405,31 @@ export function instrument(family, slot, detail) {
         i,
         0.109,
       );
+    }
   } else if (family === "battery" || family === "power") {
     // Amber lantern with fluted eaves and a pointed drop.
     for (const k of [-1, 1]) {
       cast.stem(
-        vec(k * 0.763, -0.492, 0.036),
-        vec(k * 0.763, 0.542, 0.036),
-        0.043,
-        0.064,
+        vec(k * 0.872, -0.491, -0.029),
+        vec(k * 0.873, 0.504, -0.029),
+        0.05,
+        0.039,
         lip,
       );
-      prism(ore, k * 0.78, -0.463, 0.035, 0.113, 0.98, 0, gem, k, 0.094);
+      const x = k * 0.793;
+      // A narrow lantern of amber sits between two flared copper sockets.
+      // The side posts remain visible in the open space beyond the glass.
+      for (const end of [-1, 1]) {
+        cast.stem(
+          vec(k * 0.824, end * 0.514, 0),
+          vec(x, end * 0.332, 0.044),
+          0.069,
+          0.104,
+          end > 0 ? bronze : oxide,
+          6,
+        );
+      }
+      prism(ore, x, -0.42, 0.045, 0.081, 0.874, 0.012 * k, 0xd08231, k, 0.119);
       branch(
         cast,
         vec(k * 0.899, 0.492, 0.03),
@@ -379,8 +447,8 @@ export function instrument(family, slot, detail) {
         lip,
       );
     }
-    band(rotor, 0.587, 0.042, 0.597, lip, upright, n / 2);
-    band(cast, 0.6, 0.056, -0.563, gold, upright, n / 2);
+    band(rotor, 0.587, 0.042, 0.597, lip, upright, n / 2 - 3);
+    band(cast, 0.6, 0.056, -0.563, gold, upright, n / 2 - 3);
     prism(ore, 0, -0.904, 0.041, 0.117, 0.245, 0.013, gem, 1, 0.155);
     band(
       cast,
@@ -410,12 +478,12 @@ export function instrument(family, slot, detail) {
       prism(
         ore,
         x,
-        0.177 - 0.34 * u * u,
-        -0.181,
-        0.139,
-        0.422 + 0.39 * next(),
+        0.136 - 0.328 * u * u,
+        -0.16 + 0.049 * cos(i * 2.37),
+        0.102,
+        0.384 + 0.353 * next(),
         u * 0.149,
-        gem,
+        0xbe633a,
         i,
         0.065,
       );
@@ -498,55 +566,75 @@ export function stands(parent, grove, materials, detail) {
   parent.add(group);
   for (const [pair, [x, y, z]] of grove.entries()) {
     const [base, depth] = sockets[pair];
-    const seat = y - 0.624,
+    const seat = y - 0.761,
       start = Math.min(seat * 0.73, 0.392);
     for (const side of [-1, 1]) {
-      const foot = (a, r, v) =>
-        vec(side * base + r * cos(a), v, depth - r * sin(a));
+      const foot = (a, r, v) => {
+        const wear = 0.029 * sin(3 * a + y) + 0.017 * cos(5 * a - x);
+        const d = r * (1 + wear + 0.031 * sin(2 * a + side));
+        return vec(side * base + d * cos(a), v + wear * r, depth - d * sin(a));
+      };
       rock.lathe(
         [
           [0, start, 0],
-          [0.307, start, 0x57513e],
-          [0.364, start * 0.86, 0x807764],
-          [0.325, start * 0.37, 0x4c443c],
-          [0.406, start * 0.3, 0x777063],
-          [0.453, 0.106, 0x524e40],
-          [0.448, -0.13, 0x403729],
+          [0.284, start, 0x69624c],
+          [0.355, start * 0.83, 0x857961],
+          [0.328, start * 0.56, 0x483d33],
+          [0.415, start * 0.42, 0x706854],
+          [0.468, 0.093, 0x464934],
+          [0.448, -0.13, 0x2e2e22],
         ],
         12,
         foot,
       );
-      band(metal, 0.331, 0.049, start * 0.87, bronze, foot, 12);
+      band(metal, 0.342, 0.047, start * 0.78, bronze, foot, 12);
       const origin = foot(0, 0, start * 0.65),
-        top = vec(x * side, seat, z - 0.12);
+        top = vec(x * side, seat, z - 0.182);
       const elbow = origin.clone().lerp(top, 0.65);
-      elbow.x += side * 0.128;
-      branch(rock, origin, elbow, top, 0.247, charcoal);
+      elbow.x += side * (pair < 2 ? 0.128 : 0.047);
+      branch(rock, origin, elbow, top, 0.233, charcoal);
       for (const d of [-1, 1]) {
         const a = origin.clone().add(vec(d * 0.193, 0, 0.082)),
           b = elbow.clone().add(vec(d * 0.196, 0, 0.077));
-        const c = top.clone().add(vec(d * 0.516, 0.172, 0));
+        const c = top.clone().add(vec(d * 0.529, 0.259, d * side * 0.128));
         branch(metal, a, b, c, 0.05, d === 1 ? bronze : oxide);
-        metal.stem(c, top, 0.033, 0.082, gold);
+        metal.stem(c, top, 0.042, 0.081, bronze);
+        // The trunnions sit behind the face. A peened end on each pin
+        // bridges the frame and its bearing without crossing the writing.
+        metal.stem(
+          c,
+          c.clone().add(vec(0, 0.021, 0.246)),
+          0.079,
+          0.046,
+          gold,
+          6,
+          0.019,
+        );
         if (pair < 2) {
           const p = elbow.clone().add(vec(d * 0.182, -0.24, 0.102));
           branch(metal, origin.clone().lerp(top, 0.18), p, top, 0.061, bronze);
         }
       }
+      // Hollow out the socket for the suspended drop, with higher
+      // shoulders on the sides and a low, open sightline at the front.
       const cup = (a, r, v) =>
-        vec(top.x + r * cos(a), seat + v, top.z - r * sin(a));
+        vec(
+          top.x + r * cos(a),
+          seat + v + r * (0.27 * cos(a) ** 2 + 0.116 * sin(a)),
+          top.z - r * sin(a),
+        );
       rock.lathe(
         [
-          [0, 0.014, 0],
-          [0.472, 0.014, 0x716850],
-          [0.471, -0.064, 0x4c473d],
-          [0.308, -0.114, 0x776c52],
-          [0.18, -0.197, 0x352e24],
+          [0.14, -0.156, 0],
+          [0.47, 0.009, 0x625a46],
+          [0.47, -0.055, 0x837461],
+          [0.304, -0.126, 0x464339],
+          [0.166, -0.182, 0x39342b],
         ],
-        16,
+        12,
         cup,
       );
-      band(metal, 0.449, 0.048, -0.033, bronze, cup, 16);
+      band(metal, 0.459, 0.042, -0.023, bronze, cup, 12);
       // Moss tips follow the outside edge, clear of each inscription.
       for (let j = 0; j < 9 + detail * 4; j++) {
         const a = next() * TAU,
@@ -563,7 +651,29 @@ export function stands(parent, grove, materials, detail) {
       }
     }
   }
-  add(group, rock.geometry(), materials.rock, true);
-  add(group, metal.geometry(), materials.bronze);
+  const support = rock.geometry();
+  const { color, position, uv } = support.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      y = position.getY(i),
+      z = position.getZ(i);
+    // Moisture creeps into the buried edge. Carry the stone grain up
+    // the shaft and across the horizontal shoulders in the same space.
+    const dry = T.MathUtils.smoothstep(
+      y + 0.045 * sin(12 * x + 7 * z),
+      0,
+      0.25,
+    );
+    const shade = (0.48 + 0.52 * dry) * (0.92 + 0.17 * cos(5 * z - 8 * x));
+    color.setXYZ(
+      i,
+      color.getX(i) * shade,
+      color.getY(i) * shade,
+      color.getZ(i) * shade,
+    );
+    uv.setXY(i, 0.78 * x - 0.24 * z, 0.83 * y + 0.64 * z);
+  }
+  add(group, support, materials.rock, true);
+  add(group, metal.geometry(), materials.bronze, true);
   return group;
 }

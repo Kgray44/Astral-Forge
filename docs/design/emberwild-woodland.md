@@ -19,6 +19,12 @@ The renderer owns the camera, sun, fog, lights and frame scheduling. It disposes
 
 ## Resource envelope
 
+The later erosion pass separates forest soil from the rock and bark programs. Fractured piers widen at the footing and splay into the surviving arch. A trail of exposed humus runs through the clearing. Moisture, surface orientation and small hollows control moss and roughness. Lichen is confined to bark and rock. Patches of curled leaves occupy one additional instanced draw. Deadfall, root flares and fragments share the existing terrain batches.
+
+Light shafts and low mist share the same bounded plane pool. Flow follows the stream bend and slows at the banks. The red contact channel also approximates eddies near existing obstacles when occlusion is available. The wheel and water share the paddle angle. Wet timber, surface foam and the reflected rim use this same timing. The renderer approximates transmission, refraction and mist without simulating fluid dynamics.
+
+### Geometry and texture ceilings
+
 These are structural limits for the grove at each profile ceiling. The triangle budget includes instance multiplicity before culling. Relics, route objects, shadow passes and postprocessing are separate. Map estimates assume RGBA8 with full mip chains and occlusion enabled. They exclude driver overhead.
 
 | Profile | Triangle limit | Grain / contact side, px | Estimated maps, MiB | Point capacity |

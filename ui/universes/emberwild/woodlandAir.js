@@ -45,17 +45,35 @@ export function river(scene, uniforms, grain, budget, sky) {
   const segments = 84;
   const grid = new T.PlaneGeometry(1, 1, segments, 1);
   const pos = grid.getAttribute("position");
-  for (let i = 0; i < pos.count; i++) {
-    const x = -19 + ((i % (segments + 1)) * 32) / segments;
-    const s = i <= segments ? -1 : 1;
-    pos.setXYZ(i, x, surface, brook(x) + s * bank(x) * 1.3);
+  // Distance along the thalweg rather than world X. A wave keeps its speed
+  // round the bend and the same strand stays within the narrowing banks.
+  const uv = grid.getAttribute("uv");
+  let distance = 0,
+    previous = brook(-19);
+  for (let i = 0; i <= segments; i++) {
+    const x = -19 + (i * 32) / segments;
+    const center = brook(x),
+      width = bank(x) * 1.3;
+    if (i) distance += Math.hypot(32 / segments, center - previous);
+    previous = center;
+    const far = segments + 1 + i;
+    pos.setXYZ(i, x, surface, center - width);
+    pos.setXYZ(far, x, surface, center + width);
+    uv.setX(i, distance);
+    uv.setX(far, distance);
   }
+  // The grove floor already carries the red-channel bedrock and plant
+  // footprints. An isolated river or the no-occlusion setting omits them.
+  const contacts = budget.occlusion
+    ? scene.children.find((node) => node.material?.aoMap)?.material.aoMap
+    : null;
   // Reflections are an analytic approximation. No second scene render.
   const water = new T.ShaderMaterial({
     uniforms: {
       ...uniforms,
       grain: { value: grain },
       horizon: { value: sky ?? null },
+      footprints: { value: contacts ?? null },
       mill: {
         value: new T.Vector4(
           millSite.x,
@@ -69,39 +87,66 @@ export function river(scene, uniforms, grain, budget, sky) {
     },
     defines: {
       SCANNED: Number(!!sky),
+      CONTACTS: Number(!!contacts),
       FLOW: Number(budget.water),
       GLINT: Number(budget.reflections),
     },
     side: T.DoubleSide,
     vertexShader: /* glsl */ `
       varying vec3 pool;
-      varying float depth;
+      varying vec2 course;
       void main(){
         pool = position;
-        depth = uv.y;
+        course = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }
     `,
     fragmentShader: /* glsl */ `
       varying vec3 pool;
-      varying float depth;
+      varying vec2 course;
       #include <common>
-      uniform sampler2D grain,horizon;
-      uniform float groveTime, day, rain, snow, life, warmth, heartGlow;
+      uniform sampler2D grain,horizon,footprints;
+      uniform float groveTime, day, rain, snow, life, warmth, heartGlow, haze;
       uniform vec4 mill;
       uniform vec2 beat;
       uniform float turning;
       void main(){
         vec2 p = pool.xz;
         float t = FLOW == 1 ? groveTime : 0.0;
-        vec2 q = vec2(p.x*0.37, p.y*1.76+0.063*sin(1.2*t-p.x*3.6));
-        vec3 fine = texture2D(grain,q*0.71-vec2(t*0.108,0.0)).rgb;
-        vec3 low = texture2D(grain,q*0.28+vec2(-0.065,0.024)*t).rgb;
-        vec2 ripple = (0.29*fine.rg+0.6*low.gr-0.483)*vec2(0.59,0.84);
+        float acrossBed = (.5-course.y)*2.6;
+        float margin = abs(acrossBed);
+        float deep = 1.-smoothstep(.19,.92,margin);
+        float bankLine = smoothstep(.57,.91,margin);
+        // Blend two moving scales instead of shearing a texture by elapsed
+        // time. The swifter centre pulls past the quieter margin indefinitely.
+        float run = course.x - t*.58;
+        float curl = sin(run*3.13+acrossBed*4.1);
+        vec3 low = texture2D(grain,vec2(run*.133,acrossBed*.43+.034*curl),2.0).rgb;
+        vec2 q = vec2((course.x-t*.265)*.284,acrossBed*.91+.073*(low.r-.55));
+        vec3 fine = texture2D(grain,q,1.65).rgb;
+        float fold = sin(9.87*run + 2.3*acrossBed + 4.6*low.g + curl);
+        vec2 ripple = (.23*(fine.rg-.5)+.39*(low.gr-.52))*vec2(.58,.76);
+        ripple += vec2(.033*fold,.038*curl) * (.38+.62*deep);
+        float obstacle = 0., lee = 0.;
+        #if CONTACTS == 1
+          vec2 atlas = (p+vec2(10.,8.))/vec2(20.,14.);
+          float inside = 1.-smoothstep(.47,.5,abs(atlas.x-.5));
+          obstacle = (1.-texture2D(footprints,atlas).r)*inside;
+          // The flow just behind a rock breaks into a short, bright tail.
+          float trail = (1.-texture2D(footprints,atlas-vec2(.009,0.)).r)*inside;
+          lee = max(0.,trail-obstacle);
+          ripple += vec2(.09*fold,.14*curl)*lee;
+        #endif
         #if FLOW == 1
-          vec2 cell = fract(5.0*p)-0.5;
-          float a = fract(t*1.76 + texture2D(grain,floor(5.0*p)*0.192).r*8.0);
-          ripple += 0.32*rain*cell*(1.0-a)*sin(53.0*length(cell)-a*18.0);
+          if (rain > .001) {
+            vec2 drop = p*4.7;
+            vec2 seed = texture2D(grain,floor(drop)*.192).rg;
+            vec2 cell = fract(drop)-.5 + .21*(seed-.5);
+            float a = fract(t*1.76 + seed.r*8.);
+            float r = length(cell);
+            float ring = (1.-smoothstep(.015,.082,abs(r-.37*a)))*(1.-a);
+            ripple += 1.18*rain*cell*ring;
+          }
         #endif
         vec2 local = p - mill.xy;
         float froth = 0., shadow = 0.;
@@ -110,7 +155,7 @@ export function river(scene, uniforms, grain, budget, sky) {
           // Short, nearly straight waves leave the immersed blade width.
           // Further downstream they fan out and cross the returning eddy.
           float downstream = max(local.x - mill.z,0.);
-          float across = mix(local.y, (.5-depth)*1.83, smoothstep(.1,1.1,downstream));
+          float across = mix(local.y, acrossBed*.704, smoothstep(.1,1.1,downstream));
           vec2 offset = vec2(abs(local.x)-mill.z, max(abs(across)-.194,0.));
           float d = length(offset);
           float pulse = local.x < 0. ? beat.x : beat.y;
@@ -130,26 +175,32 @@ export function river(scene, uniforms, grain, budget, sky) {
           froth = clamp(aerated*(1.47*crest + seam + .33*bow)
                      + .35*crest*crest + .12*seam, 0., .96);
         }
-        float glint = smoothstep(0.75,0.91,0.43*fine.b+0.57*low.r);
-        float edge = smoothstep(0.12,0.37,min(depth,1.0-depth));
-        float bed = texture2D(grain,2.73*p+ripple*0.24).g;
-        vec3 base = mix(vec3(0.055,0.069,0.048)*bed,vec3(0.009,0.092,0.084),edge);
-        base *= 0.19 + day * 0.9;
+        // The stones remain stationary below the refracted image. Depth
+        // absorbs warm light first while broken caustics run along the bed.
+        vec3 gravel = texture2D(grain,p*.89 + ripple*(.021+.073*deep),1.21).rgb;
+        vec3 bed = mix(vec3(.042,.051,.026),vec3(.29,.239,.128),gravel.g);
+        bed *= .48+.78*gravel.r;
+        float caustic = 1.-smoothstep(.01,.13,abs(low.r-.61+.14*fold+.19*(fine.g-.5)));
+        bed += vec3(.15,.18,.109)*caustic*day*(1.-.84*rain);
+        vec3 through = vec3(.92,.95,.78) * (1.-deep*vec3(.96,.68,.54));
+        vec3 base = bed*through + vec3(.005,.081,.082)*deep;
+        base *= (.13 + day * .95) * (1.-.51*bankLine);
+        float glint = smoothstep(.71,.97,.30*fine.b+.54*low.r+.16*fold);
         #if GLINT == 1
           vec3 V = normalize(cameraPosition-pool);
           vec3 R = reflect(-V,normalize(vec3(ripple.x,1.0,ripple.y)));
           vec3 sky = mix(vec3(0.037,0.092,0.18),vec3(0.72,1.15,1.32),day);
           sky *= mix(vec3(1.0),vec3(1.42,0.84,0.48),warmth);
-          vec3 canopy = texture2D(grain,R.xy*vec2(1.52,0.7)).rgb;
-          float forest = smoothstep(0.4,0.74,0.73*canopy.r+0.27*canopy.g);
           float fresnel = pow(1.0-clamp(V.y+ripple.y,0.0,1.0),4.0);
           #if SCANNED == 1
-            vec3 reflected = texture2D(horizon,equirectUv(R)).rgb;
+            vec3 reflected = texture2D(horizon,equirectUv(R),1.75).rgb;
             reflected *= mix(vec3(.038,.065,.14),vec3(1.15,1.35,1.46),day);
             reflected *= mix(vec3(1.),vec3(1.52,.91,.59),warmth);
-            base = mix(base, mix(reflected,sky,.09+.18*rain),(.21+.69*fresnel)*(.53+.47*edge));
+            base = mix(base, mix(reflected,sky,.06+.15*rain),(.18+.61*fresnel)*(.46+.54*deep));
           #else
-            base = mix(base,sky,(0.075+0.51*fresnel)*forest*(0.34+0.66*edge));
+            vec3 canopy = texture2D(grain,R.xy*vec2(1.52,0.7),1.7).rgb;
+            float forest = smoothstep(0.4,0.74,0.73*canopy.r+0.27*canopy.g);
+            base = mix(base,sky,(.075+.51*fresnel)*forest*(.34+.66*deep));
           #endif
           // Intersect the reflected view with the near rim. Only the dark
           // wheel and the broken gold moulding are visible in the ripples.
@@ -165,10 +216,15 @@ export function river(scene, uniforms, grain, budget, sky) {
           float heart = exp(-2.53*abs(reflectedX))*(0.37+0.71*fine.b);
           base += (0.37+life*0.42)*heartGlow*heart*vec3(1.0,0.45,0.11);
         #endif
-        base += vec3(0.42,0.48,0.46)*glint*(0.17+day);
-        base *= 1.-min(.82,shadow);
+        float skim = smoothstep(.48,.85,fine.r*.69 + low.g*.31 + .09*curl);
+        froth = max(froth,skim*(.35*bankLine+.67*lee));
+        base += mix(vec3(.48,.64,.82),vec3(.98,.72,.42),warmth)*glint*(.09+day)*(1.-.74*rain);
+        base *= 1.-min(.84,shadow+.71*obstacle);
         base = mix(base,vec3(.62,.91,.86)*(.13+.97*day),froth);
-        base = mix(base,vec3(0.42,0.64,0.81)*(0.19+day),snow*(1.0-edge)*0.68);
+        base = mix(base,vec3(.42,.64,.81)*(.19+day),snow*bankLine*.68);
+        float distanceFade = smoothstep(8.,23.,length(cameraPosition-pool));
+        base = mix(base,mix(vec3(.018,.047,.084),vec3(.31,.42,.38),day),
+                   distanceFade*haze*(.35+.42*rain));
         gl_FragColor = vec4(base,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -180,58 +236,108 @@ export function river(scene, uniforms, grain, budget, sky) {
 
 export function shafts(scene, uniforms, budget, rand, grain) {
   const mesh = new T.PlaneGeometry(1, 1);
+  // Share the existing instanced draw between openings in the canopy and
+  // thin banks of vapour. Depth testing leaves the instruments in front.
+  const count = 2 + budget.detail;
   const light = new T.ShaderMaterial({
     uniforms: { ...uniforms, cloud: { value: grain } },
+    defines: { SHAFT_COUNT: count },
     transparent: true,
     depthWrite: false,
-    blending: T.AdditiveBlending,
     side: T.DoubleSide,
     forceSinglePass: true,
     vertexShader: /* glsl */ `
-      varying vec2 ray;
-      uniform float west;
+      varying vec3 ray;
+      varying float opening;
+      uniform float west, haze;
       void main(){
-        ray=uv;
+        bool mist = gl_InstanceID >= SHAFT_COUNT;
+        ray = vec3(uv,mist ? float(gl_InstanceID-SHAFT_COUNT+1) : 0.);
         vec3 p=position;
-        p.x *= 1.0-position.y*0.84;
+        if(!mist) p.x *= 1.0-position.y*0.76;
         vec4 shaft=instanceMatrix*vec4(p,1.0);
-        shaft.x += west*(7.48 + 1.39*(shaft.y - 4.46));
-        gl_Position=projectionMatrix*modelViewMatrix*shaft;
+        if(!mist) shaft.x += west*(7.48 + 1.39*(shaft.y - 4.46));
+        opening = shaft.x-mix(-.86,.86,west);
+        gl_Position = mist && haze<=0. ? vec4(2.,2.,2.,1.) :
+          projectionMatrix*modelViewMatrix*shaft;
       }
     `,
     fragmentShader: /* glsl */ `
-      varying vec2 ray;
-      uniform float day, rain, warmth, groveTime, haze;
+      varying vec3 ray;
+      varying float opening;
+      uniform float day, rain, snow, warmth, groveTime, haze;
       uniform sampler2D cloud;
       void main(){
-        float beam = 1.0-smoothstep(0.012,0.49,abs(ray.x-0.5));
-        float strength = beam*smoothstep(0.0,0.56,ray.y)*(1.0-smoothstep(0.78,1.0,ray.y));
-        vec2 veil = texture2D(cloud,vec2(ray.x*1.92+0.006*groveTime,ray.y*0.13-0.003*groveTime)).rg;
-        strength *= smoothstep(0.03,0.81,0.76*veil.r+0.24*veil.g)*(1.0-0.94*rain);
-        vec3 hue = mix(vec3(0.79,0.92,0.98),vec3(1.0,0.79,0.52),warmth);
-        gl_FragColor=vec4(hue,strength*(0.014+0.163*day+0.034*warmth)*(0.71+0.66*haze));
+        float amber = warmth*(1.-.76*rain);
+        float moisture = .56*rain + .28*haze + .16*snow;
+        vec3 air = mix(vec3(.051,.117,.221),vec3(.66,.84,.87),day);
+        vec3 light = mix(vec3(.81,.94,1.),vec3(1.17,.78,.34),amber);
+        vec3 hue;
+        float alpha;
+        if (ray.z > .5) {
+          // Separate drifts at the gate, stream and banks. Low frequencies
+          // move with the air, while finer folds trail across the bank.
+          vec2 drift = ray.xy*vec2(1.28,.38) + ray.z*vec2(.333,.173);
+          drift.x -= groveTime*(.008+.0019*ray.z);
+          vec2 hazeMap = texture2D(cloud,drift,2.8).rg;
+          float folds = texture2D(cloud,drift*vec2(1.94,1.18)
+            + vec2(-.005*groveTime,.063*hazeMap.g),2.1).r;
+          float density = smoothstep(.19,.86,.61*hazeMap.r+.39*folds);
+          float h = ray.y-.48+.22*(hazeMap.g-.5)+.11*(folds-.5);
+          float bank = 1.-smoothstep(.015,.39,abs(h));
+          bank *= 1.-smoothstep(.19,.5,abs(ray.x-.5));
+          float sunlit = 1.-smoothstep(.3,4.9,abs(opening));
+          hue = mix(air,light,(.16+.54*sunlit)*day*(1.-.52*rain));
+          alpha = haze*bank*(.31+.69*density)*(.24+.19*moisture+.14*amber);
+          // The veil over the near shallows stays translucent at full fog.
+          if (ray.z>1.5 && ray.z<2.5) alpha *= .63;
+        } else {
+          // Sunlight diffuses into a broad halo in damp air. The canopy
+          // occludes the direct component as rain thickens.
+          vec2 veil = texture2D(cloud,vec2(ray.x*1.21+.005*groveTime,
+            ray.y*.083-.0018*groveTime),2.25).rg;
+          float x = abs(ray.x-.5+.031*(veil.g-.5));
+          float beam = 1.-smoothstep(.0,.22+.16*moisture,x);
+          float halo = 1.-smoothstep(.0,.48,x);
+          float scatter = smoothstep(.09,.82,.72*veil.r+.28*veil.g);
+          float strength = mix(beam,halo,.43+.39*moisture)*(.43+.57*scatter);
+          strength *= smoothstep(.065,.48,ray.y)*(1.-smoothstep(.74,1.,ray.y));
+          hue = mix(light,air,.12+.63*rain);
+          alpha = strength*(.014+.25*day+.109*amber)*(.51+.84*haze)*(1.-.77*rain);
+        }
+        gl_FragColor=vec4(hue,alpha);
         #include <colorspace_fragment>
       }
     `,
   });
-  const beams = new T.InstancedMesh(mesh, light, 4 + budget.detail * 2);
+  const beams = new T.InstancedMesh(mesh, light, count * 2);
   // The shader carries the opening across both banks.
   beams.frustumCulled = false;
   const m = new T.Object3D();
-  for (let i = 0; i < beams.count; i++) {
+  const banks = [
+    [-1.24, 1.14, -5.74, 16.8, 3.12, -0.085],
+    [0.29, 0.185, brook(0.29) - 0.21, 8.91, 0.54, -0.026],
+    [-3.68, 0.62, -2.41, 11.55, 1.93, 0.123],
+    [4.96, 0.87, -3.63, 8.75, 2.27, -0.12],
+    [0.6, 2.09, -9.46, 21.56, 4.72, 0.106],
+  ];
+  for (let i = 0; i < count; i++) {
     m.position.set(
-      i < 4 ? [-3.7, -5.1, -3.8, -2.6][i] : -9 + rand() * 16,
+      [-3.7, -5.1, -2.32, -3.83, -6.41][i],
       4.46,
-      i < 4 ? -1.1 - rand() * 1.93 : -4.3 - rand() * 5.9,
+      -1.34 - rand() * 2.43,
     );
-    m.scale.set(
-      i < 4 ? [4.2, 0.38, 0.76, 0.23][i] : rand() * 1.84 + 0.25,
-      13.7,
-      1,
-    );
-    m.rotation.z = 0.59 + rand() * 0.036;
+    m.scale.set([4.96, 0.81, 1.16, 0.49, 1.85][i], 13.7, 1);
+    m.rotation.set(0, 0, 0.59 + rand() * 0.036);
     m.updateMatrix();
     beams.setMatrixAt(i, m.matrix);
+
+    const [x, y, z, w, h, angle] = banks[i];
+    m.position.set(x, y, z);
+    m.scale.set(w, h, 1);
+    m.rotation.set(0, angle, 0);
+    m.updateMatrix();
+    beams.setMatrixAt(i + count, m.matrix);
   }
   scene.add(beams);
 }

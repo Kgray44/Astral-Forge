@@ -171,7 +171,7 @@ export const grove = [
   [4.14, 1.44, 0.42],
   [2.08, 1.22, 1.19],
 ];
-export function createRelics(scene, budget) {
+export function createRelics(scene, budget, shade) {
   const root = new T.Group(),
     shrine = new T.Group();
   scene.add(root);
@@ -193,6 +193,7 @@ export function createRelics(scene, budget) {
     bronze: finish(grain, true),
     fire,
   };
+  shade?.receive(materials.rock);
   const seal = createHeart(shrine, budget, materials);
   const alcoves = apse(root, materials);
   const feet = stands(root, grove, materials, budget.detail);
@@ -212,6 +213,7 @@ export function createRelics(scene, budget) {
     shrineDepth = 0;
   return {
     update(frame) {
+      shade?.begin(frame.weather);
       root.visible = frame.page < 2;
       if (!root.visible) {
         hover = null;
@@ -276,6 +278,7 @@ export function createRelics(scene, budget) {
         const drop = lifted ? 0 : lowered;
         home.y -= 5.25 * drop;
         slot.update(frame, drop < 1 ? d : undefined, hover, home);
+        shade?.place(slot.group);
         if (!slot.group.visible || (!lifted && close)) continue;
         targets.push(...slot.parts);
         if (d.id === selected) {

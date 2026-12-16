@@ -9,6 +9,7 @@ import {
 import { prepareScans } from "./fieldLight.js";
 import { createWoodland } from "./woodland.js";
 import { createRelics } from "./relics.js";
+import { createRelicShade } from "./relic-shade.js";
 import { createLandmarks } from "./landmarks.js";
 import { manuscript } from "./manuscript.js";
 import { smooth } from "./bindings.ts";
@@ -158,6 +159,7 @@ export function mount(canvas, input, budget, report, fail) {
   const ray = new T.Raycaster(),
     pointer = new T.Vector2();
   const aim = new T.Vector3(),
+    glance = new T.Vector2(),
     target = new T.Vector3(),
     eye = new T.Vector3(),
     tint = new T.Color();
@@ -248,6 +250,19 @@ export function mount(canvas, input, budget, report, fail) {
   }
   function update(value) {
     if (stopped) return;
+    if (
+      drag &&
+      (!value.visible ||
+        !value.motion ||
+        !value.preferences.animation ||
+        value.page !== input.page ||
+        value.selected !== input.selected ||
+        value.heart !== input.heart)
+    ) {
+      drag = null;
+      glance.set(0, 0);
+      canvas.style.cursor = "default";
+    }
     if (!value.visible || !value.selected || input.page !== value.page) {
       selectionAt = 0;
     } else if (
@@ -371,6 +386,28 @@ export function mount(canvas, input, budget, report, fail) {
         : "scans"
       : "grain";
     on("pointermove", (e) => {
+      // Dragging past the click threshold lets the owner look around a
+      // mounting. Move the eye, never the projected inscription or pointer.
+      if (
+        drag &&
+        input.page < 2 &&
+        input.motion &&
+        input.preferences.animation &&
+        cadence(input.preferences) > 0
+      ) {
+        const dx = e.clientX - drag[0],
+          dy = e.clientY - drag[1];
+        if (drag[3] || Math.hypot(dx, dy) >= 7) {
+          drag[3] = true;
+          const span = Math.max(canvas.clientWidth, 1);
+          glance.set(
+            T.MathUtils.clamp((-dx * 3.8) / span, -0.95, 0.95),
+            T.MathUtils.clamp((dy * 2.2) / span, -0.32, 0.36),
+          );
+          canvas.style.cursor = "grabbing";
+          return;
+        }
+      }
       const id = hit(e);
       canvas.style.cursor = id ? "pointer" : "default";
       if (
@@ -382,6 +419,7 @@ export function mount(canvas, input, budget, report, fail) {
     });
     on("pointerleave", () => {
       drag = null;
+      glance.set(0, 0);
       relics.pick(null);
       canvas.dataset.hover = "";
       invalidate();
@@ -391,9 +429,17 @@ export function mount(canvas, input, budget, report, fail) {
     });
     on("pointercancel", () => {
       drag = null;
+      glance.set(0, 0);
+      canvas.style.cursor = "default";
     });
     on("pointerup", (e) => {
-      if (drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 7) {
+      if (drag?.[3]) canvas.style.cursor = "default";
+      glance.set(0, 0);
+      if (
+        drag &&
+        !drag[3] &&
+        Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 7
+      ) {
         const id = hit(e);
         if (id && id === drag[2]) {
           if (id === "@operate") input.operate?.();
@@ -411,7 +457,7 @@ export function mount(canvas, input, budget, report, fail) {
     sun.shadow.mapSize.set(resolution, resolution);
     sun.shadow.normalBias = 0.035;
     sun.shadow.bias = -0.00025;
-    sun.shadow.radius = 1.6;
+    sun.shadow.radius = [1.6, 2.1, 2.6, 3.2][budget.tier];
     fill.position.set(2, 5, 6);
     scene.background = new T.Color();
     scene.fog = new T.FogExp2();
@@ -421,8 +467,9 @@ export function mount(canvas, input, budget, report, fail) {
       environment = probe(renderer, scans?.sky);
       scene.environment = environment.texture;
     }
-    forest = createWoodland(scene, budget, scans);
-    relics = createRelics(scene, budget);
+    const shade = budget.occlusion ? createRelicShade() : null;
+    forest = createWoodland(scene, budget, scans, shade);
+    relics = createRelics(scene, budget, shade);
     landmarks = createLandmarks(scene);
     observer = new ResizeObserver(invalidate);
     observer.observe(canvas);
@@ -447,15 +494,20 @@ export function mount(canvas, input, budget, report, fail) {
     scene.fog.color.copy(scene.background);
     scene.fog.density = 0.009 + fog * 0.036 + 0.012 * rain + 0.01 * snow;
     hemisphere.color.set(0x789cfc).lerp(tint.set(0xdcefff), day);
-    hemisphere.groundColor.set(0x67553b).lerp(tint.set(0xd3e8fe), snow * 0.55);
-    hemisphere.intensity = (0.42 + day * 1.08) * light;
-    fill.intensity = (0.24 + day * 0.62) * light;
+    hemisphere.groundColor
+      .set(0x706245)
+      .lerp(tint.set(0x536449), rain * 0.62)
+      .lerp(tint.set(0xd3e8fe), snow * 0.58);
+    hemisphere.intensity = (0.47 + day * 1.19) * light;
+    fill.color.set(0xb3cadd).lerp(tint.set(0xffe4bf), day * (1 - 0.72 * rain));
+    fill.position.set((west - 0.5) * -5.6, 3.4 + day * 1.9, 6);
+    fill.intensity = (0.2 + day * 0.54) * light;
     scene.environmentIntensity = (0.12 + 0.52 * day) * light;
     sun.color
       .set(0x89baff)
       .lerp(tint.set(0xfff8df), Math.min(1, day * 2))
       .lerp(tint.set(0xffae58), w * 0.75);
-    sun.intensity = (0.48 + day * 3.3 + w * 0.88) * (1 - rain * 0.73) * light;
+    sun.intensity = (0.44 + day * 3.01 + w * 0.76) * (1 - rain * 0.78) * light;
     // Move the key light with the break in the canopy. Sunset throws
     // longer shadows across the stream from the opposite bank.
     sun.position.set((west - 0.5) * 18, 4 + day * 9, -4 + day * 2);
@@ -599,6 +651,14 @@ export function mount(canvas, input, budget, report, fail) {
       } else {
         target.set(0, 2.45, 0);
         eye.set(0, 3.25, 10);
+      }
+      if (motion && input.page < 2 && drag?.[3]) {
+        const amount = frame.intensity * (focus ? 0.52 : 1);
+        eye.x += glance.x * amount;
+        eye.y += glance.y * amount;
+        if (amount > 0) canvas.dataset.view = "glance";
+      } else if (canvas.dataset.view) {
+        delete canvas.dataset.view;
       }
       const ease = motion && frames ? 1 - Math.exp(-dt * 6.8) : 1;
       camera.position.lerp(eye, ease);
