@@ -15,7 +15,7 @@ import { woodlandSun } from "./woodlandSurface.js";
 import { createLandmarks } from "./landmarks.js";
 import { manuscript } from "./manuscript.js";
 import { smooth } from "./bindings.ts";
-import { pacingWindow, sameStill } from "./still.ts";
+import { frameClock, pacingWindow, sameStill } from "./still.ts";
 
 // Low-resolution, analytic sky probe. The open canopy gives copper a broken rim.
 function probe(renderer, sky) {
@@ -165,7 +165,8 @@ export function mount(canvas, input, budget, report, fail) {
     target = new T.Vector3(),
     eye = new T.Vector3(),
     tint = new T.Color();
-  const pacing = pacingWindow(),
+  const timeline = frameClock(),
+    pacing = pacingWindow(),
     intervals = pacing.intervals,
     costs = [];
   const host = canvas.closest(".emberwild");
@@ -179,7 +180,6 @@ export function mount(canvas, input, budget, report, fail) {
     badShader = false,
     request = 0,
     wakeup = 0,
-    next = 0,
     interactiveUntil = 0,
     last = 0,
     elapsed = 0,
@@ -253,7 +253,7 @@ export function mount(canvas, input, budget, report, fail) {
       !wakeup &&
       !document.hidden
     ) {
-      const delay = next - clock() - 12;
+      const delay = timeline.due - clock() - 12;
       if (delay > 10)
         wakeup = setTimeout(() => {
           wakeup = 0;
@@ -311,10 +311,10 @@ export function mount(canvas, input, budget, report, fail) {
       // A navigation request can shorten a pending ambient delay. Keep
       // the previous submission's interactive floor and its GPU fence.
       const earliest = last + minimumInterval(value.preferences, true);
-      if (next > earliest) {
+      if (timeline.due > earliest) {
         clearTimeout(wakeup);
         wakeup = 0;
-        next = earliest;
+        timeline.due = earliest;
       }
     }
     // Moving scenes already have a loop. A report or a poll of the same
@@ -330,12 +330,12 @@ export function mount(canvas, input, budget, report, fail) {
     if (!value.visible) {
       cancelAnimationFrame(request);
       clearTimeout(wakeup);
-      request = wakeup = last = next = 0;
+      request = wakeup = last = timeline.due = 0;
       canvas.dataset.lifecycle = "suspended";
     } else {
       if (!document.hidden) resumeSetup?.();
       if (returning) {
-        last = next = 0;
+        last = timeline.due = 0;
         data = undefined;
         intervals.length = 0;
       }
@@ -563,7 +563,7 @@ export function mount(canvas, input, budget, report, fail) {
   function draw(t) {
     request = 0;
     if (stopped || !input.visible || document.hidden) return;
-    if (t < next - 1) {
+    if (!timeline.ready(t)) {
       schedule();
       return;
     }
@@ -580,7 +580,7 @@ export function mount(canvas, input, budget, report, fail) {
       if (fence) {
         const status = gl.clientWaitSync(fence, 0, 0);
         if (status === gl.TIMEOUT_EXPIRED) {
-          next = t + (software ? 120 : 16);
+          timeline.busy(t, software);
           schedule();
           return;
         }
@@ -593,16 +593,13 @@ export function mount(canvas, input, budget, report, fail) {
         height = canvas.clientHeight;
       if (!width || !height) return;
       const start = clock(),
-        delta = last ? t - last : 0,
-        dt = Math.min(0.35, delta / 1000);
+        delta = last ? t - last : 0;
       const period = minimumInterval(
         p,
         software,
         motion && t >= interactiveUntil,
       );
-      next = software
-        ? t + period
-        : Math.max(t + 0.55 * period, Math.min(t, next || t) + period);
+      const dt = timeline.step(t, period, delta, software);
       last = t;
       if (motion) elapsed += dt;
       if (pacing.add(motion ? period : 0, delta, changed)) {

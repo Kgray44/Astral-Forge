@@ -226,3 +226,34 @@ The gallery now writes only on an explicit choice and reports inaccessible stora
 ### Suspension during setup
 
 A stable draw count alone cannot show that a hidden scene skipped allocation. Check visibility before requesting WebGL, after loading the map scripts, after image decoding and before the light probe and instrument assembly. The [startup tests](../../ui/emberwild-woodland.test.mjs) count context requests with a hidden document and with a suspended native input, then release one pending scene. They also check cancellation before image and HDR processing. Work already submitted to a decoder or a synchronous build step can finish. Later steps wait for a visible scene update or exit on disposal. An existing scene stays mounted across suspension. These checks cover control flow. They cannot measure power or prove the driver has released memory.
+
+## Camera pacing and two kinds of recording
+
+A walk through all the controls has deliberate cuts, waits and short pointer
+jumps. Its wall clock also includes the work of taking stills and recording
+the page. The private Chromium replay at be71c598 used a capped Windows job.
+Its 1,226 video packets had uniform 40 ms spacing. The file does not establish
+the render adapter or the cadence of distinct images on a display. The hosted
+software path limits ambient draws to one a second. Keep the original films
+as records of what happened in those sessions.
+
+The production renderer now leaves the next slot intact after an early
+callback. If a fence is still busy, the accelerated path checks again at
+the next animation callback. The software path keeps its 120 ms backoff.
+Neither advances the scene while the GPU is busy. A missed slot restarts the
+schedule without a burst. After a stall, camera and engraving time advances
+at most 50 ms or 1.25 frame periods, whichever is greater, on the accelerated
+path. The software limit stays at 350 ms. Readings, acquisition timestamps
+and pacing diagnostics retain elapsed time. Synthetic clock tests cover 42
+display and frame-cap combinations, a busy fence, reset and recovery.
+
+The [hosted study](../../probe/emberwild_motion.py) renders a separate
+**synthetic-motion-study.webm**. The isolated bundle sets a fixed 40 ms
+animation interval and retains the real software geometry budget, scan maps,
+depth test, camera response and engraving shaders. Six synthetic snapshots
+arrive a simulated second apart. A camera drag, CPU selection and return
+play over six seconds. The writer requires 150 distinct source images and
+150 output blocks in order. A label stays on every frame. The test reports
+elapsed generation time separately. Neither this study nor the ordinary page
+recording measures accelerated frame delivery. Verify that separately with
+the reference display, independent thermal controls and a matched workload.

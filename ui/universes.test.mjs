@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pacingWindow, sameStill } from "./universes/emberwild/still.ts";
+import {
+  frameClock,
+  pacingWindow,
+  sameStill,
+} from "./universes/emberwild/still.ts";
 import {
   atmosphere,
   bufferScale,
@@ -278,6 +282,64 @@ test("Daylight travels across the stream in fixed, local and cycling skies", () 
     );
   }
   assert.equal(atmosphere({ ...defaults, hour: "Cycle" }, 0, 90).west, 0.25);
+});
+
+test("non-divisible display refresh and cap pairs keep phase for ten seconds", () => {
+  for (const hz of [60, 90, 120, 144, 165, 240]) {
+    for (const cap of [10, 15, 24, 30, 60, 90, 120]) {
+      const timer = frameClock();
+      let last = 0;
+      let count = 0;
+      for (let i = 0; i < hz * 10; i++) {
+        const t = (i * 1000) / hz;
+        if (!timer.ready(t)) continue;
+        if (count) {
+          const ticks = i - last;
+          assert.ok(ticks >= Math.max(1, Math.floor(hz / cap)));
+          assert.ok(ticks <= Math.ceil(hz / cap));
+        }
+        timer.step(t, 1000 / cap, ((i - last) * 1000) / hz, false);
+        count++;
+        last = i;
+      }
+      assert.equal(count, 10 * Math.min(hz, cap), `${hz} Hz, ${cap} fps`);
+    }
+  }
+});
+
+test("a busy fence retries at the next refresh without spending a frame", () => {
+  const timer = frameClock();
+  const refresh = 1000 / 165;
+  const period = 1000 / 60;
+  timer.step(0, period, 0, false);
+  assert.equal(timer.ready(2 * refresh), false);
+  assert.ok(timer.ready(3 * refresh));
+  timer.busy(3 * refresh, false);
+  assert.equal(timer.due, period);
+  assert.ok(timer.ready(4 * refresh));
+  assert.equal(timer.step(4 * refresh, period, 4 * refresh, false), 4 / 165);
+  assert.equal(timer.due, period * 2);
+  assert.equal(timer.ready(5 * refresh), false);
+  assert.ok(timer.ready(6 * refresh));
+});
+
+test("stalls limit animation travel and a missed slot never causes a burst", () => {
+  const timer = frameClock();
+  timer.step(100, 20, 0, false);
+  assert.equal(timer.step(600, 20, 500, false), 0.05);
+  assert.equal(timer.due, 620);
+  assert.equal(timer.ready(610), false);
+  assert.equal(timer.step(621, 100, 21, false), 0.021);
+  assert.equal(timer.due, 721);
+  assert.equal(timer.step(721, 100, 100, false), 0.1);
+  timer.due = 0;
+  assert.equal(timer.step(808, 100, 0, false), 0);
+  assert.equal(timer.due, 908);
+  assert.equal(timer.step(1100, 500, 500, true), 0.35);
+  assert.equal(timer.due, 1600);
+  timer.busy(1600, true);
+  assert.equal(timer.ready(1700), false);
+  assert.equal(timer.due, 1720);
 });
 
 test("pacing drops hidden time, paused intervals and the first gap at each new cap", () => {

@@ -98,3 +98,33 @@ export function pacingWindow() {
     },
   };
 }
+
+// Due is the requested presentation slot, not the time of the last callback.
+// A busy GPU keeps its slot. requestAnimationFrame retries the nonblocking
+// fence once per refresh, without touching scene state or adding another draw.
+export function frameClock() {
+  let rate = 0;
+  return {
+    due: 0,
+    ready(now: number) {
+      return now >= this.due - 1;
+    },
+    busy(now: number, software: boolean) {
+      if (software) this.due = now + 120;
+    },
+    step(now: number, period: number, delta: number, software: boolean) {
+      const next = this.due + period;
+      // Rebase on a new cap, resume or a missed slot. Never send a burst
+      // of catch-up frames or accumulate the 1 ms callback tolerance.
+      this.due =
+        software || !this.due || period !== rate || next <= now + 1
+          ? now + period
+          : next;
+      rate = period;
+      // Keep a long stall from skipping the chisel stroke or the camera
+      // approach. Telemetry and measured intervals retain real elapsed time.
+      const limit = software ? 350 : Math.max(50, 1.25 * period);
+      return Math.max(0, Math.min(delta, limit)) / 1000;
+    },
+  };
+}

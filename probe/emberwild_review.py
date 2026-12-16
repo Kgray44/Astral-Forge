@@ -1006,6 +1006,10 @@ def review(args):
         ctx.close()
         if args.hosted:
             lighting_study(browser, out)
+            if args.film:
+                from emberwild_motion import motion_study
+
+                motion_study(browser, out, fixture)
         browser.close()
         assert not errors, errors
 
